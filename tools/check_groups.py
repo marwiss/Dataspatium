@@ -531,6 +531,7 @@ def parse_boot() -> tuple[list[str], list[str], list[dict]]:
     lang_files = ['src/ui/i18n/%s.js' % code for code in langs]
     lang_files.append('src/ui/i18n/languages.js')  # the chooser's words, in place of all of them at the first start (f51-lang)
     lang_files.append('src/ui/i18n/en-missing.js')  # the English texts German lacks, in place of all of en.js with them
+    lang_files += ['src/ui/i18n/start-%s.js' % code for code in langs]  # the texts the start uses, until the whole dictionary has come
     mobile = PATH.findall(between(text, 'const MOBILE = [', ']);')) + lang_files
     start = PATH.findall(between(text, 'const full = [', ']);')) + lang_files
     groups = []
@@ -697,15 +698,15 @@ def main(argv: list[str]) -> int:
                     errors.append('%s (%s) on the mobile page depends on %s, which MOBILE does not load' % (name, p, d))
     # Summary: files and bytes per list (the language files counted once, Swedish, as after the first choice).
     def size(paths: list[str]) -> int:
-        return sum(info[p]['size'] for p in paths if p in info and not (p.startswith('src/ui/i18n/') and p != 'src/ui/i18n/sv.js' and not p.endswith('i18n.js')))
-    one_lang = [p for p in start if not p.startswith('src/ui/i18n/') or p.endswith(('/sv.js', '/i18n.js'))]
+        return sum(info[p]['size'] for p in paths if p in info and not (p.startswith('src/ui/i18n/') and p != 'src/ui/i18n/start-sv.js' and not p.endswith('i18n.js')))
+    one_lang = [p for p in start if not p.startswith('src/ui/i18n/') or p.endswith(('/start-sv.js', '/i18n.js'))]
     print('%-12s %5s %10s  %s' % ('list', 'files', 'bytes', 'needs'))
     print('%-12s %5d %10d' % ('start', len(one_lang), size(one_lang)))
     for g in groups:
         print('%-12s %5d %10d  %s' % (g['name'], len(g['scripts']), size(g['scripts']), ', '.join(g['needs'])))
     lazy_files = [p for g in groups for p in g['scripts']]
     print('%-12s %5d %10d' % ('groups', len(lazy_files), size(lazy_files)))
-    print('%-12s %5d %10d  (mobile page)' % ('MOBILE', len([p for p in mobile if not p.startswith('src/ui/i18n/') or p.endswith(('/sv.js', '/i18n.js'))]), size(mobile)))
+    print('%-12s %5d %10d  (mobile page)' % ('MOBILE', len([p for p in mobile if not p.startswith('src/ui/i18n/') or p.endswith(('/start-sv.js', '/i18n.js'))]), size(mobile)))
     if verbose:
         print('awaited requires:')
         for a in awaited:

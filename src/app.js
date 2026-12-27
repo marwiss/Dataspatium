@@ -33,6 +33,9 @@
         await shell.init();
         // The start profile (?profil=start, platform/startup-profile) notes the first render; nothing happens without it.
         startupProfile.rendered();
+        // A text asked for before the whole dictionary had come (src/boot.js loadTexts) left its place empty: the mode is drawn again.
+        const words = () => { if (D.require('ui/i18n').late().length && shell.active) shell.activate(shell.active.id, { redraw: true }); };
+        document.addEventListener('dataspatium:texts', words, { once: true }); words();
         // Then the groups of the next steps, one per idle period (src/boot.js prefetch): it asks nothing and fetches only the app's own
         // files; shell.prefetch.cancel() drops those not yet begun.
         shell.prefetch = D.groups.prefetch(PREFETCH[shell.store.get().mode] || []);

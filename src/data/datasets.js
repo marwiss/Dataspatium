@@ -182,6 +182,15 @@
      * or announced until finishImport().
      * @param {{name: string, columns: Array<{name: string, type: string, label?: string, sourceName?: string}>, source?: any, importOptions?: any, description?: string}} input
      */
+    /**
+     * The mark of what is made of other datasets (ISO 19650-5): the strictest of theirs that holds something back, so that the review before sharing
+     * names a selection or a copy too. An open one, or one nobody has judged, says nothing of what is made of it. @param {string[]} ids @param {string} [own] its mark so far
+     */
+    async function markOf(ids, own = '') {
+      let at = SENSITIVITIES.indexOf(own);
+      for (const id of ids) { const n = SENSITIVITIES.indexOf(((await get(id).catch(() => null)) || {}).sensitivity); if (n > 0 && n > at) at = n; }
+      return at < 0 ? '' : SENSITIVITIES[at];
+    }
     /** What a column says of its times: the zone they stand in, after the description it has. @param {any} c */
     const describe = (c) => [c.description, c.zone ? D.t('import.zone.column', { zone: c.zone }) : ''].filter(Boolean).join(' ') || null;
     /** The zones of columns ({name, zone}) by name, or null without any. @param {any[]} columns */
@@ -216,6 +225,7 @@
         rowCount: 0, columnCount: columns.length, source: (await ties.inherit(await credit.inherit(input.source, get), get)) || null, importOptions: zones ? Object.assign({}, input.importOptions || {}, { zones }) : input.importOptions || null,
         folder: normalizeFolder(input.folder), tags: normalizeTags(input.tags), kind: KINDS.includes(input.kind) ? input.kind : 'table',
       };
+      const mark = await markOf(ties.refs({ source: meta.source })); if (mark) /** @type {any} */ (meta).sensitivity = mark;
       await engine.insertRows('_meta', ['key', 'value'], metaToRows(meta));
       const handle = { engine, meta, columns, importing: true };
       openHandles.set(id, handle);
@@ -225,7 +235,8 @@
     /** Insert a chunk of rows (arrays in column order) into a dataset being imported (see createEmpty). */
     async function appendImportRows(handle, rows) {
       if (!rows || !rows.length) return 0;
-      await handle.engine.insertRows('data', handle.columns.map((c) => c.name), rows);
+      // A portion is sent in a few milliseconds however wide the table is (P-3157).
+      await handle.engine.insertRows('data', handle.columns.map((c) => c.name), rows, Math.min(20000, Math.max(500, Math.floor(100000 / handle.columns.length))));
       return rows.length;
     }
 
@@ -1284,7 +1295,10 @@
       const had = handle.meta.source || {}; const known = new Set(ties.refs({ source: had })); const fresh = Array.from(new Set(ids)).filter((x) => x && x !== handle.meta.id && !known.has(x));
       if (!fresh.length) return false;
       handle.meta.source = await ties.inherit(Object.assign({}, had, { read: (had.read || []).concat(fresh) }), get);
-      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['source', JSON.stringify(handle.meta.source)]); return true;
+      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['source', JSON.stringify(handle.meta.source)]);
+      const was = handle.meta.sensitivity || ''; const mark = await markOf(fresh, was);
+      if (mark !== was) { handle.meta.sensitivity = mark; await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['sensitivity', mark]); }
+      return true;
     }
     /** The same for a dataset that code or a command has made. @param {string} id @param {string[]} ids @returns {Promise<any>} its record */
     async function tieTo(id, ids) { const handle = await ensureOpen(id); await tieHandle(handle, ids); return persist(handle); }
@@ -1584,10 +1598,20 @@
         for (const old of Array.from(mine).slice(0, Math.max(0, mine.size - keep))) {
           mine.delete(old);
           if (saveTimers.has(old) || resting(old)) await saveNow(old).catch(() => {}); // a refused save is said, and the dataset stays open
-          const handle = openHandles.get(old); if (handle && !holds(old) && !changing(old) && !handle.engine.pending.size) close(old);
+          closeIdle(old);
         }
       } };
     }
+    /** Close a dataset that nobody reads or changes and that has nothing left to save. @param {string} id @returns {boolean} whether it was closed */
+    function closeIdle(id) { const h = openHandles.get(id); if (!h || holds(id) || changing(id) || clashes.has(id) || h.engine.pending.size) return false; close(id, true); return true; }
+    /** Let go of a dataset that has been left (data/left-open): what is not saved is saved first, and it is then closed when asked next; one in a folder stays open. @param {string} id @returns {Promise<boolean>} */
+    async function letGo(id) {
+      const h = openHandles.get(id); if (!h || h.meta.place) return false;
+      if (saveTimers.has(id) || resting(id)) { await saveNow(id).catch(() => {}); return false; }
+      return closeIdle(id);
+    }
+    /** What an open dataset has been asked so far, a number that grows with each question, and its size; null when it is not open. @param {string} id @returns {{used: number, bytes: number}|null} */
+    const useOf = (id) => { const h = openHandles.get(id); return h ? { used: h.engine.seq, bytes: Number(h.meta.byteSize) || 0 } : null; };
     /** @param {string} id @param {boolean} [again] what is stored is newer: a reading that is cut off is to be done again (`anew`) */
     function close(id, again = false) { const h = openHandles.get(id); if (h) { h.engine.dataset = id; h.engine.terminate(); if (again) h.engine.ended.again = true; openHandles.delete(id); unsaved.delete(id); clashes.delete(id); guard(); } }
 
@@ -1719,7 +1743,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, onRead, watched, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, letGo, useOf, borrow, isOpen, subscribe, onRead, watched, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

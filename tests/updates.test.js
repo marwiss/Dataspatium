@@ -29,4 +29,24 @@
     await assert.throws(() => updates.check({ fetchJson: async () => ({ tag_name: 'senaste' }) }), /versionsnummer/);
     return `latest ${res.latest}`;
   });
+
+  test('updates: GitHub is asked only with the consent for GitHub, and a no sends nothing', async (assert) => {
+    const consent = D.require('platform/consent'); const before = await consent.state('github'); const saved = localStorage.getItem('dataspatium.consent');
+    localStorage.removeItem('dataspatium.consent'); const asked = []; let sent = 0; let allow = false;
+    const fetchJson = async () => { sent++; return { tag_name: 'v1.0.0' }; };
+    try {
+      consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host, info.sends]); return { allow, remember: false }; });
+      await consent.set('github', 'denied');
+      const no = await updates.check({ fetchJson }).then(() => null, (err) => err);
+      assert.equal(sent, 0, 'refused earlier: nothing goes'); assert.equal(no && no.name, 'ConsentError');
+      await consent.set('github', null);
+      await assert.throws(() => updates.check({ fetchJson })); assert.equal(sent, 0, 'refused now: nothing goes');
+      assert.deepEqual(asked, [['github', 'api.github.com', 'update']]);
+      allow = true; assert.equal((await updates.check({ fetchJson })).latest, '1.0.0'); assert.equal(sent, 1, 'after a yes');
+    } finally {
+      consent.setAsker(null); await consent.set('github', before === 'denied' ? 'denied' : null);
+      if (saved !== null) localStorage.setItem('dataspatium.consent', saved);
+    }
+    return 'ok';
+  });
 })();

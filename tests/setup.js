@@ -4,6 +4,7 @@
 try { localStorage.setItem('dataspatium.lang', 'sv'); localStorage.setItem('dataspatium.course', '{"status":"closed","step":0}'); localStorage.setItem('dataspatium.consent', 'granted'); } catch (e) { /* storage may be unavailable */ }
 // The tests reach every module directly, so the boot loader loads every group of scripts at start (src/boot.js GROUPS); the page
 // tests/lazy.html (data-groups="start" on this script) loads only the start list, as the app does, and tries what waits for a group.
+if (/[?&]first=mobile/.test(location.search)) /** @type {any} */ (globalThis).DATASPATIUM_PROFILE = 'mobile'; // a step of tests/first.js
 const forFrame = !!(document.currentScript && document.currentScript.getAttribute('data-canvas'));
 if (!forFrame && !(document.currentScript && document.currentScript.getAttribute('data-groups') === 'start')) /** @type {any} */ (globalThis).DATASPATIUM_PROFILE = 'all';
 // Nobody is there to answer when the browser asks for the position. Safari lays that question over the page and leaves it there, and no focus is

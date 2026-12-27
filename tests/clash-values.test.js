@@ -120,6 +120,28 @@
     return 'ok';
   }, 60000);
 
+  test('clash values: a door that both only made wider is asked about by its two widths, not as a place and a form, in Dela and in the version\'s message (P-3141)', async (assert) => {
+    await D.ensure(['dela']); const { noteOf, choiceList, groupsOf } = D.require('ui/share/conflict-groups'); const { ifcText } = D.require('tests/fixtures/ifc'); const plain = ifcText({ walls: 2, name: 'dorr.ifc' });
+    const of = async (/** @type {string} */ one, /** @type {string} */ two) => { const change = (/** @type {string} */ to) => { const out = plain.replace("'D1',2100.,900.,", to); assert.ok(out !== plain, 'the door in the house'); return enc.encode(out); }; const got = await ifcMerge.merge(enc.encode(plain), change(one), change(two), {}); assert.ok(!got.ok, 'a conflict'); return ifcMerge.details(got.conflicts, { versionIndex: 3 }); };
+    const said = (/** @type {any[]} */ list) => { const box = document.createElement('div'); box.append(...choiceList(list, {}, (x) => words.valueLine(x, side), () => true, { row: 'data-row', theirs: side }).rows); return box; };
+    const n = (/** @type {number} */ x) => formatNumber(x) + ' mm'; const wide = await of("'D1',2100.,1100.,", "'D1',2100.,1000.,"); assert.equal(wide.length, 1, JSON.stringify(wide)); const what = 'Dörr 1, ' + t('record.attr.OverallWidth');
+    const row = said(wide); assert.equal(row.querySelectorAll('dm-select').length, 1); assert.ok(!row.querySelector('details'), 'one row'); assert.equal(/** @type {any} */ (row.querySelector('[data-row] span')).textContent, t('cde.merge.value', { what, base: n(900), ours: n(1100), theirs: n(1000), side }));
+    assert.equal(noteOf(wide, { '*': 'ours' }, side), [t('cde.merge.said', { side }), t('cde.merge.said.cause.ours', { name: what, ours: n(1100), theirs: n(1000), side })].join('\n'));
+    const both = await of("'D1',2200.,1100.,", "'D1',2000.,1000.,"); assert.equal(both.length, 2, JSON.stringify(both)); const text = String(said(both).textContent); assert.equal(groupsOf(both).length, 1, 'one door, one row');
+    assert.ok(text.includes(t('cde.merge.group.about', { n: 2, list: both.map((x) => D.inline(t('record.attr.' + x.attribute))).join(', ') })) && !text.includes(t('cde.merge.ask.changed')), text);
+    assert.ok(!/ 1 /.test(t('cde.merge.group.rows', { n: 1 })), t('cde.merge.group.rows', { n: 1 })); return 'ok';
+  }, 60000);
+
+  test('clash values: a message moves off the receipt of what was sent, as off a button (P-3141)', async (assert) => {
+    const { toast } = D.require('ui/overlays'); document.querySelectorAll('.dm-toast').forEach((x) => x.remove()); const center = document.createElement('main'); center.className = 'dm-center'; center.style.cssText = 'position:absolute; inset:0; background:var(--dm-bg);';
+    const shell = document.createElement('div'); shell.className = 'dm-shell'; shell.style.cssText = 'position:fixed; inset:0; display:block; z-index:1;'; shell.append(center); document.body.prepend(shell); const el = toast.show('Namnen behålls.', { kind: 'info', timeout: 0, action: { label: 'Ändra', onClick() {} } });
+    try {
+      const at = el.getBoundingClientRect(); const receipt = document.createElement('p'); receipt.setAttribute('data-cde-done', ''); receipt.textContent = 'Uppladdad som version 3'; receipt.style.cssText = `position:absolute; margin:0; left:8px; right:8px; top:${Math.round(at.top)}px; height:40px;`; center.append(receipt);
+      const apart = () => { const a = el.getBoundingClientRect(); const b = receipt.getBoundingClientRect(); return a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left; }; await waitFor(apart, 3000, 'the message off the receipt'); assert.ok(el.isConnected && el.getBoundingClientRect().top >= 0, 'it stands, in the window');
+    } finally { el.remove(); shell.remove(); }
+    return 'ok';
+  }, 20000);
+
   /** The app in a window of its own size, on a mode and a dataset. @param {(o: any) => Promise<void>} fn */
   async function inApp(fn) {
     const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:100vw; height:600px; z-index:5;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search);

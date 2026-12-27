@@ -199,6 +199,12 @@
     return start.length + ' scripts at start, ' + lazy.length + ' in ' + groups.length + ' groups';
   });
 
+  test('groups: Visualisera, Analysera and Kontrollera come without Bearbeta (P-3171)', (assert) => {
+    const list = D.groups.list(); const all = (name, seen = new Set()) => { if (!seen.has(name)) { seen.add(name); for (const n of list.find((g) => g.name === name).needs) all(n, seen); } return seen; };
+    for (const mode of ['visualisera', 'analysera', 'kontrollera']) assert.ok(!all(mode).has('bearbeta'), mode + ' brings ' + Array.from(all(mode)).join(', '));
+    return ['visualisera', 'analysera', 'kontrollera', 'bearbeta'].map((mode) => mode + ' ' + Array.from(all(mode)).flatMap((n) => list.find((g) => g.name === n).scripts).length + ' files').join(', ');
+  });
+
   test('groups: the families of the sources are the group families, and the start list has none of them (PLAN 4 step 5)', (assert) => {
     const start = D.groups.start();
     const families = D.groups.list().find((g) => g.name === 'families');
@@ -232,6 +238,7 @@
     for (const name of ['cards', 'model-new', 'ocr', 'issues', 'draw', 'docgen', 'recipes', 'model', 'field']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
     for (const name of ['cards', 'import', 'recipes', 'draw', 'bearbeta', 'kontrollera', 'dela']) for (const w of ['step', 'dxf', 'merge', 'cde']) assert.ok(!closure(name).has(w), name + ' opens without the group ' + w + ' (P-440)');
     assert.ok(['src/api/remote.js', 'src/data/datasets.js', 'src/io/export.js'].every((p) => start.includes(p)), 'Styrning utifrån, the datasets and the export stay at start');
+    for (const n of ['bearbeta', 'visualisera', 'engines', 'documents', 'chart-file', 'draw', 'docgen']) assert.ok(!closure('exportera').has(n), 'Exportera opens without the group ' + n + ' (P-3158)');
     assert.ok(closure('recipes').has('maps'), 'the recipes load the guard of protected columns with them');
     assert.ok(closure('flows').has('draw') && closure('flows').has('docgen') && closure('assistant').has('flows'), 'the flows draw and write documents; the assistant runs commands');
     assert.ok(closure('families').has('issues') && closure('dela').has('issues'), 'the CDE\'s families and Dela load the issues');

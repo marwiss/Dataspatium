@@ -4,8 +4,9 @@
  * The sections of a view's inspector (B-151, B-153, B-154): the inspector holds only sections that fold (dm-collapsible), and
  * nothing between them. The model view and the plan map build theirs here, so that the two cannot drift:
  *
- * - `ai`: Fråga AI at the top. Unfolding it opens the view's AI panel inside it, folding it closes the panel; the fold is
- *   remembered per view in the browser, so that the panel opens again with the view (`remembered`).
+ * - `ai`: Fråga AI, at the top of a plan or a map and after the dataset's sections of a model (P-3164). Unfolding it
+ *   opens the view's AI panel inside it, folding it closes the panel; the fold is remembered per view in the browser, so that the
+ *   panel opens again with the view (`remembered`).
  * - `tool`: the options of the tool at work, headed by the tool (Ny vägg · Erdgeschoss, Rita användningsområde), unfolded while the
  *   tool works; gone when none does.
  * - `fold`: any other section. Its fold is remembered while no tool works; while one works it starts folded, so that the tool's

@@ -34,13 +34,14 @@
     }
 
     /**
-     * Compare the running version with the latest GitHub release.
+     * Compare the running version with the latest GitHub release, asked with the consent for GitHub (rejects with ConsentError after a no).
      * @param {{fetchJson?: (url: string) => Promise<any>, current?: string}} [options]
      * @returns {Promise<{current: string, latest: string, url: string, newer: boolean, published: string|null}>}
      */
     async function check(options = {}) {
       const current = options.current || D.version;
       const fetchJson = options.fetchJson || defaultFetchJson;
+      await D.require('platform/consent').require('github', { host: 'api.github.com', sends: 'update' });
       let data;
       try { data = await fetchJson(API_URL); } catch (err) {
         throw new Error(D.t('update.err.network', { message: (err && err.message) || err }));

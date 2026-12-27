@@ -141,6 +141,23 @@
     }
   });
 
+  test('i18n start: the start\'s own texts are the dictionaries\', the same keys in every language, and a tenth of them (P-3170)', async (assert) => {
+    let keys = null;
+    for (const code of CODES) {
+      assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+      if (!D.has('i18n/start-' + code)) await D.assets.loadScript(base() + 'src/ui/i18n/start-' + code + '.js');
+      const early = D.require('i18n/start-' + code); const own = D.require('i18n/' + code);
+      assert.deepEqual(Object.keys(early).filter((k) => early[k] !== own[k]), [], code + ': the texts of the dictionary (run python tools/shared_glossary.py)');
+      const mine = Object.keys(early).concat(FALLBACK_EN.includes(code) ? Object.keys(await excerpt()).filter((k) => keys && keys.includes(k)) : []).sort();
+      if (keys) assert.deepEqual(mine, keys, code + ': the same keys as Swedish'); else keys = mine;
+      for (const k of ['mode.inhamta', 'lang.first.title', 'list.more', 'mobile.paired']) assert.ok(k in early, code + ' ' + k);
+      assert.ok(mine.length < i18n.keys(code).length / 5, code + ': the start does not take most of the dictionary: ' + mine.length + ' of ' + i18n.keys(code).length);
+    }
+    assert.deepEqual(D.groups.start().filter((p) => /i18n/.test(p)), ['src/ui/i18n/sv.js', 'src/ui/i18n/i18n.js'], 'this page, which loads every group at start, has the whole dictionary from the beginning');
+    assert.deepEqual(i18n.late(), [], 'and no text is asked for too early');
+    return keys.length + ' keys';
+  });
+
   test('i18n start: a language the interface no longer has gives Swedish, without a question, and the saved choice is left (B-411)', async (assert) => {
     const saved = localStorage.getItem(i18n.KEY); const was = location.href;
     try {

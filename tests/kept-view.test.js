@@ -252,6 +252,28 @@
     return 'ok';
   }), 240000);
 
+  test('kept view: what is read of a part in a preview comes from that preview, not from the one a view before it drew', async (assert) => withApp(assert, async ({ shell, waitFor, made, listed, q }) => {
+    await new Promise((resolve, reject) => { Promise.resolve(D.ensure(['ai'], resolve)).catch(reject); });
+    const small = D.require('tests/fixtures/ifc'); const ifcOps = D.require('data/ifc-ops'); const step = D.require('data/ifc-step'); const text = await small.ifcFile({ walls: 2 }).text();
+    const real = { preview: ifcOps.previewChangeset, shape: step.shape }; const read = /** @type {Array<{key: string, name: string}>} */ ([]); let candidate = new Uint8Array(0);
+    ifcOps.previewChangeset = async () => ({ bytes: candidate, report: { created: [], changed: [], deleted: [], warnings: [] } });
+    step.shape = async (/** @type {string} */ key, /** @type {any} */ bytes, /** @type {number} */ id) => { const got = await real.shape(key, bytes, id); if (/^preview:/.test(key)) read.push({ key, name: String(got.name) }); return got; };
+    try {
+      for (const name of ['Vägg 8.8', 'Vägg 9.9']) {
+        // Two models with the same numbers, each with a preview of its own, the first held by the reader when the second is asked about.
+        const meta = await D.require('io/import').run(small.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Modell ' + name); made.push(meta.id); await listed(meta.id); candidate = new TextEncoder().encode(text.replace('Vägg 1.1', name));
+        const wall = Number((await D.require('data/model').rowsOf(meta.id, "select id from data where namn = 'Vägg 1.1'"))[0].id); read.length = 0;
+        shell.store.set({ selectedId: meta.id, openElement: { datasetId: meta.id, id: wall }, openModelAi: { datasetId: meta.id, mode: 'change', steps: [{ tool: 'transform_elements', args: { ids: [wall], dx: 0.5, dy: 0, dz: 0 } }] } }); await shell.activate('rita');
+        const button = await waitFor(() => { const b = q('[data-changes-panel] [data-ai-preview]'); return b && !b.hasAttribute('disabled') ? b : null; }, 60000, 'Förhandsgranska'); await waitFor(() => q('.dm-model-host:not(.dm-model-plan) dm-viewcube'), 60000, 'the 3D view');
+        (button.querySelector('button') || button).click();
+        await waitFor(() => read.length, 60000, 'the part read in the preview of ' + name); assert.deepEqual(Array.from(new Set(read.map((x) => x.name))), [name], JSON.stringify(read));
+        // The view ends with the mode, and the next one is another.
+        await shell.activate('hantera'); await waitFor(() => !q('.dm-model-host'), 20000, 'the view gone');
+      }
+    } finally { ifcOps.previewChangeset = real.preview; step.shape = real.shape; }
+    return 'ok';
+  }), 240000);
+
   test('kept view: a plan in 3D is seen from the same place after another mode and after its map (P-1063)', async (assert) => withApp(assert, async ({ shell, waitFor, made, listed, q }) => {
     const plan = D.require('data/plan'); const square = (x, y, d) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
     const rows = [{ objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP 1', formulering: 'Kvarnen', geometri: square(15.2, 59.28, 0.004) }, { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', geometri: square(15.2, 59.28, 0.002) }];

@@ -138,7 +138,8 @@
         return way ? h('div', { class: 'dm-stack-sm' }, line, way) : line;
       };
       const problem = () => (wiz.hidden ? tierUi.notice(ctx, wiz.hidden) : said());
-      function restart() { freeThumbs(); Object.assign(wiz, reset()); render(); }
+      /** A reading on its way of the file before no longer counts. */
+      function restart() { previews++; clearTimeout(previewTimer); previewTimer = 0; freeThumbs(); Object.assign(wiz, reset()); render(); }
       /** Back from the options to the choice of a file: the file and what was chosen for it are kept until another is given. */
       function back() { wiz.stale = !!previewTimer || !!wiz.error; clearTimeout(previewTimer); previewTimer = 0; wiz.step = 'file'; wiz.error = ''; wiz.kept = true; render(); }
       /** Something new to read: nothing chosen for the one before goes with it. */
@@ -374,7 +375,8 @@
         // What went wrong with one source says nothing about the next.
         // The same source pressed again starts over: the card of a DWG waits only for the one who comes back from the bridge.
         if (other) { wiz.error = ''; wiz.hidden = ''; } else wiz.dwg = null;
-        if (!id.startsWith('api:') && (wiz.step !== 'file' || (wiz.kept && other))) restart(); else render();
+        // A file being taken in keeps what was chosen for it (its link, its part of a model, its address) until it is in.
+        if (!id.startsWith('api:') && !wiz.importing && (wiz.step !== 'file' || (wiz.kept && other))) restart(); else render();
       }
 
       /** A preset goes back to the catalogue; a source of the user's own is deleted with its keys. */
@@ -965,18 +967,20 @@
       }
       async function runSortedChoice() {
         if (wiz.busy) return;
-        wiz.busy = true; wiz.progress = null; render();
-        const models = sortedChoice().filter((g) => g.importer === 'model');
-        for (const g of models) g.options = { intake: D.require('ui/import/model-intake-form').chosen(intakeChoice()) };
-        const results = await services.importer.runSorted(sortedChoice(), (p) => { wiz.progress = p; render(); });
-        for (const r of results) {
-          if (r.own) r.done = ownDone(r.own, r.group.files[0].name);
-          else if (r.meta) { shell.log(doneText(r.meta), 'ok'); logAlso(r.meta); logNotes(r.meta); for (const line of leftOut(r.meta)) shell.log(line, 'warn'); logIntake(r.meta); if (models.includes(r.group)) r.joined = await joinPart(r.meta); }
-          else shell.log(t('import.error', { message: `${r.group.files[0].name}: ${r.error}` }), 'error');
-        }
-        intakeChoice().part = '';
-        if (results.some((r) => r.own && r.own.kind === 'api')) await reloadConnectors();
-        wiz.results = results; wiz.step = 'done'; wiz.busy = false; render();
+        wiz.busy = true; wiz.importing = true; wiz.progress = null; render();
+        try {
+          const models = sortedChoice().filter((g) => g.importer === 'model');
+          for (const g of models) g.options = { intake: D.require('ui/import/model-intake-form').chosen(intakeChoice()) };
+          const results = await services.importer.runSorted(sortedChoice(), (p) => { wiz.progress = p; render(); });
+          for (const r of results) {
+            if (r.own) r.done = ownDone(r.own, r.group.files[0].name);
+            else if (r.meta) { shell.log(doneText(r.meta), 'ok'); logAlso(r.meta); logNotes(r.meta); for (const line of leftOut(r.meta)) shell.log(line, 'warn'); logIntake(r.meta); if (models.includes(r.group)) r.joined = await joinPart(r.meta); }
+            else shell.log(t('import.error', { message: `${r.group.files[0].name}: ${r.error}` }), 'error');
+          }
+          intakeChoice().part = '';
+          if (results.some((r) => r.own && r.own.kind === 'api')) await reloadConnectors();
+          wiz.results = results; wiz.step = 'done';
+        } finally { wiz.busy = false; wiz.importing = false; render(); }
       }
       /**
        * A QGIS project: read the layers, match them to datasets in the workspace or to the files dropped with it, and
@@ -1089,6 +1093,7 @@
         try {
           const { handle, file } = await linked.pick();
           if (!(await importersReady())) return;
+          fresh(); wiz.name = '';
           wiz.file = await services.importer.recognise(file); wiz.files = []; wiz.handle = handle; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined; wiz.options.plan = undefined; wiz.options.layers = undefined; wiz.options.model = undefined; wiz.options.lod = ''; wiz.nameFromPlan = false;
           await runPreview();
         } catch (err) { if (!err || err.name !== 'AbortError') { wiz.error = errorText(err); render(); } }
@@ -1760,7 +1765,8 @@
         const hintRight = (text, tip) => inspect([{ id: 'hint', content: paneSections.hint(text, tip) }]);
         if (source === 'examples' || source === 'samplemodels') { if (examplesUi) examplesUi.renderRight(slots.right); return; }
         if (source === 'boundaries') { hintRight(t('boundaries.right.short'), t('boundaries.right')); return; }
-        if (source === 'apifile' || FAMILY_FORMS[source]) { const key = source === 'geodata' ? 'geodata.ready.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
+        if (source === 'apifile') { hintRight(t('apifile.right.short'), t('apifile.right')); return; }
+        if (FAMILY_FORMS[source]) { const key = source === 'geodata' ? 'geodata.ready.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
         if (source === 'guides') { hintRight(t('guides.right')); return; }
         if (source === 'geoportal') { hintRight(t('geoportal.right.short'), t('geoportal.right')); return; }
         if (source.startsWith('api:')) { if (apiUi) apiUi.renderRight(slots.right); else inspect([]); return; }

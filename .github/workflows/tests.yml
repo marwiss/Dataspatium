@@ -28,7 +28,8 @@
 # nothing of it or of ISO's ontologies is kept.
 # One with [office] has the app's cleaned copies of .docx and .odt files opened by LibreOffice (MPL-2.0; tools/check_office.py), from Ubuntu's packages.
 # One with [ocr] reads real letters with the text reader (tests/ocr.test.js with ?ocr=1), which is fetched from its
-# pinned addresses, and with [firefox] too also in Firefox. One with [perf-large] reads facility models of 290 and 740 MB, one machine
+# pinned addresses, and with [firefox] too also in Firefox. One with [perf-app] measures the app's start, modes and memory in both
+# browsers (tools/measure-app.ps1, tests/perf-app.js), and with [before=<full hash>] that commit too. One with [perf-large] reads facility models of 290 and 740 MB, one machine
 # for each size, and [perf-large=change-300,mb-400] only these (tests/perf-large.js); [perf-large=linked=150] only that size, and with +trace what holds the page.
 # With [before=<full hash>] each of these is measured twice in turn at that commit and now, on the same machine.
 # One with [zip] makes the release's ZIP of the commit (tools/release_zip.py), unpacks it and runs the whole suite out of it from file:// in both
@@ -164,7 +165,7 @@ jobs:
         run: |
           # tests/lazy.html is a page of its own: a run of chosen files has it too when it or its tests are not as on main (P-1868).
           LAZY=unknown
-          if git fetch -q --depth 1 origin main; then LAZY=$(git diff --name-only FETCH_HEAD HEAD -- tests/lazy.html tests/lazy.test.js); fi
+          if git fetch -q --depth 1 origin main; then LAZY=$(git diff --name-only FETCH_HEAD HEAD -- tests/lazy.html tests/lazy.test.js tests/first.js); fi
           export LAZY
           python3 -I tools/plan_run.py
   suite:
@@ -227,6 +228,14 @@ jobs:
               }
             }
             $lines | Out-Host
+            (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+            exit $code
+          }
+          if ($env:PART -eq 'perf-app') {
+            # The app as it starts for a person: its start, its modes and its memory, and with before=<hash> that commit's in turn.
+            $hash = if ($env:SHARD -match '&before=([0-9a-f]{40})$') { $Matches[1] } else { '' }
+            & tools/measure-app.ps1 -Part $env:SHARD.Split('&')[0] -Browser $env:BROWSER -Before $hash | Tee-Object -Variable lines | Out-Host
+            $code = $LASTEXITCODE
             (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
             exit $code
           }
@@ -416,7 +425,7 @@ jobs:
             [ "$GRAPH" != true ] || "$RUNNER_TEMP/drivers/bin/python" -I tools/check_dataregium.py --graph || code=$?
           } > >(tee "$RUNNER_TEMP/result.txt")
           sleep 1
-          { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||OK \||PASS \||cdetasks|cdehomes|cdehistory|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||OK \||PASS \||cdetasks|cdeclash|cdehomes|cdehistory|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
   # How large a model the server changes and checks (P-2108), a machine for each size.
   dataregium-large:

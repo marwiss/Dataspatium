@@ -53,7 +53,12 @@
       // All documents share one worker, and pdf.js refuses a new document while another is being closed.
       // Another document can start closing while this one waits, so look again until nothing is closing.
       for (let seen = null; seen !== closing;) { seen = closing; await seen; }
-      const doc = await lib.getDocument({ data, standardFontDataUrl: FONTS, isEvalSupported: false }).promise;
+      const doc = await lib.getDocument({ data, standardFontDataUrl: FONTS, isEvalSupported: false }).promise.catch((/** @type {any} */ err) => {
+        // pdf.js names its faults in English only: a locked and a damaged file are told of in the app's words, the rest as they are.
+        const key = ({ PasswordException: 'import.err.locked', InvalidPDFException: 'import.err.broken' })[err && err.name];
+        if (!key) throw err;
+        console.warn('Dataspatium: PDF', err); throw new Error(D.t(key));
+      });
       const destroy = doc.destroy.bind(doc);
       doc.destroy = () => {
         const done = destroy();
