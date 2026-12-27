@@ -819,7 +819,7 @@
         const askedBuild = ctx.store.get().openModelBuild;
         if (askedBuild && askedBuild.datasetId === dataset.id && !isDxf()) {
           ctx.store.set({ openModelBuild: null });
-          withTools((tools) => { if (!ds || ds.id !== dataset.id) return; if (tools.state.tool !== askedBuild.tool) tools.use(askedBuild.tool); renderInspector(); });
+          withTools((tools) => { if (!ds || ds.id !== dataset.id) return; if (askedBuild.storey) tools.newStorey(); else if (tools.state.tool !== askedBuild.tool) tools.use(askedBuild.tool); renderInspector(); });
         }
         // A tool asked for takes the place of the one in hand when the view was left.
         if (was) reopen(askedBuild && askedBuild.datasetId === dataset.id ? Object.assign({}, was.open, { tool: '', half: null }) : was.open);
@@ -1821,11 +1821,10 @@
         if (!ds || !slots) return [];
         if (isDxf()) return paletteTools(t('palette.off.ifc'));
         const tools = paletteTools('').map((c) => {
+          if (c.id === NEW_STOREY) return Object.assign(c, { run: () => withTools((made) => made.newStorey(), c.id) });
           const name = c.id.slice('model-tool:'.length); const item = modelTools ? modelTools.menuItem(name) : null;
           return Object.assign(c, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name) made.use(name); }, c.id) });
         });
-        const lead = t('model.edit.palette', { tool: '' });
-        tools.push(/** @type {any} */ ({ id: 'model-storey:new', label: t('model.edit.palette', { tool: t('model.edit.storey.new') }), lead, hint: t('model.edit.storey.new.tip'), off: '', group: t('palette.group.model'), icon: 'layers', keywords: [], run: () => withTools((made) => made.newStorey(), 'model-storey:new') }));
         // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
         const menuMod = D.require('ui/menu');
         const grouped = head.groups.flatMap((g) => menuMod.itemsOf(g.buttons).filter((it) => !it.separator).map((it, i) => ({
@@ -6496,11 +6495,14 @@
         { id: 'step', label: t('model.tab.step'), icon: 'code', hint: t('model.tab.step.hint') },
         { id: 'graph', label: t('model.tab.graph'), icon: 'share-2', hint: t('model.tab.graph.hint') }];
     }
+    /** The form for a new storey, as a command beside the tools. */
+    const NEW_STOREY = 'model-storey:new';
     /** The modelling tools as commands of the palette, without a view to use them in: `off` says what is missing (P-915). @param {string} off @returns {any[]} */
     function paletteTools(off) {
       const mt = D.require('ui/bearbeta/model-tools'); const keys = D.require('ui/bearbeta/model-keys').KEYS;
       return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({ id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.tool.' + name + '.tip'), off,
-        group: t('palette.group.model'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })));
+        group: t('palette.group.model'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })))
+        .concat(/** @type {any} */ ({ id: NEW_STOREY, label: t('model.edit.palette', { tool: t('model.edit.storey.new') }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.storey.new.tip'), off, group: t('palette.group.model'), icon: 'layers', keywords: [t('model.edit.tools')] }));
     }
     /** What people look for most in the head's groups, known before the view is drawn: group, id in its menu, name, tip and icon. */
     const HEAD = [['view', 'section', 'model.section', 'model.section.hint', 'layers'], ['view', 'scene', 'model.scene.title', 'model.scene.hint', 'sparkles'], ['view', 'isolate', 'model.isolate', 'model.isolate.hint', 'eye'], ['view', 'drawings', 'model.drawings', 'model.drawings.tip', 'file-output'],

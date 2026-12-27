@@ -139,8 +139,8 @@
           await new Promise((r) => setTimeout(r, 50)); }
         if (cmd) ui.toast.show(cmd.off, { kind: 'info' });
       }
-      /** Rita with the tool of a command in hand. @param {string} id */
-      const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, tool: id.slice(TOOL.length) } }) : null; };
+      /** Rita with the tool of a command in hand, or the form of a new storey open. @param {string} id */
+      const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, ...(id.startsWith(TOOL) ? { tool: id.slice(TOOL.length) } : { tool: '', storey: true }) } }) : null; };
       /**
        * From looking to drawing (F649 b), as things stand; `command` is one of the view's commands, run there once the view has it,
        * and `keys` what the store asks for. @param {{command?: string, keys?: any}} [how]

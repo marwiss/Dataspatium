@@ -3,7 +3,7 @@
 /**
  * What people write in the command palette (P-3151, B-439), in the three languages, and the command that is to come first with a model
  * chosen: `|` between those that are as good, `+` where each is to be among the first four, a colon at the end for any command that begins so.
- * Empty: the app has nothing of the kind (radon).
+ * Revit's own files are not read, only IFC from it, which the words say; radon is asked about in the control plan's risks.
  */
 (function () {
   'use strict';
@@ -105,7 +105,7 @@
     ['revit', 'revit', 'Revit', 'source:file'],
     ['landxml', 'landxml', 'LandXML', 'source:file'],
     ['geopackage', 'geopackage', 'GeoPackage', 'source:file'],
-    ['radon', 'radon', 'Radon', ''],
+    ['radon', 'radon', 'Radon', 'control-plan'],
     ['export', 'export', 'Export', 'mode:exportera|export:data'],
     ['spara', 'save', 'speichern', 'export:data'],
     ['webbsida', 'web page', 'Webseite', 'share:publish'],

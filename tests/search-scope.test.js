@@ -97,7 +97,7 @@
           await i18n.loadLanguage(code); i18n.setLanguage(code, { persist: false }); await p.shell.palette.open();
           for (const row of WORDS) {
             write(row[i]); asked += 1; const got = p.shell.palette.current().map((/** @type {any} */ c) => c.id); const one = (/** @type {string} */ want, /** @type {string[]} */ ids) => ids.some((x) => want.split('|').some((w) => (w.endsWith(':') ? x.startsWith(w) : x === w)));
-            const want = row[3]; const ok = !want ? got.every((/** @type {string} */ x) => x === 'data:try') : state !== 'a model' ? got.length && got[0] !== 'data:try' : want.split('+').every((w) => one(w, got.slice(0, want.includes('+') ? 4 : 1)));
+            const want = row[3]; const ok = state !== 'a model' ? got.length && got[0] !== 'data:try' : want.split('+').every((w) => one(w, got.slice(0, want.includes('+') ? 4 : 1)));
             if (!ok) wrong.push(`${state} ${code} ${row[i]}: ${got.slice(0, 3).join(', ') || 'nothing'}`);
           }
           p.shell.palette.close();
@@ -114,12 +114,13 @@
     try {
       await until(() => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 'the model'); p.shell.store.set({ selectedId: id }); for (const m of ['kontrollera', 'analysera', 'exportera', 'dela', 'hantera']) await p.shell.loadMode(m);
       await run('check:rooms'); await until(() => p.shell.store.get().mode === 'kontrollera' && p.root.querySelector('[data-kontrollera-model] .dm-tree-current [data-check-open="rooms"]'), 'the check Rum chosen');
-      await run('check:clash'); await until(() => p.shell.store.get().openModelTool && p.shell.store.get().openModelTool.tool === 'clash' && center('dm-tabs, [data-clash], .dm-card'), 'the clashes');
+      await run('check:clash'); await until(() => p.shell.store.get().mode === 'kontrollera' && center('[data-clash-run]'), 'the clashes');
       await run('analysis:model:energy'); await until(() => p.shell.store.get().mode === 'analysera' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('model.tool.energy')), 'Energi');
       await run('export:format:model-ifczip'); await until(() => p.shell.store.get().mode === 'exportera' && Array.from(p.root.querySelectorAll('.dm-center dm-select')).some((x) => /** @type {any} */ (x).value === 'model-ifczip'), 'the format chosen');
       await run('share:share'); await until(() => p.shell.store.get().mode === 'dela' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('dela.tabs.share')), 'Delningsmeny');
       await run('dataset-page:log'); await until(() => p.shell.store.get().mode === 'hantera' && Array.from(p.root.querySelectorAll('.dm-center [role="tab"][aria-selected="true"]')).some((x) => /** @type {any} */ (x).textContent.trim() === t('datasets.log')), 'Historik');
       await run('model-head:data:schedule4d'); await until(() => p.shell.store.get().mode === 'bearbeta' && center('[data-schedule4d]'), 'Tidplan, from another mode', 40000);
+      await p.mode('hantera'); await run('model-storey:new'); await until(() => p.shell.store.get().mode === 'rita' && p.root.querySelector('[data-model-tools-storey-name]'), 'the form of a new storey, from Hantera', 40000);
       await run('hantera:flows'); await until(() => p.shell.store.get().mode === 'hantera' && p.shell.store.get().selectedId === '__flows', 'Flöden'); p.shell.store.set({ selectedId: id });
       await run('trash'); await until(() => { const e = document.activeElement; return e && e.closest('[data-node="trash"]') || p.root.querySelector('.dm-left [data-node="trash"]'); }, 'the trash in the tree');
       await run('setting:backup'); await until(() => { const c = center('[data-settings="backup"]'); return c && document.activeElement === c; }, 'the backup in view');
