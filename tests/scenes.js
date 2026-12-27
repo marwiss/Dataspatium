@@ -24,6 +24,7 @@
     const state = { scene: '', picture: null, step: '', errors: [], done: false };
     let go = () => {};
     /** The inspector as it stood in the wide window when the picture was asked for: narrow, the app itself makes it a sheet. @type {string|null} */ let wideRight = null;
+    /** The button whose menu was open when the picture was asked for. @type {HTMLElement|null} */ let menuOf = null;
     /** Thrown in a test taken as a scene after its last picture, so that it cleans up and ends there. */
     const ENOUGH = { message: 'the last picture is taken' };
     const say = (err) => String((err && err.message) || err).slice(0, 600);
@@ -50,7 +51,7 @@
     }
     /** Hands a state to the driver and waits until its pictures are taken. @param {string} label @param {{show?: string, before?: () => any, after?: () => any}} [o] after: when it has been brought into view */
     async function shot(label, o = {}) {
-      fill(); await wait(500); const shell = q('.dm-shell'); wideRight = shell && innerWidth >= 1100 ? (shell.getAttribute('data-right') === 'closed' ? 'closed' : 'open') : null;
+      fill(); await wait(500); const shell = q('.dm-shell'); menuOf = q('[aria-haspopup="menu"][aria-expanded="true"]'); wideRight = shell && innerWidth >= 1100 ? (shell.getAttribute('data-right') === 'closed' ? 'closed' : 'open') : null;
       await new Promise((resolve) => { go = () => { go = () => {}; state.picture = null; resolve(null); }; state.picture = Object.assign({ label }, { o }); });
     }
     /** Called by the driver after each change of size and theme. @param {string} theme */
@@ -59,6 +60,8 @@
       D.require('ui/theme').set(theme);
       await wait(700);
       try {
+        // A menu closes when the window is given another size, as it should: the one in the picture is opened again (P-3188).
+        if (menuOf && menuOf.isConnected && !q('.dm-menu')) { menuOf.click(); await wait(300); }
         if (o.before) await o.before();
         const at = o.show ? q(o.show) : null; const inside = !!at && !!at.closest('.dm-right'); const shell = q('.dm-shell');
         // Narrow, the inspector is a sheet over the view: open only when what is shown stands in it.
@@ -171,6 +174,8 @@
     /** @type {any[]} */
     const SCENES = [
       modes('lagen-tomma'), modes('lagen-modell', () => s.house()), modes('lagen-tabell', () => s.table()), modes('lagen-plan', () => s.plan()),
+      // The tasks measured by tests/task-cost.js, pictured before every step as a person meets it.
+      ...['summa', 'dorr', 'hus', 'excel', 'tillbaka', 'diagram', 'mangd', 'krock', 'version', 'ritning', 'satt', 'vagg', 'ratta', 'medel', 'medel1', 'koppla', 'karta', 'tomt', 'sok', 'visa', 'klimat', 'arende'].map((id) => ({ name: 'matt-' + id, async run() { const cost = D.require('tests/task-cost'); let n = 0; await cost.measure(cost.TASKS.find((/** @type {any} */ x) => x.id === id), { before: (/** @type {string} */ label) => shot(`${++n}-${label.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-')}`) }); } })),
       // A detailed plan as a website: what holds at a place, what changed, and the dialogs that make it.
       { name: 'dpwebb-sida', async run() {
         await D.ensure(['planweb', 'bearbeta'], () => null); const kit = D.require('tests/fixtures/plan-web-plan'); const web = D.require('docgen/plan-web'); const was = await web.gather((await kit.make('Kvarnen samråd')).id);
@@ -2409,6 +2414,11 @@
         const ds = await s.house(); await D.require('data/model-drawings').write(ds.id, { drawings: [{ kind: 'plan', storey: 'Plan 1' }, { kind: 'schedule' }] }); await s.mode('exportera', ds);
         const sel = await until(() => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-drawings-bonsai')), 'the formats'); sel.value = 'model-drawings-bonsai'; sel.dispatchEvent(new Event('change', { bubbles: true }));
         await until(() => q('[data-bonsai-note]'), 'the note'); await wait(800); await shot('valet');
+      } },
+      // P-3182: what a model with steps that wait says where it leaves the app, and where it is counted
+      { name: 'vantar', async run() {
+        const ds = await s.house(); const drafts = await D.ensure(['model'], () => D.require('data/model-drafts')); const own = drafts.count; drafts.count = async (/** @type {string} */ id) => (id === ds.id ? 2 : 0);
+        try { for (const id of ['exportera', 'dela', 'hantera', 'analysera', 'kontrollera']) { await s.mode(id, ds); await until(() => q('.dm-center [data-unapproved-note="2"]:not([hidden])'), 'the line in ' + id); await wait(600); await shot(id); } } finally { drafts.count = own; }
       } },
       // P-1515: the copies after the model views, before they are made and with what was told of one
       { name: 'modellvy', async run() {
