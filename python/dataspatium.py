@@ -981,6 +981,7 @@ def _ifc_libraries(given, folder):
 
 _SPF_HEADER_FIXED = [False]
 _SPF_LAZILY = [""]  # how the file opened last by _ifc_open_lazily was opened: "" row by row, else why it was read whole
+_SPF_OPENING = {}  # how long each part of that took, for the measurements
 _SPF_RECODED = [False]  # whether the file opened last had characters that were written otherwise for IfcOpenShell to read them
 
 
@@ -1040,25 +1041,36 @@ def _ifc_open(path):
     return ifcopenshell.open(path)
 
 
-def _ifc_open_lazily(path):
+def _ifc_open_lazily(path, known=False):
     """_ifc_open for a model that is to be changed, with each row's values read first when they are asked for: a third of the time and less than half
     of the memory (P-3199). The model goes on reading the file, which may be removed or replaced but never written over. IfcOpenShell would tell of a
     row it cannot read first when it comes to it, and takes the last of two rows with the same id where it otherwise takes the first. The app's
     worker therefore looks through every row first (engines/python/row-check: how many there are, below 0 when some characters must be written
-    otherwise, 0 when one is out of the ordinary), and a file that is not plainly sound is opened whole, as ever; so is every file outside the app."""
+    otherwise, 0 when one is out of the ordinary), and a file that is not plainly sound is opened whole, as ever; so is every file outside the app.
+    known: it notes then what _ifc_known is to say of the model too."""
     import ifcopenshell
     _ifc_spf_fix()
+    clock = [time.perf_counter()]
+
+    def lap(name):
+        clock.append(time.perf_counter())
+        _SPF_OPENING[name] = round(clock[-1] - clock[-2], 2)
+    _SPF_OPENING.clear()
     try:
         from js import dataspatiumRows
-        rows = int(dataspatiumRows(str(path)))
+        rows = int(dataspatiumRows(str(path), True) if known else dataspatiumRows(str(path)))
         _SPF_LAZILY[0] = "" if rows else "a row is out of the ordinary"
     except Exception as err:
         rows, _SPF_LAZILY[0] = 0, type(err).__name__
+    lap("rows")
     if rows:
         try:
             _SPF_RECODED[0] = False
             model = (ifcopenshell.open.as_it_is if rows > 0 else ifcopenshell.open)(path, lazy=True)
-            if len(model.entity_names()) == abs(rows):
+            lap("parse")
+            same = len(model.entity_names()) == abs(rows)
+            lap("count")
+            if same:
                 return model
             _SPF_LAZILY[0] = "%d rows, %d read" % (abs(rows), len(model.entity_names()))
         except Exception as err:  # opened whole, it says what is wrong
@@ -1471,7 +1483,33 @@ _ifc_open_kept = {}
 
 def _ifc_known(model, source):
     """What is known of the whole of a model that was just opened from source to be changed (the core's Known; P-3166), kept with it."""
-    return Known(model, path=None if _SPF_RECODED[0] else source)
+    return Known(model) if _SPF_RECODED[0] else Known(model, path=source, told=_ifc_roots(model, source))
+
+
+def _ifc_roots(model, source):
+    """What Known asks, of what the app's worker saw when it looked through the file (_ifc_open_lazily, engines/python/row-check), or None."""
+    try:
+        from js import dataspatiumRoots
+        names = None if _SPF_LAZILY[0] else dataspatiumRoots(str(source))
+        if names is None:
+            return None
+        schema = _ifc_schema(str(model.schema_identifier))
+        got = dataspatiumRoots(str(source), json.dumps([n for n in json.loads(names) if _ifc_is_rooted(schema, n)]))
+        if got is None:
+            return None
+        guids = array("Q")
+        guids.frombytes(got.guids.to_bytes())
+        sets = (model.by_id(int(i)) for i in got.lacking)
+        return {"count": int(got.rows), "guids": guids, "unowned": model.schema == "IFC2X3" and bool(got.unowned), "void": {r.id() for r in sets if r.RelatingPropertyDefinition is None}}
+    except Exception:  # outside the app; or whatever it is, the core reads it itself
+        return None
+
+
+def _ifc_is_rooted(schema, cls):
+    d = _ifc_declaration(schema, cls)
+    while d is not None and d.name() != "IfcRoot":
+        d = d.supertype()
+    return d is not None
 
 
 def _ifc_touched_rows(rows, touched):
@@ -1511,7 +1549,7 @@ def _ifc_carry_on():
         return False
     # What was found of the schema's rules before the change, for _ifc_rules_later: a run that was finished, or else the one that came furthest.
     before = max([kept["facts"].get(k) or {"ids": (), "at": 0, "broken": set(), "done": False} for k in ("rules", "ruled")], key=lambda x: (x["done"], x["at"]))
-    _ifc_open_kept.update(base=model, recoded=kept["recoded"], facts={"known": known, "ruled": before}, carried=again["token"], size=again["size"])
+    _ifc_open_kept.update(base=model, recoded=kept["recoded"], facts={"known": known, "ruled": before, "places": again.get("places")}, carried=again["token"], size=again["size"])
     return True
 
 
@@ -1979,7 +2017,7 @@ def _ifc_open_again():
     try:
         said = _SPF_RECODED[0]
         gc.collect()
-        base = _ifc_open_lazily(path)
+        base = _ifc_open_lazily(path, True)
         _ifc_open_kept.update(base=base, facts={"known": _ifc_known(base, path)})
         _SPF_RECODED[0] = said
     finally:
@@ -2130,13 +2168,14 @@ class _IfcRows:
     """The file of a changed model written as the file it was read from with only the rows the change touched written anew (P-2312): every
     other row keeps its place and its spelling to the byte, the new rows come last by their ids, and the header is the model's. write() tells
     whether it could; where it could not, `why` tells it and the caller writes the whole model. The rows are found by their ids in one pass
-    over the file, which is copied in the same pass; a file that is not one row for each instance that IfcOpenShell read (an instance it
-    left out, one in a comment, two on a line, rows broken so that a line begins with a reference) is not for it."""
+    over the file, or by its places (_IfcPlaces) when a change of it was written before; a file that is not one row for each instance that
+    IfcOpenShell read (an instance it left out, one in a comment, two on a line, rows broken so that a line begins with a reference) is not
+    for it."""
 
-    BLOCK = 1 << 23
+    BLOCK = 1 << 20
 
-    def __init__(self, model, touched, loose=None):
-        self.model, self.touched, self.loose = model, touched, loose
+    def __init__(self, model, touched, loose=None, places=None):
+        self.model, self.touched, self.loose, self.places = model, touched, loose, places
         self.why, self.scan, self.before, self.after = None, False, [], []  # the touched rows as they were and as they are
         self.splices = []  # what the file has got: (where in the file as it was, how many bytes went, what came), in the order of the file
         i = loose.find(1) if loose is not None else -1
@@ -2153,36 +2192,46 @@ class _IfcRows:
         except RuntimeError:
             return None
 
-    def write(self, source, path):
+    def write(self, source, path=None):
+        """The changed file at path; without it only `splices` tells what the file has got."""
         self.why = self.touched.whole
-        for self.scan in (False, True) if self.why is None else ():
-            self.before, self.after, self.splices = [], [], []
-            try:
-                with open(source, "rb") as whole, open(path, "wb") as out:
-                    self.why = self._copy(whole, out)
-            except (UnicodeError, ValueError) as exc:
-                self.why = "%s: %s" % (type(exc).__name__, exc)
+        if self.why is None and self.places is not None and not self._told(source, self._near):
+            self.places, self.why = None, None
+        for self.scan in (False, True) if self.why is None and self.places is None else ():
+            self._told(source, self._all)
             if self.why != "order":
                 break
+        if self.why is None and path is not None:
+            _ifc_splice(source, self.splices, path)
         return self.why is None
 
-    def _copy(self, whole, out):
+    def _told(self, source, find):
+        self.before, self.after, self.splices = [], [], []
+        try:
+            with open(source, "rb") as whole:
+                self.why = find(whole)
+        except (UnicodeError, ValueError) as exc:
+            self.why = "%s: %s" % (type(exc).__name__, exc)
+        return self.why is None
+
+    def _head(self, start, end):
         import ifcopenshell
         head = ifcopenshell.file(schema_version=self.model.schema_version)
         head.assign_header_from(self.model)
         head = head.to_string()
+        self.splices.append((0, start, head[:head.index("\nDATA;") + 6].encode("ascii").replace(b"\n", end)))
+
+    def _all(self, whole):
         data = whole.read(self.BLOCK)
         start = data.find(b"\nDATA;")
         if start < 0 or not data.startswith(b"ISO-10303-21") or data.count(b"\nDATA;") != 1:
             return "header"
         start += 6
         end = b"\r\n" if data[start:start + 2] == b"\r\n" else b"\n"
-        head = head[:head.index("\nDATA;") + 6].encode("ascii").replace(b"\n", end)
-        out.write(head)
-        self.splices.append((0, start, head))
+        self._head(start, end)
         data, at = data[start:], start
         ids = sorted(self.touched.old | self.touched.made)
-        want, rows, new = set(self.touched.old), 0, []
+        want, rows, blocks = set(self.touched.old), 0, []
         while True:
             more = whole.read(self.BLOCK)
             if more:
@@ -2195,58 +2244,80 @@ class _IfcRows:
                 block = data
             rows += block.count(b"\n#") + (block[:1] == b"#")
             begins, at = at, at + len(block)
-            ends = block.rfind(b"ENDSEC;")
-            if more or ids:
-                block = self._block(block, ids, want, begins)
-                if block is None:
-                    return "order"
+            span = self._span(block)
+            if span is not None:
+                blocks.append((begins, at, span[1], span[2]))
+            if ids and not self._block(block, ids, want, begins):
+                return "order"
             if not more:
                 break
-            out.writelines(block)
-        tail = b"".join(block) if isinstance(block, list) else block
-        last = tail.rfind(b"ENDSEC;")
-        if last < 0 or b"END-ISO-10303-21;" not in tail[last:]:
+        last = block.rfind(b"ENDSEC;")
+        if last < 0 or b"END-ISO-10303-21;" not in block[last:]:
             return "end"
         if rows != self.touched.count:
             return "rows"
         if want:
             return "order"
-        for i in ids:
-            row = self.row(i)
-            if row is not None:
-                new.append(row + end)
-                self.after.append(row)
-        out.write(tail[:last])
-        if new and not tail[:last].endswith(b"\n"):
-            new.insert(0, end)
-        out.writelines(new)
-        if new:
-            self.splices.append((begins + ends, 0, b"".join(new)))
-        out.write(tail[last:])
+        self._new(ids, begins + last, end, block[:last].endswith(b"\n"))
+        if all(a[3] < b[2] for a, b in zip(blocks, blocks[1:])):
+            self.places = _IfcPlaces(start, end, begins + last, block[:last].endswith(b"\n"), rows, blocks)
         return None
 
+    def _near(self, whole):
+        """The rows by the file's places: only the blocks that have a touched one are read."""
+        places, want = self.places, set(self.touched.old)
+        if places.rows != self.touched.count:
+            return "rows"
+        self._head(places.start, places.end)
+        ids, lows = sorted(want), [b[2] for b in places.blocks]
+        for k in sorted({bisect.bisect_right(lows, i) - 1 for i in ids}):
+            if k < 0:
+                return "order"
+            begins, ends = places.blocks[k][:2]
+            whole.seek(begins)
+            if not self._block(whole.read(ends - begins), ids, want, begins):
+                return "order"
+        if want:
+            return "order"
+        self._new(sorted(self.touched.made - self.touched.old), places.last, places.end, places.line)
+        return None
+
+    def _new(self, ids, last, end, line):
+        """The rows that the file did not have, before the end of its section."""
+        new = [row for row in map(self.row, ids) if row is not None]
+        self.after.extend(new)
+        if new:
+            self.splices.append((last, 0, (b"" if line else end) + b"".join(row + end for row in new)))
+
     def _block(self, block, ids, want, begins):
-        """The pieces of a block of whole rows, which begins there in the file, with the touched ones as they are now; the ids that were found leave `ids` and `want`."""
-        pieces, at, found = [], 0, set()
+        """What the touched rows in a block of whole rows, which begins there in the file, are now; the ids that were found leave `ids` and `want`.
+        False when a row is not where it should be."""
+        found = set()
         for i, k in self._places(block, ids):
             m = _IFC_INSTANCE.match(block, k)
             if not m or i in found:
-                return None
+                return False
             found.add(i)
             self.before.append(m.group())
             stop, row = m.end(), self.row(i)
-            pieces.append(block[at:k])
             if row is None:
                 stop += 2 if block[stop:stop + 2] == b"\r\n" else 1 if block[stop:stop + 1] == b"\n" else 0
             else:
                 self.after.append(row)
-                pieces.append(row)
             self.splices.append((begins + k, stop - k, row or b""))
-            at = stop
         if found:
             want -= found
             ids[:] = [i for i in ids if i not in found]
-        return pieces + [block[at:]]
+        return True
+
+    @staticmethod
+    def _span(block):
+        """(where a block's first row begins, its id, its last row's id), None without one."""
+        first = 0 if block[:1] == b"#" else block.find(b"\n#") + 1
+        if block[first:first + 1] != b"#":
+            return None
+        low, high = (int(re.compile(rb"#(\d+)").match(block, k).group(1)) for k in (first, max(first, block.rfind(b"\n#") + 1)))
+        return first, low, high
 
     def _places(self, block, ids):
         """(id, where its row begins) of the touched rows in a block, in the order of the file: looked for between the block's first id and its
@@ -2254,10 +2325,10 @@ class _IfcRows:
         if self.scan:
             asked = set(ids)
             return [(int(m.group(1)), m.start(1) - 1) for m in re.finditer(rb"^#(\d+)", block, re.M) if int(m.group(1)) in asked]
-        first = 0 if block[:1] == b"#" else block.find(b"\n#") + 1
-        if block[first:first + 1] != b"#":
+        span = self._span(block)
+        if span is None:
             return []
-        low, high = (int(re.compile(rb"#(\d+)").match(block, k).group(1)) for k in (first, max(first, block.rfind(b"\n#") + 1)))
+        first, low, high = span
         out, at = [], 0
         for i in ids[bisect.bisect_left(ids, low):bisect.bisect_right(ids, high)]:
             key = b"\n#%d" % i
@@ -2294,6 +2365,52 @@ def _ifc_has(model, i):
         return True
     except RuntimeError:
         return False
+
+
+class _IfcPlaces:
+    """Where the rows of a file stand (_IfcRows), kept with its open model (_ifc_open_kept): the end of its header, its line ends, where its
+    data ends and whether that is a line of its own, how many rows it has, and its blocks in the order of their ids, (begins, ends, its lowest id, its highest)."""
+
+    def __init__(self, start, end, last, line, rows, blocks):
+        self.start, self.end, self.last, self.line, self.rows, self.blocks = start, end, last, line, rows, blocks
+
+    def after(self, rows, count):
+        """The places of the file that a change gave: a block has moved by what came and went before it, and the new rows are in the last one."""
+        at, moved, i, blocks = [], 0, 0, []
+        splices = rows.splices
+        for begins, ends, low, high in self.blocks:
+            while i < len(splices) and splices[i][0] < begins:
+                moved += len(splices[i][2]) - splices[i][1]
+                i += 1
+            at.append((begins + moved, low, high))
+        size = sum(len(x[2]) - x[1] for x in splices)
+        last = self.last + size
+        for k, (begins, low, high) in enumerate(at):
+            blocks.append((begins, at[k + 1][0] if k + 1 < len(at) else last, low, high if k + 1 < len(at) else max([high, *rows.touched.made])))
+        return _IfcPlaces(self.start + len(splices[0][2]) - splices[0][1], self.end, last, self.line or splices[-1][0] == self.last, count, blocks)
+
+
+def _ifc_splice(source, splices, path):
+    """A file with splices (_IfcRows.splices) made in it, written to path."""
+    import shutil
+    with open(source, "rb") as whole, open(path, "wb") as out:
+        out.truncate(os.path.getsize(source) + sum(len(new) - gone for _, gone, new in splices))  # at once: a file that grows is copied over and over
+        at = 0
+        for begins, gone, new in splices:
+            while at < begins:
+                at += out.write(whole.read(min(begins - at, 1 << 23)))
+            out.write(new)
+            at = begins + gone
+            whole.seek(at)
+        shutil.copyfileobj(whole, out, 1 << 23)
+
+
+def _ifc_pieces(splices, path):
+    """The splices for the page, which puts the file together itself (engines/python readSpliced), at path: a line of JSON, [[where, how many bytes went,
+    how many came], ...], and then all that came."""
+    with open(path, "wb") as fh:
+        fh.write(json.dumps([(at, gone, len(new)) for at, gone, new in splices]).encode("ascii") + b"\n")
+        fh.writelines(new for _, _, new in splices)
 
 
 def _ifc_write_touched(model, touched, source, path, loose=None):
@@ -4721,8 +4838,9 @@ def _ifc_changeset_run(in_file, changeset_json, out_file, opts):
     if model is None:
         gc.collect()
         lap("read")
-        model = _ifc_open_lazily(source)
+        model = _ifc_open_lazily(source, bool(opts.get("keep")))
         lap("open")
+        times["opening"] = dict(_SPF_OPENING)
         if _SPF_LAZILY[0]:
             times["whole"] = _SPF_LAZILY[0]
     if opts.get("keep") and "known" not in facts:
@@ -4767,11 +4885,17 @@ def _ifc_changeset_run(in_file, changeset_json, out_file, opts):
     # Only the rows that the steps touched are written anew (P-2312); a file that cannot be is written whole. Both without what the steps left
     # loose in the model (defer; P-2125).
     touched.let_go()
-    rows = _IfcRows(model, touched, getattr(cs, "_loose", None))
-    if not rows.write(source, out_file):
+    rows = _IfcRows(model, touched, getattr(cs, "_loose", None), facts.get("places"))
+    pieces = {}  # with opts["pieces"] the page gets what came and went, and no file as large as the model is written here
+    if not rows.write(source, None if opts.get("pieces") else out_file):
         cs.write(out_file)
+    elif opts.get("pieces"):
+        _ifc_pieces(rows.splices, out_file)
+        pieces = {"pieces": source}
+    facts["places"] = rows.places if rows.why is None else None
     if rows.why is None and opts.get("keep") and given["changeset_id"] and not opts.get("libraries"):
-        again.update(rows=_ifc_touched_rows(rows, touched), size=os.path.getsize(out_file), token=os.urandom(16).hex())  # never another change's
+        again.update(rows=_ifc_touched_rows(rows, touched), size=os.path.getsize(source) + sum(len(new) - gone for _, gone, new in rows.splices), token=os.urandom(16).hex())  # never another change's
+        again["places"] = rows.places and rows.places.after(rows, rows.size())
     lap("write")
     shape = None
     if opts.get("shape"):
@@ -4785,7 +4909,7 @@ def _ifc_changeset_run(in_file, changeset_json, out_file, opts):
     if opts.get("first") and rows.why is None:
         try:
             yield {"times": dict(times), "file": file_name, "entities": rows.size(), "operations": len(ops), "created": cs.created, "changed": list(cs.changed.values()),
-                   "deleted": cs.deleted, "steps": cs.step_log, "notes": cs.notes, "shape": shape, "opened": opened}
+                   "deleted": cs.deleted, "steps": cs.step_log, "notes": cs.notes, "shape": shape, "opened": opened, **pieces}
         except GeneratorExit:
             if opts.get("keep") and touched.back() == "same":
                 _ifc_open_kept.update(key=kept_key, base=model, recoded=recoded, facts=facts)
@@ -4915,6 +5039,8 @@ def _ifc_changeset_run(in_file, changeset_json, out_file, opts):
     if express is not None:
         express["later"] = "token" in again and size <= EXPRESS_MAX_ENTITIES  # the whole file's rules are to be tried (_ifc_rules_later)
         extra["express"] = {k: v for k, v in express.items() if k != "findings"}
+    if not opts.get("first"):
+        extra.update(pieces)
     if ids is not None:
         extra["ids"] = ids
     if part is not None:
@@ -5092,7 +5218,7 @@ def _ifc_topology_open(in_file):
     if _ifc_open_kept.get("key") != key or _ifc_open_kept.get("base") is None:
         _ifc_let_go()
         gc.collect()
-        model = _ifc_open_lazily(source)
+        model = _ifc_open_lazily(source, True)
         _ifc_open_kept.update(key=key, base=model, recoded=_SPF_RECODED[0], facts={"known": _ifc_known(model, source)})
     return json.dumps({"key": list(key), "storeys": [s.id() for s in _ifc_open_kept["base"].by_type("IfcBuildingStorey")], "most": TOPOLOGY_MAX_WALLS})
 

@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '071bb1ddb38c70cf2f7b42d2cc3d7db450ea703c', sha256: '3a6a6b79b2d196732a5e18653f832566e57348ed705a4d6581fd56756eca614e', version: '1.172.0',
+      commit: '4e0118601f0edb129cf7f81a217e56a0502e003f', sha256: 'fd2d644260cdda1280ee83b3e6633f9fd0116d36203b7c752e392a1c73f8bdee', version: '1.172.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -629,7 +629,7 @@
       async runIfcChangeset(changes, bytes, options = {}) {
         this.again = null; const sized = bytes && bytes.ifc ? bytes.ifc.byteLength : 0;  // before the bytes are handed over
         return this.ifcJob(async () => {
-          const wheel = /** @type {Record<string, any>} */ ({}); const keep = options.keep === 'open' ? !!this.modelsOpen : !!options.keep;
+          const wheel = /** @type {Record<string, any>} */ ({ pieces: true }); const keep = options.keep === 'open' ? !!this.modelsOpen : !!options.keep;
           await this.dropBegun(); if (keep) await this.followed(bytes, wheel, options.sum || '');
           await this.give(MODEL, bytes);
           // Beside a large model the IDS checker is there before the model is opened: once Python's memory has passed 2 GB, Pyodide may leave a package out without a word (P-2087).
@@ -1294,7 +1294,8 @@
       }
 
       async takeIfc(path, info, cleanup) {
-        const out = await this.engine.readFile(path);
+        const { pieces } = info || {}; if (pieces) delete info.pieces;
+        const out = await (pieces ? this.engine.readSpliced(pieces, path) : this.engine.readFile(path));
         const log = this.streams.slice();
         for (const p of [path].concat(cleanup)) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
         return { bytes: out, info: info || {}, log };

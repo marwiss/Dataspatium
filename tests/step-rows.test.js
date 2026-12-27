@@ -21,9 +21,12 @@
 import dataspatium as _d, ifcopenshell as _i
 if not hasattr(_d._IfcRows, "plain"):
     _d._IfcRows.plain = _d._IfcRows.write
-    def _proof(self, source, path):
+    def _proof(self, source, path=None):
         if not self.plain(source, path):
             return False
+        if path is None:
+            path = source + ".gave.ifc"
+            _d._ifc_splice(source, self.splices, path)
         whole = path + ".whole.ifc"
         self.model.write(whole)
         said = lambda p: {i: f.by_id(i).to_string(True) for f in [_i.open(p)] for i in f.entity_names()}
@@ -204,6 +207,35 @@ print(json.dumps(out))`);
     assert.ok(got.length === 7 && got.every((/** @type {any[]} */ x) => x[1] === true && x[2] === true && x[5] === true), said);
     const found = Object.fromEntries(got.map((/** @type {any[]} */ x) => [x[0], [x[3] > 0, x[4]]])); assert.deepEqual([found.away, found.alone, found.door, found.twice[1], found.same, found.swap], [[true, 1], [true, 1], [true, 1], 2, [false, 1], [false, 1]], said);
     return said.trim().slice(0, 400);
+  }, 180000);
+
+  test('step rows: a file whose places are known is written by them, change after change, just as when it is looked through, and the page puts it together (P-3166)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const bridge = bridgeOf(); const { text } = house(); await bridge.writeFile('/data/prov/platser.ifc', new TextEncoder().encode(text));
+    const r = await bridge.run(`
+import json, os, random, ifcopenshell, dataspatium as d
+random.seed(7); P = "/data/prov/platser.ifc"; places, near, most = None, 0, d._IfcRows.BLOCK
+try:
+    d._IfcRows.BLOCK = 2000
+    for step in range(12):
+        m = d._ifc_open(P); t = d._IfcTouched(m); d._ifc_hold_ids(m, 0)
+        for _ in range(1 + step % 4):
+            kind = random.choice(("name", "new", "gone")); there = m.by_type("IfcCartesianPoint") if kind == "gone" else m.by_type("IfcElement")
+            if kind == "name": random.choice(there).Name = "x" * random.randint(1, 60)
+            elif kind == "new": m.create_entity("IfcBuildingElementProxy", ifcopenshell.guid.new(), Name="Ny")
+            else:
+                free = [p for p in there if not m.get_inverse(p)] or [m.create_entity("IfcCartesianPoint", (0.0, 1.0))]
+                m.remove(free[0])
+        t.let_go(); a = d._IfcRows(m, t); b = d._IfcRows(m, t, None, places); assert a.write(P, P + ".a"), a.why; assert b.write(P), b.why
+        assert (a.splices, a.before, a.after) == (b.splices, b.before, b.after), step
+        near += places is not None and b.places is places; places = b.places.after(b, b.size()); d._ifc_pieces(b.splices, P + ".p")
+        if step < 11: os.replace(P + ".a", P)
+finally:
+    d._IfcRows.BLOCK = most
+print(json.dumps([near, len(places.blocks)]))`);
+    const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(/\[11, \d+\]/.test(said), said);
+    const [whole, joined] = [await bridge.readFile('/data/prov/platser.ifc.a'), await bridge.engine.readSpliced('/data/prov/platser.ifc', '/data/prov/platser.ifc.p')];
+    assert.equal(textOf(joined), textOf(whole), 'the page\'s file'); return said.trim();
   }, 180000);
 
   test('step rows: the schema\'s rules find on what was written and what it names all that they find in the whole file, in a small model with the rules of the whole file too (P-2953, P-3166)', async (assert) => {
