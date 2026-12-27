@@ -6097,6 +6097,7 @@
     'bridge.err.unreachable': 'Bryggan svarar inte på {url}. Kontrollera att den är igång och att adressen stämmer.',
     'bridge.err.http': 'Bryggan svarade med fel {status}.',
     'bridge.err.fields': 'Ange både adress och token.',
+    'bridge.err.openway': 'Bryggan på {host} nås bara med https. Annars går token och databasens lösenord okrypterade över nätet. Med http godtas bara den här datorn (127.0.0.1).',
     'bridge.err.password': '{name} behöver lösenordet igen: öppna källan under Inhämta → Databas via bryggan och hämta tabellerna, uppdatera sedan.',
     'bridge.err.notaquery': 'Satsen gav inga rader att importera.',
     'bridge.err.noconvert': 'Bryggan har inget program som läser DWG. Starta den med --dwg-converter (-DwgConverter i PowerShell-bryggan).',

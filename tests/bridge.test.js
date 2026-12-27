@@ -70,6 +70,12 @@
       try { await bridge.connect('127.0.0.1:8731', 'fel'); } catch (e) { err = e; }
       assert.ok(err && err.status === 401 && err.message === t('bridge.err.token'), 'wrong token: ' + (err && err.message));
       assert.ok(!bridge.isConnected(), 'a failed connect leaves nothing behind');
+      const calls = srv.calls ? srv.calls.length : 0;
+      for (const far of ['192.168.1.20:8731', 'http://brygga.example', 'http://127.0.0.1.example', 'http://localhost.example:8731']) {
+        err = null; try { await bridge.connect(far, 'hemlig-token'); } catch (e) { err = e; }
+        assert.ok(err && err.message === t('bridge.err.openway', { host: far.replace('http://', '') }), 'http over the network is refused: ' + far + ': ' + (err && err.message));
+      }
+      assert.ok(!bridge.isConnected() && (srv.calls ? srv.calls.length : 0) === calls, 'the token was not sent there');
       const info = await bridge.connect('127.0.0.1:8731', 'hemlig-token');
       assert.equal(info.version, '2.3.0');
       assert.equal(bridge.connection().url, 'http://127.0.0.1:8731');
