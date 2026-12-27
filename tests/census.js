@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * What a view holds as it stands: every control with its area, the sections it lies in (those folded at first marked), its tip and choices, the
- * menus' entries, and how many words, cards and buttons are in sight. For the scenes karta-* (tests/census-scenes.js; P-3147).
+ * menus' entries, and how many words, cards and buttons are in sight, and how far every menu, list and panel is scrolled (P-3175). For the scenes karta-* (tests/census-scenes.js; P-3147).
  */
 (function () {
   'use strict';
@@ -42,11 +42,25 @@
       const seen = (s) => Array.from(document.querySelectorAll(s)).filter(inView);
       return { controls: by, n: cs.length, words: text(), cards: seen('.dm-card').length, cardsAll: Array.from(document.querySelectorAll('.dm-card')).filter(vis).length, primary: seen('.dm-shell [variant="primary"], .dm-shell .dm-btn[data-variant="primary"], .dm-shell .dm-btn-primary').map((e) => sq(e.innerText)), tables: seen('table, dm-table').length, scrolls: Array.from(document.querySelectorAll('.dm-center, .dm-center *, .dm-right *, .dm-left *')).filter((e) => vis(e) && e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => zone(e) + ' ' + (e.scrollHeight / e.clientHeight).toFixed(1) + '×').slice(0, 8), nocontrolname: cs.filter((e) => !nameOf(e)).length };
     }
+    /** A box that scrolls, or a menu: its height and the height of what it shows in pixels, how many of its entries are seen as it opens, and where each lies. @param {any} e @param {any[]} rows */
+    function roll(e, rows) {
+      const box = e.getBoundingClientRect(); const top = (/** @type {any} */ x) => Math.round(x.getBoundingClientRect().top - box.top + e.scrollTop);
+      return { full: e.scrollHeight, view: e.clientHeight, n: rows.length, seen: rows.filter((x) => top(x) + x.offsetHeight <= e.clientHeight + 1).length, at: rows.slice(0, 120).map((x) => [nameOf(x).slice(0, 50), top(x)]) };
+    }
+    /** Every panel and list that scrolls and every menu's button in sight, pressed once, at this width; under 1100 px the side panels are opened as sheets first. */
+    async function rolls() {
+      const out = { h: innerHeight, boxes: /** @type {any[]} */ ([]), menus: /** @type {any[]} */ ([]) }; const shell = document.querySelector('.dm-shell'); const done = new Set();
+      const take = () => { for (const e of document.querySelectorAll('.dm-left, .dm-left *, .dm-center, .dm-center *, .dm-right, .dm-right *, dialog[open], dialog[open] *')) if (!done.has(e) && vis(e) && e.scrollHeight > e.clientHeight + 8 && e.clientHeight > 60 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { done.add(e); out.boxes.push(Object.assign({ z: zone(e), c: String(e.className).slice(0, 60) }, roll(e, controls(e).filter(vis)))); } };
+      take();
+      if (shell && innerWidth < 1100) for (const side of ['left', 'right']) { const was = shell.getAttribute('data-' + side); if (was !== 'closed') continue; shell.setAttribute('data-' + side, 'sheet'); await wait(350); take(); shell.setAttribute('data-' + side, was); await wait(250); }
+      const seen = new Set(); for (const b of controls(document.body)) if (kindOf(b) === 'menyknapp' && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && inView(b)) { const n = nameOf(b); if (seen.has(n)) continue; seen.add(n); try { const m = await menu(b); if (m && m.roll) out.menus.push(Object.assign({ n, z: zone(b), find: m.find }, m.roll)); } catch (err) { out.menus.push({ n, error: String(err) }); } }
+      return out;
+    }
     async function menu(btn) {
       const had = document.querySelectorAll('dialog[open]').length; btn.click(); await wait(180); const asked = Array.from(document.querySelectorAll('dialog[open]')); if (asked.length > had) { const d = /** @type {any} */ (asked.pop()); const said = 'dialog: ' + sq(d.innerText).slice(0, 200); const no = d.querySelector('.dm-dialog-actions button'); if (no) no.click(); else d.close(); await wait(200); return said; } const m = Array.from(document.querySelectorAll('.dm-menu')).pop(); if (!m) { const id = btn.getAttribute('aria-controls'); const p = id && document.getElementById(id); const pop = (p && vis(p) && p) || Array.from(document.querySelectorAll('.dm-popover, .dm-tb-panel')).find(vis); const got = pop ? controls(pop).map((e) => kindOf(e) + ': ' + nameOf(e)) : null; const said = pop ? sq(pop.innerText).slice(0, 200) : ''; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); if (btn.getAttribute('aria-expanded') === 'true') btn.click(); await wait(60); return got ? { panel: got, said } : null; }
       const out = []; for (const x of m.children) { if (x.matches('.dm-menu-heading')) out.push('# ' + sq(x.textContent)); else if (x.matches('.dm-menu-item')) { const l = x.querySelector('.dm-menu-label'); out.push((x.getAttribute('aria-disabled') ? '(av) ' : '') + sq(l ? l.textContent : x.textContent)); } }
-      const find = !!m.querySelector('.dm-menu-find'); document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(60); const left = document.querySelector('.dm-menu'); if (left) left.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(40);
-      return { find, items: out };
+      const find = !!m.querySelector('.dm-menu-find'); const long = roll(m, Array.from(m.querySelectorAll('.dm-menu-item'))); document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(60); const left = document.querySelector('.dm-menu'); if (left) left.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(40);
+      return { find, items: out, roll: long };
     }
     async function take(o = {}) {
       const res = { at: location.hash, title: sq((document.querySelector('.dm-center h1, .dm-center h2') || {}).textContent), count: count() };
@@ -61,6 +75,6 @@
       for (const x of list) delete x.el; for (const [d, was] of first) { if (!was) d.open = false; delete d.dataset.census; }
       res.text = sq((document.querySelector('.dm-center') || {}).innerText).slice(0, 3000); res.right = sq((document.querySelector('.dm-right') || {}).innerText).slice(0, 800); res.list = list; return res;
     }
-    return { take, count, menu, wait, controls, nameOf, vis, kindOf, inView, sq };
+    return { take, count, rolls, menu, wait, controls, nameOf, vis, kindOf, inView, sq };
   });
 })();

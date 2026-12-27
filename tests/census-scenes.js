@@ -16,7 +16,7 @@
       const flush = async () => { if (!out.length) return; const data = JSON.stringify(out).replace(/</g, '\\u003c'); out = []; await s.page('data' + String(++part).padStart(2, '0'), `<!doctype html><meta charset="utf-8"><title>Karta</title><script type="application/json">${data}</script>`, 'true'); };
       const note = async (/** @type {string} */ label, /** @type {any} */ opt = {}) => {
         let got; try { got = Object.assign({ state: label }, await C.take(opt)); } catch (err) { got = { state: label, error: String(err) }; } out.push(got);
-        if (opt.pic) { const sizes = /** @type {any} */ ({}); got.sizes = sizes; await s.shot(slug(label), { before: () => { sizes[innerWidth] = sizes[innerWidth] || C.count(); } }); }
+        if (opt.pic) { const sizes = /** @type {any} */ ({}); got.sizes = sizes; await s.shot(slug(label), { before: async () => { if (sizes[innerWidth]) return; sizes[innerWidth] = C.count(); sizes[innerWidth].rolls = await C.rolls(); } }); }
         if (out.length >= 8) await flush();
       };
       const tryIt = async (/** @type {string} */ label, /** @type {() => Promise<any>} */ fn) => { try { await fn(); } catch (err) { out.push({ state: label, error: String((err && err.message) || err) }); } };
@@ -41,16 +41,16 @@
     }, o);
     const map = () => { const f = (/** @type {number} */ i) => ({ type: 'Feature', properties: { namn: 'Yta ' + i, area: 100 * i }, geometry: { type: 'Polygon', coordinates: [[[18 + i / 100, 59.3], [18.005 + i / 100, 59.3], [18.005 + i / 100, 59.305], [18 + i / 100, 59.305], [18 + i / 100, 59.3]]] } }); return s.file('ytor.geojson', JSON.stringify({ type: 'FeatureCollection', features: [1, 2, 3, 4].map(f) }), 'Ytor'); };
 
-    modes('tom', null, { widths: [390] }); modes('tabell', () => s.table(), { widths: [390] }); modes('modell', () => s.house(), { widths: [390] }); modes('plan', () => s.plan()); modes('ytor', map);
+    modes('tom', null, { widths: [390] }); modes('tabell', () => s.table(), { widths: [390] }); modes('modell', () => s.house(), { widths: [390] }); modes('plan', () => s.plan(), { widths: [390] }); modes('ytor', map, { widths: [390] });
     scene('inhamta', async (/** @type {any} */ t) => {
       await s.mode('inhamta'); const ids = all('.dm-left [data-source]').map((e) => e.getAttribute('data-source'));
       for (const id of ids) await t.tryIt(id, async () => { await D.shell.activate('inhamta'); const e = await s.until(() => q(`.dm-left [data-source="${id}"]`), id, 8000); e.click(); await wait(1500); await t.note('inhamta/' + id, { pic: true }); });
-    });
+    }, { widths: [390] });
     scene('hantera', async (/** @type {any} */ t) => {
       const table = await s.table(); await s.mode('hantera', table); await walk(t, 'hantera/tabell', { pic: true });
       const model = await s.house(); await s.mode('hantera', model); await wait(1500); await walk(t, 'hantera/modell');
       for (const id of ['__workspace', '__flows', '__library', '__saved', '__servers', '__trash']) await t.tryIt(id, async () => { store().set({ selectedId: id }); await wait(1800); await t.note('hantera/' + id, { pic: true }); await walk(t, 'hantera/' + id); });
-    });
+    }, { widths: [390] });
     scene('kontroller', async (/** @type {any} */ t) => {
       const ds = await s.house(); await s.mode('kontrollera', ds); await wait(2500); const ids = all('[data-check-open]').map((e) => e.getAttribute('data-check-open')); t.add({ state: 'kontroller/lista', ids });
       for (const id of ids) await t.tryIt(id, async () => { await s.until(() => D.require('tests/open-check').step(document, id), id, 8000); await wait(700); await t.note('kontroller/' + id, { menus: false, pic: id === ids[0] }); });
@@ -76,7 +76,7 @@
         for (const id of ids) await t.tryIt(id, async () => { const p = pick(); p.value = id; p.dispatchEvent(new Event('change', { bubbles: true })); await wait(800); await t.note('exportera/' + what + '/' + id, { menus: false }); });
         await walk(t, 'exportera/' + what, { pic: what === 'tabell' });
       }
-    });
+    }, { widths: [390] });
     scene('dela', async (/** @type {any} */ t) => { await s.mode('dela', await s.table()); await walk(t, 'dela/tabell', { pic: true }); await s.mode('dela', await s.house()); await wait(1200); await walk(t, 'dela/modell'); });
     scene('soka', async (/** @type {any} */ t) => { await s.mode('soka', await s.table()); await walk(t, 'soka/tabell', { pic: true }); });
     const WORDS = ['räkna ihop', 'medelvärde', 'summa', 'dubbletter', 'slå ihop', 'ta bort rad', 'filtrera', 'sortera', 'ny kolumn', 'byt namn', 'excel', 'pdf', 'skriva ut', 'ritning', 'plan', 'snitt', 'fasad', 'mäta', 'avstånd', 'area', 'rumsarea', 'bta', 'mängder', 'kostnad', 'klimat', 'energi', 'krock', 'jämför', 'ändringar', 'regler', 'bygglov', 'ids', 'ärende', 'bcf', 'karta', 'adress', 'koordinater', 'sweref', 'höjd', 'terräng', 'vägg', 'dörr', 'fönster', 'tak', 'trappa', 'golv', 'altan', 'rum', 'möbler', 'rör', 'kanal', 'el', 'våning', 'dölj', 'ångra', 'historik', 'säkerhetskopia', 'papperskorg', 'dela', 'mejla', 'telefon', 'språk', 'mörkt', 'textstorlek', 'hjälp', 'kurs', 'ai', 'fråga ai', 'server', 'logga in', 'python', 'sql', 'import', 'diagram', 'dashboard', 'rapport', 'mall', 'flöde', 'schema', 'tidplan', 'kalkyl', 'underhåll', 'loggbok', 'brand', 'ljud', 'sol', 'ventilation', 'armering', 'punktmoln', 'foto', 'dwg', 'dxf', 'revit', 'landxml', 'geopackage', 'radon', 'export', 'spara'];
@@ -106,7 +106,7 @@
     scene('kolumn', async (/** @type {any} */ t) => {
       await s.mode('bearbeta', await s.table()); await wait(900); const th = all('.dm-center [role="columnheader"], .dm-center th').filter(C.vis)[3]; th.click(); await wait(900); await t.note('bearbeta/kolumn', { pic: true });
       const cell = all('.dm-center td, .dm-center [role="gridcell"]').filter(C.vis)[4]; if (cell) { cell.click(); await wait(500); await t.note('bearbeta/ruta', { pic: true }); cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 500, clientY: 400 })); await wait(300); const m = q('.dm-menu'); t.add({ state: 'bearbeta/ruta/hogerklick', menu: m ? Array.from(m.querySelectorAll('.dm-menu-item')).map((x) => C.sq(x.textContent)) : null }); }
-    });
+    }, { widths: [390] });
     scene('mobil', async (/** @type {any} */ t) => {
       const box = document.createElement('div'); box.id = 'karta-mobil'; box.style.cssText = 'position:fixed;inset:0;background:var(--dm-bg);overflow:auto;z-index:9000'; document.body.append(box); await D.require('mobile/app').start(box, { hash: '' }); await wait(900); await t.note('mobil/start', { root: '#karta-mobil', pic: true }); t.add({ state: 'mobil/text', text: C.sq(box.innerText) });
     }, { widths: [390] });
