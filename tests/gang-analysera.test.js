@@ -92,4 +92,30 @@
     tables.graphTable = async (/** @type {any[]} */ ...x) => { const got = await real(...x); await waits; return got; };
     try { await g.press(t('graph.tool.degrees'), { inside: '.dm-center' }); await wait(200); await g.press(t('common.run'), { inside: '.dm-center' }); await wait(300); g.shell.store.set({ selectedId: two.id }); await wait(500); go(); await wait(600); assert.equal(g.seen('.dm-tool-result dm-table').length, 0, g.read('.dm-tool-result')); } finally { tables.graphTable = real; go(); }
   }), 60000);
+  test('analysera: the statistics say how many of the columns are chosen while not all are, and how many the answer covers, with the numbers of its table', (assert) => own(async (g, made) => {
+    const names = Array.from({ length: 8 }, (_x, i) => 'm' + (i + 1)); const a = await has(g, made, names.join(';') + '\n1;2;3;4;5;6;7;8\n2;3;4;5;6;7;8;9\n', 'm.csv', 'Åtta mått');
+    const stats = D.require('analysis/stats'); const real = stats.run; const f = D.require('ui/i18n').formatNumber; const cols = ['kolumn', 'n', 'saknas', 'medel', 'q1', 'median', 'q3'].map((name, i) => ({ name, type: i ? 'number' : 'text' }));
+    stats.run = async (/** @type {any} */ _tool, /** @type {any} */ params) => ({ code: '', lang: 'r', table: { columns: cols, rows: params.columns.map((/** @type {string} */ c) => (c === 'm1' ? [c, 64, 0, 21.140625, 13.5, 20, 28.75] : [c, 64, 0, 3.9375, 2, 4, 6])) }, values: {}, plots: [], output: '', datasets: [] });
+    try {
+      await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-columns-pick').length, 15000, 'the form'); const picked = () => g.read('[data-stats-picked]').trim(); assert.equal(picked(), t('stats.picked', { n: 6, all: 8 }));
+      const run = async () => { await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length, 10000, 'the answer; ' + g.read()); }; await run(); assert.equal(g.read('[data-stats-covers]').trim(), t('stats.covers', { n: 6, all: 8 }));
+      const says = g.read('.dm-stats-say'); assert.ok(says.includes(t('stats.say.describe', { column: 'm1', mean: f(21.1406), q1: f(13.5), q3: f(28.75) })) && says.includes(t('stats.say.describe', { column: 'm2', mean: f(3.9375), q1: '2', q3: '6' })), says);
+      for (const sw of g.seen('.dm-columns-pick dm-switch').filter((/** @type {any} */ x) => !x.checked)) { sw.checked = true; sw.dispatchEvent(new Event('change', { bubbles: true })); } assert.equal(picked(), '', 'all are chosen'); await run(); assert.equal(g.seen('[data-stats-covers]').length, 0, 'the answer covers all');
+    } finally { stats.run = real; }
+  }), 60000);
+  test('analysera: the heading of the model\'s tools names the model', (assert) => own(async (g, made) => {
+    const a = await has(g, made, D.require('tests/house-fixture').house().text, 'a.ifc', 'Namngivet hus', { format: 'model' }); await g.show(a, 'analysera'); await tab(g, 'model'); await waitFor(() => g.seen('.dm-center .dm-tool-result').length, 15000, 'the tools'); const badge = g.seen('.dm-center .dm-page-head h1 dm-badge')[0]; assert.ok(badge && badge.textContent.trim() === 'Namngivet hus', g.read('.dm-center .dm-page-head'));
+  }), 60000);
+  test('analysera: a notebook\'s bin and arrows stay on their row however narrow it is', (assert) => own(async (g, made) => {
+    const a = await has(g, made, ROOMS, 'a.csv', 'Smal bok'); const notebooks = D.require('analysis/notebooks'); const book = await notebooks.save(notebooks.create('Smal', a));
+    try {
+      g.shell.store.set({ openNotebookId: book.id }); await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-nb-cell').length === 3, 10000, 'the notebook'); const head = g.seen('.dm-center .dm-page-head')[0]; const heads = g.seen('.dm-nb-cell-head'); const middle = (/** @type {any} */ x) => { const r = x.getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
+      const wrong = /** @type {string[]} */ ([]);
+      for (let width = 460; width >= 300; width -= 4) {
+        head.style.width = width + 'px'; const own = Array.from(head.querySelectorAll('dm-button')).slice(-2); if (Math.abs(middle(own[0]) - middle(own[1])) > 2) wrong.push(`the notebook's bin at ${width}`);
+        for (const x of heads) { x.style.width = width - 26 + 'px'; const at = Array.from(x.querySelectorAll('dm-badge, dm-select, dm-button')).map(middle); if (Math.max(...at) - Math.min(...at) > 2) wrong.push(`cell ${heads.indexOf(x) + 1} at ${width}`); if (width >= 356 && (x.scrollWidth > x.clientWidth + 1 || x.querySelector('dm-select').getBoundingClientRect().width < 60)) wrong.push(`no room in cell ${heads.indexOf(x) + 1} at ${width}`); }
+      }
+      assert.deepEqual(wrong, []);
+    } finally { await notebooks.remove(book.id); }
+  }), 60000);
 })();
