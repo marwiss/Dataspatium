@@ -59,6 +59,9 @@
         dataspatiumGroundVoids().apply(bytes, dataspatiumGroundVoids().find(bytes));
         // It would draw the service space of an installation as its body (engines/ifc/clearances); IFClite does not.
         dataspatiumClearances().hide(bytes, dataspatiumClearances().find(bytes));
+        // It knows IFC 4.3 by every name but IFC4X3_TC1: one as long that it reads the same way takes its place in this copy.
+        var named = /FILE_SCHEMA\s*\(\s*\(\s*'IFC4X3_(?=TC1')/i.exec(String.fromCharCode.apply(null, bytes.subarray(0, 8192)));
+        if (named) bytes.set([82, 67, 52], named.index + named[0].length);
         var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: !!toOrigin });
         if (model < 0) throw new Error('web-ifc could not open the file');
         return model;

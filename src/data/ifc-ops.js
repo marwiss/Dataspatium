@@ -40,6 +40,9 @@
     }
     const fileNameOf = (meta, info) => String((info && info.file) || (meta.model && meta.model.file) || (meta.name + '.ifc'));
 
+    /** A trial's words, and that the file gets the approved name of IFC 4.3 when it had an earlier one (the wheel's `schema`). @param {string} text @param {any} info */
+    const andSchema = (text, info) => (Array.isArray(info.schema) ? text + ' ' + D.t('core.note.schema.named', { was: info.schema[0], now: info.schema[1] }) : text);
+
     /** Make the IFC written by Python the dataset's content. */
     async function take(ctx) {
       const job = ctx._ifc;
@@ -65,7 +68,7 @@
         const meta = await modelOf(ctx);
         const res = await (await bridge()).runIfcStep(String(p.code), await whole(ctx.engine), { name: meta.name, ask: ctx.ask });
         const info = res.info || {};
-        return { rows: Number(info.elements) || 0, log: res.log, note: D.t('op.ifc_python.preview', { elements: Number(info.elements) || 0, entities: Number(info.entities) || 0, kb: Math.round(res.bytes.byteLength / 1024) }) };
+        return { rows: Number(info.elements) || 0, log: res.log, note: andSchema(D.t('op.ifc_python.preview', { elements: Number(info.elements) || 0, entities: Number(info.entities) || 0, kb: Math.round(res.bytes.byteLength / 1024) }), info) };
       },
       toSQL: (p) => ['-- ' + D.t('op.ifc.code.note')].concat(ops.remark('-- ', p.code)),
       toR: (p) => ['# ' + D.t('op.ifc.code.note')].concat(ops.remark('# ', p.code)).join('\n'),
@@ -87,7 +90,7 @@
         if (!(await datasets.get(p.table))) throw new Error(D.t('op.err.ifc.notable'));
         const res = await (await bridge()).runIfcApply(await whole(ctx.engine), await datasets.exportBytes(p.table), String(p.key || 'guid'), { ask: ctx.ask });
         const info = res.info || {};
-        return { rows: Number(info.changed) || 0, log: res.log, note: D.t('op.ifc_apply_table.preview', { changed: Number(info.changed) || 0, rows: Number(info.rows) || 0 }) };
+        return { rows: Number(info.changed) || 0, log: res.log, note: andSchema(D.t('op.ifc_apply_table.preview', { changed: Number(info.changed) || 0, rows: Number(info.rows) || 0 }), info) };
       },
       toSQL: (p) => [ops.remark('-- ', D.t('op.ifc_apply_table.code', { table: p.table, key: p.key || 'guid' }))],
       toR: (p) => ops.remark('# ', D.t('op.ifc_apply_table.code', { table: p.table, key: p.key || 'guid' })),
