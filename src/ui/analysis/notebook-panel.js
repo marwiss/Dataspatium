@@ -58,8 +58,10 @@
             basic.button({ title: t('tip.nb.python'), label: t('nb.add.python'), icon: 'plus', onClick: () => addCell('python') }),
             basic.button({ title: t('tip.nb.sql'), label: t('nb.add.sql'), icon: 'plus', onClick: () => addCell('sql') }),
             basic.button({ label: t('nb.export'), title: t('tip.nb.export'), icon: 'file-output', onClick: exportDialog }),
-            basic.button({ label: t('nb.share'), title: t('tip.nb.share'), icon: 'upload', variant: 'ghost', onClick: shareJson }),
-            basic.button({ label: t('common.delete'), icon: 'trash-2', variant: 'ghost', 'icon-only': true, onClick: removeNb })));
+            // Together on a phone too: the bin never stands on a row of its own (P-3221).
+            h('div', { class: 'dm-nb-tools' },
+              basic.button({ label: t('nb.share'), title: t('tip.nb.share'), icon: 'upload', variant: 'ghost', onClick: shareJson }),
+              basic.button({ label: t('common.delete'), icon: 'trash-2', variant: 'ghost', 'icon-only': true, onClick: removeNb }))));
       }
 
       function renderCells() {
@@ -74,11 +76,11 @@
         typeSel.addEventListener('change', () => { syncSources(); c.type = typeSel.value; c.outputs = []; changed(true); renderCells(); });
         const outputEl = h('div', { class: 'dm-nb-output' }, outputNodes(c));
         const head = h('div', { class: 'dm-nb-cell-head' },
-          h('dm-badge', { text: String(index + 1) }), typeSel, h('span', { class: 'dm-grow' }),
+          h('dm-badge', { text: String(index + 1) }), typeSel, h('div', { class: 'dm-nb-tools' },
           c.type === 'markdown' ? null : basic.button({ title: t('tip.nb.run'), label: t('nb.run'), icon: 'play', size: 'sm', 'data-run': '', onClick: () => runOne(c) }),
           basic.button({ label: t('nb.cell.up'), icon: 'arrow-up', size: 'sm', variant: 'ghost', 'icon-only': true, disabled: index === 0, onClick: () => moveCell(index, -1) }),
           basic.button({ label: t('nb.cell.down'), icon: 'arrow-down', size: 'sm', variant: 'ghost', 'icon-only': true, disabled: index === nb.cells.length - 1, onClick: () => moveCell(index, 1) }),
-          basic.button({ label: t('nb.cell.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => deleteCell(index) }));
+          basic.button({ label: t('nb.cell.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => deleteCell(index) })));
         let editor; let preview = null;
         if (c.type === 'markdown') {
           editor = /** @type {any} */ (h('dm-input', { type: 'textarea', mono: true, rows: String(Math.min(16, Math.max(3, String(c.source || '').split('\n').length + 1))), 'aria-label': t('nb.cell.markdown'), placeholder: t('nb.cell.placeholder.markdown') }));

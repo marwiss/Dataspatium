@@ -783,8 +783,11 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 /* A cell is as high as its code, up to about twenty-five lines; two lines do not take a whole console. */
 .dm-nb-cell dm-code .CodeMirror { height: auto; min-height: 0; resize: none; }
 .dm-nb-cell dm-code .CodeMirror-scroll { max-height: 60vh; }
-.dm-nb-cell-head { display: flex; align-items: center; gap: var(--dm-s-2); flex-wrap: wrap; }
-.dm-nb-cell-head .dm-grow { flex: 1; }
+.dm-nb-cell-head { display: flex; align-items: center; gap: var(--dm-s-2); }
+/* One row however narrow: the choice of language gives way, never the buttons (P-3221). */
+.dm-nb-cell-head > dm-select { flex: 0 1 auto; }
+.dm-nb-tools { display: flex; flex: none; align-items: center; gap: var(--dm-s-1); }
+.dm-nb-cell-head > .dm-nb-tools { margin-left: auto; }
 .dm-nb-cell[data-running="true"] { opacity: 0.7; }
 .dm-nb-cell dm-code .CodeMirror { min-height: 72px; }
 .dm-nb-output { display: flex; flex-direction: column; gap: var(--dm-s-2); font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); }

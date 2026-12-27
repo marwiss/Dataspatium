@@ -113,7 +113,8 @@
 
       function center() {
         const checks = !!options.tools && options.tools.every((id) => CHECK_TOOLS.includes(id));
-        const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(checks ? 'list-checks' : 'ruler', 20), checks && selected() ? selected().name : t('model.tool.title')),
+        const ds = selected();
+        const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(checks ? 'list-checks' : 'ruler', 20), checks && ds ? ds.name : t('model.tool.title'), ' ', !checks && ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null),
           options.back ? h('div', { class: 'dm-toolbar' }, ui.button({ label: t('kontrollera.checks.back'), icon: 'chevron-left', variant: 'ghost', title: t('kontrollera.checks.back.hint'), 'data-model-checks-back': '', onClick: options.back })) : null);
         const tabs = /** @type {any} */ (h('dm-tabs', { 'data-model-analysis-tools': '' }));
         const list = toolsFor(selected());

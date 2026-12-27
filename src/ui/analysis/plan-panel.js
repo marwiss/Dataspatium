@@ -27,7 +27,8 @@
       const selected = () => { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; };
       const usable = (ds) => !!ds && ds.kind === 'plan';
       function center() {
-        const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('layers', 20), t('plan.tool.title')));
+        const ds = selected();
+        const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('layers', 20), t('plan.tool.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
         const tabs = /** @type {any} */ (h('dm-tabs'));
         const list = toolsFor(selected());
         if (!list.includes(s.tool)) s.tool = 'summary';
