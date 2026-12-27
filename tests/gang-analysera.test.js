@@ -63,7 +63,7 @@
     const a = await has(g, made, ROOMS, 'a.csv', 'Ändras'); const stats = D.require('analysis/stats'); const real = stats.run; stats.run = async (/** @type {any} */ _tool, /** @type {any} */ params) => ({ code: '', lang: 'r', table: { columns: [{ name: 'kolumn', type: 'text' }, { name: 'n', type: 'integer' }, { name: 'medel', type: 'number' }], rows: params.columns.map((/** @type {string} */ c) => [c, 6, 7]) }, values: {}, plots: [], output: '', datasets: [] });
     try {
       await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-columns-pick').length, 15000, 'the form'); await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length, 10000, 'the answer; ' + g.read()); await g.mode('bearbeta'); await wait(300); await g.mode('analysera'); await wait(500); assert.ok(g.seen('.dm-stats-say').length, 'kept while nothing was changed');
-      await g.mode('bearbeta'); await D.require('data/recipes').apply(a.id, 'sql', { statement: 'alter table data add column volym real' }); await g.mode('analysera'); await waitFor(() => g.read('.dm-columns-pick').includes('volym'), 10000, 'the new column; ' + g.read('.dm-columns-pick')); assert.equal(g.seen('.dm-stats-say').length, 0, 'the answer of before');
+      await g.mode('bearbeta'); await D.require('data/recipes').apply(a.id, 'add_column', { name: 'volym', type: 'number', expression: 'area * hojd' }); await g.mode('analysera'); await waitFor(() => g.read('.dm-columns-pick').includes('volym'), 10000, 'the new column'); assert.equal(g.seen('.dm-stats-say').length, 0, 'the answer of before');
     } finally { stats.run = real; }
   }), 60000);
   test('analysera: what is typed in a notebook is saved when it is left at once, and what R said is there when one comes back', (assert) => own(async (g, made) => {
@@ -71,7 +71,7 @@
     bridge.start = async () => {}; bridge.run = async () => ({ ms: 1, entries: [{ kind: 'stdout', text: 'svar 42\n' }] });
     try {
       g.shell.store.set({ openNotebookId: book.id }); await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-nb').length, 10000, 'the notebook; ' + g.read()); await g.press(t('nb.add.sql'), { inside: '.dm-center .dm-page-head dm-button' }); await wait(900);
-      const ed = await code(g, 'select 7'); assert.ok(ed, 'the cell'); await g.mode('bearbeta'); await waitFor(async () => ((await notebooks.get(book.id)).cells.slice(-1)[0] || {}).source === 'select 7', 5000, 'what was typed, saved');
+      const ed = await waitFor(() => { const x = g.seen('.dm-nb-cell[data-type="sql"] dm-code').pop(); return x && x.cm ? x : null; }, 10000, 'the cell'); ed.cm.replaceSelection('select 7'); await g.mode('bearbeta'); await waitFor(async () => ((await notebooks.get(book.id)).cells.slice(-1)[0] || {}).source === 'select 7', 5000, 'what was typed, saved');
       await g.mode('analysera'); await tab(g, 'r'); await code(g, 'x'); await g.press(t('analysera.run'), { inside: '.dm-center .dm-page-head dm-button' }); await waitFor(() => g.read('.dm-console').includes('svar 42'), 10000, g.read('.dm-console')); await g.mode('bearbeta'); await wait(300); await g.mode('analysera'); await wait(500); assert.ok(g.read('.dm-console').includes('svar 42'), g.read('.dm-center').slice(0, 300));
     } finally { [bridge.run, bridge.start] = real; await notebooks.remove(book.id); }
   }), 60000);

@@ -126,7 +126,8 @@
           if (!changed.includes('datasets') && !changed.includes('selectedId')) return;
           // Another kind's own tool has nothing to do for the dataset now chosen: that one's own takes over, also from a tab chosen by hand.
           const now = changed.includes('selectedId') ? selectedDataset() : null;
-          if (now && (KIND_TABS[tab] || tab === 'cypher') && !servesKind(tab, now)) {
+          // Geo measures what has places: a document, a building model or a graph chosen from there has its own tool instead.
+          if (now && (KIND_TABS[tab] || tab === 'cypher' || (tab === 'geo' && ['text', 'model', 'graph'].includes(kinds.ownTab(now)))) && !servesKind(tab, now)) {
             const own = kinds.ownTab(now); tab = tier.shows('tab:' + own) ? own : 'stats'; userChose = false;
             renderCenter(); renderLeft(); renderRight(); checkGeo(); return;
           }

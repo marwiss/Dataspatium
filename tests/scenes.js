@@ -510,7 +510,7 @@
       } },
       // B-433: Analysera as it is met with a table, a test's form, SQL with an answer, Regex, a notebook, and a model's tools.
       { name: 'gang-analysera', widths: [390], async run() {
-        const ds = await s.table(); const model = await s.house(); await s.mode('analysera', ds); await until(() => q('.dm-columns-pick'), 'the form'); await shot('statistik'); { const x = all('.dm-center dm-tabs button').find((y) => y.textContent.trim() === D.t('stats.tool.test')); if (x) x.click(); } await wait(500); await shot('test');
+        const ds = await s.table(); const model = await s.house(); await s.mode('analysera', ds); await until(() => q('.dm-stats-result'), 'the form'); await wait(900); await shot('statistik'); { const x = all('.dm-center dm-tabs button').find((y) => y.textContent.trim() === D.t('stats.tool.test')); if (x) x.click(); } await wait(500); await shot('test');
         const go = async (id) => { const b = all('.dm-center dm-tabs button').find((x) => x.textContent.trim() === D.t('analysera.tabs.' + id)); if (b) { b.click(); await wait(900); } }; await go('sql'); const ed = await until(() => { const x = q('.dm-center dm-code'); return x && x.cm ? x : null; }, 'the editor'); ed.value = 'select * from data limit 20'; press('.dm-center .dm-page-head dm-button'); await wait(1200); await shot('sql'); await go('regex'); await shot('regex'); await go('notebook'); await shot('anteckningsbok');
         await s.mode('analysera', model); await wait(2500); await shot('modell');
       } },
