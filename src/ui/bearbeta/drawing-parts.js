@@ -15,6 +15,23 @@
   D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops', 'data/drawing-set', 'data/page-storeys', 'data/drawing-halves', 'ui/bearbeta/scale-note'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue, set, pages, halves, scaleNote) => {
     const { h, t, i18n, replace } = base; const { MEASURES, existingOf } = finds;
     const say = (key, params) => t('model.plan.parts.' + key, params);
+    /**
+     * A scanned sheet in small with a frame and a number at each drawing proposed; a press on one takes it. The list beside it does the same from the keyboard.
+     * @param {any[]} items the lines read @param {any[]} drawings @param {string} label @param {(i: number) => void} onPick
+     */
+    function sheetMap(items, drawings, label, onPick) {
+      const NS = 'http://www.w3.org/2000/svg'; const make = (name, attrs) => { const x = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, String(v)); return x; };
+      const lines = items.filter((x) => x.pts && x.pts.length > 1); const all = drawings.flatMap((x) => [x.box.slice(0, 2), x.box.slice(2)]).concat(lines.flatMap((x) => x.pts)); const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const p of all) for (const i of [0, 1]) { box[i] = Math.min(box[i], p[i]); box[i + 2] = Math.max(box[i + 2], p[i]); }
+      const WIDTH = 640; const k = WIDTH / Math.max(box[2] - box[0], (box[3] - box[1]) * 1.5, 1e-9); const at = (p) => [(p[0] - box[0]) * k, (box[3] - p[1]) * k];
+      const svg = make('svg', { viewBox: `-4 -4 ${(box[2] - box[0]) * k + 8} ${(box[3] - box[1]) * k + 8}`, class: 'dm-sketch dm-sheet-map', preserveAspectRatio: 'xMinYMin meet', role: 'img', 'aria-label': label, 'data-plan-parts-map': '' });
+      svg.append(make('path', { d: lines.map((x) => 'M' + x.pts.map((p) => at(p).map((v) => v.toFixed(1)).join(' ')).join('L')).join('') }));
+      const marks = drawings.map((x, i) => {
+        const [x1, y1] = at([x.box[0], x.box[3]]); const [x2, y2] = at([x.box[2], x.box[1]]); const g = make('g', { class: 'dm-sheet-map-one', 'data-plan-parts-map-drawing': i }); const n = make('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }); n.textContent = String(i + 1);
+        g.append(make('rect', { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }), n); g.addEventListener('click', () => onPick(i)); svg.append(g); return g;
+      });
+      return { node: svg, show: (/** @type {number} */ chosen) => marks.forEach((g, i) => g.classList.toggle('is-chosen', i === chosen)) };
+    }
     /** How near (pixels) a click takes a line or a find. */
     const REACH = 8;
     /** How many finds of a kind are listed before Visa alla. */
@@ -177,7 +194,7 @@
         const drawMeasures = () => {
           const from = propose(c); replace(heightsNow, pick, s.seen.length ? heights : pick && s.heightsOf !== o.item.dataset ? h('p', { class: 'dm-help dm-small', 'data-plan-parts-heights-none': '', text: say('heights.none') }) : null, from.map((text) => h('p', { class: 'dm-help dm-small', text })));
           const roles = rolesOf(c);
-          none.textContent = roles.size ? '' : say('none');
+          none.textContent = roles.size ? '' : say('none'); none.hidden = roles.size > 0; heightsNow.hidden = !heightsNow.childNodes.length;
           replace(measures, Object.entries(MEASURES).filter(([, m]) => m.roles.some((r) => roles.has(r))).map(([k]) => field(k, c.measures[k], (v) => { c.measures[k] = v; c.typed[k] = true; })));
         };
         drawSource(); drawMeasures();
@@ -205,16 +222,18 @@
         const drawings = s.summary.drawings || []; const proposed = apart.isGuess(drawings) ? apart.likely(drawings, c.storey) : -1; const where = h('p', { class: 'dm-help dm-small', role: 'status', 'data-plan-parts-drawing-text': '' });
         const which = /** @type {any} */ (basic.select(say('drawing'), [{ value: '', label: say('drawing.all') }].concat(drawings.map((x, i) => ({ value: String(i), label: [x.name || say('drawing.n', { n: i + 1 }), i === proposed ? say('drawing.proposed') : ''].filter(Boolean).join(', ') }))), '',
           (v) => { c.drawing = v === '' ? -1 : Number(v); c.typed = Object.assign({}, c.typed, { drawing: c.storey }); tellWhich(); }, { title: say('drawing.tip'), 'data-plan-parts-drawing': '' }));
+        // A scanned sheet's drawings may have no title read: where each one lies is seen, and the one pressed is taken.
+        const map = s.from === 'scan' && drawings.length ? sheetMap(s.source.items || [], drawings, say('drawing.map'), (i) => { which.value = String(i); which.dispatchEvent(new Event('change', { bubbles: true })); }) : null;
         const tellWhich = () => {
           const d = drawings[c.drawing]; const side = (k) => metres((d.box[k + 2] - d.box[k]) * tr().factor);
-          which.value = d ? String(c.drawing) : '';
+          which.value = d ? String(c.drawing) : ''; if (map) map.show(c.drawing);
           where.textContent = !d && apart.isGuess(drawings) ? apart.told(drawings, c.storey) + ' ' + say('drawing.guess') : !d ? say('drawing.all.help') : !d.offset ? say('drawing.stays', { x: side(0), y: side(1) }) : lying() !== c.drawing ? say('drawing.moves') : say('drawing.lies');
         };
         if (drawings.length) tellWhich();
         const body = h('div', { class: 'dm-stack', 'data-plan-parts-dialog': '' },
           h('p', { class: 'dm-help dm-small', text: say(s.from === 'pdf' ? 'help.pdf' : s.from === 'scan' ? 'help.scan' : 'help') }),
           scaleRow,
-          drawings.length ? h('div', { class: 'dm-stack-sm' }, which, where) : null,
+          drawings.length ? h('div', { class: 'dm-stack-sm' }, which, map && map.node, where) : null,
           s.summary.cut ? h('p', { class: 'dm-error dm-small', text: say('cut') }) : null,
           h('div', { class: 'dm-row-wrap dm-parts-measures' },
             basic.select(say('from'), ['layers', 'lines'].map((v) => ({ value: v, label: say('from.' + v) })), c.from, (v) => { c.from = v; drawSource(); drawMeasures(); }, { title: say('from.tip'), 'data-plan-parts-from': '' }),

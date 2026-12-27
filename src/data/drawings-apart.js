@@ -248,7 +248,7 @@
     /** A proposed split in words, for the person who takes one of them: how many, their names, how sure it is and what makes it less so. @param {any[]} drawings @param {string} storey */
     function told(drawings, storey) {
       const say = (key, params) => D.t('drawing.sheet.' + key, params); const { sure, why, turn } = drawings[0].guess; const at = likely(drawings, storey);
-      return say('proposed', { n: drawings.length, list: drawings.map((x, i) => (i + 1) + ' ' + (x.name || say('unnamed'))).join('; '), sure: say('sure.' + sure), why: why.length ? ' (' + why.map((w) => say('why.' + w, { n: D.require('ui/i18n').formatNumber(Math.abs(turn)) })).join(', ') + ')' : '' }) + (at < 0 ? '' : ' ' + say('likely', { n: at + 1, name: storey }));
+      return say(drawings.some((x) => x.name) ? 'proposed' : 'proposed.bare', { n: drawings.length, list: drawings.map((x, i) => (i + 1) + ' ' + (x.name || say('unnamed'))).join('; '), sure: say('sure.' + sure), why: why.length ? ' (' + why.map((w) => say('why.' + w, { n: D.require('ui/i18n').formatNumber(Math.abs(turn)) })).join(', ') + ')' : '' }) + (at < 0 ? '' : ' ' + say('likely', { n: at + 1, name: storey }));
     }
     /**
      * The drawing to begin with for a storey: the plan that has its name, else the first plan where the file has drawings of other kinds
