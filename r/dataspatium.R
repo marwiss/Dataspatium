@@ -24,6 +24,7 @@
     find.many = "Flera datamängder matchar \"%s\": %s",
     find.missing = "Hittar ingen datamängd som heter \"%s\". Kör dm_list() för att se vad som finns.",
     read.notmirrored = "Datamängden \"%s\" är inte speglad till R ännu. Prova igen om en stund.",
+    read.waiting = "Steg i Rita som inte är godkända och inte finns med här: %d.",
     write.df = "dm_write() behöver en data.frame.",
     write.nocols = "Datamängden saknar kolumner.",
     write.sent = "Datamängden \"%s\" skickas till appen (%d rader, %d kolumner).",
@@ -42,6 +43,7 @@
     find.many = "Several datasets match \"%s\": %s",
     find.missing = "No dataset called \"%s\" was found. Run dm_list() to see what exists.",
     read.notmirrored = "The dataset \"%s\" has not been mirrored to R yet. Try again in a moment.",
+    read.waiting = "Steps in Draw that are not approved and not in this: %d.",
     write.df = "dm_write() needs a data.frame.",
     write.nocols = "The dataset has no columns.",
     write.sent = "The dataset \"%s\" is being sent to the app (%d rows, %d columns).",
@@ -81,6 +83,7 @@ dm_index <- function() {
   if (is.null(idx$folder)) idx$folder <- ""
   idx$rowCount <- as.integer(idx$rowCount)
   idx$columnCount <- as.integer(idx$columnCount)
+  idx$waiting <- if (is.null(idx$waiting)) 0L else as.integer(idx$waiting)
   idx
 }
 
@@ -210,6 +213,13 @@ dm_find <- function(x) {
   stop(.dm_msg("find.missing", x), call. = FALSE)
 }
 
+# Says when a model has steps in Rita that are not approved: they are not in what is read (P-3182).
+.dm_say_waiting <- function(id) {
+  idx <- dm_index()
+  n <- idx$waiting[idx$id == id]
+  if (length(n) == 1 && !is.na(n) && n > 0) message(.dm_msg("read.waiting", n))
+}
+
 .dm_connect <- function(file) {
   con <- DBI::dbConnect(RSQLite::SQLite(), file)
   con
@@ -224,6 +234,7 @@ dm_read <- function(x, columns = NULL, where = NULL, n = Inf) {
   id <- dm_find(x)
   file <- file.path(.dataspatium$data_dir, paste0(id, ".sqlite"))
   if (!file.exists(file)) stop(.dm_msg("read.notmirrored", x), call. = FALSE)
+  .dm_say_waiting(id)
   .dm_read_file(file, columns = columns, where = where, n = n, id = id)
 }
 
@@ -661,6 +672,7 @@ dm_read_nodes <- function(x) .dm_expand_json(dm_read(x), "egenskaper")
   con <- .dm_connect(file)
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   if (!table %in% DBI::dbListTables(con)) stop("not an IFC model", call. = FALSE)
+  .dm_say_waiting(id)
   DBI::dbGetQuery(con, paste0("select * from ", table))
 }
 dm_read_properties <- function(x) .dm_read_model_table(x, "_properties")

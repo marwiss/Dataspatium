@@ -131,7 +131,7 @@
             const own = kinds.ownTab(now); tab = tier.shows('tab:' + own) ? own : 'stats'; userChose = false;
             renderCenter(); renderLeft(); renderRight(); checkGeo(); return;
           }
-          renderLeft();
+          renderLeft(); waits();
           checkGeo();
           if (tabsEl) tabsEl.tabs = tabList();
           if (tab === 'sql') { updateSqlHead(); if (changed.includes('selectedId')) renderRight(); }
@@ -350,6 +350,12 @@
         newScript(lang);
       }
 
+      /** The line about the chosen model's steps that are not approved, in place of the one before. @type {HTMLElement|null} */ let waitsEl = null;
+      function waits() {
+        const next = D.require('ui/share/unapproved-note').create(ctx, selectedDataset(), undefined, { answer: true }) || h('div', { hidden: true });
+        if (waitsEl && waitsEl.isConnected) waitsEl.replaceWith(next);
+        return (waitsEl = next);
+      }
       // ---- centre: tabs plus the active console ----
       function renderCenter() {
         if (!slots) return;
@@ -367,7 +373,8 @@
         });
         if (tab !== 'notebook' && nbView) { notebook = nbView.notebook; nbView.destroy(); nbView = null; }
         const view = CONSOLE[tab] ? renderConsole(tab) : tab === 'sql' ? renderSql() : tab === 'regex' ? regexPanel().center() : KIND_TAB_IDS.includes(tab) ? kindPanel().center() : renderNotebook();
-        replace(slots.center, tabs, view.head, view.body); // the tabs first: the heads differ in height, and the row must not move from tool to tool (L45)
+        // The tabs first: the heads differ in height, and the row must not move from tool to tool (L45). What is counted leaves out the steps in Rita that are not approved (P-3182).
+        replace(slots.center, tabs, waits(), view.head, view.body);
       }
 
       /** The R and Python consoles: editor, run/stop/save/clear/restart, output with plots. */

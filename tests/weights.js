@@ -498,6 +498,7 @@
     'federation.test.js': 2.9,
     'delete-contents.test.js': 1.1,
     'model-drafts.test.js': 1.9,
+    'unapproved-note.test.js': 8.0,
     'sample-sets.test.js': 0.2,
     'federation-table.test.js': 0.4,
     'federation-graph.test.js': 0.4,

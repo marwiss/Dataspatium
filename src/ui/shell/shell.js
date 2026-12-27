@@ -886,6 +886,9 @@
             const { blob } = await workspace.backup();
             files.download(blob, t('datasets.backup.file', { stamp: i18n.formatDateTime(new Date()).replace(/[: ]/g, '-') }));
             this.log(t('datasets.backup.done'), 'ok');
+            const models = this.store.get().datasets.filter((d) => d.kind === 'model');
+            const without = models.length ? await D.ensure(['model'], () => D.require('ui/share/unapproved-note').words(models)) : '';
+            if (without) { this.log(without, 'warn'); this.toast(without, { kind: 'warn', timeout: 12000 }); }
           } catch (err) { this.log(String((err && err.message) || err), 'error'); overlays.toast.show(t('common.error') + ': ' + ((err && err.message) || err), { kind: 'error' }); }
         }
 

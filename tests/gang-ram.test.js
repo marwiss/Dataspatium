@@ -68,7 +68,7 @@
   }, 60000);
 
   test('frame: the key of an AI service never goes to another address than the one it was given for', async (assert) => {
-    const providers = await D.ensure(['ai-tools'], () => D.require('ai/providers')); const http = D.require('api/http'); const real = http.request; const sent = /** @type {any[]} */ ([]);
+    const providers = await D.ensure(['ai-tools'], () => D.require('ai/providers')); const http = D.require('api/http'); const real = http.request; const sent = /** @type {any[]} */ ([]); const consent = D.require('platform/consent'); const asked = consent.require; consent.require = async () => {};
     http.request = async (/** @type {any} */ req) => { sent.push(req); return { ok: true, status: 200, text: '{"data":[{"id":"m"}]}', headers: {} }; }; const KEY = 'prov-nyckel-ram'; const keyed = () => sent.some((r) => JSON.stringify(r).includes(KEY));
     const p = await providers.save({ id: 'ai-prov-ram', kind: 'openai', name: 'Prov', baseUrl: 'https://en.exempel.invalid/v1', model: 'm' });
     try {
@@ -76,7 +76,8 @@
       const moved = Object.assign({}, p, { baseUrl: 'https://annan.exempel.invalid/v1' }); await providers.testKey(moved).catch(() => {}); await providers.fetchModels(moved).catch(() => {}); assert.ok(!keyed(), 'the form with another address sent it there');
       await providers.save(Object.assign({}, p, { baseUrl: 'https://en.exempel.invalid/v2' })); assert.ok(providers.hasKey(p.id), 'another path of the same host keeps it');
       await providers.save(moved); assert.ok(!providers.hasKey(p.id), 'saved with another address it still has the key');
-    } finally { http.request = real; await providers.remove(p.id); }
+      providers.setKey(p.id, KEY); sent.length = 0; await providers.chat(p, { messages: [{ role: 'user', content: 'x' }], stream: false }).catch(() => {}); assert.ok(!keyed(), 'a panel that knows the old address sent the new key there');
+    } finally { http.request = real; consent.require = asked; await providers.remove(p.id); }
     return 'ok';
   }, 60000);
 
