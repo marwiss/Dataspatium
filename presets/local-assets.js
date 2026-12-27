@@ -3,9 +3,9 @@ Dataspatium.assets.addEntries({
  "r/dataspatium.R": {
   "file": "r/dataspatium.R.js",
   "encoding": "text",
-  "size": 70062,
+  "size": 70368,
   "library": "dataspatium",
-  "fileSize": 73176
+  "fileSize": 73495
  },
  "python/dataspatium.py": {
   "file": "python/dataspatium.py.js",

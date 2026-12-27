@@ -987,10 +987,15 @@ dm_sql <- function(df, expression, type = "boolean") {
   ifelse(own %in% c("", zone) | is.na(time), x, format(time + seconds(zone) - seconds(own), "%Y-%m-%d %H:%M:%S", tz = "UTC"))
 }
 # Times written with zones as the same instants in one of them, as the app reads a column: UTC when all are, else the first offset.
-dm_one_zone <- function(x) {
+# The column's description says which, in the words of `says`, where {zone} stands for it.
+dm_one_zone <- function(x, says = NULL) {
   if (.dm_type_of(x) != "text") return(x)
   zones <- setdiff(.dm_zone(as.character(x)), c("", NA))
-  if (length(zones)) .dm_in_zone(as.character(x), c(setdiff(zones, "UTC"), "UTC")[1]) else x
+  if (!length(zones)) return(x)
+  zone <- c(setdiff(zones, "UTC"), "UTC")[1]
+  out <- dm_keep(.dm_in_zone(as.character(x), zone), x)
+  if (!is.null(says)) attr(out, "description") <- paste(c(attr(out, "description", exact = TRUE), sub("{zone}", zone, says, fixed = TRUE)), collapse = " ")
+  out
 }
 
 # A column as another type: text, number, integer, date, datetime or boolean. What the type cannot hold becomes NA.

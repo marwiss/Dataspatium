@@ -162,8 +162,9 @@
       toSQL: (p) => [`ALTER TABLE data ADD COLUMN "__tmp" ${types.sqlType(p.type)};`, `UPDATE data SET "__tmp" = ${conversionExpr(p.column, p.type, p)};`, `ALTER TABLE data DROP COLUMN ${q(p.column)};`, `ALTER TABLE data RENAME COLUMN "__tmp" TO ${q(p.column)};`],
       toR(p) {
         const more = (p.type === 'number' || p.type === 'integer') && p.decimal && p.decimal !== 'auto' ? `, decimal = ${rstr(p.decimal)}` : (p.type === 'date' || p.type === 'datetime') && p.dateFormat ? `, pattern = ${rstr(p.dateFormat)}` : '';
-        const x = p.type === 'datetime' && !p.dateFormat ? `dm_one_zone(${rdf(p.column)})` : rdf(p.column);
-        return `${rdf(p.column)} <- ${rkept(`dm_as(${x}, ${rstr(p.type)}${more})`, p.column)}`;
+        // The zone is said in the column's description first, which the next line keeps, as the app says it.
+        const zoned = p.type === 'datetime' && !p.dateFormat ? `${rdf(p.column)} <- dm_one_zone(${rdf(p.column)}, ${rstr(D.t('import.zone.column', { zone: '{zone}' }))})\n` : '';
+        return `${zoned}${rdf(p.column)} <- ${rkept(`dm_as(${rdf(p.column)}, ${rstr(p.type)}${more})`, p.column)}`;
       },
     });
 
