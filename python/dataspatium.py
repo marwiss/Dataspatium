@@ -1033,6 +1033,40 @@ def _ifc_spf_ascii(data):
     return re.sub(rb"[\x80-\xff]+", coded, _ifc_spf_pairs(data))
 
 
+# IFC 4.3 under the names it had before the one that is approved, IFC4X3_ADD2: IfcOpenShell has that one alone and refuses the others, and
+# Revit's export for one writes IFC4X3. The drafts (IFC4X3_RC1 to RC4) have other classes and are not read as it.
+_IFC_NAMED = re.compile(rb"(FILE_SCHEMA\s*\(\s*\(\s*')(IFC4X3(?:_TC1|_ADD1)?)('\s*\))", re.I)
+# The rows that these earlier editions write in a way that IFC4X3_ADD2 has not (its schema compared with theirs): a map conversion with
+# three scales, a kerb's Mountable, the order of an interference's values, a geographic system's one unit, the type of what is assigned, and
+# values of enumerations that got other names.
+_IFC_EARLIER = re.compile(
+    rb"=\s*(?:IFCMAPCONVERSION\s*\((?:[^,()]*,){9}[^,()]*\)"
+    rb"|IFC(?:KERB(?:TYPE)?|RELINTERFERESELEMENTS)\s*\([^;]*,\s*\.[TFU]\.\s*\)\s*;"
+    rb"|IFCGEOGRAPHICCRS\s*\((?:[^,()']*(?:'(?:[^']|'')*')?[^,()']*,){4}[^,()]*\)"
+    rb"|IFCRELASSIGNS\w+\s*\([^;]*?\)\s*,\s*\.\w+\."
+    rb"|IFCDOORTYPE\s*\([^;]*\.(?:DOUBLE_PANEL_\w+|REVOLVING_HORIZONTAL)\."
+    rb"|IFCANNOTATION\s*\([^;]*\.(?:ASBUILT\w+|ASSUMED\w+|WIDTHEVENT|SUPERELEVATIONEVENT|NON_PHYSICAL_SIGNAL)\."
+    rb"|IFCRAILWAYPART\s*\([^;]*\.(?:SUPERSTRUCTURE|TRACKSTRUCTURE(?:PART)?|LINESIDESTRUCTURE(?:PART)?|(?:TURNOUT|PLAINTRACK|DILATATION)SUPERSTRUCTURE)\."
+    rb"|IFCBUILDINGSYSTEM\s*\([^;]*\.(?:REINFORCING|PRESTRESSING|EROSIONPREVENTION)\.)", re.I)
+
+
+def _ifc_spf_name(data):
+    """(the file's own name of its schema, where its value begins, where it ends) when it is IFC 4.3 under an earlier name (_IFC_NAMED), else None."""
+    end = data.find(b"DATA;", 0, 1 << 20)
+    m = _IFC_NAMED.search(data, 0, end if end >= 0 else 1 << 16)
+    return m and (m[2].decode("ascii"), m.start(2), m.end(2))
+
+
+def _ifc_schema_changed(source, path):
+    """[the name of the schema in source, the one in path] when a change gave the file another (_ifc_spf_named), else None."""
+    def name(p):
+        with open(p, "rb") as fh:
+            m = re.search(rb"FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'", fh.read(1 << 16))
+        return m[1].decode("ascii", "replace") if m else ""
+    was, now = name(source), name(path)
+    return [was, now] if was and now and was.upper() != now.upper() else None
+
+
 def _ifc_open(path):
     """Open an IFC file with what _ifc_spf_fix puts right."""
     import ifcopenshell
@@ -1052,6 +1086,9 @@ def _ifc_open_lazily(path):
         from js import dataspatiumRows
         rows = int(dataspatiumRows(str(path)))
         _SPF_LAZILY[0] = "" if rows else "a row is out of the ordinary"
+        with open(path, "rb") as fh:
+            if rows > 0 and _ifc_spf_name(fh.read(1 << 16)):
+                rows = -rows  # the schema's name is written otherwise for IfcOpenShell to know it (_ifc_spf_named)
     except Exception as err:
         rows, _SPF_LAZILY[0] = 0, type(err).__name__
     if rows:
@@ -1102,10 +1139,22 @@ def _ifc_spf_twice(path):
             kept = text[max(cut, 0):]
 
 
+def _ifc_spf_named(data):
+    """(the file's bytes with its schema named as IfcOpenShell knows it, its own name or None, whether it keeps that) for IFC 4.3 under an earlier
+    name (_IFC_NAMED); the same bytes for any other. The name the standard has for IFC 4.3 since it was approved, IFC4X3_ADD2, is what the
+    changed file then says, as buildingSMART and IfcOpenShell ask for, and the report tells it (_ifc_schema_changed). A file with a row that
+    only the earlier edition writes so (_IFC_EARLIER) would not be what that name says: it keeps its own."""
+    named = _ifc_spf_name(data)
+    if not named:
+        return data, None, False
+    name, at, end = named
+    return data[:at] + b"IFC4X3_ADD2" + data[end:], name, bool(_IFC_EARLIER.search(data, end))
+
+
 def _ifc_spf_fix():
     """Wraps ifcopenshell.file's write and to_string once per session so that every file the app or a person's code writes has a
     header that can be read again (_ifc_spf_header), and its open and from_string so that every character of a file is read
-    (_ifc_spf_ascii); an ifcZIP or ifcXML is left as it is. Called where the app opens or makes a model, and at load when
+    (_ifc_spf_ascii) and IFC 4.3 under an earlier name is known (_ifc_spf_named); an ifcZIP or ifcXML is left as it is. Called where the app opens or makes a model, and at load when
     IfcOpenShell is there already."""
     if _SPF_HEADER_FIXED[0]:
         return
@@ -1134,24 +1183,36 @@ def _ifc_spf_fix():
     def fixed_from_string(text, *args, **kwargs):
         if isinstance(text, str) and (not text.isascii() or ("\\X2\\" in text and re.search(_IFC_SPF_PAIR.decode("ascii"), text))):
             text = _ifc_spf_ascii(text.encode("utf-8", "surrogateescape")).decode("ascii")
-        return from_string(text, *args, **kwargs)
+        own, keep = None, False
+        if isinstance(text, str) and _ifc_spf_name(text[:1 << 16].encode("utf-8", "replace")):
+            data, own, keep = _ifc_spf_named(text.encode("utf-8", "surrogateescape"))
+            text = data.decode("utf-8", "surrogateescape")
+        return own_name(from_string(text, *args, **kwargs), own, keep)
+
+    def own_name(model, own, keep):
+        if own:
+            model.own_schema_name = own
+        if keep:
+            model.header.file_schema.schema_identifiers = (own,)
+        return model
 
     def fixed_open(path, *args, **kwargs):
-        plain = None
+        plain, own, keep = None, None, False
         try:
             with open(path, "rb") as fh:
                 data = fh.read() if b"ISO-10303-21" in fh.read(1 << 10) and not fh.seek(0) else b""
             ready = _ifc_spf_ascii(data)
+            _SPF_RECODED[0] = ready is not data
+            ready, own, keep = _ifc_spf_named(ready)
             if ready is not data:
                 plain = str(path) + ".ascii.ifc"
                 with open(plain, "wb") as fh:
                     fh.write(ready)
-            _SPF_RECODED[0] = plain is not None
             data = ready = None  # the text is let go before the model takes its place (P-2040)
         except (OSError, TypeError):
             plain = None  # not a path of this file system: IfcOpenShell says what is wrong
         try:
-            return opened(plain or path, *args, **kwargs)
+            return own_name(opened(plain or path, *args, **kwargs), own, keep)
         except Exception as err:
             try:
                 twice = _ifc_spf_twice(plain or path)
@@ -2000,6 +2061,7 @@ class _IfcRows:
         import ifcopenshell
         head = ifcopenshell.file(schema_version=self.model.schema_version)
         head.assign_header_from(self.model)
+        head.header.file_schema.schema_identifiers = self.model.header.file_schema.schema_identifiers  # the file's own name of it (_ifc_spf_named)
         head = head.to_string()
         data = whole.read(self.BLOCK)
         start = data.find(b"\nDATA;")
@@ -3067,7 +3129,7 @@ def _ifc_step(code, in_file, out_file, name=""):
     rows = _ifc_write_touched(out, touched, source, out_file)
     if rows.why is None and rows.size() != entities:
         out.write(out_file)  # the code went past what IfcOpenShell tells of
-    return json.dumps({"elements": len(out.by_type("IfcElement")), "entities": entities, "file": file_name, "name": name})
+    return json.dumps({"elements": len(out.by_type("IfcElement")), "entities": entities, "file": file_name, "name": name, "schema": _ifc_schema_changed(source, out_file)})
 
 
 def _ifc_apply(in_file, table_file, key, out_file):
@@ -3081,7 +3143,7 @@ def _ifc_apply(in_file, table_file, key, out_file):
     _ifc_keep_guard(model)
     _app_header(model, file_name)
     _ifc_write_touched(model, touched, source, out_file)
-    return json.dumps({"changed": changed, "rows": int(len(df)), "file": file_name})
+    return json.dumps({"changed": changed, "rows": int(len(df)), "file": file_name, "schema": _ifc_schema_changed(source, out_file)})
 
 
 class _ChangeSet(_CoreChangeSet):
@@ -4552,6 +4614,9 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     if rows.why is None and opts.get("keep") and given["changeset_id"] and not opts.get("libraries"):
         again.update(rows=_ifc_touched_rows(rows, touched), size=os.path.getsize(out_file), token=os.urandom(16).hex())  # never another change's
     lap("write")
+    renamed = _ifc_schema_changed(source, out_file)
+    if renamed:
+        cs.notes.append("the file says %s, which IFC 4.3 was called before it was approved as %s; the changed file says that" % tuple(renamed))
     # Only what the steps can have altered is tried, where the core takes a part: what it leaves is as in
     # the base, whose own faults do not count.
     partly = "ids" in inspect.signature(cs.findings).parameters
@@ -5650,6 +5715,8 @@ def _ifc_scrub(in_file, options_file, out_file):
     if choice("text"):
         done["text"] = _scrub_text(model, choice("text"), opts.get("matches") or [], salt)
     _ifc_keep_guard(model)
+    if getattr(model, "own_schema_name", None):
+        model.header.file_schema.schema_identifiers = (model.own_schema_name,)  # a copy that differs in the personal data alone
     model.write(out_file)
     return json.dumps({"file": file_name, "changed": done, "elements": len(model.by_type("IfcElement")), "entities": sum(1 for _ in model), "standIns": made["ids"]}, ensure_ascii=False)
 

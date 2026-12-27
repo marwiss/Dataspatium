@@ -265,5 +265,34 @@ print(json.dumps(out))`);
     assert.equal(said, t('model.err.twice', { id: '#' + point }));
     return said;
   }, 180000);
+  test('step rows: IFC 4.3 under its earlier names (IFC4X3, IFC4X3_TC1, IFC4X3_ADD1) is shown by both engines, changed, saved as IFC4X3_ADD2 with a word about it, and compared; a file that only the earlier edition writes so keeps its name, and a draft is refused in words', async (assert) => {
+    const { t } = D.require('ui/i18n'); const words = D.require('ai/core-words'); const engine = D.require('engines/ifc'); const sizes = D.require('data/model-size'); const { text, ids } = house(); const now = 'IFC4X3_ADD2';
+    const as = (/** @type {string} */ name) => text.replace("(('IFC4'))", `(('${name}'))`); const schemaOf = (/** @type {string} */ x) => (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(x) || [])[1]; const early = ['IFC4X3', 'IFC4X3_TC1', 'IFC4X3_ADD1'];
+    assert.equal(schemaOf(as(now)), now, 'the fixture is given the name');
+    const drawn = []; for (const name of [now].concat(early)) for (const one of ['ifclite', 'web-ifc']) drawn.push(`${one}: ${(await engine.meshes(new TextEncoder().encode(as(name)), { engine: one })).elements}`);
+    engine.release(); assert.deepEqual(drawn, [0, 1, 2, 3].flatMap(() => drawn.slice(0, 2)), 'as many elements under every name'); assert.ok(!/: 0$/.test(drawn[0]) && !/: 0$/.test(drawn[1]), drawn.join(', '));
+    const said = t('core.note.schema.named', { was: 'IFC4X3', now }); assert.equal(words.noteOf(`the file says IFC4X3, which IFC 4.3 was called before it was approved as ${now}; the changed file says that`), said);
+    const draft = t('model.err.schema', { name: 'IFC4X3_RC4' }); assert.equal(sizes.told(new Error('SchemaError: Unsupported schema: IFC4X3_RC4')).message, draft);
+    if (!await ready()) return 'the engines and the words alone: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const datasets = D.require('data/datasets'); const rail = ids['Racke 1'];
+    const steps = [{ tool: 'set_attributes', items: [{ id: rail, description: 'Prov' }] }]; const noted = (/** @type {any} */ r) => (r.notes || []).map(words.noteOf).filter((/** @type {string} */ n) => n && n.includes(now));
+    const rows = (/** @type {string} */ x) => new Map(rowsOf(x).map((r) => [idOf(r), r]));
+    for (const name of early) {
+      const given = as(name); const id = await read(given, name); const seen = await ops.previewChangeset(id, steps); assert.equal(seen.report.errors, 0, name); assert.ok(seen.report.wrote.rows > 0, `${name} by rows: ${JSON.stringify(seen.report.wrote)}`);
+      assert.equal(schemaOf(textOf(seen.bytes)), now, name); assert.deepEqual(noted(seen.report), [t('core.note.schema.named', { was: name, now })], name + ': said');
+      const after = rows(textOf(seen.bytes)); assert.ok([...rows(given)].filter(([i, r]) => after.get(i) !== r).length < 6, name + ': the other rows are the file\'s own'); ops.forgetPreview();
+      if (name !== 'IFC4X3') continue;
+      const run = await recipes.preview(id, 'ifc_python', { code: `def step(model):\n    model.by_id(${rail}).Name = "Kodat"\n    return model` }).catch((/** @type {any} */ err) => ({ note: String(err) })); assert.ok(String(run.note).includes(said), 'a Python step says it too: ' + run.note);
+      const older = await read(given, 'före'); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps) }); assert.equal(schemaOf(textOf((await model.original(id)).bytes)), now, 'saved'); assert.equal((await datasets.get(id)).model.schema, now);
+      const next = await ops.previewChangeset(id, [{ tool: 'set_attributes', items: [{ id: rail, description: 'Igen' }] }]); assert.deepEqual(noted(next.report), [], 'said once'); ops.forgetPreview();
+      const diff = await D.require('data/model-diff').diff(id, { datasetId: older }); assert.deepEqual([diff.onlyHere.length, diff.onlyThere.length, diff.changed.length], [0, 0, 1], 'compared with the file as it was: the railing alone');
+      await recipes.undo(id); assert.equal(textOf((await model.original(id)).bytes), given, 'undone to the byte, its own name with it');
+    }
+    // Three scales in a map conversion, as SierraSoft and RailComplete write them, have no place in IFC4X3_ADD2.
+    const old = as('IFC4X3').replace('\nENDSEC;\nEND-ISO', "\n#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#" + /#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT/.exec(text)[1] + ',#990001,1.,2.,3.,1.,0.,1.,$,$);\nENDSEC;\nEND-ISO');
+    const kept = await ops.previewChangeset(await read(old, 'tidigare form'), steps); assert.equal(schemaOf(textOf(kept.bytes)), 'IFC4X3', 'its own name'); assert.ok(kept.report.wrote.rows > 0 && textOf(kept.bytes).includes(',1.,2.,3.,1.,0.,1.,$,$);')); assert.deepEqual(noted(kept.report), []); ops.forgetPreview();
+    let no = ''; const rc = await read(as('IFC4X3_RC4'), 'utkast'); try { await ops.previewChangeset(rc, steps); } catch (err) { no = String((err && err.message) || err); } assert.equal(no, draft);
+    return drawn.slice(0, 2).join(', ');
+  }, 600000);
   test('step rows: cleanup', async () => { for (const id of created) await D.require('data/datasets').remove(id).catch(() => {}); if (D.require('data/python-bridge').bridge.engine) await bridgeOf().run('import dataspatium as _d\nif hasattr(_d._IfcRows, "plain"):\n    _d._IfcRows.write = _d._IfcRows.plain\n    del _d._IfcRows.plain').catch(() => {}); return 'ok'; });
 })();
