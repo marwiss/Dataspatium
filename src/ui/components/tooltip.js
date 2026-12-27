@@ -19,6 +19,8 @@
     const { h } = base;
     const HOVER_DELAY = 400;
     const PRESS_DELAY = 500;
+    /** The narrowest a tip is made to lie beside its menu, in px. */
+    const NARROWEST = 120;
     /** How often (ms) a shown tip looks where its element is. */
     const FOLLOW_EVERY = 150;
     /** How long (ms) after Tab, or the scroll it led to, an element that was out of view is looked for again. */
@@ -101,6 +103,22 @@
     /** Whether the element's own menu or panel is open: its items say what the tip says, and the tip would lie over them. @param {Element} target */
     const menuOpen = (target) => { const own = '[aria-haspopup][aria-expanded="true"]'; return target.matches(own) || !!target.querySelector(own); };
 
+    /**
+     * Where a tip lies that has no room outside its menu: over or under its item, or level with it in the column beside, where it covers the least of the
+     * other items; never over the item itself or the search field while there is a place that does not. @param {Element} target @param {Element} menu @param {DOMRect} tr
+     */
+    function leastOver(target, menu, tr, margin, gap) {
+      const r = target.getBoundingClientRect(); const m = menu.getBoundingClientRect(); const field = menu.querySelector('.dm-menu-find');
+      const others = Array.from(menu.querySelectorAll('.dm-menu-item, button')).filter((x) => x !== target && x.getClientRects().length).map((x) => x.getBoundingClientRect());
+      const over = (x, y, b) => Math.max(0, Math.min(x + tr.width, b.right, m.right) - Math.max(x, b.left, m.left)) * Math.max(0, Math.min(y + tr.height, b.bottom, m.bottom) - Math.max(y, b.top, m.top));
+      const most = window.innerWidth - margin - tr.width; const across = (x) => Math.max(margin, Math.min(most, x)); let best = null;
+      for (const [x, y] of [[across(m.left), r.top - tr.height - gap], [across(m.left), r.bottom + gap], [across(m.right - tr.width), r.top - tr.height - gap], [across(m.right - tr.width), r.bottom + gap], [across(r.right + gap), r.top], [across(r.left - gap - tr.width), r.top]]) {
+        const bad = y < margin || y + tr.height > window.innerHeight - margin || over(x, y, r) > 0 || !!field && over(x, y, field.getBoundingClientRect()) > 0;
+        const cost = (bad ? 1e9 : 0) + others.reduce((sum, b) => sum + over(x, y, b), 0); if (!best || cost < best.cost) best = { left: x, top: y, cost };
+      }
+      return best;
+    }
+
     /** Show the tooltip for an element now (if it has text and is seen). */
     function show(target) {
       const text = textFor(target);
@@ -111,9 +129,9 @@
       const host = /** @type {HTMLElement} */ (target.closest('dialog') || document.body);
       if (tip.parentElement !== host) host.appendChild(tip);
       tip.hidden = false;
-      tip.style.left = '0px'; tip.style.top = '0px';
+      tip.style.left = '0px'; tip.style.top = '0px'; tip.style.maxWidth = '';
       const r = target.getBoundingClientRect();
-      const tr = tip.getBoundingClientRect();
+      let tr = tip.getBoundingClientRect();
       const margin = 8;
       const gap = 6;
       let left = r.left + r.width / 2 - tr.width / 2;
@@ -124,18 +142,20 @@
       const box = !target.closest('button') && target.closest('.dm-step-edit');
       if (box) { const over = box.getBoundingClientRect().top - tr.height - gap; if (over >= margin) top = over; }
       // An item of a menu or of a button's panel: beside it, level with the item (to the right, or to the left where there is no room), never over the
-      // items under it; where neither side has room, under the menu or over it, and with a menu as high as the window beside the item itself.
+      // items under it; where neither side has room, under the menu or over it; with a menu as high as the window beside it all the same,
+      // narrower, and only where that would be too narrow to read over the menu's other items (P-3196).
       const menu = target.closest('.dm-menu, .dm-popover');
       if (menu) {
         const m = menu.getBoundingClientRect();
         const inside = (y) => Math.max(margin, Math.min(window.innerHeight - margin - tr.height, y));
-        if (m.right + gap + tr.width <= window.innerWidth - margin) { left = m.right + gap; top = inside(r.top); }
-        else if (m.left - gap - tr.width >= margin) { left = m.left - gap - tr.width; top = inside(r.top); }
-        else {
+        const after = window.innerWidth - margin - m.right - gap; const before = m.left - gap - margin; const under = m.bottom + gap; const over = m.top - tr.height - gap;
+        const beside = () => { left = after >= tr.width ? m.right + gap : m.left - gap - tr.width; top = inside(r.top); };
+        if (Math.max(after, before) >= tr.width) beside();
+        else if (under + tr.height <= window.innerHeight - margin || over >= margin) {
           left = Math.max(margin, Math.min(window.innerWidth - margin - tr.width, m.left));
-          top = m.bottom + gap + tr.height <= window.innerHeight - margin ? m.bottom + gap : m.top - tr.height - gap;
-          if (top < margin) top = r.top - tr.height - gap >= margin ? r.top - tr.height - gap : r.bottom + gap;
-        }
+          top = under + tr.height <= window.innerHeight - margin ? under : over;
+        } else if (Math.max(after, before) >= NARROWEST) { tip.style.maxWidth = Math.floor(Math.max(after, before)) + 'px'; tr = tip.getBoundingClientRect(); beside(); }
+        else ({ left, top } = leastOver(target, menu, tr, margin, gap));
       }
       tip.style.left = Math.round(left) + 'px';
       tip.style.top = Math.round(Math.max(margin, top)) + 'px';

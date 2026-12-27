@@ -68,6 +68,17 @@
       return { width: innerWidth, items: items.length, columns: new Set(items.map((x) => at(x).x)).size, windows: Number((m.scrollHeight / m.clientHeight).toFixed(2)), words: words(/** @type {any} */ (m).innerText), seen: (count().words || {}).meny || 0,
         turns: ids.map((id) => { const x = m.querySelector(`[data-menu-item="${id}"]`); return [id, x ? Number(Math.max(0, at(x).end / m.clientHeight - 1).toFixed(2)) : 'none']; }) };
     }
-    return { take, count, menu, longMenu, wait, controls, nameOf, vis, kindOf, inView, sq };
+    /** What the tips of an open menu lie over, each shown in turn: how many tips over the search field, over their own row, over another row, and beside the window. */
+    function tipsOver() {
+      const m = document.querySelector('.dm-menu'); if (!m) return null; const tips = D.require('ui/tooltip'); const field = m.querySelector('.dm-menu-find'); const got = { tips: 0, field: 0, own: 0, others: 0, out: 0, narrowest: 999 };
+      const items = Array.from(m.querySelectorAll('.dm-menu-item')); const meet = (/** @type {DOMRect} */ a, /** @type {DOMRect} */ b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+      for (const x of items) {
+        x.scrollIntoView({ block: 'nearest' }); if (!tips.show(x)) continue; got.tips++; const t = /** @type {HTMLElement} */ (document.getElementById(tips.ID)).getBoundingClientRect(); const frame = m.getBoundingClientRect(); got.narrowest = Math.min(got.narrowest, Math.round(t.width));
+        if (field && meet(t, field.getBoundingClientRect())) got.field++; if (meet(t, x.getBoundingClientRect())) got.own++; if (meet(t, frame) && items.some((y) => y !== x && meet(t, y.getBoundingClientRect()))) got.others++;
+        if (t.left < 0 || t.top < 0 || t.right > innerWidth || t.bottom > innerHeight) got.out++;
+      }
+      tips.hide(); m.scrollTop = 0; return got;
+    }
+    return { take, count, menu, longMenu, tipsOver, wait, controls, nameOf, vis, kindOf, inView, sq };
   });
 })();

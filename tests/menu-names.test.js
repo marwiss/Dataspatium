@@ -7,7 +7,6 @@
   const { test } = D.require('tests/harness');
   D.require('ui/components');
   const menu = D.require('ui/menu'); const tooltip = D.require('ui/tooltip'); const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
-  const wide = () => innerWidth >= 760;
   const key = (/** @type {any} */ el, /** @type {string} */ k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
   const idOf = (/** @type {any} */ el) => el && el.getAttribute('data-menu-item'); const now = () => idOf(document.activeElement);
   /** Four groups of six, the last item off. @param {string[]} [chosen] */
@@ -21,7 +20,7 @@
       const all = /** @type {any[]} */ (Array.from(m.el.querySelectorAll('[data-menu-item]'))); assert.equal(all.length, 24); assert.equal(m.el.querySelectorAll('.dm-menu-hint').length, 0, 'no explanation in sight');
       const one = all[4]; const said = items()[5].hint; assert.deepEqual([one.querySelector('.dm-menu-label').textContent, one.querySelector('.dm-menu-keys').textContent, one.getAttribute('data-tip'), one.getAttribute('aria-description')], ['Väggar 4', 'V4', said, said]);
       const parts = Array.from(m.el.querySelectorAll('[role="group"]')); assert.deepEqual(parts.map((p) => [p.getAttribute('aria-label'), p.querySelectorAll('[data-menu-item]').length]), [['Väggar', 6], ['Tak', 6], ['Mark', 6], ['Spår', 6]]);
-      const columns = new Set(all.map((x) => Math.round(x.getBoundingClientRect().left))); assert.equal(columns.size, wide() ? 2 : 1, 'columns at ' + innerWidth);
+      const columns = new Set(all.map((x) => Math.round(x.getBoundingClientRect().left))); assert.equal(columns.size, 2, 'columns at ' + innerWidth);
       for (const p of parts) assert.equal(new Set(Array.from(p.children, (x) => Math.round(x.getBoundingClientRect().left))).size, 1, p.getAttribute('aria-label') + ' in one column');
       if (innerWidth < 1100) assert.ok(all.every((x) => x.getBoundingClientRect().height >= 43.5), 'rows for a finger');
     } finally { m.close(false); }
@@ -34,7 +33,7 @@
     try {
       assert.equal(now(), 'i00'); key(document.activeElement, 'ArrowDown'); assert.equal(now(), 'i01'); for (let i = 0; i < 5; i++) key(document.activeElement, 'ArrowDown'); assert.equal(now(), 'i10', 'on into the next group');
       key(document.activeElement, 'Home'); key(document.activeElement, 'ArrowDown'); key(document.activeElement, 'ArrowRight');
-      if (wide()) { const a = m.el.querySelector('[data-menu-item="i01"]').getBoundingClientRect(); const b = /** @type {any} */ (document.activeElement).getBoundingClientRect(); assert.ok(b.left > a.left + 50 && Math.abs(b.top - a.top) < 40, 'beside it: ' + now()); key(document.activeElement, 'ArrowRight'); assert.ok(now() !== 'i01', 'no further'); key(document.activeElement, 'ArrowLeft'); assert.equal(now(), 'i01', 'and back'); } else assert.equal(now(), 'i01', 'one column: it stays');
+      { const a = m.el.querySelector('[data-menu-item="i01"]').getBoundingClientRect(); const b = /** @type {any} */ (document.activeElement).getBoundingClientRect(); assert.ok(b.left > a.left + 50 && Math.abs(b.top - a.top) < 40, 'beside it: ' + now()); key(document.activeElement, 'ArrowRight'); assert.ok(now() !== 'i01', 'no further'); key(document.activeElement, 'ArrowLeft'); assert.equal(now(), 'i01', 'and back'); }
       const off = /** @type {any} */ (m.el.querySelector('[data-menu-item="i35"]')); off.scrollIntoView(); await wait(150); off.click(); const tip = /** @type {any} */ (document.getElementById(tooltip.ID)); assert.ok(m.el.isConnected && !chosen.length, 'not chosen'); assert.ok(tip && !tip.hidden && tip.textContent.startsWith('Förklaring om spår nummer 5'), 'why it is off');
       const t = tip.getBoundingClientRect(); const o = off.getBoundingClientRect(); assert.ok(t.bottom <= o.top + 0.5 || t.top >= o.bottom - 0.5 || t.left >= o.right - 0.5 || t.right <= o.left + 0.5, 'not over the item itself');
       off.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', isPrimary: true })); /** @type {any} */ (m.el.querySelector('[data-menu-item="i02"]')).click(); assert.deepEqual(chosen, ['i02']);
@@ -55,6 +54,29 @@
     return 'ok';
   });
 
+  test('menu of names: a tip never lies over the search field or its own row, nor over the rows beside, at a computer, a tablet and a phone (P-3196)', async (assert) => {
+    await wait(100); tooltip.install(); const real = innerWidth; const own = Object.getOwnPropertyDescriptor(window, 'innerWidth'); const told = /** @type {string[]} */ ([]); const long = 'En takkupa på ett sadeltak, valmat tak eller pulpettak: klicka på takfallet där den ska sitta. Den får väggar, eget tak, ett hål i taket och ett fönster. (DM)';
+    const many = items().concat(items().map((/** @type {any} */ x) => Object.assign({}, x, { id: 'n' + x.id, hint: long }))); const meet = (/** @type {any} */ a, /** @type {any} */ b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    // The window's own width and, with the menu as wide as it is there, a tablet's, a narrow one's and a phone's; `full`: a menu that leaves no room beside it.
+    for (const [width, menuWidth, full] of /** @type {Array<[number, number, boolean]>} */ ([[real, 0, false], [768, 520, false], [390, 235, false], [390, 374, true]])) {
+      if (width > real) continue; let m = /** @type {any} */ (null);
+      try {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => width }); m = open({ items: many, x: 8, y: 8 }); if (menuWidth) Object.assign(m.el.style, { left: '8px', width: menuWidth + 'px', minWidth: '0px', maxWidth: 'none' }); if (menuWidth === 235) m.el.querySelector('.dm-menu-columns').style.columns = 'auto'; Object.assign(m.el.style, { top: '8px', height: innerHeight - 16 + 'px', maxHeight: 'none' });
+        const field = m.el.querySelector('.dm-menu-find'); const all = /** @type {any[]} */ (Array.from(m.el.querySelectorAll('[data-menu-item]'))); let others = 0;
+        for (const x of all) {
+          x.scrollIntoView({ block: 'nearest' }); assert.ok(tooltip.show(x), `${width}: ${idOf(x)} has a tip`); const tip = /** @type {any} */ (document.getElementById(tooltip.ID)); const r = tip.getBoundingClientRect(); const at = `${width} (menu ${Math.round(m.el.getBoundingClientRect().width)}), ${idOf(x)}: `;
+          assert.ok(!meet(r, field.getBoundingClientRect()), at + 'over the search field'); assert.ok(!meet(r, x.getBoundingClientRect()), at + 'over its own row'); assert.ok(r.left >= 0 && r.top >= 0 && r.right <= width && r.bottom <= innerHeight, at + 'outside the window');
+          assert.ok(tip.scrollWidth <= tip.clientWidth, at + 'a word is cut'); const hit = all.filter((y) => y !== x && meet(r, y.getBoundingClientRect())).length; others = Math.max(others, hit); if (!full) assert.equal(hit, 0, at + 'over other rows');
+        }
+        assert.ok(others <= 8, `${width}: over ${others} rows`); told.push(`${width}/${menuWidth || 'own'}: over ${others} other rows at most`);
+      } finally { tooltip.hide(); if (m) m.close(false); if (own) Object.defineProperty(window, 'innerWidth', own); else delete (/** @type {any} */ (window)).innerWidth; }
+    }
+    assert.equal(innerWidth, real);
+    // A tip made narrow leaves the next one its width.
+    const b = document.createElement('button'); b.setAttribute('data-tip', long); b.style.cssText = 'position:fixed; left:40px; top:40px;'; document.body.append(b); try { tooltip.show(b); assert.equal(/** @type {any} */ (document.getElementById(tooltip.ID)).style.maxWidth, ''); } finally { tooltip.hide(); b.remove(); }
+    return told.join('; ');
+  });
+
   test('menu of names: Lägg till in Rita has every tool with its name, its letters and its tip, and Ändra is as it was (P-3196)', async (assert) => {
     await D.ensure(['bearbeta', 'model-tools']).catch(() => null); const tools = D.require('ui/bearbeta/model-tools'); const strip = tools.create({ handle: () => null, storeys: () => [], add: () => ({}) }); document.body.appendChild(strip.el);
     try {
@@ -63,7 +85,7 @@
       try {
         const got = /** @type {any[]} */ (Array.from(m.el.querySelectorAll('[data-menu-item]'))); assert.deepEqual(got.map(idOf), want.map((/** @type {any} */ x) => x.id)); assert.ok(got.every((x) => x.getAttribute('data-tip') && x.getAttribute('aria-description') && x.querySelector('dm-icon, svg, .dm-icon')), 'each with a tip and an icon');
         assert.equal(m.el.querySelector('[data-menu-item="wall"] .dm-menu-keys').textContent, D.require('ui/bearbeta/model-keys').KEYS.wall); const box = m.el; const turns = box.scrollHeight / box.clientHeight;
-        if (innerWidth >= 1100 && innerHeight >= 900) assert.ok(turns < 1.5, 'about one window: ' + turns.toFixed(2)); return `${got.length} tools, ${turns.toFixed(2)} windows of ${box.clientHeight} px at ${innerWidth}`;
+        assert.ok(turns < (innerWidth >= 1100 ? 1.5 : 2.2), 'about one window, two with rows for a finger: ' + turns.toFixed(2)); assert.equal(new Set(got.map((x) => Math.round(x.getBoundingClientRect().left))).size, 2, 'two columns at ' + innerWidth); return `${got.length} tools, ${turns.toFixed(2)} windows of ${box.clientHeight} px at ${innerWidth}`;
       } finally { m.close(false); }
     } finally { strip.destroy(); strip.el.remove(); }
   });

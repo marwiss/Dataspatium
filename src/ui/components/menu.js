@@ -14,7 +14,7 @@
  *
  * A long menu gets a search field at its top (`find`, on <dm-menu-button> too), which also knows an item's `words` (ui/find-words).
  * A menu of many tools can show only their names (`names`, the attribute `names-only` on <dm-menu-button>): the explanation is the item's tip
- * and its description to a screen reader, and the groups stand whole in two columns where the window has room (B-444). While one searches
+ * and its description to a screen reader, and the groups stand whole in two columns, on a phone too, where the letters that choose them are left to the tip (B-444, F876 a). While one searches
  * the finds stand in one column, and one found by its explanation shows it.
  *
  * Keys in a menu: the arrows, Home and End move (left and right between the columns), Enter and Space choose, a letter jumps, Escape and Tab close; the focus goes

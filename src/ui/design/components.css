@@ -161,7 +161,7 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-co
 .dm-toasts[data-folded]:not(:hover, :focus-within) .dm-toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Tooltip: one floating element for the page (ui/tooltip), above sheets and inside dialogs */
-.dm-tooltip { position: fixed; z-index: var(--dm-z-tooltip); max-width: 280px; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-xs); line-height: 1.4; pointer-events: none; white-space: normal; }
+.dm-tooltip { position: fixed; z-index: var(--dm-z-tooltip); max-width: 280px; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-xs); line-height: 1.4; pointer-events: none; white-space: normal; overflow-wrap: anywhere; }
 .dm-tooltip[hidden] { display: none; }
 
 /* Floating panel: non-modal, docked bottom right above the tool row (the beginner's course) */
@@ -528,17 +528,18 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-label { flex-basis: 0; }
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-check { order: 1; }
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-hint { order: 2; }
-/* Only the names (ui/menu names): lower rows, and the groups in two columns, none of them split, where the window has room (B-444). */
+/* Only the names (ui/menu names): lower rows, and the groups in two columns, none of them split, on a phone too (B-444, F876 a). */
 .dm-menu-keys { flex: 0 0 auto; color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
 .dm-menu-names .dm-menu-item { width: 100%; min-height: var(--dm-control-h-sm); }
 .dm-menu-names .dm-menu-heading { padding-block: var(--dm-s-1) 0; }
 .dm-menu-part { break-inside: avoid; }
 .dm-menu-part:not(:first-child) .dm-menu-heading { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
-@media (min-width: 760px) {
-  .dm-menu-names { width: min(520px, calc(100vw - 2 * var(--dm-s-2))); max-width: none; }
-  .dm-menu-columns { columns: 2; column-gap: var(--dm-s-2); }
-  .dm-menu-columns[data-found] { columns: auto; }
-}
+.dm-menu-names { width: min(520px, calc(100vw - 2 * var(--dm-s-2))); max-width: none; }
+.dm-menu-names .dm-menu-label { hyphens: auto; }
+.dm-menu-columns { columns: 2; column-gap: var(--dm-s-2); }
+.dm-menu-columns[data-found] { columns: auto; }
+/* On a phone the names need the room of the letters, which the tip still tells (F876 a). */
+@media (max-width: 559px) { .dm-menu-columns:not([data-found]) .dm-menu-keys { display: none; } }
 .dm-menu-gap { display: inline-block; width: 16px; flex: 0 0 auto; }
 .dm-menu-check { display: inline-flex; width: 16px; flex: 0 0 auto; color: var(--dm-accent); }
 .dm-menu-find {
