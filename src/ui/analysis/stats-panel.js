@@ -384,6 +384,6 @@
       function destroy() { seq++; fieldsEl = null; codeEl = null; resultEl = null; }
       return { center, inspector, datasetChanged, destroy, state: s, run };
     }
-    return { create, plotNode };
+    return { create, plotNode, TOOLS };
   });
 })();

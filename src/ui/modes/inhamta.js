@@ -1832,7 +1832,7 @@
       // The palette finds every source the tier shows, as the deep links do (#/inhamta/<id>).
       if (ctx.palette) {
         ctx.palette.register(() => GROUPS.flatMap((g) => g.items.filter(shownItem).map((item) => ({
-          id: 'source:' + item.id, label: t(item.label), hint: subOf(item), group: t('palette.group.sources'), icon: item.icon, keywords: [t('mode.inhamta'), t(g.label)],
+          id: 'source:' + item.id, label: t(item.label), hint: subOf(item), group: t('palette.group.sources'), icon: item.icon, keywords: [t('mode.inhamta'), t(g.label)], words: item.id === 'file' ? formats.FORMATS.flatMap((f) => (f.name ? [f.name] : []).concat(f.ext)) : [],
           run: () => openSource(item.id),
         }))));
       }

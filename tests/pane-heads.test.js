@@ -279,6 +279,25 @@
     console.log('DATASPATIUM-LOG: the widest row of modes: ' + out.join(', ')); return 'ok';
   }, 60000);
 
+  test('top bar: the magnifying glass stands beside the assistant at 1 400 px, and is in sight down to a phone, in every language (B-439)', async (assert) => {
+    const i18n = D.require('ui/i18n'); const had = new Set(i18n.loaded()); /** @type {string[]} */ const out = []; const codes = i18n.LANGUAGES.map((/** @type {any} */ l) => l.code);
+    try {
+      for (const code of codes) await i18n.loadLanguage(code);
+      await withApp(async (shell) => {
+        for (const width of [1400, 1280, 1100, 1000, 768, 390, 360]) await inFrame(shell.el, width, (copy) => {
+          const bar = copy.querySelector('.dm-topbar'); const nav = copy.querySelector('nav.dm-modes'); const ai = bar.querySelector('.dm-tb-assistant'); ai.hidden = false; const glass = bar.querySelector('.dm-tb-palette'); const seen = (/** @type {Element} */ el) => el.getClientRects().length > 0;
+          for (const code of codes) {
+            for (const b of nav.children) b.querySelector('span').textContent = i18n.tIn(code, 'mode.' + b.getAttribute('data-mode'));
+            shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} }); const steps = Array.from(bar.classList).filter((c) => /^dm-fit-\d/.test(c)).length; const r = glass.getBoundingClientRect();
+            out.push(`${width} ${code}: ${steps} steps, the glass ${seen(glass) ? 'seen' : 'away'}, the assistant ${seen(ai) ? 'seen' : 'away'}`);
+            assert.ok(seen(glass) && r.left >= 0 && r.right <= width, out.at(-1)); if (width === 1400 || width === 768) assert.ok(seen(ai), out.at(-1));
+          }
+        });
+      });
+    } finally { for (const code of codes) if (!had.has(code)) i18n.unloadLanguage(code); }
+    console.log('DATASPATIUM-LOG: the magnifying glass: ' + out.join('; ')); return out.join('; ');
+  }, 60000);
+
   test('panels: Inhämta is no wider than a phone\'s screen: its steps go on to a second row, each still named (P-2386)', async (assert) => {
     await withApp(async (shell, root) => {
       await shell.activate('inhamta'); const until = Date.now() + 5000;

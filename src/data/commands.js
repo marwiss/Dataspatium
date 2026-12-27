@@ -487,6 +487,21 @@
         },
       });
       define({
+        name: 'search_rows',
+        async run(a) {
+          const list = a.datasets && a.datasets.length ? await Promise.all(a.datasets.map((/** @type {string} */ ref) => dataset(ref))) : await datasets.list();
+          const search = D.require('analysis/search'); const limit = Math.max(1, Math.min(50, Number(a.limit) || 5)); const results = [];
+          const short = (/** @type {any} */ v) => (typeof v === 'string' && v.length > 300 ? v.slice(0, 299) + '…' : v);
+          if (!search.words(a.text).length) throw new Error(t('commands.err.words'));
+          // Every dataset searched is listed, also one without a hit, so that what is held back from an AI says nothing of what it holds.
+          for (const d of Array.from(new Map(list.map((x) => [x.id, x])).values())) {
+            const r = await search.searchDataset(d.id, String(a.text), [], { limit, facets: false });
+            results.push({ dataset: d.id, name: d.name, total: r.count, columns: r.count ? r.columns.map((/** @type {any} */ c) => c.name) : [], rows: r.rows.map((/** @type {any[]} */ row) => row.slice(1).map(short)) });
+          }
+          return { results };
+        },
+      });
+      define({
         name: 'summarize_column',
         async run(a) {
           const d = await dataset(a.dataset);

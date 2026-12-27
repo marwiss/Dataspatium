@@ -316,6 +316,7 @@
     'src/data/cde-lists.js',
     'src/ui/datasets/server-send.js',
     'src/ui/shell/dataset-list.js',
+    'src/ui/components/search-scope.js',
     'src/ui/shell/command-palette.js',
     'src/ui/datasets/server-commands.js',
     'src/ui/shell/course.js',
@@ -1438,6 +1439,7 @@
     { name: 'junction', needs: ['road', 'bearbeta'], scripts: ['src/data/junction.js', 'src/data/junction-steps.js', 'src/data/junction-redraw.js', 'src/ui/bearbeta/junction-form.js'] },
     { name: 'soka', needs: ['draw'], scripts: [
       'src/ui/soka/query-tab.js',
+      'src/ui/soka/hits.js',
       'src/ui/modes/soka.js',
     ] },
     { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share', 'engines'], scripts: [
@@ -1952,7 +1954,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.5-20261227-0423';
+  const BUILD = 'dataspatium-0.8.4-20261227-0346';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

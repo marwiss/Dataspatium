@@ -145,11 +145,13 @@
         unsubscribe = store.subscribe((state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) render(); if (changed.includes('openCheck')) showAsked(); });
         render();
       }
+      /** A check asked for that has nothing to try in this model: said, as the list opens without it. @param {string} id */
+      function notHere(id) { const e = entriesOf(current()).find((x) => x.id === id); if (e) ui.toast.show(t('kontrollera.palette.none', { check: t(e.title) }), { kind: 'info' }); }
       /** The check another part of the app asks for (the process guide's step), once its model is shown. */
       function showAsked() {
         const asked = store.get().openCheck;
         if (!asked || !list || asked.datasetId !== currentId) return;
-        store.set({ openCheck: null }); if (list.open(asked.check, true)) list.reveal(asked.check);
+        store.set({ openCheck: null }); if (list.open(asked.check, true)) list.reveal(asked.check); else notHere(asked.check);
       }
       function deactivate() { if (list && kept && slots) { kept.top = slots.center.scrollTop; kept.side = slots.right.scrollTop; } slots = null; currentId = null; result = null; error = ''; chosen = null; if (unsubscribe) { unsubscribe(); unsubscribe = null; } dropCompare(); }
       function dropCompare() { if (list) { list.destroy(); list = null; } if (trial) { trial.destroy(); trial = null; } if (compare) { compare.destroy(); compare = null; } federated = null; if (photo) { photo.destroy(); photo = null; } if (checks) { checks.destroy(); checks = null; } }
@@ -642,27 +644,13 @@
       }
 
       // ---- IFC models ------------------------------------------------------------------------------------------
+      /** Jämför versioner goes on in Bearbeta, where the model is drawn (G532). @param {any} ds @param {any} start */
+      const showCompared = (ds, start) => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelCompare: { datasetId: ds.id, start } }, 'look'); };
       /**
-       * The model's checks as a list in groups (ui/modes/model-checks, P-1231): the check chosen shows its card in the inspector, a wide one
-       * in the work area, and what the cards found last is kept with them (ui/kinds/check-memory, P-1255).
+       * The checks of a model, for the list and for the command palette; `make` and `run` are for the model given.
+       * @param {any} ds @param {() => void} [hint] puts the inspector's own words back @returns {any[]}
        */
-      function renderModel(ds) {
-        dropCompare();
-        const asked = store.get().openModelTool;
-        if (asked && asked.datasetId === ds.id && CHECK_TOOLS.includes(asked.tool)) {
-          // Should the tools' part not load, the wish is dropped and the cards come back with the error in the log.
-          openChecks(ds).catch((err) => { D.require('ui/overlays').failed(shell, err); store.set({ openModelTool: null }); if (slots && currentId === ds.id) renderModel(current() || ds); });
-          return;
-        }
-        /** A check that has the work area to itself is named and told of in the inspector (J140); else the way to choose one. */
-        let about = /** @type {any} */ (null);
-        const hint = () => { if (about) lone('about', [h('h3', { text: about.title }), h('p', { class: 'dm-help', 'data-check-about': about.id, text: about.help })]); else hintRight(t('kontrollera.model.right'), t('kontrollera.model.inspector')); };
-        const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { if (compare && compare.state.result && compare.el.isConnected) showCompared(compare.handOver('here')); else D.require('data/open-in').open({ store, shell }, ds.id); } });
-        /** Jämför versioner goes on in Bearbeta, where the model is drawn (G532). @param {any} start */
-        const showCompared = (start) => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelCompare: { datasetId: ds.id, start } }, 'look'); };
-        // The model's issues (BCF) are reviewed in Bearbeta's view, beside the model; from here one press opens them (B-143).
-        const issuesBtn = D.require('platform/tier').shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' })
-          ? ui.button({ label: t('issues.title'), icon: 'message-square', title: t('kontrollera.model.issues.hint'), 'data-kontrollera-issues': '', onClick: () => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelIssues: { datasetId: ds.id } }); } }) : null;
+      function entriesOf(ds, hint = () => {}) {
         const message = (err) => String((err && err.message) || err); const told = (err) => { shell.log(message(err), 'error'); ui.toast.show(message(err), { kind: 'error' }); };
         const lazy = (name, make = (m) => m.card(ctx, ds)) => () => make(D.require(name));
         /** The model's checks in the list's order; a national one only where the package in effect shows it. @type {any[]} */
@@ -715,7 +703,7 @@
           { id: 'germany-check', group: 'law', title: 'germany.name', run: true, make: lazy('ui/kinds/germany-check-card', (m) => m.card(ctx, ds)) },
           ...['dk', 'fi', 'ax', 'fo', 'gl'].map((c) => ({ id: 'floor-area-' + c, group: 'law', title: 'floorarea.title.' + c, make: lazy('ui/kinds/floor-area-card', (m) => m.card(ctx, ds, c.toUpperCase())) })),
           { id: 'bridge-list', group: 'law', title: 'bridgelist.title', wide: true, help: 'bridgelist.help', make: lazy('ui/kinds/bridge-list-card', (m) => m.create(ctx, ds)) },
-          { id: 'compare', group: 'versions', title: 'compare.title', wide: true, help: 'compare.button.hint', make: () => { compare = compareModule.create(ctx, ds, { open: showCompared }); return compare; } },
+          { id: 'compare', group: 'versions', title: 'compare.title', wide: true, help: 'compare.button.hint', make: () => { compare = compareModule.create(ctx, ds, { open: (start) => showCompared(ds, start) }); return compare; } },
           { id: 'drawing', group: 'versions', title: 'drawcheck.title', run: true, make: lazy('ui/kinds/drawing-check-card', (m) => m.create(ctx, ds)) },
           { id: 'version-checks', group: 'versions', title: 'versioncheck.title', make: lazy('ui/kinds/version-checks-card') },
           { id: 'federated', group: 'versions', title: 'kontrollera.federated', wide: true, help: 'kontrollera.federated.help', run: true, make: () => { federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) { if (x) lone('finding', x); else hint(); } } }); return federated; } },
@@ -724,7 +712,29 @@
           { id: 'site-checklist', group: 'site', title: 'sitecheck.title', make: lazy('ui/kinds/site-checklist', (m) => m.create(ctx, ds)) },
           { id: 'plan-remarks', group: 'site', title: 'remark.title', make: lazy('ui/kinds/remark-card', (m) => m.create(ctx, ds)) },
           { id: 'photo', group: 'site', title: 'photo.title', make: () => photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch(told); }, () => { D.require('ui/kinds/inspection-photos').open(ctx, ds).catch(told); }) },
-        ].filter((e) => !NATIONAL['card:' + e.id] || country.shows('card:' + e.id)).map((e) => {
+        ].filter((e) => !NATIONAL['card:' + e.id] || country.shows('card:' + e.id));
+        return entries;
+      }
+      /**
+       * The model's checks as a list in groups (ui/modes/model-checks, P-1231): the check chosen shows its card in the inspector, a wide one
+       * in the work area, and what the cards found last is kept with them (ui/kinds/check-memory, P-1255).
+       */
+      function renderModel(ds) {
+        dropCompare();
+        const asked = store.get().openModelTool;
+        if (asked && asked.datasetId === ds.id && CHECK_TOOLS.includes(asked.tool)) {
+          // Should the tools' part not load, the wish is dropped and the cards come back with the error in the log.
+          openChecks(ds).catch((err) => { D.require('ui/overlays').failed(shell, err); store.set({ openModelTool: null }); if (slots && currentId === ds.id) renderModel(current() || ds); });
+          return;
+        }
+        /** A check that has the work area to itself is named and told of in the inspector (J140); else the way to choose one. */
+        let about = /** @type {any} */ (null);
+        const hint = () => { if (about) lone('about', [h('h3', { text: about.title }), h('p', { class: 'dm-help', 'data-check-about': about.id, text: about.help })]); else hintRight(t('kontrollera.model.right'), t('kontrollera.model.inspector')); };
+        const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { if (compare && compare.state.result && compare.el.isConnected) showCompared(ds, compare.handOver('here')); else D.require('data/open-in').open({ store, shell }, ds.id); } });
+        // The model's issues (BCF) are reviewed in Bearbeta's view, beside the model; from here one press opens them (B-143).
+        const issuesBtn = D.require('platform/tier').shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' })
+          ? ui.button({ label: t('issues.title'), icon: 'message-square', title: t('kontrollera.model.issues.hint'), 'data-kontrollera-issues': '', onClick: () => { D.require('data/open-in').open({ store, shell }, ds.id, { openModelIssues: { datasetId: ds.id } }); } }) : null;
+        const entries = entriesOf(ds, hint).map((e) => {
           const made = e.maybe ? e.make() : null; // these three say themselves whether the model has them
           return e.maybe && !made ? null : Object.assign({}, e, { title: t(e.title) }, e.maybe ? { make: () => made } : {});
         }).filter(Boolean);
@@ -736,7 +746,7 @@
         const wanted = store.get().openCheck; const say = store.get().openModelDefects;
         const first = wanted && wanted.datasetId === ds.id ? wanted.check : say && say.datasetId === ds.id ? 'defects' : '';
         if (first) store.set({ openCheck: null });
-        if (!list.open(first || here.open || 'defects', !!first)) list.open('defects');
+        if (!list.open(first || here.open || 'defects', !!first)) { list.open('defects'); if (first) notHere(first); }
         // The card is made while the one before it still stands: what that one was doing or has said goes on in the new (ui/kinds/control-plan).
         replace(slots.center, page[0], unapproved(ds), ...page.slice(1));
         for (const [slot, at] of /** @type {Array<[HTMLElement, number]>} */ ([[slots.center, here.top], [slots.right, here.side]])) if (at && !first) slot.scrollTop = at;
@@ -989,6 +999,17 @@
         draw();
         const memo = memory.of(el, ds, 'basics', { run, get: () => state.report, error: () => state.error, found: (r) => memory.counted(((r.checks || []).filter((c) => c && c.status !== 'ok')).length, { left: (r.checks || []).filter((c) => c && c.key === 'rooms' && c.status === 'ok' && (c.facts || {}).spaces === 0).length }), set: (r) => { if (!state.busy) { state.report = r; draw(); } } });
         return el;
+      }
+
+      // Command palette: every check of a model, by the list above; the control plan is among the server's commands.
+      if (ctx.palette) {
+        ctx.palette.register(() => {
+          const ds = current(); const ready = !!ds && ds.kind === 'model' && kinds.shown(ds) && !kinds.isDxf(ds); const lead = t('kontrollera.palette', { check: '' });
+          const go = (/** @type {any} */ wish) => { store.set(Object.assign({ selectedId: /** @type {any} */ (ds).id }, wish)); return shell.activate('kontrollera'); };
+          const make = (/** @type {string} */ id, /** @type {string} */ title, /** @type {() => any} */ run) => ({ id: 'check:' + id, label: t('kontrollera.palette', { check: t(title) }), lead, group: t('palette.group.checks'), icon: ICON, keywords: [t('mode.kontrollera')], place: 98, off: ready ? '' : t('palette.off.model'), hint: ready ? ds.name : '', run });
+          return CHECK_TOOLS.map((tool) => make(tool, 'model.tool.' + tool, () => go({ openModelTool: { datasetId: /** @type {any} */ (ds).id, tool } })))
+            .concat(entriesOf(ds || {}).filter((e) => !CHECK_TOOLS.includes(e.id) && e.id !== 'control-plan').map((e) => make(e.id, e.title, () => go({ openCheck: { datasetId: /** @type {any} */ (ds).id, check: e.id } }))));
+        });
       }
 
       return { id: 'kontrollera', activate, deactivate, get photo() { return photo; } };

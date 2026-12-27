@@ -768,7 +768,28 @@
 
       /** A tab asked for by name is one the user chose: the dataset's own tool does not take its place. */
       function openTab(id) { tab = id; userChose = true; shell.activate('analysera'); }
-      // Command palette: the consoles and every notebook.
+      /** The tools of each kind's tab, as their panels list them; the model's are apart, since they take their wish from the store. */
+      const FAMILIES = /** @type {Array<[string, any, string]>} */ ([['stats', statsPanelModule, 'stats.tool.'], ['text', textPanelModule, 'text.tool.'], ['images', imagesPanelModule, 'images.tool.'], ['geo', geoPanelModule, 'geo.tool.'], ['plan', planPanelModule, 'plan.tool.'], ['graph', graphPanelModule, 'graph.tool.']]);
+      /** A tool of a tab opened as by a press on it. @param {string} at @param {string} tool */
+      async function openTool(at, tool) {
+        tab = at; userChose = true; await shell.activate('analysera'); if (!slots) return;
+        const bar = /** @type {any} */ (Array.from(slots.center.querySelectorAll('dm-tabs')).find((/** @type {any} */ x) => x !== tabsEl && x.tabs.some((/** @type {any} */ y) => y.id === tool)));
+        if (bar) { bar.active = tool; bar.dispatchEvent(new CustomEvent('dm-change', { detail: { id: tool }, bubbles: true })); }
+      }
+      /** The analyses as commands (B-439): the model's, and those of the tabs that have something to do for the dataset chosen. */
+      async function toolCommands() {
+        const ds = selectedDataset(); const lead = t('analysera.palette', { tool: '' }); const model = !!ds && ds.kind === 'model' && kinds.shown(ds);
+        const make = (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ off, /** @type {() => any} */ run) => ({ id: 'analysis:' + id, label: t('analysera.palette', { tool: name }), lead, group: t('palette.group.analyses'), icon: 'ruler', keywords: [t('mode.analysera')], hint: off || !ds ? '' : ds.name, off, place: 50, run });
+        const out = modelPanelModule.IFC_TOOLS.filter((/** @type {string} */ id) => !modelPanelModule.CHECK_TOOLS.includes(id) && D.require('data/country').shows('model-tool:' + id) && (id !== 'road' || modelPanelModule.lined(ds)) && (!model || !kinds.isDxf(ds) || modelPanelModule.DXF_TOOLS.includes(id)))
+          .map((/** @type {string} */ id) => make('model:' + id, modelPanelModule.toolText(id), model ? '' : t('palette.off.model'), () => { store.set({ openModelTool: { datasetId: /** @type {any} */ (ds).id, tool: id } }); return shell.activate('analysera'); }));
+        for (const [at, panel, key] of FAMILIES) {
+          if (!tier.shows('tab:' + at)) continue;
+          if (at !== 'stats' && !(ds && (at === 'geo' ? await D.require('data/facets').has(ds.id, 'spatial').catch(() => false) : servesKind(at, ds)))) continue;
+          for (const id of panel.TOOLS) if (at !== 'geo' || tier.shows('geo:' + id)) out.push(make(at + ':' + id, t(key + id), ds ? '' : t('palette.off.dataset'), () => openTool(at, id)));
+        }
+        return out;
+      }
+      // Command palette: the consoles, every analysis and every notebook.
       if (ctx.palette) {
         ctx.palette.register(async () => {
           const cmds = [
@@ -778,6 +799,7 @@
             { id: 'analysera:regex', label: t('palette.analyze.regex'), group: t('palette.group.modes'), icon: 'regex', run: () => openTab('regex') },
             { id: 'nb:new', label: t('nb.new'), group: t('palette.group.notebooks'), icon: 'plus', run: async () => { shell.activate('analysera'); await newNotebook(); } },
           ];
+          cmds.push(...await toolCommands());
           for (const n of await notebooks.list()) cmds.push({ id: 'nb:' + n.id, label: t('palette.nb.open', { name: n.name }), hint: n.datasetName || '', group: t('palette.group.notebooks'), icon: 'file-text', run: () => { notebook = n; openTab('notebook'); if (slots) render(); } });
           return cmds;
         });

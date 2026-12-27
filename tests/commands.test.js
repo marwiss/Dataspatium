@@ -78,6 +78,8 @@
     assert.ok(rows.ok, rows.error);
     assert.deepEqual(rows.result.rows, [['Ale', 10]], 'filtered, sorted, cut');
     assert.equal(rows.result.total, 2); assert.equal(rows.result.truncated, true);
+    const sought = await commands.run('search_rows', { text: 'ale', datasets: [meta.id], limit: 1 }); assert.ok(sought.ok && sought.result.results.length === 1 && sought.result.results[0].total >= 1 && sought.result.results[0].rows.length === 1, JSON.stringify(sought));
+    assert.equal((await commands.run('search_rows', { text: ' ', datasets: [meta.id], limit: null })).ok, false, 'no word');
     const nulls = await commands.run('read_rows', { dataset: meta.id, columns: null, filters: [{ column: 'antal', op: 'is_null', value: null }], order_by: null, descending: null, limit: null, offset: null });
     assert.deepEqual(nulls.result.rows, [['Borås', null]], 'is_null');
     const contains = await commands.run('read_rows', { dataset: meta.id, columns: ['kommun'], filters: [{ column: 'kommun', op: 'starts_with', value: 'Bo' }], order_by: 'kommun', descending: null, limit: null, offset: null });

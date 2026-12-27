@@ -475,8 +475,6 @@
       const toRita = (how) => { options.onDraw(how); };
       /** What was asked for changes the form: said, with the way there. */
       const sayRita = () => { ui.toast.show(t('rita.only'), { kind: 'info', action: { label: t('rita.open'), onClick: () => toRita() } }); };
-      /** The menu items that belong to Rita; the command palette leads to them there. */
-      const DRAWN_ITEMS = ['place', 'phases', 'schedule4d', 'costs5d', 'basis', 'underlays', 'photos', 'links', 'set-out', 'dxf-model', 'mesh-ifc'];
       /** The steps that wait for approval, in this model's change set and its linked files', with the drafts from before. */
       const waitingSteps = () => [ai && ai.state].concat(Array.from(fileSessions.values()).map((p) => p.state)).filter(Boolean).reduce((n, st) => n + st.changeset.ops.length + st.waiting.reduce((k, d) => k + d.ops.length, 0), 0);
       /** The line under Bearbeta's view: the steps are listed and approved in Rita and in STEP. @type {HTMLElement|null} */
@@ -830,7 +828,7 @@
           ctx.store.set({ openModelBuild: null });
           // A door or a window is placed in plan: the view opens there (P-3186), as Lägg till opens it.
           if (D.require('ui/bearbeta/model-tools').PLAN_ONLY.includes(askedBuild.tool)) { if (s.view === '3d') s.view = '2d'; else if (s.view === 'both') s.half = '2d'; }
-          withTools((tools) => { if (!ds || ds.id !== dataset.id) return; if (tools.state.tool !== askedBuild.tool) tools.use(askedBuild.tool); renderInspector(); });
+          withTools((tools) => { if (!ds || ds.id !== dataset.id) return; if (askedBuild.storey) tools.newStorey(); else if (tools.state.tool !== askedBuild.tool) tools.use(askedBuild.tool); renderInspector(); });
         }
         // A tool asked for takes the place of the one in hand when the view was left.
         if (was) reopen(askedBuild && askedBuild.datasetId === dataset.id ? Object.assign({}, was.open, { tool: '', half: null }) : was.open);
@@ -1832,21 +1830,22 @@
         if (!ds || !slots) return [];
         if (isDxf()) return paletteTools(t('palette.off.ifc'));
         const tools = paletteTools('').map((c) => {
+          if (c.id === NEW_STOREY) return Object.assign(c, { run: () => withTools((made) => made.newStorey(), c.id) });
           const name = c.id.slice('model-tool:'.length); const item = modelTools ? modelTools.menuItem(name) : null;
-          return Object.assign(c, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name || made.awaitsPlan(name)) made.take(name); }, c.id) });
+          return Object.assign(c, name === 'measure' && looking() ? { group: modeOf('look') } : {}, { off: item && item.disabled && !looking() ? item.hint : '', run: () => withTools((made) => { if (made.state.tool !== name || made.awaitsPlan(name)) made.take(name); }, c.id) });
         });
         // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
         const menuMod = D.require('ui/menu');
         const grouped = head.groups.flatMap((g) => menuMod.itemsOf(g.buttons).filter((it) => !it.separator).map((it, i) => ({
           id: `model-head:${g.id}:${it.id || i}`, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: it.tip || '', off: it.disabled ? it.off || t(plan ? 'palette.off.3d' : 'palette.off.loading') : '',
-          group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => { if (it.onSelect) it.onSelect(); },
-        }))).concat(looking() ? head.groups.flatMap((g) => menuMod.itemsOf(g.away).map((it) => { const id = `model-head:${g.id}:${it.id}`; return { id, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: t('rita.open.tip'), off: '', group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => toRita({ command: id }) }; })) : []);
+          group: modeOf(looking() ? 'look' : 'draw'), icon: it.icon || 'box', keywords: [g.label], run: () => { if (it.onSelect) it.onSelect(); },
+        }))).concat(looking() ? head.groups.flatMap((g) => menuMod.itemsOf(g.away).map((it) => { const id = `model-head:${g.id}:${it.id}`; return { id, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: t('rita.open.tip'), off: '', group: modeOf('draw'), icon: it.icon || 'box', keywords: [g.label], run: () => toRita({ command: id }) }; })) : []);
         // Välj lika for the element chosen (B-143: Söka's "select all instances" among the actions): the same class, type, material or storey.
         const similar = facts().geometry !== 'server' ? [['class', 'model.similar.class'], ['type', 'model.similar.type'], ['material', 'model.similar.material'], ['container', 'model.similar.container']].map(([by, key]) => ({
           id: 'model-similar:' + by, label: t('model.head.palette', { group: t('model.similar'), action: t(key) }), lead: t('model.head.palette', { group: t('model.similar'), action: '' }), hint: t('model.similar.tip'), off: s.selected ? '' : t('palette.off.element'),
-          group: t('palette.group.model'), icon: 'copy', keywords: [t('model.similar')], run: () => { selectSimilar(/** @type {any} */ (by)).catch((err) => D.require('ui/overlays').failed(shell, err)); },
+          group: modeOf(looking() ? 'look' : 'draw'), icon: 'copy', keywords: [t('model.similar')], run: () => { selectSimilar(/** @type {any} */ (by)).catch((err) => D.require('ui/overlays').failed(shell, err)); },
         })) : [];
-        const object = options.draw && facts().geometry !== 'server' ? [{ id: 'model-object', label: t('model.head.palette', { group: t('object.tab'), action: t('object.open') }), lead: t('model.head.palette', { group: t('object.tab'), action: '' }), hint: t('object.open.tip'), off: s.selected ? '' : t('palette.off.element'), group: t('palette.group.model'), icon: 'shapes', keywords: [t('object.tab'), t('object.parts')], run: () => openObject(Number(s.selected)) }] : [];
+        const object = options.draw && facts().geometry !== 'server' ? [{ id: 'model-object', label: t('model.head.palette', { group: t('object.tab'), action: t('object.open') }), lead: t('model.head.palette', { group: t('object.tab'), action: '' }), hint: t('object.open.tip'), off: s.selected ? '' : t('palette.off.element'), group: modeOf(looking() ? 'look' : 'draw'), icon: 'shapes', keywords: [t('object.tab'), t('object.parts')], run: () => openObject(Number(s.selected)) }] : [];
         return tools.concat(object, grouped, similar);
       }
       /** The line that says what to do next at the bottom of the view's pane (F585 d). */
@@ -6509,12 +6508,25 @@
         { id: 'step', label: t('model.tab.step'), icon: 'code', hint: t('model.tab.step.hint') },
         { id: 'graph', label: t('model.tab.graph'), icon: 'share-2', hint: t('model.tab.graph.hint') }];
     }
+    /** The name of the mode a command of the palette leads to: the tools draw, the head looks. @param {'draw'|'look'} purpose */
+    const modeOf = (purpose) => t('mode.' + D.require('data/open-in').modeFor(purpose));
+    /** The form for a new storey, as a command beside the tools. */
+    const NEW_STOREY = 'model-storey:new';
     /** The modelling tools as commands of the palette, without a view to use them in: `off` says what is missing (P-915). @param {string} off @returns {any[]} */
     function paletteTools(off) {
       const mt = D.require('ui/bearbeta/model-tools'); const keys = D.require('ui/bearbeta/model-keys').KEYS;
       return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({ id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.tool.' + name + '.tip'), off,
-        group: t('palette.group.model'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })));
+        group: modeOf('draw'), icon: mt.ICONS[name], words: D.require('ui/find-words').of('tool', name), keywords: [t('model.edit.group.' + group), t('model.edit.tools'), keys[name] || ''] })))
+        .concat(/** @type {any} */ ({ id: NEW_STOREY, label: t('model.edit.palette', { tool: t('model.edit.storey.new') }), lead: t('model.edit.palette', { tool: '' }), hint: t('model.edit.storey.new.tip'), off, group: modeOf('draw'), icon: 'layers', keywords: [t('model.edit.tools')] }));
     }
-    return { create, subViews, paletteTools };
+    /** The head's menu items that belong to Rita; the command palette leads to them there. */
+    const DRAWN_ITEMS = ['place', 'phases', 'schedule4d', 'costs5d', 'basis', 'underlays', 'photos', 'links', 'set-out', 'dxf-model', 'mesh-ifc'];
+    /** What people look for most in the head's groups, known before the view is drawn: group, id in its menu, name, tip and icon. */
+    const HEAD = [['view', 'section', 'model.section', 'model.section.hint', 'layers'], ['view', 'scene', 'model.scene.title', 'model.scene.hint', 'sparkles'], ['view', 'isolate', 'model.isolate', 'model.isolate.hint', 'eye'], ['view', 'drawings', 'model.drawings', 'model.drawings.tip', 'file-output'],
+      ['review', 'issues', 'issues.title', 'issues.button.hint', 'message-square'], ['review', 'compare', 'compare.button', 'compare.button.hint', 'history'], ['data', 'place', 'place.button', 'place.button.hint', 'map-pin'], ['data', 'phases', 'model.phases.button', 'model.phases.button.hint', 'list-ordered'],
+      ['data', 'schedule4d', 'schedule4d.title', 'schedule4d.button.hint', 'chart-bar-big'], ['data', 'costs5d', 'costs5d.title', 'costs5d.button.hint', 'list'], ['data', 'logbook', 'logbook.diary', 'logbook.diary.button.hint', 'book-open'], ['data', 'labels', 'labels.title', 'labels.tip', 'qr-code']];
+    /** The commands of HEAD, for a mode without the view (`commands` above gives all of them with it). @param {string} off why they cannot be used now, '' when they can @returns {any[]} */
+    const paletteHead = (off) => HEAD.map(([group, id, key, tip, icon]) => { const g = t('model.group.' + group); return { id: `model-head:${group}:${id}`, label: t('model.head.palette', { group: g, action: t(key) }), lead: t('model.head.palette', { group: g, action: '' }), hint: t(tip), off, group: modeOf(DRAWN_ITEMS.includes(id) ? 'draw' : 'look'), icon, keywords: [g], draws: DRAWN_ITEMS.includes(id) }; });
+    return { create, subViews, paletteTools, paletteHead };
   });
 })();

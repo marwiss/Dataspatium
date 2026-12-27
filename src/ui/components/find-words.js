@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * People's own words for the actions and the tools (P-2392): räkna ihop finds Räkna ihop per grupp, altan finds Bjälklag. The words
- * lie in the language files (`find.op.<id>`, `find.tool.<name>`, `find.setting.<name>`, with commas between), are seen nowhere but in the answer, and are
+ * lie in the language files (`find.op.<id>`, `find.tool.<name>`, `find.setting.<name>`, and `find.cmd.<id>` for any command of the palette, with commas between), are seen nowhere but in the answer, and are
  * read by the search among Åtgärder, in the tool menus and in the command palette, which all rank by `rank` here.
  */
 (function () {
@@ -16,7 +16,7 @@
     /** Whether a word in the text begins so. @param {string} text @param {string} w */
     const starts = (text, w) => (' ' + text.replace(/[\s/:(-]+/g, ' ')).includes(' ' + w);
 
-    /** The other words for an action (`op`), a tool (`tool`) or a setting (`setting`), as phrases. @param {'op'|'tool'|'setting'} kind @param {string} id @returns {string[]} */
+    /** The other words for an action (`op`), a tool (`tool`), a setting (`setting`) or a command of the palette (`cmd`), as phrases. @param {'op'|'tool'|'setting'|'cmd'} kind @param {string} id @returns {string[]} */
     function of(kind, id) { const key = `find.${kind}.${id}`; return i18n.has(key) ? i18n.t(key).split(',').map((x) => x.trim()).filter(Boolean) : []; }
 
     /**
@@ -24,6 +24,8 @@
      * is worth as much as one of people's own words; a word inside another beats the explanation. What is found by name or people's
      * words for every word written (`named`) stands before what needs its explanation (P-2992); there a word's beginning beats its middle.
      * The group's name that a command's begins with (`lead`, "Modellera: ") is found by its beginning only: el is in the middle of it (P-3151).
+     * It says less than the name after it: Vägg stands before every tool of Modellera. What was written, whole, as the name or as one of the
+     * words, is the best answer of all (B-439).
      * @param {string} query @param {{name: string, lead?: string, words?: string[], more?: string}} thing
      * @returns {{score: number, by: string[], named: boolean}} by: people's words it was found by, when what was written is not in what is read
      */
@@ -34,7 +36,7 @@
       const typed = low(query).trim(); const tokens = typed.split(/\s+/).filter(Boolean);
       for (const w of tokens) {
         const said = words.some((x) => starts(x, w)); const within = words.some((x) => x.includes(w));
-        const s = name.startsWith(w) ? 4 : starts(name, w) || said ? 3 : own.includes(w) || within ? 2 : starts(more, w) ? 1 : more.includes(w) ? 0.5 : 0;
+        const s = own.startsWith(w) ? 4 : starts(own, w) || said ? 3 : starts(name, w) ? 2.5 : own.includes(w) || within ? 2 : starts(more, w) ? 1 : more.includes(w) ? 0.5 : 0;
         if (!s) return { score: 0, by: [], named: false };
         score += s; if (s < 2) named = false;
         if (!starts(name, w) && !own.includes(w) && !more.includes(w)) {
@@ -43,7 +45,8 @@
           if (best && !by.includes(best)) by.push(best);
         }
       }
-      return { score: named && tokens.length ? score + NAMED : score, by, named };
+      const whole = !tokens.length ? 0 : (own.trim() === typed ? 1 : 0) + (words.includes(typed) ? 1.75 : 0);
+      return { score: named && tokens.length ? score + whole + NAMED : score, by, named };
     }
     /**
      * The scores of a list, where what is found only in the middle of a word in an explanation is left out once something is found by

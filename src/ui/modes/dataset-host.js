@@ -135,8 +135,21 @@
         const start = D.require('ui/bearbeta/draw-start').create(ctx, { alive: () => true, onMade: () => {}, redraw: () => {} });
         await start.begin('house'); if (start.error()) ui.toast.show(start.error(), { kind: 'error', timeout: 10000 });
       };
-      /** Rita with the tool of a command in hand. @param {string} id */
-      const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, tool: id.slice(TOOL.length) } }) : null; };
+      /** A command of the model's view from where that view is not: it is opened, and the command run once it can be. @param {any} ds @param {string} id */
+      async function inView(ds, id) {
+        await openIn.open(ctx, ds.id, undefined, 'look'); await runWhenReady(ds, id);
+      }
+      /** A command of the view of this mode, run once the view has it and it can be used: a view just opened may read its file still. @param {any} ds @param {string} id */
+      async function runWhenReady(ds, id) {
+        let cmd = /** @type {any} */ (null);
+        for (let i = 0; i < 400 && store.get().selectedId === ds.id; i++) { cmd = kindView && kindView.commands && currentId === ds.id ? kindView.commands().find((x) => x.id === id) : null; if (cmd && !cmd.off) { cmd.run(); return; }
+          // The table was left standing in the view's place.
+          if (i === 40 && showTable && slots && currentId === ds.id && kinds.ownView(ds)) { viewId = kinds.ownView(ds); showTable = false; renderMain(ds); }
+          await new Promise((r) => setTimeout(r, 50)); }
+        if (cmd) ui.toast.show(cmd.off, { kind: 'info' });
+      }
+      /** Rita with the tool of a command in hand, or the form of a new storey open. @param {string} id */
+      const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, ...(id.startsWith(TOOL) ? { tool: id.slice(TOOL.length) } : { tool: '', storey: true }) } }) : null; };
       /**
        * From looking to drawing (F649 b), as things stand; `command` is one of the view's commands, run there once the view has it,
        * and `keys` what the store asks for. @param {{command?: string, keys?: any}} [how]
@@ -154,9 +167,7 @@
       ctx.viewCommand = Object.assign(ctx.viewCommand || {}, { [mode.id]: async (/** @type {string} */ id) => {
         // An action on the table, as the palette runs it.
         if (id.startsWith('op:')) { const ds = current(); if (ds) await dialogs.run(dialogCtx(ds, await services.datasets.columns(ds.id)), id.slice(3)); return; }
-        for (let i = 0; i < 100 && !(kindView && kindView.commands && kindView.commands().some((x) => x.id === id)); i++) await new Promise((r) => setTimeout(r, 50));
-        const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
-        if (cmd && !cmd.off) cmd.run();
+        const ds = current(); if (ds) await runWhenReady(ds, id);
       } });
       /** The view as it is now, for the next time the dataset is shown (ui/bearbeta/kept-view); a view that cannot say it is drawn anew. */
       function keepView() {
@@ -341,9 +352,11 @@
             const canBegin = openIn.hasRita() && D.require('ui/datasets/new-dataset').shownItems().some((/** @type {any} */ x) => x.id === 'newmodel');
             // Without Rita the tools are the model view's own, listed while it shows.
             cmds.push(...D.require('ui/bearbeta/model-view').paletteTools(ready ? '' : t(!model ? 'palette.off.model' : openIn.hasRita() ? 'palette.off.ifc' : 'palette.off.view')).map((c) => (ready ? Object.assign(c, { run: () => drawWith(c.id) }) : c.id === TOOL + 'house' && canBegin ? Object.assign(c, { off: '', run: drawHouse }) : c)));
+            const seen = model && !kinds.isDxf(ds); cmds.push(...D.require('ui/bearbeta/model-view').paletteHead(seen ? '' : t(!model ? 'palette.off.model' : 'palette.off.ifc')).map((/** @type {any} */ c) => (seen ? Object.assign(c, { run: () => (c.draws && ready ? toDrawing({ command: c.id }) : inView(ds, c.id)) }) : c)));
           }
           if (!ds) {
             for (const g of dialogs.shownGroups('table')) for (const id of g.ops) cmds.push({ id: 'op:' + id, label: t('op.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'wand-sparkles', keywords: [t('op.group.' + g.id)], ...findOp(id) });
+            cmds.push({ id: 'undo', label: t('common.undo'), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'undo-2' });
             for (const [id, icon] of [['rules', 'circle-alert'], ['profile', 'circle-check']]) cmds.push({ id, label: t('bearbeta.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon });
             return cmds;
           }
@@ -355,6 +368,10 @@
               });
             }
           }
+          // Ångra: the table's own step back, or that of the model's tools, as Ctrl+Z.
+          const steps = !!(kindView && kindView.stepBack && !showTable); const can = recipes.canUndo(ds.id);
+          cmds.push({ id: 'undo', label: t('common.undo'), hint: can ? t('bearbeta.undo.title', { label: recipes.undoLabel(ds.id) }) : '', off: can || steps ? '' : t('bearbeta.undo.none'), group: t('palette.group.ops'), icon: 'undo-2',
+            run: async () => { if (steps && kindView && kindView.stepBack(false)) return; const label = await recipes.undo(ds.id); const said = t('bearbeta.undone', { label }); shell.log(said, 'ok'); ui.toast.show(said, { kind: 'ok' }); if (slots && currentId === ds.id) await refresh(current()); } });
           cmds.push({ id: 'rules', label: t('bearbeta.rules'), hint: t('palette.op.hint', { name: ds.name }), group: t('palette.group.ops'), icon: 'circle-alert', run: async () => { toEdit(); const cols = await services.datasets.columns(ds.id); await dialogs.rulesDialog(dialogCtx(ds, cols)); } });
           // The view's own commands, as the modelling tools of a model's view (G9).
           // Activating Bearbeta anew would draw a new view, so the command is taken from the view shown when it runs.
