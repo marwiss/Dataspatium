@@ -33,6 +33,7 @@
       consent: { at: 'ui/consent-dialog' },
       'bridge.sql': { at: 'ui/api/bridge-view' },
       'ngp.send': { at: 'ui/share/ngp-dialog' },
+      'share.ready': { text: 'dela.share.ready.text', title: 'dela.share.ready', yes: 'dela.share.button', like: { name: 'prov.csv' } },
       publish: { at: 'ui/kinds/insight-cards' },
       'devices.incoming': { at: 'ui/share/devices' },
       'mobile.incoming': { at: 'mobile/app' },

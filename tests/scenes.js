@@ -486,6 +486,12 @@
         await format('csv'); await shot('csv'); await s.mode('exportera', model); await wait(1800); await shot('modell'); await format('model-stl'); await wait(1500); await shot('modell-stl'); const tab = async (n) => { all('.dm-center dm-tabs [role="tab"]')[n].click(); await wait(1500); };
         await tab(1); await shot('diagram-tom'); D.shell.store.set({ selectedId: ds.id }); await tab(2); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800); await shot('dokument'); await shot('dokument-knappar', { show: '.dm-doc-actions' });
       } },
+      // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
+      { name: 'gang-dela', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const tabTo = async (id) => { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1500); };
+        await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { await tabTo(id); await shot(id); }
+        await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center dm-button[data-text-key="bundle.create"] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
+      } },
       { name: 'gang-hantera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
         await s.mode('hantera', ds); await shot('tabell'); await shot('tradet', { before: sheet }); for (const [id, tab] of [['kolumner', 'columns'], ['harkomst', 'provenance'], ['kommentarer', 'comments'], ['portal', 'describe'], ['historik', 'log']]) { D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(200); D.shell.store.set({ selectedId: null }); D.shell.store.set({ datasetTab: tab, selectedId: ds.id }); await wait(900); await shot(id); }

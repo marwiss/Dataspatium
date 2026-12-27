@@ -4254,6 +4254,8 @@
     'dela.share.nodataset': 'Välj en datamängd först.',
     'dela.share.done': 'Delade {name}.',
     'dela.share.saved': 'Sparade {name}.',
+    'dela.share.ready': 'Filen är klar att dela',
+    'dela.share.ready.text': '{name} är gjord. Tryck på Dela för att välja vart den ska.',
     'dela.publish.title': 'Publicera som fristående HTML',
     'dela.publish.hint': 'En HTML-fil som fungerar utan Dataspatium och kan läggas på ett intranät eller skickas.',
     'dela.publish.dashboards': 'Dashboards',

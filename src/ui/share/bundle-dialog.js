@@ -29,10 +29,12 @@
       const list = all.filter((d) => first.has(d.id)).concat(all.filter((d) => !first.has(d.id)));
       const comments = D.require('data/comments');
       const author = await comments.author();
-      const name = /** @type {any} */ (h('dm-input', { label: t('bundle.name'), value: t('bundle.default.name') }));
+      // What was written stays when the review after it is stopped: asked for again with the same datasets chosen, the package has it.
+      const texts = ['name', 'message'].map((x) => `bundle.${x}:${(options.datasetIds || []).join()}`); const forget = () => base.forgetText(...texts);
+      const name = /** @type {any} */ (base.keepText(texts[0], h('dm-input', { label: t('bundle.name') }), t('bundle.default.name')));
       const authorIn = /** @type {any} */ (h('dm-input', { label: t('comments.author'), help: t('bundle.author.help') }));
       authorIn.value = author;
-      const message = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '3', label: t('bundle.message'), help: t('bundle.message.help') }));
+      const message = /** @type {any} */ (base.keepText(texts[1], h('dm-input', { type: 'textarea', rows: '3', label: t('bundle.message'), help: t('bundle.message.help') })));
       const chosen = new Set(options.datasetIds || list.map((d) => d.id));
       const kinds = D.require('data/kinds');
       /** Datasets that go without their files, to make the bundle smaller. */
@@ -96,7 +98,7 @@
         // The tables also as a Frictionless data package (CSV and schema) for programs without the app (io/datapackage).
         h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), dpSwitch, h('p', { class: 'dm-help dm-xs', text: t('bundle.datapackage.help') })));
       const ok = await ui.dialog.open({ title: t('bundle.title'), help: 'dela', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size || Object.values(inc).some(Boolean)) return true; ui.toast.show(t('bundle.nothing'), { kind: 'warn' }); return false; } }] });
-      if (ok !== true) return null;
+      if (ok !== true) { forget(); return null; }
       // Personal data in the chosen datasets: keep, pseudonymise or drop in the copy before it leaves the app (ui/share/review, the
       // group 'share' in src/boot.js).
       const review = await D.ensure(['share'], () => D.require('ui/share/review'));
@@ -120,6 +122,7 @@
         if (note) shell.log(note, 'info');
         const file = services.files.safeName(label, 'dataspatium.zip');
         if (options.deliver) await options.deliver(res.blob, file); else services.files.download(res.blob, file);
+        forget();
         shell.log(t('bundle.done', { name: file, n: res.counts.datasets }), 'ok');
         ui.toast.show(t('bundle.done', { name: file, n: res.counts.datasets }), { kind: 'ok' });
         shell.setStatus('saved');

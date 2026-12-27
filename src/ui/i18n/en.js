@@ -4232,6 +4232,8 @@
     'dela.share.nodataset': 'Choose a dataset first.',
     'dela.share.done': 'Shared {name}.',
     'dela.share.saved': 'Saved {name}.',
+    'dela.share.ready': 'The file is ready to share',
+    'dela.share.ready.text': '{name} is made. Press Share to choose where it goes.',
     'dela.publish.title': 'Publish as standalone HTML',
     'dela.publish.hint': 'An HTML file that works without Dataspatium and can be put on an intranet or sent.',
     'dela.publish.dashboards': 'Dashboards',

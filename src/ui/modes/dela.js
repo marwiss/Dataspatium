@@ -178,10 +178,12 @@
           }
           if (note) shell.log(note, 'info');
           if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-            try {
-              await navigator.share({ files: [file], title: file.name });
-              shell.log(t('dela.share.done', { name: file.name }), 'ok');
-            } catch (err) { if (!err || err.name !== 'AbortError') throw err; }
+            const send = async () => { try { await navigator.share({ files: [file], title: file.name }); shell.log(t('dela.share.done', { name: file.name }), 'ok'); } catch (err) { if (!err || err.name !== 'AbortError') throw err; } };
+            try { await send(); } catch (err) {
+              // The browser opens its share sheet only just after a press, and a large file takes longer to make: it is ready, and one press sends it.
+              if (!err || err.name !== 'NotAllowedError') throw err;
+              await ui.dialog.open({ careful: 'share.ready', title: t('dela.share.ready'), body: h('p', { text: t('dela.share.ready.text', { name: file.name }) }), actions: [{ label: t('common.cancel'), value: false }, { label: t('dela.share.button'), variant: 'primary', value: true, primary: true, check: () => send().then(() => true) }] });
+            }
           } else {
             services.files.download(file, file.name);
             shell.log(t('dela.share.saved', { name: file.name }), 'ok');
@@ -205,7 +207,9 @@
         const documents = D.require('docgen/documents');
         const [dashes, docs] = await Promise.all([dashboards.list(), documents.list()]);
         const ds = selected();
-        const row = (label, onClick) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow', text: label }), ui.button({ label: t('dela.publish.html'), icon: 'globe', size: 'sm', title: t('dela.publish.html.tip', { name: label }), onClick }));
+        const row = (label, onClick) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow', text: label }), ui.button({ label: t('dela.publish.html'), icon: 'globe', size: 'sm', title: t('dela.publish.html.tip', { name: label }), onClick: (/** @type {any} */ e) => busy(e, onClick) }));
+        /** The button waits while its page is made: a second press would make the page again. */
+        const busy = async (/** @type {any} */ e, /** @type {() => Promise<any>} */ make) => { const b = e && e.target && e.target.closest('dm-button'); if (b && b.loading) return; if (b) b.loading = true; try { await make(); } finally { if (b) b.loading = false; } };
         const dashRows = dashes.map((d) => row(d.name, async () => {
           try { if (!(await D.require('ui/share/review').warn(ctx, await drawnFrom(d)))) return; services.files.download(await dashboards.toHtml(d), services.files.safeName(d.name, 'html')); published({ name: d.name }); } catch (err) { fail(err); }
         }));
@@ -247,7 +251,9 @@
         }));
         const docRows = docs.map((doc) => row(doc.name, async () => {
           if (!ds) { ui.toast.show(t('dela.publish.needs.dataset'), { kind: 'warn' }); return; }
-          try { const review = D.require('ui/share/review'); const ok = doc.context ? await review.handover(ctx, doc, ds.id) : (await review.warn(ctx, [ds.id])) && {}; if (!ok) return; const res = await D.require('docgen/generate').generate(doc, ds.id, 'html', ok); services.files.download(res.blob, res.filename); published({ name: doc.name }); } catch (err) { fail(err); }
+          try { const review = D.require('ui/share/review'); const ok = doc.context ? await review.handover(ctx, doc, ds.id) : (await review.warn(ctx, [ds.id])) && {}; if (!ok) return; const res = await D.require('docgen/generate').generate(doc, ds.id, 'html', ok); services.files.download(res.blob, res.filename); published({ name: doc.name });
+            // What the document could not show is told, as in Exportera: its place in the page is empty.
+            if (res.problems.length) { const lost = res.problems.join(' '); shell.log(lost, 'warn'); ui.toast.show(lost, { kind: 'warn', timeout: 15000 }); } } catch (err) { fail(err); }
         }));
         // The material passport counts with the climate's categories: the earlier choices of the browser are offered here too (P-2570).
         const told = h('div', { hidden: '' });
@@ -287,9 +293,10 @@
         };
         const own = docs.filter((d) => !d.builtin);
         const sets = pick(state.datasets, 'dataset'); const dashSet = pick(dashes, 'dashboard'); const docSet = pick(own, 'document');
-        const titleIn = /** @type {any} */ (h('dm-input', { label: t('site.title') }));
-        titleIn.value = t('site.default.title');
-        const descIn = /** @type {any} */ (h('dm-input', { label: t('common.description') }));
+        // What was written stays when the review after it is stopped, and is let go when the site is made or this dialog is closed.
+        const titleIn = /** @type {any} */ (keepText('dela.site.title', h('dm-input', { label: t('site.title') }), t('site.default.title')));
+        const descIn = /** @type {any} */ (keepText('dela.site.description', h('dm-input', { label: t('common.description') })));
+        const forget = () => forgetText('dela.site.title', 'dela.site.description');
         const docData = /** @type {any} */ (h('dm-select', { label: t('site.document.dataset') }));
         docData.options = state.datasets.map((d) => ({ value: d.id, label: nameAmong(d, state.datasets) }));
         if (state.datasets.length) docData.value = (state.datasets.find((d) => d.id === state.selectedId) || state.datasets[0]).id;
@@ -299,7 +306,7 @@
             h('h4', { text: t('shell.datasets') }), sets.el, h('h4', { text: t('dela.publish.dashboards') }), dashSet.el, h('h4', { text: t('dela.publish.documents') }), docSet.el, own.length && state.datasets.length ? docData : null),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('site.create'), variant: 'primary', value: true, primary: true, check: () => { if (sets.on.size || dashSet.on.size || docSet.on.size) return true; ui.toast.show(t('site.none'), { kind: 'warn' }); return false; } }],
         });
-        if (ok !== true) return;
+        if (ok !== true) { forget(); return; }
         const ids = Array.from(sets.on);
         const chosenDashes = dashes.filter((d) => dashSet.on.has(d.id));
         const chosenDocs = own.filter((d) => docSet.on.has(d.id));
@@ -321,7 +328,7 @@
             copies.push(await services.datasets.importBytes(await D.require('data/share-scan').copy(id, reviewed.transform[id] || {}), { name: await D.require('data/share-scan').nameOf(d, reviewed.transform[id]) }, { quiet: true }));
           }
           const blob = await D.require('docgen/site').build({ title: titleIn.value.trim(), description: descIn.value.trim(), datasets: copies.map((c) => ({ id: c.id, name: c.name })), dashboards: chosenDashes, documents: chosenDocs, documentDataset: docData.value || null, reviews });
-          services.files.download(blob, services.files.safeName(titleIn.value.trim() || t('site.default.title'), 'zip'));
+          services.files.download(blob, services.files.safeName(titleIn.value.trim() || t('site.default.title'), 'zip')); forget();
           shell.log(t('site.done', { name: titleIn.value.trim() }), 'ok');
           ui.toast.show(t('site.done', { name: titleIn.value.trim() }), { kind: 'ok', timeout: 8000 });
         } finally {
@@ -375,12 +382,13 @@
         D.require('data/open-in').open({ store, shell }, ds.id);
       }
       function renderReceive(body) {
-        const zone = h('dm-dropzone', { text: t('dela.receive.drop'), hint: t('dela.receive.drop.hint'), accept: '.zip', icon: 'package' });
-        zone.addEventListener('dm-files', (e) => { share.receiveFile(ctx, /** @type {any} */ (e).detail.files[0]); });
+        const zone = h('dm-dropzone', { text: t('dela.receive.drop'), hint: t('dela.receive.drop.hint'), accept: '.zip', multiple: '', icon: 'package' });
+        // Several packages are taken in one after the other, each with its own question.
+        zone.addEventListener('dm-files', async (e) => { for (const f of /** @type {any} */ (e).detail.files) await share.receiveFile(ctx, f); });
         const urlIn = keepText('dela.receive.url', h('dm-input', { class: 'dm-grow', label: t('dela.receive.url'), placeholder: 'https://' }));
         const fetchBtn = ui.button({ title: t('tip.receive.fetch'), label: t('dela.receive.fetch'), icon: 'download', onClick: async () => {
           fetchBtn.loading = true;
-          try { await share.receiveFile(ctx, await D.require('io/url-import').fetchFile(urlIn.value)); forgetText('dela.receive.url'); } catch (err) { fail(err); }
+          try { if (await share.receiveFile(ctx, await D.require('io/url-import').fetchFile(urlIn.value))) forgetText('dela.receive.url'); } catch (err) { fail(err); }
           fetchBtn.loading = false;
         } });
         urlIn.addEventListener('keydown', (e) => { if (/** @type {KeyboardEvent} */ (e).key === 'Enter' && !fetchBtn.loading) fetchBtn.querySelector('button').click(); });
