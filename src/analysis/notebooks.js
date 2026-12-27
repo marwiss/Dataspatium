@@ -17,7 +17,6 @@
       /** The bridges of R and Python, the group 'engines' (src/boot.js), loaded by the first code cell. */
       const CODE_BRIDGES = { r: () => D.ensure(['engines'], () => D.require('data/r-bridge').bridge), python: () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge) };
       const SQL_LIMIT = 1000;
-      const READ_ONLY_SQL = /^\s*(select|with|values|pragma|explain)\b/i;
       const EXPORT_FORMATS = [
         { id: 'html', label: D.t('doc.format.html'), ext: 'html', mime: 'text/html;charset=utf-8' },
         { id: 'docx', label: 'Word (DOCX)', ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
@@ -75,7 +74,7 @@
             if (!nb.datasetId) throw new Error(D.t('nb.err.nodataset'));
             const statement = String(c.source || '').trim().replace(/;\s*$/, '');
             if (!statement) throw new Error(D.t('nb.err.empty'));
-            if (READ_ONLY_SQL.test(statement)) {
+            if (D.require('data/query').reads(statement)) {
               // Short names of other datasets are attached, as in the SQL console.
               const r = await D.require('data/query').select(nb.datasetId, statement, { limit: SQL_LIMIT });
               const yes = new Set(r.booleans); // written as the table shows them, in every export too (L48)

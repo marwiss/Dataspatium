@@ -13750,6 +13750,7 @@
     'stats.err.columns': 'Zuerst mindestens eine Spalte mit den Schaltern wählen.',
     'stats.err.two.columns': 'Mindestens zwei Spalten wählen.',
     'stats.err.two.groups': 'Für diesen Test muss die Gruppierung genau zwei Werte haben. Bei mehr Gruppen die Varianzanalyse wählen oder den Datensatz filtern.',
+    'stats.err.period': 'Die als Zeitraum gewählte Spalte enthält keine Zeiträume. Wählen Sie eine Spalte mit Jahren, Quartalen, Monaten oder Daten, zum Beispiel 2024, 2024-Q1 oder 2024-03.',
     'stats.err.noresult': 'Der Code ergab nichts, was sich zeigen ließe.',
     'stats.model.save': 'Modell speichern',
     'stats.model.save.hint': 'Speichert die Koeffizienten im Datensatz, damit der Schritt „Vorhersage“ sie verwenden kann',

@@ -27,7 +27,6 @@
     const SCRIPT_LANGS = ['r', 'python', 'sql'];
     const SQL_LIMIT = 5000;
     const SQL_FUNCTIONS = ['regexp', 'regexp_replace', 'dm_parse_number', 'dm_parse_date', 'dm_fix_encoding', 'dm_title', 'dm_squish', 'dm_round', 'dm_pad', 'dm_date_part', 'dm_date_diff', 'dm_valid_id', 'dm_regex_test', 'dm_regex_extract', 'dm_regex_count', 'dm_regex_split'];
-    const READ_ONLY_SQL = /^(select|with|values|pragma|explain)\b/i;
 
     function createMode(ctx) {
       const { ui, services, store, shell } = ctx;
@@ -40,7 +39,7 @@
         python: consoleState(),
         sql: { scripts: [], current: { id: null, name: '', code: '' }, draft: '', editor: null, nameInput: null, target: 'local' },
       };
-      let sqlOut = null; let sqlSaveBtn = null; let sqlResult = null; let sqlRunBtn = null; let sqlBadge = null;
+      let sqlOut = null; let sqlSaveBtn = null; let sqlResult = null; let sqlTurn = 0; let sqlRunBtn = null; let sqlBadge = null;
       let nbList = []; let nbView = null; let notebook = null; let unsubNb = null;
       /** The Regex tab keeps its pattern and choices while the mode is open in other tabs. */
       let rxPanel = null;
@@ -151,7 +150,8 @@
       }
       function deactivate() {
         for (const lang of SCRIPT_LANGS) { const v = st[lang]; if (v.editor) v.draft = v.editor.value; v.editor = null; v.nameInput = null; }
-        for (const lang of CODE_LANGS) { const v = st[lang]; v.outputEl = null; v.statusEl = null; v.runBtn = null; v.stopBtn = null; v.startBtn = null; }
+        for (const lang of CODE_LANGS) { const v = st[lang]; v.statusEl = null; v.runBtn = null; v.stopBtn = null; v.startBtn = null; }
+        // What the consoles said is kept, as the answer of SQL is: a person goes to look at something and comes back.
         if (nbView) { notebook = nbView.notebook; nbView.destroy(); nbView = null; }
         if (rxPanel) rxPanel.destroy();
         if (txPanel) txPanel.destroy();
@@ -206,7 +206,7 @@
           }
           return { head, body: h('dm-empty-state', { icon: 'file-text', heading: t('nb.title'), text: t('nb.empty') }, ui.button({ title: t('tip.nb.new'), label: t('nb.new'), icon: 'plus', variant: 'primary', onClick: newNotebook })) };
         }
-        nbView = notebookPanel.create(ctx, { notebook, onDeleted: () => { notebook = null; renderCenter(); renderLeft(); renderRight(); }, onSaved: (saved) => { notebook = saved; }, log: (m, k) => shell.log(m, k) });
+        nbView = notebookPanel.create(ctx, { notebook, onDeleted: () => { notebook = null; renderCenter(); renderLeft(); renderRight(); }, onSaved: (saved) => { if (notebook && notebook.id === saved.id) notebook = saved; }, log: (m, k) => shell.log(m, k) });
         nbView.start();
         return { head: nbView.headEl, body: nbView.bodyEl };
       }
@@ -573,22 +573,26 @@
         if (!code) { nothingToRun(editor); return; }
         st.sql.draft = editor.value;
         const t0 = performance.now();
+        // A slow question asked before does not lay its answer over a later one's.
+        const my = ++sqlTurn; let answer = /** @type {any} */ (null);
         try {
           if (viaBridge) {
-            sqlResult = await runBridgeSql(bridge, viaBridge, code, t0);
-          } else if (READ_ONLY_SQL.test(code) && !D.require('data/query').changesAfterWith(code)) {
+            answer = await runBridgeSql(bridge, viaBridge, code, t0);
+          } else if (D.require('data/query').reads(code)) {
             // Other datasets named by their short names are attached for the query (joins across datasets).
             const r = await D.require('data/query').select(ds.id, code, { limit: SQL_LIMIT });
-            sqlResult = { sql: code, datasetId: ds.id, columns: r.columns, values: r.values, booleans: r.booleans, truncated: r.truncated, ms: performance.now() - t0, sorted: null, others: r.others };
+            answer = { sql: code, datasetId: ds.id, columns: r.columns, values: r.values, booleans: r.booleans, truncated: r.truncated, ms: performance.now() - t0, sorted: null, others: r.others };
           } else {
             const result = await recipes.apply(ds.id, 'sql', { statement: code });
-            sqlResult = { message: t('sql.changed', { n: i18n.formatNumber(result.rows || 0) }), undo: { id: ds.id, mark: recipes.undoMark(ds.id) } };
+            answer = { message: t('sql.changed', { n: i18n.formatNumber(result.rows || 0) }), undo: { id: ds.id, mark: recipes.undoMark(ds.id) } };
             shell.log(recipes.describe('sql', { statement: code }, result), 'ok');
           }
           store.set({ lastRun: { lang: 'sql', at: Date.now(), ok: true } });
         } catch (err) {
-          sqlResult = { error: t('sql.error', { message: viaBridge ? (err && err.message) || String(err) : D.require('data/query').words(err) }) };
+          answer = { error: t('sql.error', { message: viaBridge ? (err && err.message) || String(err) : D.require('data/query').words(err) }) };
         }
+        if (my !== sqlTurn) return;
+        sqlResult = answer;
         renderSqlResult();
       }
 

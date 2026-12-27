@@ -113,24 +113,25 @@
         const ds = await loadRows();
         if (!ds || hashing) return;
         hashing = true; renderFields();
+        const list = rows; const nameAt = idx.fileIndex; // another collection may be chosen while these are gone through
         const my = ++seq;
         const progress = /** @type {any} */ (h('dm-progress', { value: '0', label: t('images.hashing') }));
         const note = h('p', { class: 'dm-help', text: t('images.hashing') });
         if (resultEl) replace(resultEl, progress, note);
         const items = [];
         try {
-          for (let i = 0; i < rows.length; i++) {
-            const name = String(rows[i][idx.fileIndex] || '');
+          for (let i = 0; i < list.length; i++) {
+            const name = String(list[i][nameAt] || '');
             try {
               const file = await dsFiles.read(ds.id, name, 'thumb');
               if (file) items.push({ name, hash: await imageAnalysis.aHash(new Blob([file.bytes], { type: file.type })) });
             } catch (_err) { /* a picture without a thumbnail is skipped */ }
-            if (i % 8 === 7) { progress.setAttribute('value', String(Math.round((i + 1) / rows.length * 100))); note.textContent = t('images.hashing.progress', { done: i18n.formatNumber(i + 1), total: i18n.formatNumber(rows.length) }); await pause(); }
+            if (i % 8 === 7) { progress.setAttribute('value', String(Math.round((i + 1) / list.length * 100))); note.textContent = t('images.hashing.progress', { done: i18n.formatNumber(i + 1), total: i18n.formatNumber(list.length) }); await pause(); }
             if (my !== seq && !resultEl) return;
           }
           hashes = items; hashesFor = ds.id + ':' + ds.updatedAt;
         } finally { hashing = false; renderFields(); }
-        if (resultEl) renderDuplicates(ds);
+        const now = selected(); if (resultEl && now && now.id === ds.id && s.tool === 'duplicates') renderDuplicates(ds); else schedule(0);
       }
       async function renderDuplicates(ds) {
         if (!hashes || hashesFor !== ds.id + ':' + ds.updatedAt) {

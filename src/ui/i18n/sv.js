@@ -14564,6 +14564,7 @@
     'stats.err.columns': 'Välj minst en kolumn bland reglagen först.',
     'stats.err.two.columns': 'Välj minst två kolumner.',
     'stats.err.two.groups': 'Grupperingen måste ha exakt två värden för det här testet. Välj variansanalys om grupperna är fler, eller filtrera datamängden.',
+    'stats.err.period': 'Kolumnen som är vald som period har inga perioder. Välj en kolumn med år, kvartal, månader eller datum, till exempel 2024, 2024-Q1 eller 2024-03.',
     'stats.err.noresult': 'Koden gav inget resultat att visa.',
     'stats.model.save': 'Spara modellen',
     'stats.model.save.hint': 'Sparar koefficienterna i datamängden, så att steget Prediktion kan använda dem',

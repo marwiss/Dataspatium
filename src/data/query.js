@@ -97,6 +97,12 @@
       return /\b(insert|update|delete|replace)\b/i.test(bare);
     }
 
+    /** Whether a statement asks and changes nothing, so that its answer is a table: what is said in comments before it does not count. @param {string} sql */
+    function reads(sql) {
+      const bare = String(sql).replace(/^(\s*(--[^\n]*(\n|$)|\/\*[\s\S]*?\*\/))*\s*/, '');
+      return /^(select|with|values|pragma|explain)\b/i.test(bare) && !changesAfterWith(bare);
+    }
+
     /** What SQLite says of a statement in words the person can act on; what is not known here as SQLite says it. @param {any} err */
     function words(err) {
       const text = String((err && err.message) || err); let m;
@@ -109,6 +115,6 @@
       return text;
     }
 
-    return { changes, changesAfterWith, words, identifiers, referenced, attach, select, createDataset, LIMIT, MAX_OTHERS };
+    return { changes, changesAfterWith, reads, words, identifiers, referenced, attach, select, createDataset, LIMIT, MAX_OTHERS };
   });
 })();

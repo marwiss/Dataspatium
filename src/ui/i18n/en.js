@@ -14542,6 +14542,7 @@
     'stats.err.columns': 'Choose at least one column among the switches first.',
     'stats.err.two.columns': 'Choose at least two columns.',
     'stats.err.two.groups': 'The grouping must have exactly two values for this test. Choose analysis of variance if there are more groups, or filter the dataset.',
+    'stats.err.period': 'The column chosen as the period holds no periods. Choose a column with years, quarters, months or dates, for example 2024, 2024-Q1 or 2024-03.',
     'stats.err.noresult': 'The code gave no result to show.',
     'stats.model.save': 'Save the model',
     'stats.model.save.hint': 'Saves the coefficients in the dataset, so the step Prediction can use them',
