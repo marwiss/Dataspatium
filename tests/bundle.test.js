@@ -74,6 +74,33 @@
     return JSON.stringify(got.skipped);
   }, 60000);
 
+  test('bundle: a file from somebody else writes over no script here, brings no place or id that is a path, and its names change nothing in the app', async (assert) => {
+    await D.ensure(['flows', 'import', 'step']); const idb = D.require('platform/storage/idb'); const enc = (/** @type {any} */ o) => new TextEncoder().encode(JSON.stringify(o));
+    const own = { id: 'sc_prov_eget', name: 'Mitt skript', language: 'python', code: 'print(1)', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }; await idb.putScript(own);
+    const file = (/** @type {string} */ name, /** @type {string} */ code) => enc({ kind: 'script', id: own.id, name, language: 'python', code }); const extra = /** @type {string[]} */ ([]); let flow = /** @type {any} */ (null);
+    try {
+      const flows = D.require('data/flows'); flow = await flows.save({ name: 'Provflöde skript', steps: [{ type: 'code', params: { scriptId: own.id } }] }); const text = JSON.parse(flows.exportJson(flow)); await flows.remove(flow.id);
+      const got = await workspace.restoreEntries({ 'flows/f.flow.json': enc(text), 'scripts/s.script.json': file('Annat', 'print(2)') }); extra.push(got.scripts[0].id); flow = got.flows[0];
+      assert.equal((await idb.getScript(own.id)).code, 'print(1)', 'the person\'s own stays'); assert.ok(got.scripts[0].id !== own.id); assert.equal(flow.steps[0].params.scriptId, got.scripts[0].id, 'the flow goes with its script');
+      const n = (await idb.listScripts()).length; await workspace.restoreEntries({ 'scripts/s.script.json': file(own.name, own.code) }); assert.equal((await idb.listScripts()).length, n, 'the same one is not doubled');
+      // A dataset's file: an id that is a path, a place and a mark of the trash.
+      const a = await importer.run(new File(['x\n1\n'], 'x.csv'), {}, null, 'Konstig fil'); const engine = (await datasets.ensureOpen(a.id)).engine;
+      for (const [k, v] of [['id', 'out/../x'], ['place', 'p'], ['placeFile', 'x.sqlite'], ['trashed', '{"at":"2026-01-01"}'], ['versions', '[]']]) await engine.run('insert or replace into _meta (key, value) values (?, ?)', [k, v]);
+      const bytes = await engine.export(); await datasets.remove(a.id); const meta = await datasets.importBytes(bytes); created.push(meta.id);
+      assert.ok(/^ds_\w+$/.test(meta.id), meta.id); assert.deepEqual(['place', 'placeFile', 'trashed', 'versions'].filter((k) => { const v = meta[k]; return Array.isArray(v) ? v.length : v; }), []); assert.ok((await datasets.list()).some((d) => d.id === meta.id));
+      // Names in a ZIP and in an IFC file that JavaScript has a meaning for.
+      await D.require('io/importers/shapefile').preview(new File([await zip.createZip({ '__proto__.shp': new Uint8Array([1, 2]) })], 'namn.zip')).catch(() => null); assert.equal(/** @type {any} */ ({}).shp, undefined);
+      const ifc = D.require('tests/fixtures/ifc').ifcText({ walls: 1 }); const set = /IFCPROPERTYSET\('[^']*',[^,]*,'([^']*)'/.exec(ifc)[1]; const named = new Set(Object.getOwnPropertyNames(Object.prototype));
+      const worker = /** @type {any} */ ({ postMessage() {} }); new Function('self', D.require('data/ifc-step-worker').source())(worker);
+      await worker.onmessage({ data: { id: 1, type: 'tables', bytes: new TextEncoder().encode(ifc.split("'" + set + "'").join("'__proto__'")).buffer, options: {} } });
+      assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).filter((k) => !named.has(k)), []);
+    } finally {
+      for (const k of ['shp', 'dbf', 'Tillverkare']) delete /** @type {any} */ (Object.prototype)[k];
+      for (const id of [own.id, ...extra]) await idb.deleteScript(id); if (flow) await D.require('data/flows').remove(flow.id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('bundle: the tables also as a Frictionless data package inside the bundle, from the reviewed copies, and the bundle still opens as one', async (assert) => {
     const a = await importer.run(new File(['namn;personnummer;belopp\nAnna;19800101-1234;12,5\nBo;19790202-2345;7\n'], 'pn.csv'), {}, null, 'Paket med data');
     created.push(a.id);

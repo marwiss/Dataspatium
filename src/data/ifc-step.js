@@ -809,19 +809,19 @@
           var home = storeyOf(id); var storey = home === null ? null : argsOf(f, f.indexOf[home])[2] || '';
           var mats = []; (materialOf.get(id) || (typeId !== null && materialOf.get(typeId)) || []).forEach(function (m) { materialNames(m).forEach(function (x) { if (mats.indexOf(x) < 0) mats.push(x); }); });
           var classes = (classOf.get(id) || (typeId !== null && classOf.get(typeId)) || []).map(classificationText).filter(Boolean);
-          var pset = {}; var qset = {}; var hasP = false; var hasQ = false;
+          var pset = Object.create(null); var qset = Object.create(null); var hasP = false; var hasQ = false;
           // What the element's own sets say goes before its type's, name for name. Sets of the type with the same name are all read, as an
           // EPD's phases are (P-1233), and the first of them stands in the element's own record.
-          var fromType = {}; var seen = {};
+          var fromType = Object.create(null); var seen = {}; // by names from the file, which may be any
           var addSet = function (s, source, d) {
             if (!s || (source === 'typ' && seen[d])) return;
             seen[d] = true;
             if (s.kind === 'p') {
-              var into = pset[s.name] = pset[s.name] || {};
-              var typed = source === 'typ' ? (fromType[s.name] = fromType[s.name] || {}) : null;
+              var into = pset[s.name] = pset[s.name] || Object.create(null);
+              var typed = source === 'typ' ? (fromType[s.name] = fromType[s.name] || Object.create(null)) : null;
               for (var r = 0; r < s.rows.length; r++) { var row = s.rows[r]; var has = into[row[0]] !== undefined; if (typed && has && !typed[row[0]]) continue; if (!typed || !has) into[row[0]] = row[2] !== null ? row[2] : row[1]; if (typed) typed[row[0]] = true; properties.push([id, s.name, row[0], row[1], row[2], row[3], source]); hasP = true; }
             } else {
-              var q = qset[s.name] = qset[s.name] || {};
+              var q = qset[s.name] = qset[s.name] || Object.create(null);
               for (var r2 = 0; r2 < s.rows.length; r2++) { var qr = s.rows[r2]; q[qr[0]] = qr[1]; quantities.push([id, s.name, qr[0], qr[1], qr[2], qr[3]]); hasQ = true; }
             }
           };

@@ -150,6 +150,22 @@
     return 'ok';
   }, 60000);
 
+  test('consent errand: a dataset from somebody else that names a database not opened here asks for that database before anything is sent; one opened here does not', async (assert) => {
+    const calls = /** @type {any[]} */ ([]); const before = await bridge.remembered();
+    bridge.setTransport(async (/** @type {string} */ url) => { calls.push(new URL(url).pathname); return /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ version: '2.6.0', columns: [{ name: 'a', type: 'String' }], rows: [['1']] }) }); });
+    const desc = { kind: 'bridge', source: { kind: 'sqlserver', server: 'frammande.invalid', database: 'd' }, sql: 'SELECT 1' };
+    try {
+      await asking(async (w) => {
+        await bridge.connect('http://127.0.0.1:8793', 'hemlig-token'); await consent.set('databases', 'granted'); calls.length = 0; w.asked.length = 0;
+        w.allow = false; const no = await bridge.refetch(desc).then(() => null, (e) => e); assert.equal(no && no.name, 'ConsentError'); assert.deepEqual([w.asked, calls], [['databases frammande.invalid/d'], []]);
+        const alone = await bridge.refetch(desc, { ask: false }).then(() => null, (e) => e); assert.equal(alone && alone.reason, 'unattended'); assert.deepEqual([w.asked.length, calls], [1, []]);
+        w.allow = true; assert.equal((await bridge.refetch(desc)).rows.length, 1); assert.deepEqual([w.asked.length, calls], [2, ['/query']]);
+        await bridge.remember(desc.source); await bridge.refetch(desc); assert.equal(w.asked.length, 2, 'known now');
+      });
+    } finally { await bridge.disconnect().catch(() => {}); bridge.setTransport(null); if (!before.some((b) => b.label === bridge.sourceLabel(desc.source))) await bridge.forget(bridge.sourceLabel(desc.source)); }
+    return 'ok';
+  }, 60000);
+
   test('consent errand: the steering through the bridge asks once while it is on and for its own calls alone; a no turns the switch off and is said (J174)', async (assert) => {
     const wrong = /** @type {string[]} */ ([]); const check = (/** @type {any} */ ok, /** @type {string} */ what) => { if (!ok) wrong.push(what); };
     const calls = /** @type {string[]} */ ([]); const logged = /** @type {string[]} */ ([]); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:600px;'; document.body.appendChild(root);
