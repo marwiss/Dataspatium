@@ -106,7 +106,7 @@
         };
         find.addEventListener('input', narrow);
         find.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => { if (ev.key !== 'Enter') return; ev.preventDefault(); const left = tiles().filter((x) => !x.hidden); if (left.length === 1) left[0].click(); });
-        await overlays.dialog.open({ title: t('bearbeta.actions'), help: 'bearbeta', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }] });
+        await overlays.dialog.open({ title: t('bearbeta.actions'), help: 'bearbeta', body, size: 'lg', still: true, actions: [{ label: t('common.cancel'), value: false }] });
         if (!chosen) return null;
         return run(ctx, chosen);
       }
