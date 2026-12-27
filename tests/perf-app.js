@@ -5,6 +5,10 @@
  * list, and the groups when they are used. With ?step=modes&mode=<id>: that mode the first time and three times more, with a small table
  * chosen, and the groups of scripts it brought. With ?step=memory: the empty app, a map, a large table and IFC models of three sizes opened,
  * looked at in 3D, 2D and as a table, searched, left and removed, with what the page holds at each point, and laps through the ten modes.
+ * With ?step=house: the benchmarks' house of 26 MB (Kvarteret) opened, changed for the first time and again, approved, and left alone for a
+ * minute (P-3241, tools/bench.py); Python is then allowed from its pinned addresses, and only that. It calls nothing newer than 0.8.3, so that an
+ * older commit can be measured beside this one; tests/perf-direct.js, where it is, tells what each part of a change costs.
+ * With ?step=memory&laps=0 the laps are left out.
  * A view counts as drawn at its last change before QUIET_MS without one. Nothing of the figures is enforced: only a step that fails or
  * never ends makes the page red. All data is made here, and nothing is fetched: the consent is asked for and always refused.
  * On GitHub: a commit on prov/<branch> whose message has [perf-app] (tools/measure-app.ps1).
@@ -47,7 +51,7 @@
 
   /** @param {any} D */
   async function run(D) {
-    D.require('platform/consent').setAsker(async () => ({ allow: false, remember: false }));
+    D.require('platform/consent').setAsker(async (/** @type {string} */ purpose) => ({ allow: STEP === 'house' && purpose === 'components', remember: false }));
     const root = /** @type {HTMLElement} */ (document.getElementById('app')); const datasets = D.require('data/datasets'); const importer = D.require('io/import');
     const shell = await D.require('app').start(root); await shell.prefetch.done;
     const el = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel));
@@ -55,12 +59,14 @@
     const quiet = async (/** @type {number} */ from) => { const end = performance.now() + 30000; changed = Math.max(changed, from); while (performance.now() - changed < QUIET_MS && performance.now() < end) await wait(20); return changed; };
     const groups = () => D.groups.list().map((/** @type {any} */ g) => g.name).filter((/** @type {string} */ n) => D.groups.loaded(n));
 
+    /** What the last step took, in ms, and the longest task of all steps since it was set to 0. */ let took = 0; let worst = 0;
     /** A step: the time until what it is to show stands there, until the last change, and the long tasks. @param {string} label @param {() => any} act @param {(() => any)} [shown] */
     async function step(label, act, shown) {
       await wait(200); long.length = 0; const from = performance.now();
       try {
         const out = await act(); if (shown) await until(shown, label); const there = performance.now(); const last = await quiet(from); await wait(150);
         const own = long.filter((x) => x[0] >= from - 5).map((x) => x[1]);
+        took = there - from; worst = Math.max(worst, ...own);
         log(`${label}: ${Math.round(there - from)} ms, stilla efter ${Math.round(Math.max(last, there) - from)} ms, långa uppgifter ${!can ? 'mäts inte här' : own.length ? `${own.length} (${own.reduce((a, b) => a + b, 0)} ms, längst ${Math.max(...own)} ms)` : 'inga'}`);
         passed++; return out;
       } catch (err) { failed++; log(`${label}: FEL ${String((err && err.message) || err)}`); return null; }
@@ -106,7 +112,30 @@
     const drop = async (/** @type {string} */ id) => { await datasets.remove(id); await quiet(performance.now()); };
     const tab = (/** @type {string} */ id) => () => { el('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id } })); };
     const cells = () => el('.dm-center dm-table .dm-tr .dm-td');
-    const laps = async (/** @type {string} */ name) => { for (let n = 1; n <= 3; n++) { for (const id of MODES) { await shell.activate(id); await until(inMode(id), id); await quiet(performance.now()); } await point(`${name}, efter varv ${n} genom tio lägen`); } };
+    const laps = async (/** @type {string} */ name) => { if (params.get('laps') === '0') return; for (let n = 1; n <= 3; n++) { for (const id of MODES) { await shell.activate(id); await until(inMode(id), id); await quiet(performance.now()); } await point(`${name}, efter varv ${n} genom tio lägen`); } };
+
+    if (STEP === 'house') {
+      for (const file of ['harness.js', 'fixtures/small-ifc.js']) await D.assets.loadScript(file); D.define('tests/perf-step', [], () => ({ step, log, lost: [] })); await D.assets.loadScript('perf-work.js');
+      let bytes = /** @type {Uint8Array|null} */ (new TextEncoder().encode(D.require('tests/perf-block').blockText(10))); const sum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map((b) => b.toString(16).padStart(2, '0')).join('');
+      log(`huset: ${bytes.length} byte, SHA-256 ${sum}`); if (sum !== 'ed46021305024ee4cb0559ee2951e58df11cc6fd7015f7e0f48e354628e6123f') { failed++; log('huset: FEL inte samma hus som de andra mätningarna har'); }
+      let file = /** @type {File|null} */ (new File([bytes], 'kvarteret.ifc')); bytes = null; const drawn = () => { const box = el('.dm-model-host'); return box && box._dmModel; };
+      const meta = await step('huset: läs in', () => importer.run(file, { format: 'model' }, null, 'Kvarteret')); file = null; if (!meta) return; let ms = took;
+      await step('huset: öppna i 3D', async () => { shell.store.set({ selectedId: meta.id }); await shell.activate('bearbeta'); }, drawn); log(`huset: från fil till ritad ${Math.round(ms + took)} ms`); await point('huset, öppet');
+      await shell.activate('hantera'); await quiet(performance.now()); await D.ensure(['model', 'draw', 'engines']); const { bridge } = D.require('data/python-bridge'); const ops = D.require('data/ifc-ops'); const draw = D.require('viz/model-draw'); const recipes = D.require('data/recipes');
+      const walls = (await D.require('data/model').rowsOf(meta.id, "select id from data where typ = 'IfcWall' order by id")).map((/** @type {any} */ x) => Number(x.id)); let at = walls.length >> 1; let n = 0;
+      if (!await step('huset: Python startar', async () => { await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); return true; })) return;
+      /** One wall made lower: the answer, the candidate's geometry and, when approved, the approval, the saving and the model's geometry. @param {string} word @param {boolean} [approve] */
+      const change = async (word, approve) => {
+        const changes = [{ tool: 'edit_element', id: walls[at++], height: 2.5 }]; const changesetId = `bank-${n++}`; let sum1 = 0; let sum2 = 0;
+        const got = await step(`huset: ${word}: svaret`, () => ops.previewChangeset(meta.id, changes, { changesetId, near: true })); if (!got) return; if (got.report.errors) { failed++; log(`huset: ${word}: FEL ${got.report.errors} fel i förslaget`); } sum1 += took;
+        if (!await step(`huset: ${word}: förslagets geometri`, () => draw.meshesOf(meta.id, { bytes: got.bytes }))) return; sum1 += took; log(`huset: ${word}: syns efter ${Math.round(sum1)} ms`); if (bridge.opened) await bridge.opened; if (!approve) return;
+        const was = failed; await step(`huset: ${word}: godkänn`, () => recipes.apply(meta.id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: changesetId })); sum2 += took; await step(`huset: ${word}: spara`, () => (datasets.saveNow ? datasets.saveNow(meta.id) : datasets.flushSaves())); sum2 += took;
+        await step(`huset: ${word}: modellens geometri`, () => draw.meshesOf(meta.id)); sum2 += took; if (failed === was) log(`huset: ${word}: godkänd efter ${Math.round(sum1 + sum2)} ms, från Godkänn ${Math.round(sum2)} ms`); if (bridge.opened) await bridge.opened;
+      };
+      await change('första ändringen'); for (let k = 0; k < 3; k++) await change('nästa ändring'); for (let k = 0; k < 2; k++) await change('godkänd ändring', true);
+      await step('huset: tillbaka till 3D', () => shell.activate('bearbeta'), drawn); await point('huset, ändrat'); log(can ? `huset: längsta uppgiften ${worst} ms` : 'huset: långa uppgifter mäts inte här');
+      await quiet(performance.now()); log(`huset: vilan börjar UTC ${new Date().toISOString().slice(11, 19)}`); await wait(60000); log(`huset: vilan slutar UTC ${new Date().toISOString().slice(11, 19)}`); return;
+    }
 
     await point('tom app'); await laps('tom app'); await leave();
 
