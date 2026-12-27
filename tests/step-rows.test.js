@@ -103,8 +103,10 @@ if not hasattr(_d._IfcRows, "plain"):
     // Approved after its preview: the same file, the models gone, and another file's change does not use them.
     const seen = await look(one); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(one), changeset_id: 'prov-oppen' }); assert.equal(await left(), 0);
     assert.equal(plain(textOf((await model.original(id)).bytes)), seen.text, 'approved as shown'); assert.equal((await look(two)).kept.used, 0, 'the file is another now');
-    // A model that nobody has open any longer is not read again.
-    await look(gone); await D.require('data/datasets').remove(id); assert.equal(await bridgeOf().opened, false, 'a removed model is left alone'); assert.equal(await left(), 0);
+    // A model that nobody has open any longer is not read again. It is closed before the reading is due, which a slow computer's removing need not be.
+    const datasets = D.require('data/datasets'); const isOpen = datasets.isOpen; assert.equal(isOpen(id), true);
+    try { datasets.isOpen = (/** @type {string} */ x) => x !== id && isOpen(x); await look(gone); assert.equal(await bridgeOf().opened, false, 'a closed model is left alone'); assert.equal(await left(), 0); } finally { datasets.isOpen = isOpen; }
+    await datasets.remove(id); assert.equal(isOpen(id), false, 'a removed model is closed');
     ops.forgetPreview(); return used.join(' ');
   }, 300000);
 
