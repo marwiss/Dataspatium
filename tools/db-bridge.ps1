@@ -30,7 +30,9 @@ Protocol (JSON): GET / (info), GET /sources (DSNs, ODBC drivers, OLE DB provider
   the queue and marks a running one cancelling, which the app stops at its next check. One thread: a poll answers at once.
   A source is {kind: access|excel|sqlserver|dsn|odbc|oledb, ...} with path, password,
   server, database, user, dsn or connectionString depending on the kind, or {kind: mysql|mariadb|postgres, host, port, database,
-  user, password} with tls (mysql, mariadb) or sslmode (postgres). This bridge reaches those through an installed ODBC driver
+  user, password} with tls (mysql, mariadb) or sslmode (postgres). sqlserver takes tls too: auto (the default: another computer is
+  reached encrypted, with the server's certificate checked, and this computer as it stands) or trust (encrypted, and the certificate
+  taken as it is). A connectionString for Microsoft's ODBC driver that says nothing of Encrypt gets the same default. This bridge reaches those through an installed ODBC driver
   (MySQL Connector/ODBC, MariaDB Connector/ODBC, psqlODBC); the Python bridge connects itself with PyMySQL and pg8000. GET / tells
   which drivers it found (drivers: {kind: {name, ok, version, via, package}}). A password is never logged, and an error that
   repeats it is answered without it. MongoDB (kind mongodb) needs the Python bridge with PyMongo; this bridge says so in
@@ -81,7 +83,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 if ($Chat) { $AllowCommands = [switch]$true }
-$Version = "2.16.0"
+$Version = "2.17.0"
 # ---- the user's own DWG converter (-DwgConverter) ----
 # The command is split once, at spaces outside double quotes, and its program is found before the bridge starts.
 $Converter = $null
@@ -836,7 +838,10 @@ function Get-ConnectionInfo($source) {
       if (-not $source.server) { throw "Ange servern." }
       # The builder quotes what would end or change a value.
       $b = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
-      $b["Server"] = [string]$source.server; $b["Encrypt"] = $false; $b["Connect Timeout"] = 15
+      $mode = if ($source.tls) { ([string]$source.tls).ToLowerInvariant() } else { "auto" }
+      if (@("auto", "trust") -notcontains $mode) { throw ("Okänt läge för kryptering: " + $mode) }
+      $b["Server"] = [string]$source.server; $b["Connect Timeout"] = 15
+      $b["Encrypt"] = ($mode -eq "trust") -or -not (Test-OwnComputer $source.server); $b["TrustServerCertificate"] = $mode -eq "trust"
       if ($source.database) { $b["Database"] = [string]$source.database }
       if ($source.user) { $b["User ID"] = [string]$source.user; $b["Password"] = [string]$source.password } else { $b["Integrated Security"] = $true }
       return @{ provider = "sqlclient"; cs = $b.ConnectionString }
@@ -847,12 +852,35 @@ function Get-ConnectionInfo($source) {
       if ($source.user) { $cs += "Uid=" + (Format-OdbcValue $source.user) + ";Pwd=" + (Format-OdbcValue $source.password) + ";" }
       return @{ provider = "odbc"; cs = $cs }
     }
-    "odbc" { if (-not $source.connectionString) { throw "Ange anslutningssträngen." }; return @{ provider = "odbc"; cs = $source.connectionString } }
+    "odbc" { if (-not $source.connectionString) { throw "Ange anslutningssträngen." }; return @{ provider = "odbc"; cs = (Get-EncryptedOdbc ([string]$source.connectionString)) } }
     "oledb" { if (-not $source.connectionString) { throw "Ange anslutningssträngen." }; return @{ provider = "oledb"; cs = $source.connectionString } }
     { $_ -eq "mysql" -or $_ -eq "mariadb" -or $_ -eq "postgres" } { return (Get-DriverConnectionInfo $source) }
     "mongodb" { throw "MongoDB nås bara genom Python-bryggan: installera drivrutinen med pip install pymongo och starta python tools/db_bridge.py." }
     default { throw ("Okänd källtyp: " + $source.kind) }
   }
+}
+
+# Whether an address of SQL Server names this computer: (local), ., localhost, LocalDB, 127.x or the computer's own name.
+function Test-OwnComputer($server) {
+  $text = ([string]$server).Trim().ToLowerInvariant() -replace '^(tcp|np|admin):', ''
+  if ($text.StartsWith("lpc:")) { return $true } # shared memory
+  $at = if ($text.StartsWith("\\")) { $text.Substring(2).Split("\")[0] } else { ($text -split '[\\,]')[0] }
+  $at = $at.Trim()
+  return (@("", ".", "(local)", "(localdb)", "localhost", "::1", "[::1]", [Environment]::MachineName.ToLowerInvariant()) -contains $at) -or $at -match '^127(\.\d{1,3}){3}$'
+}
+
+# A connection string of one's own to SQL Server on another computer that says nothing of encryption: encrypted, with the server's
+# certificate checked. What the string says itself stands, and so does a string that names another driver, or a DSN.
+function Get-EncryptedOdbc([string]$text) {
+  $driver = $null; $other = $false
+  foreach ($m in [regex]::Matches($text, '([^=;]+)=\s*(\{(?:[^}]|\}\})*\}|[^;]*)')) {
+    $key = $m.Groups[1].Value.Trim().ToLowerInvariant(); $value = $m.Groups[2].Value.Trim().Trim("{", "}").Trim()
+    if ($key -eq "encrypt") { return $text }
+    if ($key -eq "driver" -and $null -eq $driver) { $driver = $value }
+    if (@("server", "addr", "address", "network address") -contains $key -and -not (Test-OwnComputer $value)) { $other = $true }
+  }
+  if ($other -and $driver -match '^(ODBC Driver \d+ for SQL Server|SQL Server Native Client [\d.]+)$') { return "Encrypt=yes;" + $text }
+  return $text
 }
 
 # A value in an OLE DB connection string: in quotes, so that a path is read as a path only and a password whole.
@@ -913,7 +941,13 @@ function Open-Connection($source, $write = $false) {
     }
     "sqlclient" { $cn = New-Object System.Data.SqlClient.SqlConnection($info.cs) }
   }
-  $cn.Open()
+  try { $cn.Open() } catch {
+    $why = $_.Exception.Message
+    $toSql = $info.provider -eq "sqlclient" -or ($info.provider -eq "odbc" -and $info.cs -match 'sql ?server')
+    if (-not $toSql -or $why -notmatch 'certif|zertif|SSL Provider') { throw }
+    $how = if ($info.provider -eq "sqlclient") { "välj under Kryptering att lita på certifikatet utan att pröva det" } else { "skriv TrustServerCertificate=yes i anslutningssträngen" }
+    throw ("Serverns certifikat kunde inte prövas, så bryggan anslöt inte. Litar du ändå på servern, " + $how + ": då krypteras anslutningen, men ingen prövar att det är rätt server. (" + $why + ")")
+  }
   return $cn
 }
 

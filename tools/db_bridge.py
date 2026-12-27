@@ -106,7 +106,7 @@ try:
 except ImportError:  # pragma: no cover - optional
     pyodbc = None
 
-VERSION = "2.16.0"
+VERSION = "2.17.0"
 
 
 def parse_args():
@@ -317,6 +317,29 @@ def odbc_value(value):
     """A value for an ODBC connection string: in braces when it holds a character that would end or change the attribute."""
     v = str(value or "")
     return "{" + v.replace("}", "}}") + "}" if re.search(r"[;{}]", v) or v != v.strip() else v
+
+
+# Microsoft's ODBC drivers for SQL Server that know Encrypt; the one that came with Windows ("SQL Server") does not.
+SQL_SERVER_ODBC = re.compile(r"(?:ODBC Driver \d+ for SQL Server|SQL Server Native Client [\d.]+)", re.I)
+
+
+def own_computer(server):
+    """Whether an address of SQL Server names this computer: (local), ., localhost, LocalDB, 127.x or the computer's own name."""
+    text = re.sub(r"^(?:tcp|np|admin):", "", str(server or "").strip().lower())
+    if text.startswith("lpc:"):
+        return True  # shared memory
+    host = (text[2:].split("\\")[0] if text.startswith("\\\\") else re.split(r"[\\,]", text)[0]).strip()
+    return host in ("", ".", "(local)", "(localdb)", "localhost", "::1", "[::1]", socket.gethostname().lower()) or bool(re.fullmatch(r"127(?:\.\d{1,3}){3}", host))
+
+
+def encrypted_odbc(text):
+    """A connection string of one's own to SQL Server on another computer that says nothing of encryption: encrypted, with the server's
+    certificate checked. What the string says itself stands, and so does a string that names another driver, or a DSN."""
+    parts = [(k.strip().lower(), v.strip().strip("{}").strip()) for k, v in re.findall(r"([^=;]+)=\s*(\{(?:[^}]|\}\})*\}|[^;]*)", text)]
+    named = dict(reversed(parts))
+    if not SQL_SERVER_ODBC.fullmatch(named.get("driver", "")) or "encrypt" in named:
+        return text
+    return text if all(own_computer(v) for k, v in parts if k in ("server", "addr", "address", "network address")) else "Encrypt=yes;" + text
 
 
 def type_name(value):
@@ -2047,6 +2070,7 @@ class Bridge:
             cs = source.get("connectionString") or ""
             if not cs:
                 raise ValueError("Ange anslutningssträngen.")
+            cs = encrypted_odbc(cs)
         elif kind == "access":
             if not source.get("path"):
                 raise ValueError("Ange sökvägen till Access-filen.")
@@ -2060,7 +2084,12 @@ class Bridge:
         else:
             raise ValueError("Okänd källtyp: %s" % kind)
         # A driver without transactions (Excel, text files) refuses a connection that begins one, so that is asked for afterwards.
-        cn = pyodbc.connect(cs, timeout=15, autocommit=True)
+        try:
+            cn = pyodbc.connect(cs, timeout=15, autocommit=True)
+        except Exception as err:
+            if kind == "odbc" and re.search("sql ?server", cs, re.I) and re.search("certif|SSL Provider", str(err), re.I):
+                raise ValueError("Serverns certifikat kunde inte prövas, så bryggan anslöt inte. Litar du ändå på servern, skriv TrustServerCertificate=yes i anslutningssträngen: då krypteras anslutningen, men ingen prövar att det är rätt server. (%s)" % err) from None
+            raise
         if not write:
             return "odbc", cn, guard_odbc(cn, kind)
         try:
