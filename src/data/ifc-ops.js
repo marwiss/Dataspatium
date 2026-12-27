@@ -46,7 +46,8 @@
     /** Make the IFC written by Python the dataset's content. */
     async function take(ctx) {
       const job = ctx._ifc;
-      ctx._ifc = null;
+      // A step whose changed rows cannot be told afterwards is done once more, then with the whole file (data/recipes).
+      ctx._ifc = job && job.part ? Object.assign({}, job, { part: null }) : null;
       if (!job) throw new Error(D.t('op.err.step.noresult'));
       const facts = await model.replaceOriginal(ctx, job.bytes, job.fileName, job.part).catch((/** @type {any} */ err) => { if (err && err.code === 'part') ctx._ifc = Object.assign({}, job, { part: null }); throw err; });
       return { rows: Number(facts.elements || facts.rows) || 0, entities: Number(facts.entities) || 0, changed: Number(job.info && job.info.changed) || 0 };
@@ -288,7 +289,7 @@
       const steps = parseChanges(changes);
       const { file: given, libraries } = await parts(handle.engine, steps);
       const state = await datasets.version(datasetId); const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, shape: true, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
-      const info = res.info || {}; if (D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, info.shape); const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
+      const info = res.info || {}; if (res.sums && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, info.shape); const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
       const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes: res.bytes, info: own } : null;
       if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
