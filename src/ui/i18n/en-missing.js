@@ -10,8 +10,14 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'rita.strip.checking': 'Drawn. Not checked yet …',
     'ai.change.express.later': 'The schema\'s EXPRESS rules found no new errors where the change wrote. The rest of the file is tried shortly, once the model has been left alone.',
     'rules.later.new': '{name}: the change broke {n} of the schema\'s EXPRESS rules that the quick check at the approval missed ({rules}). Undo the change, or mend the model.',
     'rules.later.unsure': '{name}: the whole file breaks the schema\'s EXPRESS rules in {n} {n|place|places} ({rules}). It may have been so before the change.',
+    'op.err.ifc_changeset.unchecked': 'The change is drawn but not checked yet. Wait until the check is done, and then approve.',
+    'changes.check.waiting': 'Not checked yet',
+    'changes.check.done': 'Checked',
+    'changes.check.failed': 'Could not be checked',
+    'changes.check.confirm': 'The change could not be tried against what is already in the model. Approve it anyway?',
   }));
 })();

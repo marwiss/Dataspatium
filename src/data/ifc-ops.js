@@ -162,6 +162,7 @@
       // itself puts in the log's copy of the parameters, for its replay (toldOf).
       params: [{ name: 'changes', type: 'text', required: true }, { name: 'provenance', type: 'text' }, { name: 'changeset_id', type: 'text' }, { name: 'written', type: 'text' }],
       async prepare(ctx, p) {
+        if (!ctx.replay && unchecked.has(ctx.datasetId + '|' + p.changeset_id)) throw new Error(D.t('op.err.ifc_changeset.unchecked'));
         const meta = await modelOf(ctx);
         const changes = parseChanges(p.changes);
         const had = tried; tried = null;
@@ -273,28 +274,45 @@
      * A change set applied to a copy of the model, for the preview: the candidate IFC and the wheel's report (created, changed,
      * deleted, findings with buildingSMART's rules, errors; with `ids`, the specifications of that IDS file that fail). The dataset
      * is untouched.
-     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean, near?: boolean}} [options]
-     *   `near`: what the steps made or moved is tried against the other elements (analysis/change-clashes), told in the report's `clashes` and among its notes
+     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean, near?: boolean|'later'}} [options]
+     *   `near`: what the steps made or moved is tried against the other elements (analysis/change-clashes), told in the report's `clashes` and among its notes;
+     *   'later': that is left to the answer's `later`, so that the picture can be drawn first (B-437); until it has been called and is done the change cannot be approved
      *   `ask: false`: nothing is asked or fetched (a preview that comes by itself, P-40)
      *   `changesetId`: the change set's id, so that the preview gives the GlobalIds the approval will
-     * @returns {Promise<{bytes: Uint8Array, report: any, log: any[]}>}
+     * @returns {Promise<{bytes: Uint8Array, report: any, log: any[], kept: boolean, later: (() => Promise<{report: any, failed: boolean}>)|null}>}
      */
     async function previewChangeset(datasetId, changes, options = {}) {
+      unchecked.delete(datasetId + '|' + options.changesetId);
       const meta = await datasets.get(datasetId);
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
       const handle = await datasets.ensureOpen(datasetId);
       const steps = parseChanges(changes);
       const { file: given, libraries } = await parts(handle.engine, steps);
       const state = await datasets.version(datasetId); const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, shape: true, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
-      const info = res.info || {}; if (D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, info.shape); const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
+      const info = res.info || {}; if (res.sums && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, info.shape); const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
       const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes: res.bytes, info: own } : null;
       if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
       const report = Object.assign({}, info); takeWritten({}, report);
-      const way = options && options.near && !(Number(report.errors) > 0) && report.near ? await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, report)) : null; delete report.near;
-      if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }
-      return { bytes: res.bytes, report, log: res.log || [], kept: !!tried };
+      const { near } = report; delete report.near;
+      const check = async () => {
+        const way = await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, Object.assign({}, report, { near })));
+        if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }
+      };
+      const due = !!options.near && !!near && !(Number(report.errors) > 0); let later = null;
+      if (due && options.near === 'later' && options.changesetId) {
+        const key = datasetId + '|' + options.changesetId; const mine = {}; unchecked.set(key, mine); let asked = /** @type {Promise<any>|null} */ (null);
+        later = () => asked || (asked = check().then(() => ({ report, failed: !!report.clashes && report.clashes.untried === 'failed' }), (err) => { D.log('ifc-ops', 'the check after the picture', err); return { report, failed: true }; })
+          .finally(() => { if (unchecked.get(key) === mine) unchecked.delete(key); }));
+      } else if (due) await check();
+      return { bytes: res.bytes, report, log: res.log || [], kept: !!tried, later };
     }
+    /**
+     * The changes that are drawn and whose check is not done (`near: 'later'`), by the dataset's and the change set's id. None of them is written
+     * in the model, whichever way asks: the approval is refused here, where the file is changed.
+     * @type {Map<string, any>}
+     */
+    const unchecked = new Map();
     /** The preview is no longer wanted: its file is let go. */
     function forgetPreview() { tried = null; }
     /**

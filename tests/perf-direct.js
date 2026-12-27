@@ -61,8 +61,13 @@
         } finally { if (hd) hd.destroy(); host.remove(); }
       };
       const one = async (/** @type {string} */ name, /** @type {any[]} */ changes, approve = false) => {
-        const cs = `prov-${n++}`; const got = await timed(`${of}: ${name}: förhandsvisa`, () => ops.previewChangeset(id, changes, { changesetId: cs, near: true })); if (!got) return;
-        log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await shown(name, got.bytes); await timed(`${of}: ${name}: rita förslaget, hela modellen`, () => draw.meshesOf(id, { bytes: got.bytes }));
+        // Until it is seen, with the check for clashes before the picture as it was and after it as it is (B-437), in turns first.
+        const seen = async (/** @type {string} */ how, /** @type {string} */ cs, /** @type {any} */ near) => {
+          const t0 = performance.now(); const got = await timed(`${of}: ${name}: ${how}förhandsvisa`, () => ops.previewChangeset(id, changes, { changesetId: cs, near })); if (!got) return null;
+          await shown(how + name, got.bytes); log(`${of}: ${name}: ${how}från ändring till bild ${Math.round(performance.now() - t0)} ms`); if (got.later) await timed(`${of}: ${name}: ${how}kontrollen efter bilden`, () => got.later()); return got;
+        };
+        const cs = `prov-${n++}`; const both = !approve && SIZE < 100; const before = () => seen('som förut: ', cs + '-f', true); if (both && n % 2) await before(); const got = await seen('', cs, 'later'); if (!got) return;
+        log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await timed(`${of}: ${name}: rita förslaget, hela modellen`, () => draw.meshesOf(id, { bytes: got.bytes })); if (both && !(n % 2)) await before();
         if (await bridge.opened) log(`${of}: ${name}: läst igen i bakgrunden`); if (!approve) return;
         const res = await timed(`${of}: ${name}: godkänn`, () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: cs })); log(`${of}: ${name}: godkänn: Python ${JSON.stringify(res && res.report && res.report.times)}`);
         await timed(`${of}: ${name}: spara`, () => datasets.saveNow(id)); await timed(`${of}: ${name}: rita modellen igen`, () => draw.meshesOf(id));
