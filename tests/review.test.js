@@ -287,6 +287,13 @@
       assert.equal(await review.review(ctx, [one.id]), null, 'cancelled'); assert.equal(shown.length, 1, 'the dialog is shown though nothing else is to choose');
       const row = shown[0].body.querySelector(`[data-review-sensitive-id="${one.id}"]`); assert.ok(row && row.textContent.includes('Källan'), row ? row.textContent : 'not named');
       assert.equal((await datasets.get(one.id)).sensitivity || '', '', 'the dataset is as it was');
+      // The mark is offered, and given when the person says so.
+      const give = row.querySelector('[data-review-sensitive-give]'); assert.ok(give, 'the mark is offered'); (give.querySelector('button') || give).click();
+      for (let i = 0; i < 100 && row.querySelector('[data-review-sensitive-give]'); i++) await new Promise((r) => setTimeout(r, 30));
+      assert.equal((await datasets.get(one.id)).sensitivity, 'sensitive', 'marked by the person'); assert.ok(!row.querySelector('[data-review-sensitive-give]') && !row.textContent.includes('Källan'), row.textContent);
+      // One that the person has judged otherwise is named, and not asked about again.
+      await datasets.updateMeta(one.id, { sensitivity: 'open' }); list.splice(0, list.length, ...await Promise.all(made.map((x) => datasets.get(x.id))));
+      await review.review(ctx, [one.id]); assert.ok(shown[1].body.querySelector(`[data-review-sensitive-id="${one.id}"]`) && !shown[1].body.querySelector('[data-review-sensitive-give]'), 'the answer stands');
     } finally { for (const x of made) await datasets.remove(x.id).catch(() => {}); }
     return 'ok';
   }, 60000);

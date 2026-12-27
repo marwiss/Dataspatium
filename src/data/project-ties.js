@@ -48,6 +48,20 @@
       }
       return homes.size ? Object.assign({}, source, { homes: (source.homes || []).concat(Array.from(homes.values())) }) : source;
     }
-    return { of, refs, inherit, keyOf };
+    /**
+     * The dataset with the strictest mark (ISO 19650-5) that another was made of, however many steps back, as far as the sources say so and
+     * what they name is there: a sensitive one, otherwise with `internal` an internal one, or null. Nothing is changed (P-3190).
+     * @param {any} d @param {any[]} list every dataset there is, those in the trash too @param {boolean} internal @returns {any}
+     */
+    function markedOrigin(d, list, internal) {
+      const byId = new Map(list.map((x) => [x.id, x])); const seen = new Set([d.id]); const next = refs({ source: d.source }); let inner = null;
+      while (next.length) {
+        const id = /** @type {string} */ (next.shift()); const x = byId.get(id); if (!x || seen.has(id)) continue; seen.add(id);
+        if (x.sensitivity === 'sensitive') return x; if (internal && x.sensitivity === 'internal') inner = inner || x;
+        next.push(...refs({ source: x.source }));
+      }
+      return inner;
+    }
+    return { of, refs, inherit, keyOf, markedOrigin };
   });
 })();

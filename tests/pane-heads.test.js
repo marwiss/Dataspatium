@@ -502,6 +502,16 @@
         await check('hantera', () => right.querySelector('[data-pane-section="facts"]'));
         assert.deepEqual(Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((el) => el.getAttribute('data-pane-section')), ['meta', 'facts'], 'Hantera: Metadata and Uppgifter');
         assert.ok(right.querySelector('[data-pane-section="meta"] [data-sensitivity]'), 'the sensitivity under Metadata');
+        assert.ok(!right.querySelector('[data-sensitivity-offer]'), 'no mark is offered without a marked source');
+        // Made of an internal one before the mark was passed on: it is offered, and given when the person says so (P-3190).
+        const kept = D.require('data/datasets'); const src = await kept.create({ name: 'Internt underlag', columns: [{ name: 'ort', type: 'text' }], rows: [['Lund']] }); const one = await kept.createFromQuery(src.id, 'select ort from data', { name: 'Gammalt urval' });
+        try {
+          await kept.updateMeta(src.id, { sensitivity: 'internal' }); const has = () => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === src.id && d.sensitivity === 'internal');
+          for (let i = 0; i < 100 && !has(); i++) await wait(30); shell.store.set({ selectedId: one.id }); const offer = () => right.querySelector('[data-sensitivity-offer="internal"]');
+          for (let i = 0; i < 100 && !offer(); i++) await wait(30); assert.ok(offer() && offer().textContent.includes('Internt underlag'), 'the mark is offered'); assert.equal((await kept.get(one.id)).sensitivity || '', '', 'and not given');
+          offer().querySelector('dm-button').click(); for (let i = 0; i < 100 && (offer() || !(await kept.get(one.id)).sensitivity); i++) await wait(30);
+          assert.equal((await kept.get(one.id)).sensitivity, 'internal'); assert.ok(!offer(), 'answered');
+        } finally { shell.store.set({ selectedId: meta.id }); await kept.remove(one.id); await kept.remove(src.id); }
         // Exportera: the dataset's facts alone, without a heading; the templates' syntax as sections.
         await shell.activate('exportera');
         await check('exportera data', () => right.querySelector('dm-kv'));

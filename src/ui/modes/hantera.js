@@ -593,6 +593,12 @@
         sens.options = [{ value: '', label: t('sensitivity.none') }].concat(services.datasets.SENSITIVITIES.map((v) => ({ value: v, label: t('sensitivity.' + v) })));
         sens.value = ds.sensitivity || '';
         sens.addEventListener('change', async () => { await services.datasets.updateMeta(ds.id, { sensitivity: sens.value }); shell.log(t('datasets.saved'), 'ok'); });
+        // One that nobody has judged and that was made of a marked one is offered its mark, never given it (P-3190).
+        const all = store.get(); const from = ds.sensitivity ? null : D.require('data/project-ties').markedOrigin(ds, (all.datasets || []).concat(all.trash || []), true);
+        const level = from ? t('sensitivity.' + from.sensitivity) : '';
+        const offer = from ? h('div', { class: 'dm-stack-xs', 'data-sensitivity-offer': from.sensitivity }, h('p', { class: 'dm-help', text: t('sensitivity.offer', { source: from.name, level }) }),
+          ui.button({ label: t('sensitivity.give', { level }), title: t('sensitivity.give.tip'), size: 'sm', onClick: () => { sens.value = from.sensitivity; sens.dispatchEvent(new Event('change')); } })) : null;
+        if (offer) sens.addEventListener('change', () => offer.remove());
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [
           { label: t('datasets.folder'), value: ds.folder || null },
@@ -600,7 +606,7 @@
           { label: t('common.id'), value: h('code', { text: ds.id }) }, { label: t('common.size'), value: i18n.formatBytes(ds.byteSize || 0) },
         ];
         inspect([
-          { id: 'meta', title: t('hantera.inspector.meta'), content: [desc, sens] },
+          { id: 'meta', title: t('hantera.inspector.meta'), content: [desc, sens, offer].filter(Boolean) },
           { id: 'facts', title: t('hantera.inspector.facts'), content: kv },
         ], ds.id);
       }
