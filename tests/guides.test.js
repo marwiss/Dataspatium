@@ -136,6 +136,8 @@
     const proxies = async () => (await rowsOf(house.id, "select namn from data where typ = 'IfcBuildingElementProxy' order by namn")).map((/** @type {any} */ r) => r.namn);
     say('proxies: ' + (await proxies()).join(', '));
     await p.mode('kontrollera');
+    // As the guide says: Alla kontroller is opened first, unless it was left open.
+    if (!(await waitFor(() => p.see('[data-checks-every]'), 30000, 'the checks')).open) await press(t('kontrollera.checks.back'), '', 30000);
     await press(t('kontrollera.classes'), '', 30000);
     await press(t('kontrollera.classes.run'), '', 30000);
     await waitFor(() => p.see('[data-classes-summary], [data-classes-error]'), 400000, 'the report');
