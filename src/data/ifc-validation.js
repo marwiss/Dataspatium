@@ -64,9 +64,25 @@
     async function askServer(opencde, connector, cde) {
       const said = fromMetadata(await opencde.versionMetadata(connector, cde.documentId, cde.versionIndex)) || { status: null };
       // The status says nothing of the project's IDS files when the server has not tried them: only the report tells (P-2364).
-      const report = ['passed', 'warnings', 'issues'].includes(String(said.status)) ? await opencde.validationReport(connector, cde.documentId, cde.versionIndex).catch((err) => { D.log('validation', 'the report was not read', err); return null; }) : null;
-      return Object.assign(said, { idsUntried: idsUntried(report), of: versionOf(cde) });
+      // Nor does it say why the file could not be checked (P-3212).
+      const report = said.status && said.status !== 'pending' ? await opencde.validationReport(connector, cde.documentId, cde.versionIndex).catch((err) => { D.log('validation', 'the report was not read', err); return null; }) : null;
+      const reason = said.status === 'unknown' ? reasonOf(report) : null;
+      return Object.assign(said, { idsUntried: said.status === 'unknown' ? 0 : idsUntried(report), of: versionOf(cde) }, reason ? { reason } : {});
     }
+    /** Why the server could not check a file, in the report's `error_code` (Dataregium 0.5.6, SA-623). */
+    const REASONS = ['too_large', 'timeout', 'unreadable', 'unavailable', 'other'];
+    /**
+     * Why the server could not check the file, from its report: a code the app does not know is `other`, and only that one keeps the
+     * server's own sentence. Null when the report gives no code, as from an older server (P-3212).
+     * @param {any} report @returns {{code: string, said: string}|null}
+     */
+    function reasonOf(report) {
+      if (!report || !report.error_code) return null;
+      const code = REASONS.includes(report.error_code) ? String(report.error_code) : 'other';
+      return { code, said: code === 'other' && typeof report.error === 'string' ? report.error.trim().slice(0, 300) : '' };
+    }
+    /** The reason in words, with what the person can do; plain text, '' for none. @param {{code: string, said: string}|null|undefined} reason */
+    const reasonWords = (reason) => (!reason ? '' : reason.said ? D.t('validation.reason.said', { error: reason.said }) : D.t('validation.reason.' + reason.code));
     /** A version's name among the results. @param {any} cde */
     const versionOf = (cde) => `${cde.documentId}|${Number(cde.versionIndex)}`;
     /** The server's result when it is about the version the dataset stands on now, else null; one kept before it said which counts. @param {any} all results' @param {any} cde the dataset's */
@@ -443,6 +459,6 @@
       await idb.deleteSetting(PREFIX + datasetId);
     }
     if (D.has('data/datasets')) D.require('data/datasets').subscribe((type, payload) => { if (type === 'deleted' && payload && payload.id) forget(payload.id).catch((err) => D.log('validation', err)); });
-    return { keepAnswer, answerOf, forget, fileSum, PREFIX, STATUSES, KINDS, COLUMNS, MAX_FAILURES, perSpecification, verdictOf, verdicts, failuresOf, failuresFor, fromMetadata, askServer, versionOf, serverOf, tableOf, counts, idsUntried, untriedWords, errorsBefore, checksOf, sourcesOf, idsLines, specsSummary, byKind, whereOf, lineOf, nestingOf, contradicted, badgeKind, results, record, latestOf, idsFilesOf, isOld, subscribe, localResult, triedOf };
+    return { keepAnswer, answerOf, forget, fileSum, PREFIX, STATUSES, KINDS, COLUMNS, MAX_FAILURES, perSpecification, verdictOf, verdicts, failuresOf, failuresFor, fromMetadata, askServer, reasonOf, reasonWords, versionOf, serverOf, tableOf, counts, idsUntried, untriedWords, errorsBefore, checksOf, sourcesOf, idsLines, specsSummary, byKind, whereOf, lineOf, nestingOf, contradicted, badgeKind, results, record, latestOf, idsFilesOf, isOld, subscribe, localResult, triedOf };
   });
 })();

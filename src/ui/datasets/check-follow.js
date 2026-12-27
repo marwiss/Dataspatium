@@ -34,7 +34,7 @@
     }
     /** The result in words. @param {any} what @param {any} said */
     const words = (what, said) => (said.status === 'issues' ? t('validation.follow.issues', { name: what.name, version: String(what.cde.versionIndex), n: Number(said.issues) || 0 })
-      : t('validation.follow.over', { name: what.name, version: String(what.cde.versionIndex), status: said.status ? t('validation.status.' + said.status, { n: i18n.formatNumber(said.issues || 0) }) : t('validation.status.none') }));
+      : t('validation.follow.over', { name: what.name, version: String(what.cde.versionIndex), status: said.status ? t('validation.status.' + said.status, { n: i18n.formatNumber(said.issues || 0) }) : t('validation.status.none') }) + (said.reason ? ' ' + validation.reasonWords(said.reason) : ''));
     /** Errors are told until the person puts the word away; a check without them goes to the log. @param {any} ctx @param {any} what @param {any} said */
     function tell(ctx, what, said) {
       const text = words(what, said); const bad = said.status === 'issues';

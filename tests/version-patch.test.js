@@ -217,6 +217,12 @@
       follow.offer(ctx, net.opencde, net.connector, what, t('validation.follow.waits')); assert.deepEqual([last().text, last().action.label, last().timeout], [t('validation.follow.waits'), t('validation.follow.ask'), 0]);
       net.seen.length = 0; await press(t('validation.follow.still')); assert.ok(net.seen.length >= 1 && last().action.label === t('validation.follow.ask'), 'still going on: the button stays');
       state = 'passed'; await press(t('validation.follow.over', { name: 'Pumphuset', version: '2', status: t('validation.status.passed', { n: '0' }) })); assert.ok(!last().action, 'over');
+      // A check that could not be made says why, when the server does (P-3212).
+      const over = (/** @type {string} */ why) => t('validation.follow.over', { name: 'Pumphuset', version: '2', status: t('validation.status.unknown') }) + why;
+      for (const [report, why] of /** @type {Array<[any, string]>} */ ([[{ status: 'unknown', error_code: 'unavailable', error: 'x' }, ' ' + t('validation.reason.unavailable')], [{ status: 'unknown' }, '']])) {
+        state = 'pending'; follow.offer(ctx, net.opencde, net.connector, what, 'x'); state = 'unknown'; srv.report = report; await press(over(why));
+      }
+      srv.report = null;
       state = 'pending'; follow.offer(ctx, net.opencde, net.connector, what, 'x'); state = 'issues'; const n = said.length; await press(t('validation.follow.issues', { name: 'Pumphuset', version: '2', n: 2 })); assert.equal(said.length, n + 1, 'errors are told once'); assert.equal(last().timeout, 0);
       assert.equal(follow.following(net.connector, what.cde), false, 'nothing is asked of the server by itself');
     } finally { consent.state = was; await net.done(); }

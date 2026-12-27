@@ -510,7 +510,7 @@
         const status = server ? server.status : undefined;
         const said = !server ? t('validation.server.never') : !status ? t('validation.status.none')
           : status === 'issues' || status === 'warnings' ? t('validation.status.' + status, { n: i18n.formatNumber(server.issues || 0) }) : t('validation.status.' + status);
-        const left = (server && server.idsUntried) || 0; const rest = validation.untriedWords(server);
+        const left = (server && server.idsUntried) || 0; const rest = validation.untriedWords(server); const why = validation.reasonWords(server && server.reason);
         const kind = status && !((left || rest) && status === 'passed') ? validation.badgeKind(status) : '';
         const report = state.report;
         const issues = report && Array.isArray(report.issues) ? report.issues : [];
@@ -533,6 +533,7 @@
           h('div', { class: 'dm-row-wrap' }, h('dm-badge', Object.assign({ text: said, 'data-validation-status': status || '' }, kind ? { kind } : {})),
             server && server.at ? h('span', { class: 'dm-help dm-small', text: t('validation.fetched', { date: when(server.at) }) }) : null),
           server && server.checkedAt ? h('p', { class: 'dm-help dm-small', text: t('validation.checked', { date: when(server.checkedAt), ruleset: server.ruleset || '' }) }) : null,
+          why ? h('p', { class: 'dm-help dm-small', 'data-validation-reason': server.reason.code, text: why }) : null,
           left ? h('p', { class: 'dm-warn dm-small', 'data-validation-ids-untried': String(left), text: t('validation.ids.untried', { n: left }) }) : null,
           rest ? h('p', { class: 'dm-warn dm-small', 'data-validation-untried': '', text: t('validation.untried', { names: rest }) }) : null,
           status === 'pending' ? h('p', { class: 'dm-help dm-small', text: t(state.following ? 'validation.pending.following' : 'validation.pending.hint') }) : null,
