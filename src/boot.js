@@ -441,7 +441,7 @@
       'src/viz/contrast.js',
       'src/data/ifc-structures.js',
       'src/data/import-scan.js', 'src/data/names-worker.js', 'src/data/derived-graph.js', 'src/data/shape-marks.js', 'src/data/changed-parts.js',
-      'src/data/model-whole.js', 'src/data/step-worker.js', 'src/data/ifc-step-client.js',
+      'src/data/model-whole.js', 'src/data/step-worker.js', 'src/data/ifc-step-client.js', 'src/data/model-part.js',
       'src/data/arc-outline.js', 'src/data/wall-ends.js', 'src/data/shape-sides.js', 'src/data/shape-edit.js', 'src/data/element-measures.js',
       'src/data/curtain-grid.js',
       // What is a part of a system, for the system tree and the colours by system (P-1607).
@@ -1915,7 +1915,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.4-20261227-0210';
+  const BUILD = 'dataspatium-0.8.4-20261227-0245';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -275,7 +275,7 @@ no update check is made without your action. Dataregium's half (what the server 
 | Data | Where | Contains | Kept |
 |---|---|---|---|
 | Datasets | IndexedDB (one SQLite file per dataset) | what you imported, with columns, comments and history; may hold personal data | until you delete them; backups and bundles are ZIP files where you put them |
-| What can be undone in a dataset | IndexedDB, not encrypted, beside the dataset | at most ten steps, each as its opposite step or as a copy of the dataset's file; never a step that pseudonymises or anything from before it, and never for datasets in a folder | until newer steps push them out, the dataset is pseudonymised or changed by something else, or you delete it for good |
+| What can be undone in a dataset | IndexedDB, not encrypted, beside the dataset | at most ten steps, each as its opposite step, as the rows of a model that the step changed, as they were, or as a copy of the dataset's file; never a step that pseudonymises or anything from before it, and never for datasets in a folder | until newer steps push them out, the dataset is pseudonymised or changed by something else, or you delete it for good |
 | Drafts of changes to a model | IndexedDB, not encrypted | the steps in Changes not yet approved, with a checksum of the model's file; never the question to the AI or a key | until you approve or reject the steps, remove the draft or delete the dataset for good |
 | Settings | IndexedDB | language, panel widths, added sources, consents, saved queries | until you clear site data |
 | Secrets | memory, or IndexedDB encrypted with your passphrase | API keys, tokens, logins for file hosts; the passphrase is never stored | the session, or until you remove the source |

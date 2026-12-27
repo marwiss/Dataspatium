@@ -13,7 +13,7 @@
     const UNDO_LIMIT = 10;
     const UNDO_MAX_BYTES = 80 * 1024 * 1024;
     /**
-     * Undo entries hold either a full snapshot (`bytes`) or an inverse operation (`inverse`) for cheap,
+     * Undo entries hold either a full snapshot (`bytes`), the rows that a step changed as they were (`patch`, P-3179), or an inverse operation (`inverse`) for cheap,
      * frequent operations such as cell edits.
      * @type {Map<string, Array<{bytes?: ArrayBuffer, inverse?: {op: string, params: any}, label: string}>>}
      */
@@ -106,11 +106,14 @@
       else if (type === 'remote' && id && !x.quiet && !datasets.isOpen(id) && !(works.get(id) || { busy: 0 }).busy) { for (const m of [undoStacks, redoStacks, recalled]) m.delete(id); const w = workOf(id); w.mark = null; w.n += 1; }
     });
 
+    /** About how much a patch holds. @param {any} patch */
+    const weight = (patch) => patch.files.reduce((/** @type {number} */ n, /** @type {any} */ m) => n + m.splices.reduce((/** @type {number} */ k, /** @type {any} */ x) => k + x[1].length + x[2].length, 0), 0)
+      + Object.values(patch.tables).reduce((/** @type {number} */ n, /** @type {any} */ t) => n + t.rows.reduce((/** @type {number} */ k, /** @type {any} */ r) => k + 16 + (r[1] || []).reduce((/** @type {number} */ s, /** @type {any} */ v) => s + (v && v.length ? v.length : 8), 0), 0), 0);
     function pushUndo(id, entry) {
       let stack = undoStacks.get(id);
       if (!stack) { stack = []; undoStacks.set(id, stack); }
       stack.push(entry);
-      const size = () => stack.reduce((s, e) => s + (e.bytes ? e.bytes.byteLength : e.size || 0), 0);
+      const size = () => stack.reduce((s, e) => s + (e.bytes ? e.bytes.byteLength : e.patch ? weight(e.patch) : e.size || 0), 0);
       while (stack.length > UNDO_LIMIT || (stack.length > 1 && size() > UNDO_MAX_BYTES)) stack.shift();
     }
 
@@ -252,37 +255,52 @@
       const columnsBefore = handle.columns.map((c) => ({ name: c.name, type: c.type }));
       // Sort indexes would block column rebuilds (ALTER TABLE DROP COLUMN); they are recreated on the next sort.
       await datasets.dropIndexes(handle);
-      let undoEntry = null;
-      if (!options.noUndo) {
+      let undoEntry = /** @type {any} */ (null);
+      /** What takes the step back is kept; `patch` when the step tells its rows (byRows), and then once they are changed. @param {any} [patch] */
+      const hold = async (patch) => {
+        if (options.noUndo) return;
         const label = options.undoLabel || describe(opId, params);
-        undoEntry = op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
+        undoEntry = patch ? { patch, label } : op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
         if (hidesSecret(op)) undoEntry.secret = true;
         pushUndo(id, undoEntry);
         if (!options.redo) redoStacks.delete(id);
-      }
+      };
+      if (!op.byRows) await hold();
       // A step that failed changed nothing, so there is nothing to undo.
       const forget = () => { const stack = undoStacks.get(id); if (stack && undoEntry && stack[stack.length - 1] === undoEntry) stack.pop(); };
       // After the snapshot (export reopens the connection): operations that need other datasets attach them here.
       if (op.prepare) { try { await op.prepare(ctx, params); } catch (err) { forget(); throw err; } }
-      let result;
+      let result; let tied = false; let told = /** @type {any} */ (null); const facts = JSON.stringify(handle.meta.model === undefined ? null : handle.meta.model);
+      // A step that knows its rows changes them alone, and is taken back by them (P-3179); else, or when that does not hold, the whole file is kept first.
+      let rows = op.byRows && op.byRows(ctx) ? await datasets.follow(handle) : null;
+      if (op.byRows && !rows) await hold();
       try {
-        await handle.engine.run('savepoint dm_op');
-        result = await op.apply(ctx, params);
-        await handle.engine.run('release dm_op');
-      } catch (err) {
-        handle.engine.epoch++;
-        try { await handle.engine.run('rollback to dm_op'); await handle.engine.run('release dm_op'); } catch (_e) { /* ignore */ }
-        forget();
-        throw err;
-      }
-      if (ctx.columnsChanged) await datasets.writeColumns(handle, ctx.columns);
-      if (ctx.zones) await datasets.setZones(handle, ctx.zones);
-      const description = options.description || describe(opId, params, result);
-      // A recipe replayed on the same dataset (an API update) is already in its log.
-      if (!options.noLog) await datasets.appendLog(handle, options.logAction || 'op', { op: opId, params: redactSecrets(op, ctx.logged || params), result: result || {}, description });
-      // What the step took in from other datasets stays written with the data (data/project-ties).
-      const tied = await datasets.tieHandle(handle, (JSON.stringify(params).match(/\bds_[a-z0-9]{8,}\b/g) || []).concat(ctx.readFrom || []));
-      await datasets.refreshCounts(handle);
+        for (;;) {
+          try {
+            await handle.engine.run('savepoint dm_op');
+            result = await op.apply(ctx, params);
+            if (rows && !(told = await rows.changes())) throw Object.assign(new Error('the rows are not known'), { code: 'part' });
+            await handle.engine.run('release dm_op');
+            break;
+          } catch (err) {
+            handle.engine.epoch++;
+            try { await handle.engine.run('rollback to dm_op'); await handle.engine.run('release dm_op'); } catch (_e) { /* ignore */ }
+            if (!rows || !err || /** @type {any} */ (err).code !== 'part' || op.byRows(ctx)) { forget(); throw err; }
+            rows.done(); rows = null; if (facts !== 'null') handle.meta.model = JSON.parse(facts);
+            await hold();
+          }
+        }
+        if (ctx.columnsChanged) await datasets.writeColumns(handle, ctx.columns);
+        if (ctx.zones) await datasets.setZones(handle, ctx.zones);
+        const description = options.description || describe(opId, params, result);
+        // A recipe replayed on the same dataset (an API update) is already in its log.
+        if (!options.noLog) await datasets.appendLog(handle, options.logAction || 'op', { op: opId, params: redactSecrets(op, ctx.logged || params), result: result || {}, description });
+        // What the step took in from other datasets stays written with the data (data/project-ties).
+        tied = await datasets.tieHandle(handle, (JSON.stringify(params).match(/\bds_[a-z0-9]{8,}\b/g) || []).concat(ctx.readFrom || []));
+        await datasets.refreshCounts(handle);
+        // With the log's own row among them.
+        if (rows) await hold(((await rows.changes()) || told).back);
+      } finally { if (rows) rows.done(); }
       datasets.scheduleSave(id);
       // The list of datasets is what tells whom the data belongs to, so a new tie is there at once.
       if (tied) await datasets.saveNow(id).catch((/** @type {any} */ err) => D.log('recipes', 'the tie was not saved yet', err));
@@ -379,19 +397,48 @@
       if (holder) await holder.retake(id);
       return back;
     }
+    /**
+     * A step taken back, or done again, by the rows it changed (P-3179): they get what they had, and all else stays. The IFC file gets back, byte for byte, what went.
+     * @param {string} id @param {any} entry @param {'undo'|'redo'} action @returns {Promise<any>} the entry for the way back
+     */
+    async function rowsBack(id, entry, action) {
+      const handle = await datasets.ensureOpen(id); const rows = await datasets.follow(handle); const back = /** @type {any} */ ({ label: entry.label });
+      // A dataset that cannot be followed (it has moved to a folder since) keeps the whole file for the way back.
+      if (!rows) back.bytes = await handle.engine.export();
+      try {
+        await datasets.replaceBytes(id, { patch: entry.patch, then: async () => { if (rows) { const got = await rows.changes(); if (got) back.patch = got.back; else D.log('recipes', 'the step cannot be gone over again', id); rows.done(); } } }, { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) });
+      } catch (err) {
+        // The rows are laid all or none: a file that is another than the one the step made is left as it is.
+        if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
+      } finally { if (rows) rows.done(); }
+      return back;
+    }
+    /** The whole dataset as it was before a step that is held as rows, made from what stands now by taking back what came after it. @param {string} id @param {any} entry @returns {Promise<ArrayBuffer>} */
+    async function wholeBefore(id, entry) {
+      const later = (undoStacks.get(id) || []).slice().reverse(); const upTo = later.slice(0, later.indexOf(entry) + 1); const engine = new (D.require('engines/sqlite').SqliteEngine)();
+      const from = upTo.map((x) => !x.patch && !x.inverse && !x.meta).lastIndexOf(true);
+      try {
+        await engine.start(); await engine.open((await D.require('platform/turns').copy(from < 0 ? await datasets.exportBytes(id) : await undoKeep.bytesOf(id, upTo[from]))).buffer);
+        for (const x of upTo.slice(from + 1)) if (x.patch) await engine.patch(x.patch);
+        return await engine.export();
+      } finally { engine.terminate(); }
+    }
     /** Restore the state before the last operation, after what is being taken back or done again already. @param {string} id @returns {Promise<string>} its label */
     const undo = (id) => inTurn(id, () => undoNow(id));
     async function undoNow(id) {
       const stack = undoStacks.get(id);
       if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.undo'));
-      const held = stack[stack.length - 1]; const bytes = held.inverse || held.meta ? null : await undoKeep.bytesOf(id, held);
+      const held = stack[stack.length - 1]; const bytes = held.inverse || held.meta || held.patch ? null : await undoKeep.bytesOf(id, held);
       const entry = stack.pop();
       const redo = redoStacks.get(id) || [];
       if (entry.inverse) {
         await apply(id, entry.inverse.op, entry.inverse.params, { noUndo: true, logAction: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
         if (entry.forward) redo.push({ forward: entry.forward, label: entry.label });
       } else if (entry.meta) redo.push(await besideBack(id, entry));
-      else {
+      else if (entry.patch) {
+        const back = await rowsBack(id, entry, 'undo').catch((err) => { stack.push(entry); throw err; });
+        await sourceBack(id, entry, back); if (back.patch || back.bytes) redo.push(back);
+      } else {
         const now = await (await datasets.ensureOpen(id)).engine.export();
         const back = /** @type {any} */ ({ bytes: now, label: entry.label });
         if (entry.secret) back.after = true;
@@ -408,9 +455,10 @@
     async function redoNow(id) {
       const stack = redoStacks.get(id);
       if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.redo'));
-      const held = stack[stack.length - 1]; const bytes = held.forward || held.meta ? null : await undoKeep.bytesOf(id, held);
+      const held = stack[stack.length - 1]; const bytes = held.forward || held.meta || held.patch ? null : await undoKeep.bytesOf(id, held);
       const entry = stack.pop();
       if (entry.meta) pushUndo(id, await besideBack(id, entry));
+      else if (entry.patch) { const back = await rowsBack(id, entry, 'redo').catch((err) => { stack.push(entry); throw err; }); if (back.patch || back.bytes) pushUndo(id, back); await sourceBack(id, entry, back); }
       else if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
       else {
         const back = /** @type {any} */ ({ bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });
@@ -515,7 +563,7 @@
     }
 
     /** The copies from before the last steps that Ångra holds, newest first; `bytes` reads one, the whole dataset as a file. @param {string} id @returns {Promise<Array<{label: string, bytes: () => Promise<ArrayBuffer>}>>} */
-    async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse && !x.meta).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
+    async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse && !x.meta).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => (x.patch ? wholeBefore(id, x) : undoKeep.bytesOf(id, x)) })); }
     return { apply, together, beside, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
   });
 })();

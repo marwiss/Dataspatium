@@ -1,0 +1,146 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests that a step is written, taken back and saved by the rows it changed (P-3179): the journal of the SQLite engine and its patches both ways, a
+ * dataset whose saving is cut off anywhere opens as the old or the new and never as something between, and, with the real Pyodide (`?python=1` or cached
+ * components), an approved change leaves the tables and facts that reading its whole file gives, and undo gives the file back to the byte. No network.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const { house } = D.require('tests/house-fixture');
+  const created = /** @type {string[]} */ ([]);
+  const bytesOf = (/** @type {string} */ s) => new TextEncoder().encode(s);
+  const latin = (/** @type {Uint8Array} */ bytes) => new TextDecoder('latin1').decode(bytes);
+  /** All that stands in a database, in words. @param {any} engine @param {string[]} [but] */
+  async function dump(engine, but = []) {
+    const out = /** @type {Record<string, any>} */ ({}); const [names] = await engine.exec("select name from main.sqlite_master where type = 'table' order by name");
+    for (const [name] of names.values) {
+      if (but.includes(name)) continue;
+      const [r] = await engine.exec(name === '_meta' ? 'select * from _meta order by key' : `select _rowid_, * from "${name}" order by _rowid_`);
+      if (r) out[name] = r.values.map((/** @type {any[]} */ row) => row.map((v) => (v instanceof Uint8Array ? latin(v) : v)));
+    }
+    return JSON.stringify(out);
+  }
+  const opened = async (/** @type {ArrayBuffer} */ bytes = /** @type {any} */ (undefined)) => { const { SqliteEngine } = D.require('engines/sqlite'); const e = new SqliteEngine(); await e.start(); await e.open(bytes); return e; };
+
+  test('row steps: whatever a step does, its rows go back and forth, and laid on the file from before they give the one from after (P-3179)', async (assert) => {
+    let seed = 7; const upTo = (/** @type {number} */ n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const e = await opened(); let other = null;
+    try {
+      await e.execMany(['create table data (id integer, "namn å" text, tal real, x)', 'create table _meta (key text primary key, value text)', 'create table _entities (id integer primary key, a text)', 'create table _files (name text, kind text, size integer, bytes blob)', 'create index ix on data (id)']);
+      await e.insertRows('data', ['id', 'namn å', 'tal', 'x'], Array.from({ length: 200 }, (_x, i) => [i, 'n' + i, i / 3, i % 5 ? null : new Uint8Array([1, 0, i])]));
+      await e.insertRows('_entities', ['id', 'a'], Array.from({ length: 200 }, (_x, i) => [i * 3, 'a' + i])); for (const k of ['a', 'b', 'c', 'model', 'ifcNames']) await e.run('insert into _meta values (?, ?)', [k, '1']);
+      let file = 'HEAD;' + Array.from({ length: 50 }, (_x, i) => `#${i}=X(${i});\n`).join('') + 'END;'; await e.insertRows('_files', ['name', 'kind', 'size', 'bytes'], [['m.ifc', 'original', file.length, bytesOf(file)]]);
+      const start = (await e.export()).slice(0); const steps = []; const kept = []; let made = false; const works = [
+        (/** @type {number} */ r) => e.run('delete from data where id = ?', [r]), (/** @type {number} */ r) => e.run('insert into data values (?, ?, ?, ?)', [r, 'ny', -0.5, null]), (/** @type {number} */ r) => e.run('update data set "namn å" = ? where id = ?', ['v' + r, r]),
+        (/** @type {number} */ r) => e.run('insert or replace into _entities values (?, ?)', [r, 'e' + r]), (/** @type {number} */ r) => e.run('delete from _entities where id = ?', [r * 3]), () => e.run('delete from _meta where key = ?', ['b']),
+        (/** @type {number} */ r) => e.run('insert or replace into _meta values (?, ?)', [['a', 'b', 'c', 'model', 'ny'][r % 5], String(r)]),
+        async (/** @type {number} */ r) => { const at = upTo(file.length - 20); const gone = upTo(9); const put = '<' + r + '>'; const next = file.slice(0, at) + put + file.slice(at + gone); assert.ok(await e.mendFile(1, [[at, gone, bytesOf(put)]], bytesOf(next))); file = next; }];
+      for (let round = 0; round < 45; round++) {
+        const was = await dump(e); const { at } = await e.watch(); const fileWas = file; await e.run('savepoint dm_op');
+        for (let i = 1 + upTo(9); i; i--) await works[upTo(works.length)](1 + upTo(260));
+        if (round === 20) { made = true; await e.run('create table _ny (k text primary key, v integer)'); await e.run("insert into _ny values ('q', 1)"); }
+        if (round % 9 === 4) {
+          await e.run('rollback to dm_op'); await e.run('release dm_op'); file = fileWas; assert.equal(await dump(e), was, 'rolled back'); const c = await e.changes(at); assert.deepEqual([Object.keys(c.back.tables), c.back.files], [[], []], 'and the journal with it'); continue;
+        }
+        await e.run('release dm_op'); const c = await e.changes(at); assert.ok(c, 'round ' + round); steps.push({ was, now: await dump(e), c }); if (round % 5 === 0) kept.push((await e.changes(0, true)).forth);
+      }
+      const last = await e.changes(0, true); if (last) kept.push(last.forth);
+      const end = await dump(e); other = await opened(start); for (const p of kept) await other.patch(p); assert.equal(await dump(other), end, 'laid on the file from before');
+      const plain = (/** @type {string} */ s) => s.replace(/,?"_ny":\[\]/, ''); const now = async () => { const [r] = await e.exec('select count(*) from _ny'); const all = JSON.parse(await dump(e)); if (!r.values[0][0]) delete all._ny; return JSON.stringify(all); };
+      for (const s of steps.reverse()) { await e.patch(s.c.back); assert.equal(await now(), plain(s.was), 'back'); await e.patch(s.c.forth); assert.equal(await now(), plain(s.now), 'and forth'); await e.patch(s.c.back); }
+      const before = await dump(e); let refused = false;
+      try { await e.patch({ tables: { data: { sql: '', cols: ['id'], rows: [[2, null]] } }, files: [{ rid: 1, size: 5, to: 5, splices: [] }] }); } catch (_err) { refused = true; }
+      assert.ok(refused, 'another file is not mended'); assert.equal(await dump(e), before, 'and nothing of the patch is laid');
+      assert.equal(await e.mendFile(1, [[0, 0, bytesOf('X')]], bytesOf('annat')), false, 'splices that do not give the file are not taken'); assert.equal(await dump(e), before);
+      await e.watch(); await e.run('drop table _entities'); assert.equal(await e.changes(0, true), null, 'a table made anew cannot be told row by row');
+      return `${steps.length} steps, ${kept.length} patches, ${made}`;
+    } finally { e.terminate(); if (other) other.terminate(); }
+  });
+
+  const read = async (/** @type {string} */ text, /** @type {string} */ name) => { const ds = await D.require('io/import').run(new File([text], name + '.ifc'), { format: 'model' }, null, name); created.push(ds.id); await D.require('data/datasets').saveNow(ds.id); return ds.id; };
+
+  test('row steps: a model saved by its rows opens as the new; cut off in the middle of the saving, or before it, it opens as the old; and the rows go into the file later (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const id = await read(house().text, 'rader'); const rest = datasets.restFor(1e9);
+    const reopened = async () => { datasets.close(id); return dump((await datasets.ensureOpen(id)).engine); };
+    /** A step as an approved change is: rows, a fact and the file, with a line of the log. */
+    const step = async (/** @type {string} */ word) => {
+      const h = await datasets.ensureOpen(id); const rows = await datasets.follow(h); assert.ok(rows, 'the model can be followed'); const [[rid, file]] = (await h.engine.exec("select _rowid_, bytes from _files where kind = 'original'"))[0].values;
+      const at = file.indexOf(10) + 1; const put = bytesOf(`/* ${word} */\n`); const next = new Uint8Array(file.length + put.length); next.set(file.subarray(0, at)); next.set(put, at); next.set(file.subarray(at), at + put.length);
+      assert.ok(await h.engine.mendFile(rid, [[at, 0, put]], next)); await h.engine.run('update data set namn = ? where _rowid_ = 2', [word]); await h.engine.run('delete from _properties where _rowid_ = 1'); await datasets.appendLog(h, 'op', { op: word }); rows.done(); datasets.scheduleSave(id, 1e8);
+    };
+    try {
+      const first = await reopened(); await step('ett'); const h = await datasets.ensureOpen(id); const saved = h.meta.byteSize; await datasets.saveNow(id); const one = await dump(h.engine);
+      assert.equal((await idb.steps(id)).length, 1, 'the rows lie beside the file'); assert.equal(h.meta.byteSize, saved, 'which is not written'); assert.ok(!datasets.hasPendingSaves(id)); assert.equal(await reopened(), one, 'and are laid on it when it is opened');
+      assert.ok(one !== first);
+      // The page goes away before anything is saved.
+      await step('två'); await new Promise((done) => setTimeout(done, 20)); assert.equal(await reopened(), one, 'not saved: the old');
+      // The browser stops in the middle of the writing: the rows are put, and the record is not.
+      await step('tre'); const d = await idb.open(); const put = d.datasets.put; let stopped = 0; d.datasets.put = () => { stopped++; throw new Error('cut off'); };
+      try { await datasets.saveNow(id).catch(() => {}); } finally { d.datasets.put = put; }
+      assert.equal(stopped, 1); assert.equal((await idb.steps(id)).length, 1, 'the rows went with the record'); assert.equal(await reopened(), one, 'cut off: the old');
+      // What was refused is saved with the next, whole.
+      await step('fyra'); await datasets.saveNow(id); await step('fem'); await datasets.saveNow(id); assert.equal((await idb.steps(id)).length, 3); const last = await dump((await datasets.ensureOpen(id)).engine);
+      // The writing of the file is cut off: what is there still holds. Then it is let through.
+      const chunk = d.blobs.put; let n = 0; d.blobs.put = (/** @type {any} */ x) => { if (/:g[0-9a-z]{9,}$/.test(x.parent) || x.key === 'ds:' + id + ':0') { n++; throw new Error('cut off'); } return chunk.call(d.blobs, x); };
+      try { await datasets.settle(id).catch(() => {}); } finally { d.blobs.put = chunk; }
+      assert.ok(n > 0, 'it was cut off'); assert.equal((await idb.steps(id)).length, 3); assert.equal(await reopened(), last, 'cut off while the file is written: the same content');
+      await datasets.settle(id); assert.equal((await idb.steps(id)).length, 0, 'the rows are in the file'); assert.equal(await reopened(), last);
+      // Rows that wait to be saved are not in a file that has them already.
+      await step('sex'); await datasets.settle(id); await datasets.saveNow(id); const six = await dump((await datasets.ensureOpen(id)).engine); assert.equal(await reopened(), six);
+      // Another change that nobody followed: all of it is written.
+      await (await datasets.ensureOpen(id)).engine.run("update data set namn = 'för hand' where _rowid_ = 3"); await step('sju'); await datasets.saveNow(id); assert.equal((await idb.steps(id)).length, 0, 'the whole file'); const seven = await dump((await datasets.ensureOpen(id)).engine); assert.equal(await reopened(), seven);
+      return 'seven steps';
+    } finally { datasets.restFor(rest); }
+  }, 120000);
+
+  const wantReal = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };
+  const bridgeOf = () => D.require('data/python-bridge').bridge;
+  const ready = async () => { if (!wantReal() && !(await D.require('engines/python/catalog').cachedRuntime())) return false; await bridgeOf().start(); await bridgeOf().ensurePackages(['ifcopenshell']); return true; };
+  const FIELDS = { data: 'id, guid, typ, kategori, namn, beskrivning, objekttyp, tagg, vaning, typnamn, material, klassificering, egenskaper, mangder', _properties: 'id, uppsattning, namn, varde, tal, enhet, kalla', _quantities: 'id, uppsattning, namn, varde, slag, enhet', _entities: 'id, typ, attribut, del_av_typ' };
+  /** What the tables and the facts say, however they came to say it: the order between the elements in the long tables is not told. */
+  const said = async (/** @type {string} */ id) => {
+    const h = await D.require('data/datasets').ensureOpen(id); const out = /** @type {Record<string, any>} */ ({});
+    for (const [table, cols] of Object.entries(FIELDS)) { const [r] = await h.engine.exec(`select ${cols} from ${table} order by id, _rowid_`); out[table] = r ? r.values : []; }
+    const { file: _file, maxId, timestamp: _time, ...facts } = JSON.parse((await h.engine.exec("select value from _meta where key = 'model'"))[0].values[0][0]); const sorted = (/** @type {any[]} */ l) => l.slice().sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1));
+    return { tables: out, facts: Object.assign(facts, { types: sorted(facts.types), elementTypes: sorted(facts.elementTypes) }), maxId, open: h.meta.model.rows };
+  };
+
+  test('row steps: an approved change leaves the tables and facts that reading its file gives, undo gives the file back to the byte, and all of it is there when the model is opened again (P-3179)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'godkänd'); const rest = datasets.restFor(1e9);
+    const rail = ids['Racke 1']; const fileNow = async () => latin((await model.original(id)).bytes); const { engine } = await datasets.ensureOpen(id); const plain = (/** @type {string} */ s) => s; let whole = 0;
+    const walls = (await engine.exec("select id from data where typ like 'IfcWall%' order by id"))[0].values.map((/** @type {any[]} */ r) => r[0]); const storeys = (await engine.exec("select namn from data where typ = 'IfcBuildingStorey' order by id"))[0].values.map((/** @type {any[]} */ r) => r[0]);
+    const list = /** @type {any[][]} */ ([
+      [{ tool: 'set_attributes', items: [{ id: rail, name: 'Räcke åt söder' }] }], [{ tool: 'set_properties', ids: [rail, walls[0]], pset: 'SE_Prov', properties: { Uppgift: 'Ny', Antal: 3 } }],
+      [{ tool: 'create_wall', storey: storeys[0], start: [30, 30], end: [34, 30], height: 2.5, thickness: 0.2, name: 'Ny vägg' }], [{ tool: 'transform_elements', ids: [walls[0]], dx: 0.1 }],
+      [{ tool: 'set_properties', ids: [rail], pset: 'SE_Prov', properties: { Antal: 4 } }], [{ tool: 'delete_elements', ids: [rail], confirm: true }], [{ tool: 'delete_elements', ids: [walls[walls.length - 1]], confirm: true }]]);
+    const been = [{ file: await fileNow(), said: await said(id) }]; const done = /** @type {string[]} */ ([]);
+    try {
+      for (const changes of list) {
+        const name = changes[0].tool; let refused = '';
+        try { await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes) }); } catch (err) { refused = String((err && /** @type {any} */ (err).message) || err); }
+        assert.equal(refused, '', name); const mark = recipes.undoMark(id); if (!mark.patch) whole++; done.push(name + (mark.patch ? '' : ' (whole)'));
+        const file = await fileNow(); const now = await said(id); const again = await read(file, 'läst'); const read2 = await said(again); await datasets.remove(again);
+        assert.deepEqual(now.tables, read2.tables, name + ': the tables'); assert.deepEqual(now.facts, read2.facts, name + ': the facts'); assert.ok(now.maxId >= read2.maxId, name); assert.equal(now.open, now.tables.data.length, 'the open record too'); been.push({ file, said: now });
+      }
+      assert.ok(whole === 0, 'by rows: ' + done.join(', ')); await datasets.saveNow(id); assert.ok((await D.require('platform/storage/idb').steps(id)).length > 0, 'saved by rows');
+      // What Ångra holds gives the copies from before each step.
+      const copies = await recipes.copies(id); const third = await D.require('data/model-past').fileIn(await copies[2].bytes()); assert.equal(latin(third), been[been.length - 4].file, 'a copy from before the last three');
+      const at = been.length - 1; const same = async (/** @type {number} */ k, /** @type {string} */ why) => { assert.ok(plain(await fileNow()) === been[k].file, `${why}: the file of ${k}, to the byte`); const s = await said(id); assert.deepEqual([s.tables, s.facts], [been[k].said.tables, been[k].said.facts], `${why}: the tables of ${k}`); };
+      for (let k = at - 1; k >= at - 3; k--) { await recipes.undo(id); await same(k, 'undone'); }
+      datasets.close(id); await same(at - 3, 'opened again');
+      for (let k = at - 4; k >= 0; k--) { await recipes.undo(id); await same(k, 'undone'); }
+      for (let k = 1; k <= at; k++) { await recipes.redo(id); await same(k, 'done again'); }
+      assert.equal((await recipes.steps(id)).length, list.length, 'the recipe has every step'); await datasets.saveNow(id); datasets.close(id); await same(at, 'opened at last');
+      // Tables that somebody has changed by hand are not mended: the whole file is read, and undo still takes it back.
+      const h = await datasets.ensureOpen(id); await h.engine.run('update data set beskrivning = ? where id = ?', ['för hand', walls[0]]); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify([{ tool: 'set_attributes', items: [{ id: walls[0], description: 'Bärande' }] }]) });
+      assert.ok(!recipes.undoMark(id).patch, 'the whole file'); assert.equal((await h.engine.exec('select beskrivning from data where id = ?', [walls[0]]))[0].values[0][0], 'Bärande'); await recipes.undo(id); assert.equal(await fileNow(), been[at].file);
+      return done.join(', ');
+    } finally { datasets.restFor(rest); }
+  }, 900000);
+
+  test('row steps: cleanup', async () => { for (const id of created) await D.require('data/datasets').remove(id).catch(() => {}); });
+})();

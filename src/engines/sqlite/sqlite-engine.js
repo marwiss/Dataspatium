@@ -9,7 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /** The calls that change the database; a question (`query`) cannot. */
-  const WRITES = new Set(['open', 'run', 'insertRows', 'updateRows', 'execMany']);
+  const WRITES = new Set(['open', 'run', 'insertRows', 'updateRows', 'execMany', 'mendFile', 'patch']);
   const DML = /^\s*(insert|update|delete|replace)\b/i;
   /** Statements that leave nothing to save: an index, a table for the moment, a setting, and a side table or a column in one that is made ready while it is read. */
   const BESIDE = /^\s*(create\s+(unique\s+)?index|drop\s+index|reindex|analyze|vacuum|pragma|attach|detach|create\s+temp(orary)?|create\s+table\s+if\s+not\s+exists|alter\s+table\s+"?_\w+"?\s+add\s+column)\b/i;
@@ -86,7 +86,7 @@
        */
       counted(id, op, args, beside, answer) {
         const sql = args && typeof args.sql === 'string' ? args.sql : '';
-        if (op === 'export') return { resolve: (/** @type {any} */ v) => { this.exported = id; answer.resolve(v); }, reject: answer.reject };
+        if (op === 'export' || (op === 'changes' && args.take)) return { resolve: (/** @type {any} */ v) => { this.exported = id; answer.resolve(v); }, reject: answer.reject };
         const point = op === 'run' ? POINT.exec(sql) : null;
         if (point) { this.writing++; return { resolve: (/** @type {any} */ v) => { this.writing--; this.pointed(point[1].toLowerCase(), point[2]); answer.resolve(v); }, reject: (/** @type {any} */ err) => { this.writing--; answer.reject(err); } }; }
         if (beside || (op === 'exec' ? !DML.test(sql) : !WRITES.has(op))) return answer;
@@ -156,6 +156,18 @@
        * with the database locked against writes (PRAGMA query_only), and refuses anything else.
        */
       query(sql, params, names, self, readOnly) { return this.call('query', { sql, params, names, self, readOnly: !!readOnly }); }
+      /**
+       * From now on every row that changes is written down as it was, until the changes are taken (the worker's watch, P-3179).
+       * @returns {Promise<{fresh: boolean, at: number}|null>} `fresh`: nothing was watched before; `at` where the next change comes; null when it cannot be done
+       */
+      watch() { return this.call('watch'); }
+      unwatch() { return this.call('unwatch'); }
+      /** What has changed since a place in the journal, as patches both ways; null when it cannot be told row by row. @param {number} from @param {boolean} [take] the watch ends @returns {Promise<{at: number, forth: any, back: any}|null>} */
+      changes(from, take = false) { return this.call('changes', { from, take }); }
+      /** A file in the dataset becomes a new version of itself: [where, how many bytes went, what came]. @param {number} rid @param {Array<[number, number, Uint8Array]>} splices @param {Uint8Array} bytes the new version, which they have to give @returns {Promise<boolean>} false when they do not, and nothing is changed */
+      mendFile(rid, splices, bytes) { return this.call('mendFile', { rid, splices, bytes }); }
+      /** Lays a patch on the dataset, all of it or nothing. @param {any} patch @param {string[]} [but] the tables left as they are @param {string[]} [keys] the facts in _meta left as they are */
+      patch(patch, but, keys) { this.epoch++; return this.call('patch', { patch, but, keys }); }
       /** @returns {Promise<ArrayBuffer>} the database file */
       export() { return this.call('export'); }
       /** @returns {Promise<string>} */

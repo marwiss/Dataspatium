@@ -24,6 +24,8 @@
       const copy = (await turns.copy(bytes)).buffer;
       return call({ type: 'summary', bytes: copy }, options.onProgress, [copy]);
     }
+    /** What a change does to the rows of the elements it reached and to the facts (the worker's changedPartOf; data/model-part). @param {any} part @returns {Promise<any>} */
+    const changedPart = (part) => call(Object.assign({ type: 'changedpart' }, part));
     /**
      * The tables of an IFC file, delivered chunk by chunk so that a large model never sits in the page twice.
      * @param {Uint8Array} bytes
@@ -585,6 +587,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, terrains, grounds, personal, ownNames, injection, classes, types, pieces, wholes, entities, templates, structures, approvals, anchors, placements, shapes, shapesOfTwo, setup, health, healthMends, imported, controlPlan, graph, validate, graphAsk, shape, barCounts, runShapes, mouths, portSizes, flowValues, electricValues, soundValues, graphStop, withGuard, details, part, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString, drawing, materialSets, typeNames };
+    return { summary, tables, changedPart, climate, plan, terrains, grounds, personal, ownNames, injection, classes, types, pieces, wholes, entities, templates, structures, approvals, anchors, placements, shapes, shapesOfTwo, setup, health, healthMends, imported, controlPlan, graph, validate, graphAsk, shape, barCounts, runShapes, mouths, portSizes, flowValues, electricValues, soundValues, graphStop, withGuard, details, part, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString, drawing, materialSets, typeNames };
   });
 })();

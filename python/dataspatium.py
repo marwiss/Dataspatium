@@ -45,7 +45,7 @@ from ifc_model_ops import (
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
     TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, __version__ as _CORE_VERSION, facts, georeference_report, named_in, new_model, _kernel_scale, header_facts, migrate_schema, set_header, to_view,
     _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, read_library_information, suspect_classes, volumes_along, _read_place,
-    Known, Touched, _packed_value as _ifc_packed,
+    Known, Touched, _packed_value as _ifc_packed, _there as _ifc_there, _named_by as _ifc_named_by,
 )
 
 
@@ -1489,6 +1489,225 @@ def _ifc_rules_later(token=None, seconds=0.2, changed=False):
     return json.dumps(out, ensure_ascii=False)
 
 
+PART_MAX = 2000  # elements: a change that reaches more of them has all the tables made anew
+#: The relationships that the tables read, with the places of the one and of the many (data/ifc-step tablesOf).
+_PART_RELS = {"IfcRelAggregates": (4, 5), "IfcRelNests": (4, 5), "IfcRelVoidsElement": (4, 5), "IfcRelFillsElement": (4, 5), "IfcRelContainedInSpatialStructure": (5, 4),
+              "IfcRelDefinesByType": (5, 4), "IfcRelDefinesByProperties": (5, 4), "IfcRelAssociatesMaterial": (5, 4), "IfcRelAssociatesClassification": (5, 4)}
+#: What an element's rows are read from, to be followed to the elements; and what they are not read from.
+_PART_FOLLOWED = ("IfcProperty", "IfcPhysicalQuantity", "IfcPropertySetDefinition", "IfcMaterial", "IfcMaterialDefinition", "IfcMaterialUsageDefinition", "IfcMaterialList", "IfcMaterialLayer",
+                  "IfcMaterialLayerSet", "IfcMaterialLayerSetUsage", "IfcMaterialProfile", "IfcMaterialProfileSet", "IfcMaterialConstituent", "IfcMaterialConstituentSet", "IfcClassificationReference")
+_PART_STILL = ("IfcRepresentationItem", "IfcRepresentation", "IfcProductRepresentation", "IfcObjectPlacement", "IfcProfileDef", "IfcPresentationStyle", "IfcPresentationStyleAssignment",
+               "IfcPresentationLayerAssignment", "IfcRepresentationMap", "IfcShapeAspect", "IfcRepresentationContext", "IfcPresentationItem", "IfcColourSpecification", "IfcSurfaceStyleShading", "IfcConnectionGeometry", "IfcOwnerHistory", "IfcApplication", "IfcProcess", "IfcControl", "IfcResource", "IfcRelationship")
+
+
+def _ifc_part_guard(now, old):
+    """Whether an instance is what holds the highest STEP id (ifc-model-ops's step id guard), and was so."""
+    said = [x for x in (now.to_string() if now is not None else None, old[1] if old else None) if x]
+    return bool(said) and all("IFCDOCUMENTREFERENCE" in x.upper() and STEP_ID_GUARD in x for x in said)
+
+
+def _ifc_part_kind(e, names):
+    return any(_ifc_is(e, n) for n in names)
+
+
+def _ifc_is(e, name):
+    try:
+        return e.is_a(name)
+    except RuntimeError:  # the schema has no such class
+        return False
+
+
+def _ifc_part_reach(model, touched, void):
+    """The STEP ids of the elements whose rows in the app's tables a change may have altered, those that went among them, and why it cannot be told
+    (P-3179): (ids, None) or (None, why). void are
+    those that the steps left loose, which the file does not have. A change of what the tables say of the whole file (units, storeys, groups, parties) is not told."""
+    if touched.was is None or touched.whole:
+        return None, "rows"
+    found, turn = set(), []
+    there = {i: _ifc_there(model, i) if i not in void else None for i in touched.old | touched.made}
+    if model.by_type("IfcRelReferencedInSpatialStructure") and model.by_type("IfcBuildingStorey"):  # an element's storey then depends on where it stands
+        return None, "IfcRelReferencedInSpatialStructure"
+    homes = [e for name in ("IfcSpatialStructureElement", "IfcFacility") if name in _ifc_classes(model) for e in model.by_type(name) if not e.is_a("IfcSpace")]
+    if len(homes) > 2000:
+        return None, "storeys"
+    fixed = {x.id() for e in homes for part in (e.ObjectPlacement, e.Representation if e.is_a("IfcSite") else None) if part for x in model.traverse(part)}
+    fixed |= {x.id() for p in model.by_type("IfcContext" if "IfcContext" in _ifc_classes(model) else "IfcProject") if p.UnitsInContext for x in model.traverse(p.UnitsInContext)}
+    if fixed & set(there):
+        return None, "storeys or units"
+
+    def members(e, some):
+        """What one end of a relationship gives: elements, the occurrences of types."""
+        for x in some:
+            if _ifc_is(x, "IfcTypeObject"):
+                turn.append(x)
+            elif _ifc_is(x, "IfcProduct"):
+                found.add(x.id())
+
+    def refs(row):
+        return [int(x) for x in re.findall(r"#(\d+)", re.sub(r"'(?:[^']|'')*'", "", row.split("=", 1)[1]))]
+    for i, now in there.items():
+        old = touched.was.get(i)
+        cls = now.is_a() if now is not None else old[3] if old else None
+        if cls is None:
+            continue
+        if _ifc_part_guard(now, old):
+            continue  # what holds the highest STEP id is no part of the model, and no table has it
+        if cls in ("IfcRelAssignsToGroup", "IfcRelAssignsToActor", "IfcRelAssignsToGroupByFactor"):
+            return None, cls
+        if cls in _PART_RELS:
+            one, many = _PART_RELS[cls]
+            had, has = set(refs(old[1])) if old else set(), {x.id() for end in (one, many) for x in _ifc_named_by(now[end])} if now is not None else set()
+            whole = now is None or old is None or _ifc_packed(now[one]) != old[0][one]
+            for k in had | has if whole else had ^ has:
+                x = there[k] if k in there else _ifc_there(model, k)
+                if x is not None:
+                    members(now, [x])
+                elif k in touched.was and k not in found:
+                    found.add(k)  # gone: whatever it was, no row is to be left of it
+        elif now is None:
+            if old:
+                found.add(i)
+                if not any(_ifc_part_was(model, old[3], n) for n in _PART_STILL + _PART_FOLLOWED + ("IfcProduct", "IfcTypeObject")) or _ifc_part_was(model, old[3], "IfcSpatialStructureElement") and old[3] != "IfcSpace":
+                    return None, cls
+        else:
+            turn.append(now)
+    seen = set()
+    while turn:
+        e = turn.pop()
+        if e.id() in seen:
+            continue
+        seen.add(e.id())
+        if len(found) > PART_MAX or len(seen) > 20 * PART_MAX:
+            return None, "many"
+        if _ifc_is(e, "IfcTypeObject"):
+            for r in _ifc_part_named_in(model, e, void):
+                if r.is_a("IfcRelDefinesByType"):
+                    members(r, r.RelatedObjects)
+                elif r.is_a("IfcRelAggregates") or r.is_a("IfcRelNests"):
+                    return None, "parts of a type"
+        elif _ifc_is(e, "IfcProduct"):
+            if _ifc_is(e, "IfcSpatialElement" if model.schema != "IFC2X3" else "IfcSpatialStructureElement") and not e.is_a("IfcSpace"):
+                return None, e.is_a()
+            found.add(e.id())
+        elif _ifc_part_kind(e, _PART_FOLLOWED):
+            for r in _ifc_part_named_in(model, e, void):
+                if r.is_a() in _PART_RELS:
+                    members(r, _ifc_named_by(r[_PART_RELS[r.is_a()][1]]))
+                elif _ifc_part_kind(r, _PART_FOLLOWED) or _ifc_is(r, "IfcTypeObject"):
+                    turn.append(r)
+        elif not _ifc_part_kind(e, _PART_STILL) and not (e.id() in touched.made and _ifc_part_kind(e, ("IfcPerson", "IfcOrganization", "IfcPersonAndOrganization", "IfcActorRole", "IfcAddress"))):
+            return None, e.is_a()
+    # The storey of a part is its whole's.
+    turn = [x for x in (_ifc_there(model, i) for i in found - void) if x is not None]
+    while turn:
+        e = turn.pop()
+        for r in _ifc_part_named_in(model, e, void):
+            if r.is_a() in ("IfcRelAggregates", "IfcRelNests", "IfcRelVoidsElement", "IfcRelFillsElement", "IfcRelContainedInSpatialStructure"):
+                one, many = _PART_RELS[r.is_a()]
+                if r[one] == e:
+                    for x in _ifc_named_by(r[many]):
+                        if x.id() not in found:
+                            found.add(x.id())
+                            turn.append(x)
+                elif _ifc_is(r[one], "IfcTypeObject"):
+                    return None, "parts of a type"
+        if len(found) > PART_MAX:
+            return None, "many"
+    return found, None
+
+
+def _ifc_part_named_in(model, e, void):
+    return [r for r in model.get_inverse(e) if r.id() not in void]
+
+
+@functools.lru_cache(maxsize=None)
+def _ifc_part_classes(identifier):
+    return frozenset(d.name() for d in _ifc_schema(identifier).declarations())
+
+
+def _ifc_classes(model):
+    """The names of a model's schema."""
+    return _ifc_part_classes(str(model.schema_identifier))
+
+
+def _ifc_part_was(model, cls, name):
+    """Whether a class is another's subclass, of one that is no longer there."""
+    d = _ifc_declaration(_ifc_schema(str(model.schema_identifier)), cls)
+    while d is not None and d.name() != name:
+        d = d.supertype()
+    return d is not None
+
+
+def _ifc_part_text(model, ids, void=()):
+    """The rows that the app's tables read of some elements, as the DATA of a small file: their own, their wholes' up to the project, the types', the sets',
+    the materials' and the classes', and the units. A relationship has only those of its members that are asked about."""
+    rows, rels, up = {}, {}, []
+
+    def whole(e):
+        for x in model.traverse(e):
+            if x.id() and x.id() not in rows and not x.is_a("IfcOwnerHistory"):
+                rows[x.id()] = x.to_string(True)
+
+    def bind(e, names):
+        for r in _ifc_part_named_in(model, e, void):
+            if r.is_a() not in names:
+                continue
+            one, many = _PART_RELS[r.is_a()]
+            to = r[one]
+            if not hasattr(to, "id") or to == e or not to.id():
+                continue
+            rels.setdefault(r.id(), (r, to, set()))[2].add(e.id())
+            if _ifc_is(to, "IfcTypeObject"):
+                if to.id() not in rows:
+                    rows[to.id()] = to.to_string(True)
+                    for s in to.HasPropertySets or ():
+                        whole(s)
+                    bind(to, ("IfcRelDefinesByProperties", "IfcRelAssociatesMaterial", "IfcRelAssociatesClassification"))
+            elif _ifc_is(to, "IfcObjectDefinition"):
+                if to.id() not in rows:
+                    up.append(to)
+            elif _ifc_is(to, "IfcPropertyDefinition") or not _ifc_is(to, "IfcRoot"):
+                whole(to)
+    for i in sorted(ids):
+        e = _ifc_there(model, i) if i not in void else None
+        if e is not None:
+            rows[i] = e.to_string(True)
+            bind(e, _PART_RELS)
+    while up:
+        e = up.pop()
+        if e.id() not in rows:
+            rows[e.id()] = e.to_string(True)
+            bind(e, ("IfcRelAggregates", "IfcRelNests", "IfcRelVoidsElement", "IfcRelFillsElement", "IfcRelContainedInSpatialStructure"))
+    for p in model.by_type("IfcProject"):
+        rows.setdefault(p.id(), p.to_string(True))
+        if p.UnitsInContext:
+            whole(p.UnitsInContext)
+    for i, (r, to, some) in rels.items():
+        many = ",".join("#%d" % x for x in sorted(some))
+        single = r.is_a() in ("IfcRelVoidsElement", "IfcRelFillsElement")
+        ends = {_PART_RELS[r.is_a()][0]: "#%d" % to.id(), _PART_RELS[r.is_a()][1]: many if single else "(%s)" % many}
+        rows[i] = "#%d=%s('%s',$,$,$,%s,%s)" % (i, r.is_a().upper(), str(r[0]).ljust(22, "0")[:22], ends[4], ends[5])
+    return ";\n".join(rows[i] for i in sorted(rows)) + ";\n"
+
+
+def _ifc_part(model, touched, rows):
+    """What the app's tables need of an approved change (P-3179), before it is taken back: (what is told, the elements), or ({"whole": why}, None)."""
+    void = {i for i in touched.old | touched.made if rows.loose is not None and i < len(rows.loose) and rows.loose[i]}
+    found, why = _ifc_part_reach(model, touched, void)
+    if found is None:
+        return {"whole": why}, None
+    kinds = {}
+    for i in touched.old | touched.made:
+        now = _ifc_there(model, i) if i not in void else None
+        if _ifc_part_guard(now, touched.was.get(i)):
+            continue
+        for cls, n in ((touched.was[i][3] if i in touched.was else None, -1), (now.is_a() if now is not None else None, 1)):
+            if cls:
+                kinds[cls] = kinds.get(cls, 0) + n
+    return {"ids": sorted(found), "touched": sorted(touched.old | touched.made), "after": _ifc_part_text(model, found, void), "rows": b"\n".join(rows.after).decode("latin-1") + "\n",
+            "kinds": {k: n for k, n in kinds.items() if n}, "splices": [(at, gone, new.decode("latin-1")) for at, gone, new in rows.splices]}, found
+
+
 def _ifc_let_go():
     """The model kept open goes; the app says so before any other job."""
     if _ifc_open_kept:
@@ -1679,6 +1898,7 @@ class _IfcRows:
     def __init__(self, model, touched, loose=None):
         self.model, self.touched, self.loose = model, touched, loose
         self.why, self.scan, self.before, self.after = None, False, [], []  # the touched rows as they were and as they are
+        self.splices = []  # what the file has got: (where in the file as it was, how many bytes went, what came), in the order of the file
         i = loose.find(1) if loose is not None else -1
         while i >= 0:
             touched.touch(i)
@@ -1696,7 +1916,7 @@ class _IfcRows:
     def write(self, source, path):
         self.why = self.touched.whole
         for self.scan in (False, True) if self.why is None else ():
-            self.before, self.after = [], []
+            self.before, self.after, self.splices = [], [], []
             try:
                 with open(source, "rb") as whole, open(path, "wb") as out:
                     self.why = self._copy(whole, out)
@@ -1717,8 +1937,10 @@ class _IfcRows:
             return "header"
         start += 6
         end = b"\r\n" if data[start:start + 2] == b"\r\n" else b"\n"
-        out.write(head[:head.index("\nDATA;") + 6].encode("ascii").replace(b"\n", end))
-        data = data[start:]
+        head = head[:head.index("\nDATA;") + 6].encode("ascii").replace(b"\n", end)
+        out.write(head)
+        self.splices.append((0, start, head))
+        data, at = data[start:], start
         ids = sorted(self.touched.old | self.touched.made)
         want, rows, new = set(self.touched.old), 0, []
         while True:
@@ -1732,8 +1954,10 @@ class _IfcRows:
             else:
                 block = data
             rows += block.count(b"\n#") + (block[:1] == b"#")
+            begins, at = at, at + len(block)
+            ends = block.rfind(b"ENDSEC;")
             if more or ids:
-                block = self._block(block, ids, want)
+                block = self._block(block, ids, want, begins)
                 if block is None:
                     return "order"
             if not more:
@@ -1754,13 +1978,15 @@ class _IfcRows:
                 self.after.append(row)
         out.write(tail[:last])
         if new and not tail[:last].endswith(b"\n"):
-            out.write(end)
+            new.insert(0, end)
         out.writelines(new)
+        if new:
+            self.splices.append((begins + ends, 0, b"".join(new)))
         out.write(tail[last:])
         return None
 
-    def _block(self, block, ids, want):
-        """The pieces of a block of whole rows with the touched ones as they are now; the ids that were found leave `ids` and `want`."""
+    def _block(self, block, ids, want, begins):
+        """The pieces of a block of whole rows, which begins there in the file, with the touched ones as they are now; the ids that were found leave `ids` and `want`."""
         pieces, at, found = [], 0, set()
         for i, k in self._places(block, ids):
             m = _IFC_INSTANCE.match(block, k)
@@ -1775,6 +2001,7 @@ class _IfcRows:
             else:
                 self.after.append(row)
                 pieces.append(row)
+            self.splices.append((begins + k, stop - k, row or b""))
             at = stop
         if found:
             want -= found
@@ -4328,6 +4555,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         if plain and touched.was is not None:
             facts["elements"] = elements - touched.kinds("IfcElement")
     elements -= sum(model.by_id(x).is_a("IfcElement") for x in _ifc_placeholders(model))
+    # At an approval, what the app's tables are to be mended with; the rows as they were are read of the model taken back.
+    part, reached = _ifc_part(model, touched, rows) if opts.get("part") and plain else (None, None)
     lap("rest")
     # The base: the old values for the proposal are the file's, and only what the change set broke counts.
     as_was = touched.back()
@@ -4372,6 +4601,10 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         extra["express"] = {k: v for k, v in express.items() if k != "findings"}
     if ids is not None:
         extra["ids"] = ids
+    if part is not None:
+        if reached is not None:
+            part["before"] = _ifc_part_text(base, reached)
+        extra["part"] = part
     if opts.get("keep"):
         _ifc_open_kept.update(key=kept_key, base=None if as_was == "like" else base, recoded=recoded, facts=facts if as_was == "same" else {}, next=again if as_was == "same" and "rows" in again else None)
         extra["kept"] = {"used": opened, "left": int(as_was != "like"), "token": (_ifc_open_kept["next"] or {}).get("token")}

@@ -611,7 +611,7 @@
        * candidate against an IDS file given as its name and text (ifctester), both reported by the wheel (`express`, `ids`).
        * @param {any[]} changes @param {any} bytes the model as `give` takes it
        * @param {{name?: string, express?: boolean, ids?: {name: string, text: string}|null, ask?: boolean, changesetId?: string|null, written?: {core: string|null, named: any[]|null, kept?: number}|null, keep?: boolean|'open'}} [options]
-       *   `keep`: the model stays open for the next change, with 'open' (an approval) only when it was open before; `ask: false`: replayed by a flow at start (see run()); `changesetId`: the change set's id, from which the core derives the
+       *   `part`: the report also tells what the change reached, for the tables (data/model-part); `keep`: the model stays open for the next change, with 'open' (an approval) only when it was open before; `ask: false`: replayed by a flow at start (see run()); `changesetId`: the change set's id, from which the core derives the
        *   GlobalIds its steps make (ifc-model-ops 1.2.0); `written`: a replay, with what the steps named when they were first applied
        *   (1.82.0; data/ifc-ops toldOf)
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
@@ -628,6 +628,7 @@
           if (idsPath) { await this.engine.mkdir('/data/ids'); await this.engine.writeFile(idsPath, new TextEncoder().encode(String(options.ids.text))); wheel.ids = idsPath; }
           if (options.express) wheel.express = true;
           if (keep) { wheel.keep = true; this.modelsOpen = true; }
+          if (options.part) wheel.part = true;
           if (options.changesetId) wheel.changeset_id = String(options.changesetId).slice(0, 200);
           if (options.written) wheel.written = options.written;
           // The libraries the steps name (append_type, update_type; data/type-library): each an IFC file, by its key.
