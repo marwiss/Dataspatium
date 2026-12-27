@@ -153,6 +153,52 @@
     return asksKind(assert, { ds, first: at('b'), second: at('c'), press: (n) => n.emit('tap'), parts: ['search', 'drawing', 'selected', 'comments', 'labels', 'types'], none: ['search', 'drawing', 'labels', 'types'], chosen: ['selected', 'comments', 'search', 'drawing', 'labels', 'types'] });
   }, 60000);
 
+  test('inspector order: the hits of a search in a graph stand still while one after another is pressed, the first eight at first (P-3257)', async (assert) => {
+    const told = [];
+    // With one label the nodes stand in the drawing; with two they are folded in their labels, and the drawing is made anew around the hit.
+    const CASES = /** @type {Array<{labels: string[], count: number, scrolled?: number, all?: boolean, press: number[]}>} */ ([
+      { labels: ['Person'], count: 3, press: [0, 1, 2] }, { labels: ['Person', 'Hus'], count: 3, press: [0, 1, 2] }, { labels: ['Person', 'Hus'], count: 3, scrolled: 25, press: [0, 1, 2] },
+      { labels: ['Person', 'Hus'], count: 8, press: [0, 7] }, { labels: ['Person', 'Hus'], count: 50, press: [0, 7] }, { labels: ['Person', 'Hus'], count: 50, all: true, press: [20, 21, 49] }]);
+    for (const c of CASES) {
+      const nodes = Array.from({ length: c.count + 3 }, (_, i) => ({ id: 'n' + i, labels: [c.labels[i % c.labels.length]], name: (i < c.count ? 'Kvarn ' : 'Annan ') + String(i).padStart(2, '0'), properties: i % 2 ? { ort: 'Provby', roll: 'granne', not: 'ja' } : { ort: 'Provby' } }));
+      const ds = await D.require('data/graph').createGraphDataset({ name: 'Träffar ' + told.length, graph: { directed: true, nodes, edges: nodes.slice(1).map((n, i) => ({ id: 'e' + i, source: nodes[i].id, target: n.id, type: 'KANNER', properties: {} })) } });
+      const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
+      const consent = D.require('platform/consent'); consent.setAsker(async () => ({ allow: false, remember: false }));
+      try {
+        history.replaceState(null, '', location.pathname + location.search);
+        const shell = await D.require('app').start(root); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset in the list');
+        const cy = () => ((/** @type {any} */ (root.querySelector('.dm-graph-view')) || {})._cyreg || {}).cy; const right = /** @type {HTMLElement} */ (root.querySelector('.dm-right .dm-pane-body'));
+        const idle = () => waitFor(() => cy() && cy().nodes().length && !right.querySelector('dm-progress'), 20000, 'the graph drawn');
+        shell.store.set({ selectedId: ds.id }); await shell.activate('bearbeta'); await idle(); shell.showInspector(); right.style.cssText = 'height:420px; flex:none; overflow:auto;';
+        const field = /** @type {any} */ (right.querySelector('[data-pane-section="search"] dm-input')); field.value = 'Kvarn'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const hits = () => /** @type {HTMLElement[]} */ (Array.from(right.querySelectorAll('.dm-graph-hits .dm-list-item'))); await waitFor(() => hits().length > 0, 10000, 'the hits'); await wait(300);
+        const tops = () => hits().map((x) => Math.round(x.getBoundingClientRect().top - right.getBoundingClientRect().top));
+        const said = (/** @type {number} */ most) => `${c.count} hits${c.all ? ', all shown' : ''}, ${c.labels.length} label(s), scrolled ${c.scrolled || 0}: they moved ${most} px at most`;
+        const first = hits().length;
+        if (c.all) { const more = /** @type {HTMLElement} */ (right.querySelector('[data-graph-hits-all] button, button[data-graph-hits-all]')); more.focus({ preventScroll: true }); more.click(); await waitFor(() => hits().length === c.count, 5000, 'all hits'); assert.ok(document.activeElement === hits()[8] && !right.querySelector('[data-graph-hits-all]'), 'the focus on the first of the rest'); }
+        right.scrollTop = c.scrolled || 0; await wait(100); let most = 0;
+        for (const n of c.press) {
+          const hit = hits()[n]; const name = String((hit.querySelector('.dm-truncate') || {}).textContent); if (c.all && n !== 21) { hit.scrollIntoView({ block: 'center' }); await wait(100); }
+          const were = tops(); const moved = () => { const now = tops(); return now.length === were.length ? Math.max(...now.map((y, k) => Math.abs(y - were[k]))) : 999; };
+          hit.focus({ preventScroll: true }); hit.click();
+          // Also while the drawing is made anew: the next hit may be pressed at once.
+          for (let i = 0; i < 25; i++) { most = Math.max(most, moved()); await wait(40); }
+          await idle(); await waitFor(() => { const el = right.querySelector('[data-pane-section="selected"]'); return el && String(el.textContent).includes(name); }, 10000, name + ' chosen'); most = Math.max(most, moved());
+        }
+        const last = hits(); const facts = down(right, '[data-pane-section="selected"]'); const from = (/** @type {number} */ k) => facts - (tops()[k] + Math.round(right.scrollTop));
+        told.push(`${said(most)}, the node's facts ${from(0)} px under the first hit and ${from(last.length - 1)} px under the last shown`); assert.ok(most <= 1, told.join('; '));
+        assert.equal(first, Math.min(8, c.count), 'the first eight at first'); assert.equal(!!right.querySelector('[data-graph-hits-all]'), c.count > 8 && !c.all, 'the rest at a press');
+        assert.ok(document.activeElement === last[c.press[c.press.length - 1]], 'the hit pressed keeps the focus');
+        // Chosen in the drawing instead, the node is first again.
+        if (c.labels.length === 1) {
+          cy().nodes().filter((/** @type {any} */ x) => String(x.data('id')) === 'n0')[0].emit('tap');
+          await waitFor(() => /** @type {Element} */ (right.querySelector(':scope > dm-collapsible')).getAttribute('data-pane-section') === 'selected' && right.scrollTop === 0, 5000, 'the node chosen in the drawing first');
+        }
+      } finally { consent.setAsker(null); root.remove(); await datasets.remove(ds.id); }
+    }
+    return told.join('; ');
+  }, 180000);
+
   test('inspector order: a document has the chosen paragraph first, then the search and the document (P-3257)', async (assert) => {
     const ds = await datasets.create({ name: 'Ordning dokument', kind: 'document', columns: [['dokument', 'text'], ['sida', 'integer'], ['stycke', 'integer'], ['typ', 'text'], ['text', 'text']].map(([name, type]) => ({ name, type })),
       rows: [['a.pdf', 1, 1, 'text', 'Första stycket.'], ['a.pdf', 1, 2, 'text', 'Andra stycket.'], ['b.txt', 1, 1, 'text', 'En annan text.']] });
