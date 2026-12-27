@@ -80,13 +80,15 @@ try {
         $watch = Start-Job { while ($true) { "{0:HH:mm:ss} {1:N0}" -f (Get-Date).ToUniversalTime(), ((Get-Process msedge, firefox -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB); Start-Sleep 1 } }
         $lines = @(Read-Page $tree "$i" "http://127.0.0.1:$($ports[$tree])/tests/perf-app.html?step=memory" 'perf:' -Seconds 1500)
         Stop-Job $watch
-        $held = @{}; $most = 0
+        $held = @{}; $most = 0; $past = ''
         foreach ($row in (Receive-Job $watch)) { $at, $n = $row -split ' ', 2; $n = [int]($n -replace '\D', ''); $held[$at] = $n; $most = [Math]::Max($most, $n) }
         Remove-Job $watch
         foreach ($line in $lines) {
           if ($line -match 'UTC (\d\d:\d\d:\d\d)') {
             $t = [datetime]::ParseExact($Matches[1], 'HH:mm:ss', $null); $near = foreach ($s in 0, 1, -1, 2) { $k = $t.AddSeconds($s).ToString('HH:mm:ss'); if ($held.ContainsKey($k)) { $held[$k]; break } }
-            $line += ", processerna $near MB"
+            # The clock's text sorts as the time does, but for a run over midnight.
+            $peak = ($held.Keys | Where-Object { $_ -gt $past -and $_ -le $Matches[1] } | ForEach-Object { $held[$_] } | Measure-Object -Maximum).Maximum; $past = $Matches[1]
+            $line += ", processerna $near MB, som mest sedan förra punkten $peak MB"
           }
           $line
         }
