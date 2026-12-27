@@ -154,7 +154,7 @@
       says = { may_approve: true, approvers: { role: 'manager' } }; await card.showDiff(rows[0]);
       assert.ok(!told() && card.el.querySelector('[data-proposal-approve="t-2"]') && hits.filter((x) => /approve$/.test(x)).length === n, 'the one who may has the button'); says = {};
       // The person's own proposal, where another person approves it (P-3236): said before the question, and when the server refuses it.
-      says = { may_approve: false, may_approve_reason: 'own_proposal', may_reject: true, approvers: [] }; delete card.state.diffs['t-2']; assert.equal(await card.approve(rows[0], { confirmed: true }), null);
+      says = { may_approve: false, may_approve_reason: 'own_proposal', may_reject: true, approvers: { role: 'manager', available: false } }; delete card.state.diffs['t-2']; assert.equal(await card.approve(rows[0], { confirmed: true }), null);
       assert.equal(card.el.querySelector('[data-proposals-error]').textContent, t('ai.change.approve.server.own.none')); await card.showDiff(rows[0]);
       assert.ok(told().textContent === t('ai.change.approve.server.own.none') && !card.el.querySelector('[data-proposal-approve="t-2"]'), 'in the button\'s place');
       says = {}; await card.showDiff(rows[0]); approveAnswer = 'own'; assert.equal(await card.approve(rows[0], { confirmed: true }), null);

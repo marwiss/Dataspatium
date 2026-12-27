@@ -28676,7 +28676,7 @@
     'ai.change.trial.teams.error': 'Teamens delar gick inte att avgöra ({error}); en projektansvarig godkänner.',
     'ai.change.approve.server.team': 'Ändringen rör bara det som teamet {team} ansvarar för, så den godkänns av teamets ansvarige.',
     'ai.change.approve.server.team.user': 'Ändringen rör bara det som teamet {team} ansvarar för, så den godkänns av teamets ansvarige, {user}.',
-    'ai.change.approve.server.own': 'Du har själv föreslagit ändringen, och i det här projektet måste en annan person godkänna den. Det gör en annan projektansvarig (rollen manager). Finns det ingen, bjuder en projektansvarig in en till eller stänger av kravet i serverns administration.',
+    'ai.change.approve.server.own': 'Du har själv föreslagit ändringen, och i det här projektet måste en annan person godkänna den. Det gör en annan projektansvarig (rollen manager).',
     'ai.change.approve.server.own.team': 'Du har själv föreslagit ändringen, och i det här projektet måste en annan person godkänna den. Det gör den ansvarige för teamet {team}.',
     'ai.change.approve.server.own.team.user': 'Du har själv föreslagit ändringen, och i det här projektet måste en annan person godkänna den. Det gör den ansvarige för teamet {team}, {user}.',
     'ai.change.approve.server.own.none': 'Du har själv föreslagit ändringen, och i det här projektet måste en annan person godkänna den, men ingen annan får godkänna där. En projektansvarig bjuder in en till eller stänger av kravet i serverns administration.',

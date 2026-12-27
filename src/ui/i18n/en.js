@@ -28654,7 +28654,7 @@
     'ai.change.trial.teams.error': 'The teams\' parts could not be found ({error}); a manager approves.',
     'ai.change.approve.server.team': 'The change only touches what the team {team} is responsible for, so that team\'s responsible approves it.',
     'ai.change.approve.server.team.user': 'The change only touches what the team {team} is responsible for, so that team\'s responsible, {user}, approves it.',
-    'ai.change.approve.server.own': 'You proposed the change yourself, and in this project another person must approve it. Another project manager (the role manager) does that. If there is none, a project manager invites one more or turns the requirement off in the server\'s administration.',
+    'ai.change.approve.server.own': 'You proposed the change yourself, and in this project another person must approve it. Another project manager (the role manager) does that.',
     'ai.change.approve.server.own.team': 'You proposed the change yourself, and in this project another person must approve it. The one responsible for the team {team} does that.',
     'ai.change.approve.server.own.team.user': 'You proposed the change yourself, and in this project another person must approve it. The one responsible for the team {team}, {user}, does that.',
     'ai.change.approve.server.own.none': 'You proposed the change yourself, and in this project another person must approve it, but nobody else may approve there. A project manager invites one more or turns the requirement off in the server\'s administration.',

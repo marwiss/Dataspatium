@@ -27843,7 +27843,7 @@
     'ai.change.trial.teams.error': 'Die Teile der Teams ließen sich nicht ermitteln ({error}); die Projektleitung gibt frei.',
     'ai.change.approve.server.team': 'Die Änderung berührt nur, wofür das Team {team} verantwortlich ist, daher gibt dessen verantwortliche Person sie frei.',
     'ai.change.approve.server.team.user': 'Die Änderung berührt nur, wofür das Team {team} verantwortlich ist, daher gibt dessen verantwortliche Person, {user}, sie frei.',
-    'ai.change.approve.server.own': 'Sie haben die Änderung selbst vorgeschlagen, und in diesem Projekt muss eine andere Person sie freigeben. Das tut eine andere Projektleitung (Rolle manager). Gibt es keine, lädt die Projektleitung eine weitere ein oder schaltet die Anforderung in der Verwaltung des Servers ab.',
+    'ai.change.approve.server.own': 'Sie haben die Änderung selbst vorgeschlagen, und in diesem Projekt muss eine andere Person sie freigeben. Das tut eine andere Projektleitung (Rolle manager).',
     'ai.change.approve.server.own.team': 'Sie haben die Änderung selbst vorgeschlagen, und in diesem Projekt muss eine andere Person sie freigeben. Das tut die für das Team {team} zuständige Person.',
     'ai.change.approve.server.own.team.user': 'Sie haben die Änderung selbst vorgeschlagen, und in diesem Projekt muss eine andere Person sie freigeben. Das tut die für das Team {team} zuständige Person, {user}.',
     'ai.change.approve.server.own.none': 'Sie haben die Änderung selbst vorgeschlagen, und in diesem Projekt muss eine andere Person sie freigeben, aber sonst darf dort niemand freigeben. Die Projektleitung lädt eine weitere Person ein oder schaltet die Anforderung in der Verwaltung des Servers ab.',

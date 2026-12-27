@@ -70,6 +70,10 @@
       const [one] = await tried([keep(guid['Dorr A'])]);
       assert.deepEqual(one.next, { tool: 'delete_elements', args: { ids: [guid['hal Dorr A']], confirm: true } }); assert.ok(one.note.includes(guid['hal Dorr A']) && one.note.includes('Vagg soder') && /the hole stays/.test(one.note), one.note);
       const [two] = await tried([keep(ids['Dorr A'], ids['Dorr B'])]); assert.equal(two.holes.length, 2, 'also by their ids');
+      // A door drawn and deleted in the same change: nothing names its hole, and the answer says that it stays.
+      const draw = { tool: 'create_opening', wall_id: guid['Vagg soder'], fill: 'door', width: 0.9, height: 2, offset: 3.2, sill: 0 };
+      const same = (await tried([draw, del('new-1')]))[1]; assert.ok(/the hole drawn with new-1 .*stays/.test(same.note) && !same.next && !same.openings_deleted, JSON.stringify(same));
+      assert.ok(!(await tried([draw, del('new-1', guid['Vagg soder'])]))[1].note, 'the wall goes, and the hole with it');
       for (const steps of [[del(guid['Dorr A'], guid['hal Dorr A'])], [del(guid['Dorr A']), one.next && del(...one.next.args.ids)], [del(guid['Dorr A'], guid['Vagg soder'])], [del(guid['Vagg soder'])]]) assert.ok((await tried(steps)).every((/** @type {any} */ x) => !x.holes), 'nothing is left: ' + JSON.stringify(steps));
       const left = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([keep(guid['Dorr A'])]) })).steps[0]; assert.equal(left.note, t('holes.stay', { n: 1, names: 'Vagg soder' }), 'also of one that stays');
       const answer = D.require('ui/approve').approve({ name: 'change_model' }, { dataset: model.id, steps: JSON.stringify([keep(guid['Dorr A'])]) }, { source: 'bridge' });
@@ -78,6 +82,38 @@
     } finally { await datasets.remove(model.id); }
     return 'ok';
   }, 60000);
+
+  test('ai answers: a saved step that deletes a door gives the core what it was saved with and the same file, taken back, done again and built anew, and only a new step takes the hole along, with its id in the step (P-3253)', async (assert) => {
+    await D.ensure(['flows', 'import', 'recipes', 'ai']); const commands = D.require('data/commands'); const recipes = D.require('data/recipes'); const models = D.require('data/model'); const { bridge } = D.require('data/python-bridge');
+    const s = D.require('tests/fixtures/small-ifc').start({ name: 'sparat.ifc' }); const guid = /** @type {Record<string, string>} */ ({});
+    const put = (/** @type {string} */ cls, /** @type {string} */ name, /** @type {string} */ rest, /** @type {number} */ dx) => { guid[name] = s.G(); return s.add(`${cls}('${guid[name]}',$,'${name}',$,$,#${s.place(0)},#${s.box(dx, 0.2, 2)},$,${rest})`); };
+    const wall = put('IFCWALL', 'Vagg', '.SOLIDWALL.', 8); const hole = put('IFCOPENINGELEMENT', 'Hal', '.OPENING.', 1); const door = put('IFCDOOR', 'Dorr', '2.,1.,.DOOR.,$,$', 1);
+    s.add(`IFCRELVOIDSELEMENT('${s.G()}',$,$,$,#${wall},#${hole})`); s.add(`IFCRELFILLSELEMENT('${s.G()}',$,$,$,#${hole},#${door})`); s.contain(s.storeys[0], [wall, door]);
+    const base = await s.file().text(); const made = /** @type {any[]} */ ([]); const given = /** @type {any[]} */ ([]);
+    const open = async (/** @type {string} */ name) => { const d = await take(base, name); made.push(d.id); return d; }; const textOf = async (/** @type {string} */ id) => new TextDecoder().decode((await models.original(id)).bytes);
+    // The core's part, as far as it matters here: the elements named go, and nothing else.
+    const real = { run: bridge.runIfcChangeset, state: bridge.state };
+    bridge.runIfcChangeset = async (/** @type {any[]} */ changes, /** @type {any} */ file) => {
+      given.push(JSON.parse(JSON.stringify(changes))); const ids = changes.flatMap((c) => c.ids); const text = new TextDecoder().decode(file).split('\n').filter((line) => !ids.some((/** @type {string} */ x) => line.includes(`'${x}'`))).join('\n');
+      return { bytes: new TextEncoder().encode(text), info: { elements: 2, entities: 1, file: 'sparat.ifc', operations: changes.length, created: [], changed: [], deleted: ids.map((/** @type {string} */ x) => ({ id: 1, guid: x })), findings: [], errors: 0 }, log: [], sums: { was: '', now: '' } };
+    };
+    const old = { changes: JSON.stringify([{ tool: 'delete_elements', ids: [guid.Dorr], confirm: true }]), provenance: JSON.stringify({ source: 'bridge', note: '', at: '2026-12-01T10:00:00.000Z' }), changeset_id: '0f8fad5b-d9cb-469f-a165-70867728950e' };
+    try {
+      // As it was approved and saved before the hole went along: the step names the door alone.
+      const first = await open('Sparat'); const before = await textOf(first.id); await recipes.apply(first.id, 'ifc_changeset', old); const after = await textOf(first.id);
+      assert.ok(!after.includes(guid.Dorr) && after.includes(guid.Hal), 'the hole is there'); await datasets.saveNow(first.id);
+      const kept = await recipes.steps(first.id); assert.deepEqual(kept.map((/** @type {any} */ x) => [x.op, x.params.changes]), [['ifc_changeset', old.changes]]);
+      await recipes.undo(first.id); assert.equal(await textOf(first.id), before); await recipes.redo(first.id); assert.equal(await textOf(first.id), after); assert.equal(given.length, 1, 'taken back and done again without the core');
+      await datasets.saveNow(first.id); datasets.close(first.id); assert.deepEqual([await textOf(first.id), (await recipes.steps(first.id))[0].params.changes, given.length], [after, old.changes, 1], 'opened again: nothing is run');
+      for (const steps of [kept, JSON.parse(recipes.exportJson(kept, 'Sparat')).steps]) { const d = await open('Byggt om'); assert.ok((await recipes.replay(d.id, steps)).every((/** @type {any} */ x) => x.ok)); assert.equal(await textOf(d.id), after, 'the same file'); assert.equal((await recipes.steps(d.id))[0].params.changes, old.changes, 'and the same step'); }
+      assert.deepEqual(given, Array(3).fill(JSON.parse(old.changes)));
+      // A step made now takes the hole along, and it is the step that says so: built anew it needs nothing more.
+      bridge.state = 'ready'; const next = await open('Nytt'); const done = await commands.run('change_model', { dataset: next.id, steps: old.changes, note: null }, { trusted: true }); assert.ok(done.ok && done.result.done, JSON.stringify(done));
+      const now = await recipes.steps(next.id); assert.deepEqual(JSON.parse(now[0].params.changes)[0].ids, [guid.Dorr, guid.Hal]); const whole = await textOf(next.id); assert.ok(!whole.includes(guid.Hal));
+      const anew = await open('Nytt om'); assert.ok((await recipes.replay(anew.id, now)).every((/** @type {any} */ x) => x.ok)); assert.equal(await textOf(anew.id), whole);
+    } finally { bridge.runIfcChangeset = real.run; bridge.state = real.state; for (const id of made) await datasets.remove(id); }
+    return 'ok';
+  }, 90000);
 
   test('ai answers: rooms that a change leaves without a way in, cut off or reached only through another are told, and what was so before is not (P-3025)', async (assert) => {
     await D.ensure(['flows', 'import', 'engines', 'ai']); const reach = D.require('analysis/room-reach'); const { house } = D.require('tests/house-fixture'); const commands = D.require('data/commands'); const ifcOps = D.require('data/ifc-ops'); const { bridge } = D.require('data/python-bridge');

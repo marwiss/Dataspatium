@@ -482,16 +482,14 @@
      * Who approves a proposal, as the server's report says it once the trial is over (Dataregium, P-2358): a manager, or the responsible
      * of the one team whose part it touches, by the user name when the person may see it. Null when the report says nothing.
      * `own`: the project has another person than the one who proposed it approve (`may_approve_reason` own_proposal, P-3236), and `none`
-     * that the server named nobody who may.
+     * that nobody else there may (`approvers.available` false, from Dataregium 0.5.8; an older server does not say).
      * @param {any} report @returns {{role: string, team: string, username: string, own?: boolean, none?: boolean}|null}
      */
     function approversOf(report) {
-      const own = !!report && report.may_approve === false && report.may_approve_reason === OWN; const all = report && report.approvers;
+      const own = !!report && report.may_approve === false && report.may_approve_reason === OWN; const a = report && report.approvers;
       if (own) {
-        const a = Array.isArray(all) ? all[0] : all;
-        return Object.assign({ role: a && a.role === 'team_responsible' && a.team ? 'team_responsible' : 'manager', team: String((a && a.team) || ''), username: String((a && a.username) || ''), own: true }, Array.isArray(all) && !all.length ? { none: true } : {});
+        return Object.assign({ role: a && a.role === 'team_responsible' && a.team ? 'team_responsible' : 'manager', team: String((a && a.team) || ''), username: String((a && a.username) || ''), own: true }, a && a.available === false ? { none: true } : {});
       }
-      const a = all;
       if (!a || (a.role !== 'manager' && !(a.role === 'team_responsible' && a.team))) return null;
       return { role: a.role, team: String(a.team || ''), username: String(a.username || '') };
     }

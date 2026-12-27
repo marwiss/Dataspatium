@@ -38,14 +38,25 @@
       })));
     }
     /**
+     * The doors and windows that a step draws, with their hole, and a later one deletes: their ref names what stands in the hole and
+     * nothing names the hole, so it stays. @param {any[]} ops @returns {string[][]} per step the refs it deletes so
+     */
+    function drawn(ops) {
+      const walls = new Map(); const none = /** @type {string[]} */ ([]); const all = new Set(ops.flatMap((op) => (op.tool === 'delete_elements' ? (op.ids || []).map(String) : none)));
+      return ops.map((op) => {
+        if (op.tool === 'create_opening' && op.ref && (op.fill || op.type)) walls.set(String(op.ref), String(op.wall_id));
+        return op.tool === 'delete_elements' ? (op.ids || []).map(String).filter((/** @type {string} */ x) => walls.has(x) && !all.has(/** @type {string} */ (walls.get(x)))) : none;
+      });
+    }
+    /**
      * The holes named in the steps that delete what stood in them, the last of them when there are several. A step whose call said keep
      * (`app.opening`), or that has no room for more, leaves them. @param {string} datasetId @param {any[]} ops the steps in order, whose `ids` grow
-     * @param {any} [only] the one step to do it for @returns {Promise<Array<{gone: any[], stay: any[]}>>} per step
+     * @param {any} [only] the one step to do it for @returns {Promise<Array<{gone: any[], stay: any[], drawn: string[]}>>} per step
      */
     async function take(datasetId, ops, only) {
       const lists = await left(datasetId, ops); const most = D.has('ai/model-ops') ? Number(D.require('ai/model-ops').LIMITS.max_ids) || 500 : 500;
       const kept = new Set(ops.flatMap((op, i) => (op.app && op.app.opening === 'keep' ? lists[i].map((x) => x.id) : []))); const seen = new Set();
-      const out = ops.map(() => ({ gone: /** @type {any[]} */ ([]), stay: /** @type {any[]} */ ([]) }));
+      const made = drawn(ops); const out = ops.map((_op, i) => ({ gone: /** @type {any[]} */ ([]), stay: /** @type {any[]} */ ([]), drawn: made[i] }));
       for (let i = ops.length - 1; i >= 0; i--) {
         if (only && ops[i] !== only) continue;
         for (const x of lists[i]) {
@@ -64,9 +75,10 @@
       return { steps: steps.map((s, i) => (got[i].gone.length ? Object.assign({}, s, { args: Object.assign({}, s.args, { ids: ops[i].ids }) }) : s)), words: Array.from(new Set(got.map((x) => words(told(x))).filter(Boolean))) };
     }
     const listed = (/** @type {any[]} */ holes) => `${holes.slice(0, 12).map((x) => `${x.name || 'the opening'} ${x.id}${x.wall ? ' in ' + x.wall : ''}`).join(', ')}${holes.length > 12 ? ' …' : ''}`;
-    /** What a step's answer says of the holes that go with it, and of those it leaves with the step that takes them. @param {{gone: any[], stay: any[]}} got @returns {{note: string, next?: any, holes?: any[], openings_deleted?: any[]}|null} */
-    const told = ({ gone, stay }) => (!gone.length && !stay.length ? null : Object.assign({ note: [gone.length ? `the hole goes too: ${listed(gone)}; to leave it open, make the step with opening keep` : '',
-      stay.length ? `the hole stays: ${listed(stay)}; to close the wall too, delete the opening as well: add it to ids, or take the step in next` : ''].filter(Boolean).join('; ') },
+    /** What a step's answer says of the holes that go with it, and of those it leaves with the step that takes them. @param {{gone: any[], stay: any[], drawn?: string[]}} got @returns {{note: string, next?: any, holes?: any[], openings_deleted?: any[]}|null} */
+    const told = ({ gone, stay, drawn = [] }) => (!gone.length && !stay.length && !drawn.length ? null : Object.assign({ note: [gone.length ? `the hole goes too: ${listed(gone)}; to leave it open, make the step with opening keep` : '',
+      stay.length ? `the hole stays: ${listed(stay)}; to close the wall too, delete the opening as well: add it to ids, or take the step in next` : '',
+      drawn.length ? `the hole drawn with ${drawn.join(', ')} in this same change stays in the wall; to have none, leave out both the step that draws it and this one` : ''].filter(Boolean).join('; ') },
     gone.length ? { openings_deleted: gone } : {}, stay.length ? { next: { tool: 'delete_elements', args: { ids: stay.map((x) => x.id), confirm: true } }, holes: stay } : {}));
     const named = (/** @type {string} */ key, /** @type {any[]} */ holes) => (holes && holes.length ? D.t(key, { n: holes.length, names: D.require('ui/i18n').listOf(Array.from(new Set(holes.map((x) => x.wall || x.of || x.name || x.id))), 5) }) : '');
     /** The same for the person who approves it. @param {any} said what `told` answered, or a step with it @returns {string} */
