@@ -197,6 +197,7 @@ def relay(allow_hosts, max_bytes, request, timeout=60):
     body = base64.b64decode(request["body"]) if request.get("body") else None
     if body is not None and len(body) > 10 * 1024 * 1024:
         raise RelayError(413, "Begärans kropp är större än 10 MB")
+    sent_to = None
     for _hop in range(MAX_REDIRECTS + 1):
         u = urllib.parse.urlsplit(url)
         host = (u.hostname or "").lower()
@@ -205,6 +206,10 @@ def relay(allow_hosts, max_bytes, request, timeout=60):
         if host not in allow_hosts:
             raise RelayError(403, "Värden %s är inte tillåten. Starta bryggan med --allow-host %s om du vill hämta från den." % (host, host))
         port = u.port or 443
+        if sent_to and sent_to != (host, port):
+            # A redirect to another host: the key was meant for the first one, and does not come back with a later redirect either.
+            headers = {k: v for k, v in headers.items() if k.lower() in FETCH_HEADERS and k.lower() != "authorization"}
+        sent_to = (host, port)
         conn = PinnedHTTPSConnection(host, public_address(host, port), port, timeout)
         try:
             conn.request(method, (u.path or "/") + ("?" + u.query if u.query else ""), body=body, headers=headers)
@@ -1991,7 +1996,7 @@ class Bridge:
             path = source.get("path")
             if not path:
                 raise ValueError("Ange sökvägen till SQLite-filen.")
-            uri = "file:" + path.replace("\\", "/") + ("" if self.allow_write and write else "?mode=ro")
+            uri = "file:" + urllib.parse.quote(path.replace("\\", "/"), safe="/:") + ("" if self.allow_write and write else "?mode=ro")
             cn = sqlite3.connect(uri, uri=True, timeout=10)
             return "sqlite", cn, "" if write else "session"
         if not pyodbc:
