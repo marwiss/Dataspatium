@@ -259,7 +259,7 @@
             for (const [engine, name] of [['r', 'data/r-bridge'], ['python', 'data/python-bridge']]) {
               const bridge = D.require(name).bridge;
               this.setEngine(engine, bridge.state);
-              this.follow((fn) => bridge.on(fn), (type, payload) => { if (type === 'state') this.setEngine(engine, payload.state); });
+              this.follow((fn) => bridge.on(fn), (type, payload) => { if (type === 'state') this.setEngine(engine, payload.state); else if (type === 'rules') this.rulesFound(payload); });
             }
           });
           if (D.net && D.net.onActivity) this.follow((fn) => D.net.onActivity(fn), (active) => this.setNet(active));
@@ -578,6 +578,11 @@
           const states = Object.values(this.engineEls || {}).map((el) => el.getAttribute('data-engine'));
           const busy = states.some((s) => s === 'starting' || s === 'busy') || (this.loadingEl && !this.loadingEl.hidden) || (this.flowEl && !this.flowEl.hidden);
           this.activityBtn.setAttribute('data-activity', states.includes('error') ? 'error' : busy ? 'busy' : 'idle');
+        }
+        /** What the schema's rules found in the whole of a changed model, after the quick check at the approval (data/rules-later). @param {{name: string, n: number, unsure: number, rules: string[]}} got */
+        rulesFound(got) {
+          const said = t(got.n ? 'rules.later.new' : 'rules.later.unsure', { name: got.name, n: got.n || got.unsure, rules: got.rules.join(', ') });
+          this.log(said, 'warn'); this.toast(said, { kind: 'warn', timeout: 15000, reminder: true });
         }
         /** The notices' symbol: their number, hidden when there are none. @param {'comments'|'watches'|'controls'|'servers'|'remote'|'logbook'} kind @param {number} n */
         setNotice(kind, n) {

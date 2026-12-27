@@ -222,6 +222,30 @@ print(json.dumps(out))`);
     assert.deepEqual(got.map((/** @type {any[]} */ x) => [x[0], x[1], x[2] > 0, x[3], x[4]]), large.concat(large.slice(0, 4).concat([['two', true, true]], [large[4]]).map((x) => [x[0], x[1], x[2], true, false])), said); return said.trim().slice(0, 300);
   }, 180000);
 
+  test('step rows: what the quick check at an approval does not see is told when the whole file has been tried afterwards, and an undone change is not answered for (P-3166)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const later = D.require('data/rules-later'); const bridge = bridgeOf(); const { text } = house(); const id = await read(text, 'regler efteråt');
+    const solid = Number((/#(\d+)\s*=\s*IFCEXTRUDEDAREASOLID\(/.exec(text) || [])[1]); const bad = [{ tool: 'set_entity_attributes', id: solid, attributes: { Depth: -1 } }]; const good = [{ tool: 'set_entity_attributes', id: solid, attributes: { Depth: 2.5 } }];
+    const rest = bridge.rulesRest; /** @type {any[]} */ const told = []; const off = bridge.on((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'rules') told.push(x); });
+    // The quick check made blind, and the operation's own trial with it: a fault of ours, which only the whole file's run can find.
+    const blind = (/** @type {boolean} */ on) => bridge.engine.evalJson(on ? '(setattr(_dataspatium, "_seen", (_dataspatium.broken_rules, _dataspatium._ChangeSet.rules_kept)), setattr(_dataspatium, "broken_rules", lambda *a, **k: {"broken": [], "checked": 1, "global_rules": [], "unread": []}), setattr(_dataspatium._ChangeSet, "rules_kept", lambda *a, **k: None), "null")[-1]'
+      : '(setattr(_dataspatium, "broken_rules", _dataspatium._seen[0]), setattr(_dataspatium._ChangeSet, "rules_kept", _dataspatium._seen[1]), "null")[-1]');
+    const approve = async (/** @type {any[]} */ steps, /** @type {string} */ name) => { const r = await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps), changeset_id: name }); return r.report.express; };
+    try {
+      bridge.rulesRest = 0; await ops.previewChangeset(id, good, { changesetId: 'efter-1' }); assert.equal(((await later.settled()) || {}).done, true, 'the open model is tried after a preview'); assert.equal(told.length, 0, 'and nothing said of what it had before');
+      const sound = await approve(good, 'efter-1'); assert.deepEqual([sound.ran, sound.errors, sound.later], [true, 0, true]); const first = await later.settled(); assert.deepEqual([first.done, first.n, first.unsure, told.length], [true, 0, 0, 0], 'a sound change');
+      await blind(true); await ops.previewChangeset(id, bad, { changesetId: 'efter-2' }); assert.equal((await approve(bad, 'efter-2')).errors, 0, 'the quick check is blind');
+      const found = await later.settled(); assert.deepEqual([found.n, found.unsure, found.new.map((/** @type {any} */ x) => [x.rule, x.id])], [1, 0, [['IfcPositiveLengthMeasure.WR1', solid]]]); assert.deepEqual(told.map((x) => [x.id, x.n, x.rules]), [[id, 1, ['IfcPositiveLengthMeasure.WR1']]], 'told');
+      await recipes.undo(id);
+      // Another job takes the model on the way: the file is read again and tried, and what may have been there before is said to be so.
+      bridge.rulesRest = 600; await ops.previewChangeset(id, bad, { changesetId: 'efter-3' }); await approve(bad, 'efter-3'); await bridge.run('1 + 1'); const again = await later.settled(); assert.deepEqual([again.done, again.n, again.unsure, told.length], [true, 0, 1, 2]); await recipes.undo(id);
+      // Undone before the run: its answer would be of a file that is no more.
+      await ops.previewChangeset(id, bad, { changesetId: 'efter-4' }); await approve(bad, 'efter-4'); await recipes.undo(id); assert.equal(await later.settled(), null, 'not answered for'); assert.equal(told.length, 2);
+      // Without the model kept open (an approval that no preview went before) the whole file is tried at once, as ever.
+      await blind(false); await bridge.run('1 + 1'); const whole = await approve(good, 'efter-5'); assert.deepEqual([whole.ran, whole.errors, whole.later], [true, 0, false]); return JSON.stringify(told.map((x) => [x.n, x.unsure]));
+    } finally { off(); bridge.rulesRest = rest; await blind(false).catch(() => {}); }
+  }, 300000);
+
   test('step rows: a file with the same STEP id on two rows is refused with the id, not as one the memory was too small for (P-2312)', async (assert) => {
     const sizes = D.require('data/model-size'); const { t } = D.require('ui/i18n'); const words = t('model.err.twice', { id: '#12' });
     assert.equal(sizes.told(new Error('ValueError: The STEP id #12 stands on more than one row of the file')).message, words);

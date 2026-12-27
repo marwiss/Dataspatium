@@ -1440,8 +1440,53 @@ def _ifc_carry_on():
             return False
     except Exception:
         return False
-    _ifc_open_kept.update(base=model, recoded=kept["recoded"], facts={"known": known})
+    # What was found of the schema's rules before the change, for _ifc_rules_later: a run that was finished, or else the one that came furthest.
+    before = max([kept["facts"].get(k) or {"ids": (), "at": 0, "broken": set(), "done": False} for k in ("rules", "ruled")], key=lambda x: (x["done"], x["at"]))
+    _ifc_open_kept.update(base=model, recoded=kept["recoded"], facts={"known": known, "ruled": before}, carried=again["token"], size=again["size"])
     return True
+
+
+def _ifc_rules_later(token=None, seconds=0.2, changed=False):
+    """The schema's EXPRESS rules on every instance of the model that is kept open, a slice of so many seconds at a time, for when nobody waits (P-3166):
+    an approval waits only for the rules near what the change wrote (_ifc_express_judge), and this is the whole file's. token: the approved change's
+    (`kept.token`), which is made on the open model first when it has not been; without it the model is tried as it is, and changed says that it was
+    changed though it was read anew since. A run goes on where it was as
+    long as the model is the same, for a preview is always taken back whole, and a new approved change begins another. Returns {"gone"} when the model
+    is not there, or {"at", "of", "done"}; the slice that ends the run after an approved change also has what it found that was not there before
+    (`new`, `n`: the quick check should have seen it) and what may have been there before, where the run on the model before the change
+    had not come that far (`unsure`)."""
+    if token and _ifc_open_kept.get("carried") != token and ((_ifc_open_kept.get("next") or {}).get("token") != token or not _ifc_carry_on()):
+        return json.dumps({"gone": True})
+    model, facts = _ifc_open_kept.get("base"), _ifc_open_kept.get("facts")
+    if model is None or not facts:
+        return json.dumps({"gone": True})
+    rules, run = _ifc_where_rules(model.schema_identifier), facts.get("rules")
+    if run is None:
+        ids = array("q", sorted(model.entity_names()))
+        run = facts["rules"] = {"ids": ids if rules and len(ids) <= EXPRESS_MAX_ENTITIES else array("q"), "at": 0, "broken": set(), "done": False}
+    if changed and "ruled" not in facts and not run["done"]:
+        facts["ruled"] = {"ids": (), "at": 0, "broken": set(), "done": False}
+    ids, end = run["ids"], time.perf_counter() + float(seconds)
+    while run["at"] < len(ids) and time.perf_counter() < end:
+        some = [model.by_id(i) for i in ids[run["at"]:run["at"] + 50]]
+        run["broken"] |= _ifc_rules_broken(model, rules, some, values_of=some, unread=set())
+        run["at"] += len(some)
+    out = {"at": run["at"], "of": len(ids), "done": run["done"]}
+    if run["done"] or run["at"] < len(ids) or time.perf_counter() >= end:
+        return json.dumps(out)
+    if ids:
+        run["broken"] |= _ifc_rules_broken(model, rules, [], files=True)
+    run["done"] = out["done"] = True
+    before = facts.pop("ruled", None)
+    if before is not None:
+        tried, had = set(before["ids"][:before["at"]]), set(before["ids"])
+        new, unsure = [], []
+        for rule, i in sorted(run["broken"] - before["broken"], key=lambda x: (x[0], x[1] or 0)):
+            known = before["done"] or (i is not None and had and (i in tried or i not in had))
+            inst = model.by_id(i) if i is not None else None
+            (new if known else unsure).append({"rule": rule, "id": i, "ifc_class": inst.is_a() if inst is not None else None, "guid": getattr(inst, "GlobalId", None)})
+        out.update(n=len(new), new=new[:20], unsure=len(unsure), rules=sorted({f["rule"] for f in unsure})[:5])
+    return json.dumps(out, ensure_ascii=False)
 
 
 def _ifc_let_go():
@@ -4017,8 +4062,8 @@ def _ifc_express_new(base, model, limit=20, size=None, ids=None, also=()):
 def _ifc_express_judge(model, limit=20, size=None, ids=None, also=()):
     """The EXPRESS rules at approval: {"ran", "errors", "findings"} with only what the base did not break already (the base is checked
     only when the candidate has findings), or {"ran": false, "note"} for a model above EXPRESS_MAX_ENTITIES or without the rules. In such
-    a large model, and in every one where it is known what the change wrote (P-3166; the rules of the file as a whole then too, and nothing
-    is found otherwise than by the whole file: tests/step-rows), the rules are tried on the instances the change set wrote (ids), what refers to them and what they name (also) alone (P-2311, P-2953; the core's broken_rules since
+    a large model, and in a smaller one that stays open so that the whole file is tried afterwards (P-3166, _ifc_rules_later; the rules of the
+    file as a whole then too), the rules are tried on the instances the change set wrote (ids), what refers to them and what they name (also) alone (P-2311, P-2953; the core's broken_rules since
     1.125.0): `partial` {"checked", "instances", "untried"} then says how many that was and which rules, those of the whole file, were not."""
     fault = lambda exc: {"ran": False, "errors": 0, "findings": [], "note": "the schema's rules could not run: %s: %s" % (type(exc).__name__, exc)}  # noqa: E731
     got = found = failed = None
@@ -4142,7 +4187,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     if opts.get("keep") or _ifc_open_kept:  # the page says the file's sum when it has it, which takes a moment of a large one here
         kept_key = (opts["sum"], os.path.getsize(source), known) if opts.get("sum") else _ifc_file_key(source, known)
     model = None
-    if opts.get("follows") and _ifc_open_kept.get("key") != kept_key and [(_ifc_open_kept.get("next") or {}).get(k) for k in ("token", "size")] == [opts["follows"], os.path.getsize(source)] and _ifc_carry_on():
+    if opts.get("follows") and _ifc_open_kept.get("key") != kept_key and ([_ifc_open_kept.get(k) for k in ("carried", "size")] == [opts["follows"], os.path.getsize(source)] or [(_ifc_open_kept.get("next") or {}).get(k) for k in ("token", "size")] == [opts["follows"], os.path.getsize(source)] and _ifc_carry_on()):
         _ifc_open_kept["key"] = kept_key
     facts = {}  # what is the same for every change of this file
     if _ifc_open_kept.get("key") == kept_key and kept_key is not None:
@@ -4265,7 +4310,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     lap("near")
     # A model too large for the EXPRESS rules says so in its preview too, which then holds for the approval (data/ifc-ops).
     if opts.get("express") or size > EXPRESS_MAX_ENTITIES:
-        ask("express", lambda: _ifc_express_judge(model, size=size, **({"ids": rows.written(), "also": changed_ids or ()} if plain else {"ids": changed_ids})))
+        ask("express", lambda: _ifc_express_judge(model, size=size, **({} if size <= EXPRESS_MAX_ENTITIES and "token" not in again else {"ids": rows.written(), "also": changed_ids or ()} if plain else {"ids": changed_ids})))
     lap("express")
     ask("proposal", lambda: cs.proposal(touched if touched.was is not None else None))
     lap("proposal")
@@ -4323,6 +4368,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     lap("near")
     extra = {"near": near, "wrote": {"rows": len(rows.after)} if plain else {"whole": rows.why}, "rules": {k: v for k, v in rules.items() if k != "findings"}, "losses": losses, "before": had}
     if express is not None:
+        express["later"] = "token" in again and size <= EXPRESS_MAX_ENTITIES  # the whole file's rules are to be tried (_ifc_rules_later)
         extra["express"] = {k: v for k, v in express.items() if k != "findings"}
     if ids is not None:
         extra["ids"] = ids

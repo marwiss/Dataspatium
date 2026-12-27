@@ -81,6 +81,8 @@
         /** The file that the last change gave of the model Python keeps open (followed). @type {{token: string, sum: Promise<string>}|null} */ this.made = null;
         /** The reading of a preview's model that is to come (openAgain), and what it gives when done. @type {{}|null} */ this.again = null; /** @type {Promise<any>|null} */ this.opened = null;
         /** Those who stand in line for Python: work that nobody waits for gives way to them (`behind`). */ this.waiting = 0;
+        /** When somebody's own work last ended, and whether the job under way is one that nobody waits for (`behind`). */ this.used = 0; this.aside = false;
+        /** The trial of the whole file's rules under way (rulesBehind), and how long Python is to have been left alone before a slice of it, in ms. @type {{}|null} */ this.rules = null; this.rulesRest = 4000;
         this.listeners = new Set();
       }
 
@@ -125,12 +127,12 @@
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
         if (!wanted() || this.state !== 'ready') throw Object.assign(new Error(D.t('python.interrupted')), { name: 'AbortError' });
-        this.userCode = false; this.setState('busy');
+        this.userCode = false; this.aside = true; this.setState('busy');
       }
 
       /** A job is done: Python is free, or the code's again when the job was one of a command it waits for. */
       release() {
-        const was = this.inner; this.inner = null;
+        const was = this.inner; this.inner = null; if (!this.aside) this.used = performance.now(); this.aside = false;
         if (!was) { if (this.state === 'busy') this.setState('ready'); return; }
         this.streams = was.streams; this.calls = was.calls;
         if (this.engine) { this.engine.netRefused = was.netRefused; this.engine.unattended = was.unattended; }
@@ -663,6 +665,33 @@
         const mine = this.again = {}; const wanted = () => this.again === mine && this.modelsOpen && !this.waiting && open();
         this.opened = new Promise((resolve) => setTimeout(resolve, 200)).then(() => this.ifcJob(() => this.engine.evalJson('_dataspatium._ifc_open_again()'), { ask: false, behind: wanted }))
           .catch((err) => { if (err && err.name !== 'AbortError') D.log('python', 'the model could not be read again', err); return false; });
+      }
+
+      /**
+       * The schema's rules on every instance of the model that Python keeps open, in slices of a fifth of a second behind everything else, each once
+       * Python has been left alone for a while (the wheel's `_ifc_rules_later`; P-3166). A new run takes the place of the one before, and goes on
+       * where it was as long as the model is the same.
+       * @param {{token: string|null, changed: boolean, file: (() => Promise<any>)|null, wanted: () => boolean}} o `token` the approved change's, `changed` that a change is
+       *   to be answered for, and `file` gives the model to read when Python has let go of it on the way; without it the run then ends
+       * @returns {Promise<any|null>} the wheel's answer when all is tried, null when it could not be
+       */
+      async rulesBehind(o) {
+        const mine = this.rules = {}; const on = () => this.rules === mine && o.wanted(); let token = o.token; let file = o.file;
+        for (;;) {
+          while (on() && performance.now() - this.used < this.rulesRest) await new Promise((resolve) => setTimeout(resolve, Math.min(250, this.rulesRest)));
+          if (!on() || !['ready', 'busy'].includes(this.state)) return null;
+          const got = await this.ifcJob(() => this.engine.evalJson(`_dataspatium._ifc_rules_later(${token ? JSON.stringify(token) : 'None'}, 0.2, ${o.changed ? 'True' : 'False'})`), { ask: false, behind: on });
+          if (got.done) return got;
+          if (!got.gone) continue;
+          if (!file) return null;
+          const bytes = await file(); file = null; token = null;
+          await this.ifcJob(async () => {
+            await this.ensurePackages(['ifcopenshell'], { ask: false }); await this.give(MODEL, bytes);
+            try { this.modelsOpen = true; await this.engine.evalJson('_dataspatium._ifc_topology_open("/data/step/model.in")'); } finally {
+              for (const p of [MODEL, MODEL + '.json', '/data/step/topology-in.ifc']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+            }
+          }, { ask: false, behind: on });
+        }
       }
 
       /**

@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments', 'data/type-library', 'data/guid-moves', 'data/change-time', 'data/model-size'], (ops, datasets, model, comments, typeLibrary, guidMoves, changeTime, sizes) => {
+  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments', 'data/type-library', 'data/guid-moves', 'data/change-time', 'data/model-size', 'data/rules-later'], (ops, datasets, model, comments, typeLibrary, guidMoves, changeTime, sizes, rulesLater) => {
     /** The Python bridge, loaded with the group 'engines' (src/boot.js) by the first step that needs it. */
     const bridge = () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
     /** The model as Python is given it (data/model). @param {any} engine */
@@ -141,6 +141,12 @@
       const file = id && !changes.some((op) => op && op.library) ? await model.original(meta.id) : null; if (!file) return ''; const facts = (await datasets.ensureOpen(meta.id)).meta.model;
       const sum = await D.require('platform/digest').sha256Hex(file.bytes); return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
     }
+    /** After an approval that waited for the rules near the change alone: the whole file's are tried when nobody waits (data/rules-later). @param {any} ctx @param {any} info */
+    async function wholeLater(ctx, info) {
+      if (!info.express || !info.express.later) return;
+      const b = await bridge(); const token = (info.kept && info.kept.token) || null;
+      if (b.made && b.made.token === token) rulesLater.begin(b, ctx.datasetId, Number(info.entities) || 0, { token, sum: b.made.sum });
+    }
     /** The approved change set of Ändra med AI: the wheel applies it, the written IFC becomes the model's new version (undoable). */
     const changeset = ops.define({
       id: 'ifc_changeset', group: 'model', manualPreview: true,
@@ -159,7 +165,7 @@
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       // The refusal in apply, whose failure rolls the step back and takes it off the undo stack.
-      async apply(ctx) { const info = (ctx._ifc && ctx._ifc.info) || {}; refuseExpress(info); const out = await take(ctx); await guidMoves.record(ctx, info.guid_changes); return Object.assign(out, { report: info, created: (info.created || []).length, deleted: (info.deleted || []).length }); },
+      async apply(ctx) { const info = (ctx._ifc && ctx._ifc.info) || {}; refuseExpress(info); const out = await take(ctx); await wholeLater(ctx, info); await guidMoves.record(ctx, info.guid_changes); return Object.assign(out, { report: info, created: (info.created || []).length, deleted: (info.deleted || []).length }); },
       toSQL: (p) => ['-- ' + D.t('op.ifc_changeset.note')].concat(lines('-- ', p.changes)),
       toR: (p) => ['# ' + D.t('op.ifc_changeset.note')].concat(lines('# ', p.changes)).join('\n'),
     });
@@ -275,6 +281,7 @@
       const info = res.info || {}; const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
       // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
       const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; tried = key ? { key, bytes: res.bytes, info: own } : null;
+      if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
       const report = Object.assign({}, info); takeWritten({}, report);
       const way = options && options.near && !(Number(report.errors) > 0) && report.near ? await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, report)) : null; delete report.near;
       if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }
