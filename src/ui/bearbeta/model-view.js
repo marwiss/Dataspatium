@@ -559,6 +559,8 @@
       const fmt = (v, digits = 2) => (typeof v === 'number' ? i18n.formatNumber(Math.round(v * Math.pow(10, digits)) / Math.pow(10, digits)) : String(v === null || v === undefined ? '' : v));
 
       /** The picture of the drawing before, shown until the next one is drawn (P-41). @type {HTMLElement|null} */ let still = null;
+      /** What the drawing before left on the graphics card for the next one of the same model (viz/model-handed), until that has taken it. @type {{take: (preserve: boolean) => any, free: () => void}|null} */ let spare = null;
+      const letSpare = () => { if (spare) spare.free(); spare = null; };
       /** The same for the storey in plan. @type {{storey: string, id: string, el: HTMLElement}|null} */ let planStill = null;
       /** The view is to have the focus once it is drawn. */ let viewFocus = false; /** ... until the person's next press: what an approval leaves in the inspector is not where the person went. */ let fromPanel = false;
       /** The candidate file the 3D view shows, null while it shows the dataset's own. @type {Uint8Array|null} */ let drawnCandidate = null;
@@ -577,7 +579,7 @@
         s.lastView = handle.info.elements ? Object.assign(handle.view(), { coordination: handle.meshes.coordination, middle: middleDrawn(handle), axis: drawnAxis }) : null;
         still = handle.still();
         if (shaping) shaping.detach(true);
-        handle.destroy(); handle = null;
+        letSpare(); spare = handle.handOver(); handle = null;
         if (host) host.prepend(still);
       }
       /** The preview the view was left with, until its change set is taken in again. @type {any} */ let trial = null;
@@ -679,7 +681,7 @@
         if (headFit) { headFit.disconnect(); headFit = null; }
         document.removeEventListener('keydown', onAll); document.removeEventListener('keydown', onClip); if (narrowQuery) narrowQuery.removeEventListener('change', onWidth); if (shutEye) { shutEye.disconnect(); shutEye = null; }
         offTheme(); lineStrip.destroy();
-        if (handle) { handle.destroy(); handle = null; }
+        if (handle) { handle.destroy(); handle = null; } letSpare();
         if (plan) { plan.destroy(); plan = null; }
         if (objectView) { objectView.destroy(); objectView = null; } if (typeView) { typeView.destroy(); typeView = null; } ownPlaced = null; if (wholeMode) { wholeMode.destroy(); wholeMode = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
@@ -707,7 +709,7 @@
         s.names = new Map(); drawFailed = false; D.require('ui/typing').within('model', scoped);
         // A new drawing of the same model (a store update, a saved table) keeps the camera, its projection and its section.
         if (handle) { if (s.id === dataset.id) letGo(); else { handle.destroy(); handle = null; } }
-        if (s.id !== dataset.id) { carried = null; carriedBegun = ''; still = null; planStill = null; drawnCandidate = null; begunCandidate = null; trial = null; }
+        if (s.id !== dataset.id) { letSpare(); carried = null; carriedBegun = ''; still = null; planStill = null; drawnCandidate = null; begunCandidate = null; trial = null; }
         letPlanGo();
         if (removeDrag) { removeDrag(); removeDrag = null; }
         slots = target;
@@ -4611,7 +4613,7 @@
           const chosenNow = () => (s.picked.length ? s.picked : s.selected ? [s.selected] : []);
           const asked = { where: s.isolated ? null : where, chosen: String(chosenNow()) };
           const hd = await draw.render(host, { datasetId: ds.id, meshes: fedMeshes || undefined, visible, selected: chosenNow(), bytes: candidate, quick: true, left, colors: s.preview && s.preview.colors ? s.preview.colors : null, view: kept }, {
-            navigation: true, signal: stop.signal,
+            navigation: true, signal: stop.signal, from: spare,
             label: t('model.canvas'),
             onTogether: () => scene.together(),
             onProjection: (kind) => { if (orthoBtn) orthoBtn.toggleAttribute('active', kind === 'orthographic'); },
@@ -4622,6 +4624,7 @@
             onProgress: (n) => { if (my === seq) note.textContent = t('model.loading.n', { n: i18n.formatNumber(n) }); },
           });
           if (my !== seq || !host) { hd.destroy(); return; }
+          spare = null;
           host.querySelector('.dm-model-loading')?.remove();
           host.querySelector('.dm-model-still')?.remove();
           still = null; s.lastView = null;
@@ -4736,7 +4739,7 @@
           if (my !== seq || !host) return;
           const halted = stop.signal.aborted;
           s.error = halted ? '' : String((err && err.message) || err);
-          still = null; drawnCandidate = null; drawFailed = !handle;
+          still = null; drawnCandidate = null; drawFailed = !handle; letSpare();
           replace(host, halted ? h('div', { class: 'dm-stack-sm dm-model-stopped', 'data-model-stopped': '' }, h('p', { class: 'dm-help dm-small', role: 'status', text: t('model.loading.stopped') }),
             h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.loading.again'), icon: 'refresh-cw', size: 'sm', title: t('model.loading.again.hint'), 'data-model-again': '', onClick: () => drawIfc(++seq) }),
               // It is now that a large model may be wanted in part (G541).

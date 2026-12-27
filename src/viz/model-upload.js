@@ -28,12 +28,13 @@
     }
 
     /**
-     * @param {{THREE: any, renderer: any, geometries: any[], stopped?: () => boolean, least?: number, piece?: number}} o `stopped`: the view is gone
+     * @param {{THREE: any, renderer: any, geometries: any[], held?: Set<any>|null, stopped?: () => boolean, least?: number, piece?: number}} o `held`: the buffers the graphics card has already; `stopped`: the view is gone
      * @returns {Promise<number>} the number of pieces handed over; 0 for a small model
      */
-    async function upload({ THREE, renderer, geometries, stopped = () => false, least = LEAST, piece = PIECE }) {
+    async function upload({ THREE, renderer, geometries, held = null, stopped = () => false, least = LEAST, piece = PIECE }) {
       /** @type {Map<any, boolean>} each buffer once, and whether it is an index */ const buffers = new Map();
       for (const g of geometries) { for (const a of Object.values(g.attributes)) buffers.set(a, false); if (g.index) buffers.set(g.index, true); }
+      for (const a of held || []) buffers.delete(a);
       let bytes = 0; for (const a of buffers.keys()) bytes += a.array.byteLength;
       if (bytes < least) return 0;
       const gl = renderer.getContext(); const pace = turns.pace(); let pieces = 0;

@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
@@ -607,8 +607,9 @@
       await turns.next();
       // The view's own shallow copy: the storeys drawn apart (setApart) have other positions than the meshes read, which others share.
       const meshes = Object.assign({}, read, { batches: read.batches.map((b) => Object.assign({}, b)) });
-      let renderer;
-      try {
+      // The drawing before of the same model hands over what the graphics card has of it (viz/model-handed).
+      const handed = options.from ? options.from.take(!!options.preserve) : null; let renderer = handed && handed.renderer;
+      if (!renderer) try {
         renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, preserveDrawingBuffer: !!options.preserve });
       } catch (_err) { throw new Error(D.t('model.err.webgl')); }
       const tk = theme.tokens();
@@ -721,15 +722,20 @@
       }
       /** A drawn thing set at its batch's origin, from which its corners are counted (P-1892). */
       const placed = (thing, origin) => { if (origin) thing.position.fromArray(origin); return thing; };
-      /** @type {Float32Array[]} */ const corners = []; for (const b of meshes.batches) corners.push(await modelExplode.nearInTurns(b.positions, b.origin, pace));
+      /** @type {Float32Array[]} */ const corners = []; const before = meshes.batches.map((b) => (handed ? handed.find(b) : null)); for (const [no, b] of meshes.batches.entries()) corners.push(before[no] ? before[no].corners : await modelExplode.nearInTurns(b.positions, b.origin, pace));
       const parts = meshes.batches.map((b, no) => {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(corners[no], 3));
-        if (cullU && !b.points) geometry.setAttribute('elemIndex', new THREE.BufferAttribute(b.elems, 1));
-        if (!b.points) geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3));
+        const geometry = new THREE.BufferGeometry(); const old = before[no] && before[no].geometry;
+        if (old) {
+          for (const name of ['position', 'normal', 'pickColor'].concat(cullU ? ['elemIndex'] : [])) if (old.getAttribute(name)) geometry.setAttribute(name, old.getAttribute(name));
+          if (old.index && old.index.array === b.index) geometry.setIndex(old.index);
+          handed.keep(Object.values(geometry.attributes).concat(geometry.index || []));
+        }
+        if (!geometry.getAttribute('position')) geometry.setAttribute('position', new THREE.BufferAttribute(corners[no], 3));
+        if (cullU && !b.points && !geometry.getAttribute('elemIndex')) geometry.setAttribute('elemIndex', new THREE.BufferAttribute(b.elems, 1));
+        if (!b.points) { if (!geometry.getAttribute('normal')) geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3)); }
         else geometry.setAttribute('color', new THREE.BufferAttribute(b.colors, 3, true));
-        geometry.setAttribute('pickColor', new THREE.BufferAttribute(b.ids, 3, true));
-        geometry.setIndex(new THREE.BufferAttribute(b.index, 1));
+        if (!geometry.getAttribute('pickColor')) geometry.setAttribute('pickColor', new THREE.BufferAttribute(b.ids, 3, true));
+        if (!geometry.index) geometry.setIndex(new THREE.BufferAttribute(b.index, 1));
         if (b.points) {
           const material = new THREE.PointsMaterial({ vertexColors: true, size: POINT_SIZE, sizeAttenuation: false });
           const mesh = new THREE.Points(geometry, material);
@@ -2508,17 +2514,18 @@
       await renderer.compileAsync(scene, camera).catch((err) => D.log('model-draw', err));
       await turns.next();
       // A large model's corners go to the graphics card in turns (P-1906), not all in the first picture.
-      const pieces = await modelUpload.upload({ THREE, renderer, geometries: parts.map((p) => p.geometry), stopped: () => destroyed }).catch((err) => { D.log('model-draw', err); return 0; });
+      const pieces = await modelUpload.upload({ THREE, renderer, geometries: parts.map((p) => p.geometry), held: handed ? handed.used : null, stopped: () => destroyed }).catch((err) => { D.log('model-draw', err); return 0; });
       if (pieces) canvas.setAttribute('data-model-uploaded', String(pieces));
       starting = false;
       if (away()) stale = true;
       else {
         // A large model's first picture is made while the canvas does not show, and shown when it is done: a browser that reads the
         // picture back to lay it on the page would else hold the page until the last triangle (P-2042).
-        const apart = pieces > 0 && !options.preserve; if (apart) canvas.style.visibility = 'hidden';
+        const apart = (pieces > 0 || !!handed && meshes.triangles > 100000) && !options.preserve; if (apart) canvas.style.visibility = 'hidden';
         try { draw(); if (apart) await modelUpload.settled(renderer.getContext(), () => destroyed); } finally { if (apart) canvas.style.removeProperty('visibility'); }
         await turns.next();
       }
+      if (handed) { handed.rest(); canvas.setAttribute('data-model-handed', String(before.filter(Boolean).length)); }
 
       const api = {
         kind: 'model',
@@ -2619,8 +2626,16 @@
         png: () => { draw(true); return canvas.toDataURL('image/png'); },
         /** The current picture as a Blob of a type (PNG by default), encoded off the main thread where the browser can. */
         blob: (type, quality) => new Promise((resolve) => { draw(true); canvas.toBlob(resolve, type || 'image/png', quality); }),
-        destroy() {
-          if (destroyed) return;
+        destroy() { api.end(false); },
+        /**
+         * Lets go of the drawing for a new one of the same model, which is given the answer as `from`: what the graphics card has is used again there (viz/model-handed).
+         * Who gets it frees it when no drawing came. Null when there is nothing to hand over: pictures on surfaces, points, glasses.
+         * @returns {{take: (preserve: boolean) => any, free: () => void}|null}
+         */
+        handOver: () => api.end(!glasses && !splats.length && !painting.length && !parts.some((p) => p.points)),
+        /** @param {boolean} keep */
+        end(keep) {
+          if (destroyed) return null;
           destroyed = true; offTheme();
           if (glasses) glasses.end().catch(() => {});
           delete /** @type {any} */ (container)._dmModel;
@@ -2654,14 +2669,19 @@
           while (highlight.children.length) dropPart(highlight.children.pop());
           while (ghosts.children.length) dropPart(ghosts.children.pop());
           while (faints.children.length) dropPart(faints.children.pop());
-          for (const p of parts) { p.geometry.dispose(); p.material.dispose(); }
+          if (!keep) for (const p of parts) { p.geometry.dispose(); p.material.dispose(); }
           for (const x of splats) x.dispose();
           for (const m of maps) m.dispose();
           for (const p of pictures.values()) p.then((image) => image.close(), () => {});
           highlightMaterial.dispose(); highlightPoints.dispose(); pickMaterial.dispose(); pickPointMaterial.dispose(); pickTarget.dispose();
-          renderer.dispose();
-          canvas.remove();
           if (labelBox) labelBox.remove();
+          canvas.remove();
+          if (!keep) { renderer.dispose(); return null; }
+          // The graphics card's room lives on: what is left in the scenes is let go of piece by piece, and not with it.
+          const own = new Set(parts.flatMap((p) => [p.geometry, p.material])); const buffers = new Set(parts.flatMap((p) => Object.values(p.geometry.attributes)));
+          for (const all of [scene, pickScene]) all.traverse((/** @type {any} */ x) => { for (const y of [x.geometry].concat(x.material || [])) if (y && !own.has(y)) { own.add(y); for (const name of Object.keys(y.attributes || {})) if (buffers.has(y.attributes[name])) y.deleteAttribute(name); y.dispose(); } });
+          if (cullU) cullU.cullSpheres.value.dispose();
+          return modelHanded.hand({ renderer, preserve: !!options.preserve, batches: read.batches, parts, corners });
         },
       };
       // The handle stays on the canvas's container, for the tests and the GUI rounds (as the plan's _dmStorey).

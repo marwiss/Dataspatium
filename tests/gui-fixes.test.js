@@ -101,6 +101,7 @@
         // Over http a file of the app itself can be on its way at the same time, and is told too until it has come.
         await waitFor(() => fetching() === null, 5000, 'nothing is told once all has come');
         assert.ok(!center.querySelector('.dm-model-still'), 'the picture before is gone once the new one is drawn');
+        const handed = () => center.querySelector('.dm-model-host canvas').hasAttribute('data-model-handed'); assert.ok(handed(), 'the preview is drawn with what the graphics card had (viz/model-handed)');
         const previewed = view.handle; const listed = () => shell.store.get().datasets.find((d) => d.id === ds.id).updatedAt; const was = listed(); press(right, '[data-ai-approve]');
         // The change set removes a wall, which is asked first.
         const ask = await waitFor(() => document.querySelector('dialog[open] dm-button[variant="danger"] button'), 5000, 'the question');
@@ -109,6 +110,7 @@
         // The preview's drawing stands until the mode draws the new version, as here: that drawing is waited for, not the preview's (P-2174).
         await waitFor(() => listed() !== was, 10000, 'the list says so'); await draw();
         await waitFor(() => view.handle && view.handle !== previewed && !center.querySelector('.dm-model-still, .dm-model-loading'), 20000, 'the new version drawn');
+        assert.ok(handed(), 'and so is the approved version');
         going = false; changes.disconnect();
         await wait(300); assert.equal(colored(), 0, 'the colours of the changes go with the approval');
         assert.ok(frames > 5 && empty === 0, `never an empty view: ${empty} of ${frames}`);
