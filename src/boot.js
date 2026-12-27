@@ -1250,7 +1250,6 @@
       'src/ui/bearbeta/plan-facts.js',
       'src/ui/bearbeta/plan-view.js',
       'src/ui/bearbeta/ids-view.js',
-      'src/ui/viz/plan-sheet-form.js',
       'src/ui/bearbeta/ifcx-panel.js',
       'src/ui/bearbeta/ifcx-words.js',
       'src/ui/bearbeta/ifcx-edit-tools.js',
@@ -1773,9 +1772,10 @@
     ] },
     // A declaration out of a file laid on a model (P-2444): the reader comes with the import, the climate tools with Analysera.
     { name: 'epd', needs: ['import', 'analysera'], scripts: ['src/analysis/epd-fit.js', 'src/ui/import/epd-dialog.js'] },
-    { name: 'visualisera', needs: ['basemap', 'underlays', 'draw', 'engines', 'recipes', 'lines'], scripts: [
+    // A chart as a file, from Visualisera and from Exportera's Diagram.
+    { name: 'chart-file', needs: ['draw'], scripts: ['src/ui/viz/export-dialog.js'] },
+    { name: 'visualisera', needs: ['basemap', 'underlays', 'draw', 'engines', 'recipes', 'lines', 'chart-file'], scripts: [
       'src/viz/model-dashboard.js',
-      'src/ui/viz/export-dialog.js',
       'src/ui/viz/vega-controls.js',
       'src/ui/viz/d3-controls.js',
       'src/ui/viz/r-panel.js',
@@ -1802,8 +1802,11 @@
       'src/ui/viz/profile-dialog.js',
       'src/ui/modes/visualisera.js',
     ] },
-    { name: 'exportera', needs: ['bearbeta', 'visualisera', 'share'], scripts: [
-      'src/ui/docs/document-panel.js',
+    // The generator of Exportera's Dokument; the checks open it too.
+    { name: 'documents', needs: ['docgen'], scripts: ['src/ui/docs/document-panel.js'] },
+    // Exportera opens on the data's formats alone; Diagram and Dokument load their groups when they are shown (P-3158).
+    { name: 'exportera', needs: ['share'], scripts: [
+      'src/ui/viz/plan-sheet-form.js',
       'src/ui/modes/exportera.js',
     ] },
     { name: 'dela', needs: ['issues', 'draw', 'docgen', 'share', 'api'], scripts: [
@@ -1949,7 +1952,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.4-20261227-0115';
+  const BUILD = 'dataspatium-0.8.4-20261227-0138';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
