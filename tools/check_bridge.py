@@ -1777,7 +1777,7 @@ def main():
         check_chat("ps")
         # Without -AllowEdit the PowerShell bridge refuses /edit, as the Python bridge does in check_edits.
         bare = free_port()
-        plain = subprocess.Popen(ps + ["-Port", str(bare)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        plain = subprocess.Popen(ps + ["-Port", str(bare), "-AllowHosts", "198.18.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(150):
                 try:
@@ -1786,6 +1786,12 @@ def main():
                 except Exception:  # noqa: BLE001 - not up yet
                     time.sleep(0.2)
             assert status == 403 and "-AllowEdit" in out["error"], (status, out)
+            # A path is read as a path only: it can name no other provider of the connection. The same for a network of tests, which is no host on the internet.
+            for kind in ("access", "excel"):
+                status, out = call_at("http://127.0.0.1:%d" % bare, "POST", "/tables", {"source": {"kind": kind, "path": "C:\\finns-inte.accdb;Provider=Finns.Inte.1"}})
+                assert status == 500 and "'Finns.Inte.1'" not in out["error"], (status, out)
+            status, out = call_at("http://127.0.0.1:%d" % bare, "POST", "/fetch", {"url": "https://198.18.0.1/"})
+            assert status == 403, (status, out)
             _, info = call_at("http://127.0.0.1:%d" % bare, "GET", "/")
             assert info["edit"] is False and info["version"] == "2.16.0", info
         finally:

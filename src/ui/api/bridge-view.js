@@ -43,6 +43,8 @@
     const QUERY = { mongodb: { language: 'json', title: 'bridge.mongo.title', hint: 'bridge.mongo.hint', placeholder: 'bridge.mongo.placeholder' } };
     const SQL_QUERY = { language: 'sql', title: 'bridge.sql.title', hint: 'bridge.sql.hint', placeholder: '' };
     const SECRET = new Set(['password', 'connectionString']);
+    /** Kinds that are a file: they have no account whose rights could be the protection. */
+    const FILE_KINDS = new Set(['access', 'excel', 'sqlite']);
     /** A new source of a kind, with the first choice of each choice field. */
     const blank = (kind) => { const src = { kind }; for (const [name, , , options] of FIELDS[kind] || []) if (options) src[name] = options[0]; return src; };
 
@@ -151,7 +153,9 @@
           return meta;
         } catch (err) { fail(err); return null; }
       }
-      /** Own SQL against the source: SELECT shows the first rows; other statements are approved first. */
+      /** The person's yes to a statement that may change something. @param {string} sql */
+      const agrees = async (sql) => (await askSql(bridge.sourceLabel(state.source), sql)) === true;
+      /** Own SQL against the source: SELECT shows the first rows; what may change something is approved first. */
       async function runSql(sql) {
         again = () => runSql(sql);
         state.sql = sql; state.sqlResult = null; state.error = ''; state.busy = 'sql'; render();
@@ -160,8 +164,7 @@
         } catch (err) {
           if (!err || err.status !== 428) { fail(err); return; }
           state.busy = ''; render();
-          const ok = await askSql(bridge.sourceLabel(state.source), sql);
-          if (ok !== true) { state.sqlResult = { cancelled: true }; render(); return; }
+          if (!(await agrees(sql))) { state.sqlResult = { cancelled: true }; render(); return; }
           state.busy = 'sql'; render();
           try { state.sqlResult = await bridge.query(state.source, sql, { approved: true }); } catch (err2) { fail(err2); return; }
         }
@@ -176,7 +179,11 @@
         again = () => importSql(name);
         state.busy = 'import'; render();
         try {
-          const meta = await bridge.importTable(state.source, { sql: state.sql, name: (name || t('bridge.fetched.name')).trim() });
+          const what = { sql: state.sql, name: (name || t('bridge.fetched.name')).trim() };
+          const meta = await bridge.importTable(state.source, what).catch(async (err) => {
+            if (!err || err.status !== 428 || !(await agrees(what.sql))) throw err;
+            return bridge.importTable(state.source, { ...what, approved: true });
+          });
           state.busy = ''; render(); announce(meta);
           return meta;
         } catch (err) { fail(err); return null; }
@@ -266,6 +273,7 @@
           h('div', { class: 'dm-form-grid' }, kindSel, inputs),
           driverNote(src.kind),
           src.kind === 'sqlserver' && state.info && state.info.platform === 'windows' ? h('p', { class: 'dm-help', text: t('bridge.field.user.hint') }) : null,
+          FILE_KINDS.has(src.kind) ? null : h('p', { class: 'dm-help', 'data-bridge-account': '', text: t('bridge.account') }),
           src.kind === 'dsn' && !state.sources ? h('div', null, basic.button({ title: t('tip.bridge.sources'), label: t('bridge.load.sources'), icon: 'list', size: 'sm', loading: state.busy === 'sources', onClick: loadSources })) : null,
           h('div', { class: 'dm-row-wrap' },
             basic.button({ title: t('tip.bridge.tables'), label: t('bridge.tables.load'), icon: 'table', variant: state.preview ? 'default' : 'primary', loading: state.busy === 'tables', onClick: loadTables })));
