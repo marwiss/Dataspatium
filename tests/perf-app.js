@@ -100,6 +100,8 @@
       log(`minnespunkt ${label} UTC ${new Date().toISOString().slice(11, 19)}: sidans heap ${heap ? mb(heap.usedJSHeapSize) : '?'} MB${said}, element ${document.getElementsByTagName('*').length}, arbetare ${alive.size}, öppna datamängder ${(shell.store.get().datasets || []).filter((/** @type {any} */ d) => datasets.isOpen(d.id)).length}`);
       await wait(1500);
     }
+    // What is left is let go of once it has rested (data/left-open), here after seconds instead of a minute.
+    if (D.has('data/left-open')) D.require('data/left-open').limits.rest = 2000;
     const leave = async () => { shell.store.set({ selectedId: null }); await shell.activate('hantera'); await quiet(performance.now()); };
     const drop = async (/** @type {string} */ id) => { await datasets.remove(id); await quiet(performance.now()); };
     const tab = (/** @type {string} */ id) => () => { el('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id } })); };
