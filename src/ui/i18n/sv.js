@@ -10515,6 +10515,7 @@
     'model.ortho.hint': 'Växlar mellan perspektiv och ortografisk vy, där byggdelarna inte krymper med avståndet (O)',
     'model.canvas': 'Modellen i 3D. Pilarna flyttar, Ctrl och pilarna vrider, plus och minus zoomar, F zoomar till de markerade, Home visar allt, 1 till 7 ger standardvyerna och O växlar ortografisk vy. Dubbelklicka för att vrida runt en punkt.',
     'model.site': 'Planen på platsen',
+    'model.only3d': 'Bara i 3D.',
     'model.site.hint': 'Visa detaljplanens högsta höjder som volymer där modellen står, och marken ur höjdmodellen och ortofotot på modellens terräng på begäran',
     'model.site.plan': '{plan}: {n} höjdgränser som volymer.',
     'model.site.plan.one': '{plan}: en höjdgräns som volym.',

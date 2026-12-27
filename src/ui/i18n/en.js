@@ -10493,6 +10493,7 @@
     'model.ortho.hint': 'Switches between perspective and an orthographic view, where elements do not shrink with distance (O)',
     'model.canvas': 'The model in 3D. The arrows move, Ctrl and the arrows turn, plus and minus zoom, F zooms to the marked, Home shows everything, 1 to 7 give the standard views and O switches the orthographic view. Double-click to turn around a point.',
     'model.site': 'The plan at the place',
+    'model.only3d': 'Only in 3D.',
     'model.site.hint': 'Show the detailed plan\'s highest heights as volumes where the model stands, and the ground from the terrain model and the orthophoto on the model\'s terrain on request',
     'model.site.plan': '{plan}: {n} height limits as volumes.',
     'model.site.plan.one': '{plan}: one height limit as a volume.',

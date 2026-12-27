@@ -9969,6 +9969,7 @@
     'model.ortho.hint': 'Wechselt zwischen Perspektive und Parallelprojektion, in der Bauteile mit der Entfernung nicht kleiner werden (O)',
     'model.canvas': 'Das Modell in 3D. Die Pfeiltasten verschieben, Strg und Pfeiltasten drehen, Plus und Minus zoomen, F zoomt auf Markiertes, Pos1 zeigt alles, 1 bis 7 ergeben die Standardansichten und O wechselt die Parallelprojektion. Ein Doppelklick setzt den Drehpunkt.',
     'model.site': 'Der Plan am Ort',
+    'model.only3d': 'Nur in 3D.',
     'model.site.hint': 'Die höchsten Höhen des Bebauungsplans als Volumen am Ort des Modells zeigen, auf Wunsch auch den Boden aus dem Geländemodell und das Orthofoto auf dem Gelände des Modells',
     'model.site.plan': '{plan}: {n} Höhengrenzen als Volumen.',
     'model.site.plan.one': '{plan}: eine Höhengrenze als Volumen.',

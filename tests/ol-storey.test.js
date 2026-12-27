@@ -992,7 +992,7 @@
       assert.equal(view.name, 'Plan 1');
       const box3d = /** @type {HTMLElement} */ (root.querySelector('.dm-model-halves > .dm-model-host:not(.dm-model-plan)'));
       assert.ok(box3d.hidden, 'the 3D view gives way');
-      for (const name of ['[data-model-isolate]', '[data-model-section]', '[data-model-ortho]', '[data-model-nav]']) assert.ok(root.querySelector(name).hasAttribute('disabled'), name + ' is off in plan');
+      for (const name of ['[data-model-isolate]', '[data-model-section]', '[data-model-ortho]', '[data-model-site-toggle]', '[data-model-nav]']) { const el = /** @type {any} */ (root.querySelector(name)); assert.ok(el.hasAttribute('disabled'), name + ' is off in plan'); assert.ok(String(el.tipText || el.getAttribute('title') || el.getAttribute('data-tip')).startsWith(t('model.only3d')), name + ' says why'); }
       assert.equal(view.drawn().size, 3, 'two walls and the slab on Plan 1');
       // A click in the outline of Vägg 1.2 chooses it, and its row in the table.
       let at = view.pixelOf([5, 0]);

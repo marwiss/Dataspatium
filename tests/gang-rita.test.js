@@ -33,7 +33,7 @@
   /** The items of one of the tool row's menus. */
   async function open(/** @type {any} */ g, /** @type {string} */ name) {
     await g.press(new RegExp('^' + name), { inside: '.dm-toolrow' }); await waitFor(() => document.querySelector('.dm-menu [data-menu-item]'), 5000, 'the menu ' + name); await wait(150); const menu = /** @type {any} */ (document.querySelector('.dm-menu'));
-    return { size: size(menu), items: /** @type {any[]} */ (Array.from(menu.querySelectorAll('[data-menu-item]'))).map((x) => ({ name: squash((x.querySelector('.dm-menu-label') || x).textContent), off: x.disabled || x.getAttribute('aria-disabled') === 'true', tip: x.getAttribute('data-tip') || '' })) };
+    return { size: size(menu), items: /** @type {any[]} */ (Array.from(menu.querySelectorAll('[data-menu-item]'))).map((x) => ({ name: squash((x.querySelector('.dm-menu-label') || x).textContent), off: x.disabled || x.getAttribute('aria-disabled') === 'true', tip: x.getAttribute('data-tip') || text(x.querySelector('.dm-menu-hint')) })) };
   }
   const shut = () => { for (const el of Array.from(document.querySelectorAll('.dm-menu'))) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); };
   /** What was opened instead of a tool in the plan: closed again, and back in Rita with the plan. */
@@ -51,7 +51,7 @@
     g.say('presses: ' + g.names('.dm-toolrow').join(' | ') + ' || ' + g.names('.dm-center').join(' | ')); if (!/wall/.test(String((g.root.querySelector('[data-model-tools-card]') || { getAttribute: () => '' }).getAttribute('data-model-tools-card')))) { await open(g, 'Lägg till'); await g.press(/^Vägg/, { inside: '.dm-menu' }); await wait(500); } now('wall');
     for (const q of [[0, 0], [8, 0], [8, 6], [0, 6], [0, 0]]) await at(g, q); now('four walls'); await open(g, 'Lägg till'); await g.press(/^Dörr/, { inside: '.dm-menu' }); await wait(500); now('door in hand'); await at(g, [4, 3]); now('a door beside the wall'); await at(g, [3, 0]); now('a door in the wall');
     await open(g, 'Lägg till'); await g.press(/^Tak(?!kupa)/, { inside: '.dm-menu' }); await wait(500); now('roof in hand'); for (const q of [[0, 0], [8, 0], [8, 6], [0, 6], [0, 0]]) await at(g, q); now('a roof'); await key(g, 'Escape');
-    const n = steps(g); await key(g, 'z', { ctrlKey: true }); g.say(`Ctrl+Z: ${n} to ${steps(g)}`); await key(g, 'y', { ctrlKey: true }); g.say(`Ctrl+Y: ${steps(g)}`); await at(g, [0, 3]); now('a wall pressed'); await open(g, 'Våning'); await g.press(/^Ny våning/, { inside: '.dm-menu' }); await wait(600); now('a storey more'); g.say('its form: ' + g.read('[data-model-tools-storey-form]')); await key(g, 'Escape'); shut();
+    const n = steps(g); await key(g, 'z', { ctrlKey: true }); g.say(`Ctrl+Z: ${n} to ${steps(g)}`); await key(g, 'y', { ctrlKey: true }); g.say(`Ctrl+Y: ${steps(g)}`); await at(g, [0, 3]); now('a wall pressed'); await open(g, '(Våning|Plan 1)'); await g.press(/^Ny våning/, { inside: '.dm-menu' }); await wait(600); now('a storey more'); g.say('its form: ' + g.read('[data-model-tools-storey-form]')); await key(g, 'Escape'); shut();
     const said = await own.approve(g, ds.id); now('approved'); assert.ok(!steps(g), 'no step waits'); return said;
   }, 900000);
 
@@ -86,7 +86,7 @@
   step('Visa, Granska och Data: vad varje val öppnar', async (assert, g) => {
     const ds = await model(g); const wrong = [];
     for (const menu of ['Visa', 'Granska', 'Data']) {
-      const first = await open(g, menu); g.say(`MENU ${menu}: ${first.items.length} items, ${first.size}: ${first.items.map((x) => x.name + (x.off ? ' (off: ' + x.tip + ')' : '')).join(' | ')}`); shut();
+      await home(g, ds); const first = await open(g, menu); g.say(`MENU ${menu}: ${first.items.length} items, ${first.size}: ${first.items.map((x) => x.name + (x.off ? ' (off: ' + x.tip + ')' : '')).join(' | ')}`); shut();
       for (const it of first.items) {
         if (it.off || /^(Lossa|Till kalkylark)/.test(it.name)) continue;
         try {
