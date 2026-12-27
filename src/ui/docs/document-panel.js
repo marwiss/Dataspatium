@@ -11,6 +11,7 @@
   D.define('ui/docs/document-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/documents', 'docgen/generate', 'platform/files', 'data/datasets'], (base, basic, overlays, documents, generate, files, datasets) => {
     const { h, t, i18n, replace } = base;
     /** A template that has been written in and not saved, while another mode is open. @type {any} */ let draft = null;
+    /** The message about the latest document made, while it stands. @type {any} */ let told = null;
 
     /**
      * @param {any} ctx shell context
@@ -132,8 +133,8 @@
       }
       /** Whether what has been written in the template may go: asked when it is not saved. */
       const mayLeave = async () => !state.dirty || await overlays.dialog.confirm(t('doc.discard', { name: (state.doc && state.doc.name) || '' }), { okLabel: t('doc.discard.ok') });
-      /** What a document could not show is told when it is made: its place is empty, and the file has left. @param {string[]} problems */
-      const tell = (problems) => { if (!problems.length) return; const text = problems.join(' '); shell.log(text, 'warn'); overlays.toast.show(text, { kind: 'warn', timeout: 15000 }); };
+      /** What a document could not show is told when it is made: its place is empty, and the file has left. What was said of the one before it goes, as two such messages would lie over Skapa dokument. @param {string[]} problems */
+      const tell = (problems) => { if (told) { told.remove(); told = null; } if (!problems.length) return; const text = problems.join(' '); shell.log(text, 'warn'); told = overlays.toast.show(text, { kind: 'warn', timeout: 15000 }); };
       async function importTemplate() {
         const [file] = await files.pick({ accept: '.json' });
         if (!file) return;

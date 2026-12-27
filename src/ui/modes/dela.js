@@ -44,12 +44,15 @@
       const dropGithub = () => { if (githubCard) { githubCard.destroy(); githubCard = null; } };
       const dropDevices = () => { if (devicesPanel) { devicesPanel.destroy(); devicesPanel = null; } };
       const selected = () => { const s = store.get(); return s.datasets.find((d) => d.id === s.selectedId) || null; };
+      /** The message about what the latest page lacks: the next page's takes its place, so that they do not lie over the buttons. @type {any} */ let toldLost = null;
       const published = (what) => { const said = t('dela.publish.done', what); shell.log(said, 'ok'); ui.toast.show(said, { kind: 'ok' }); };
       const fail = (err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); };
 
       function activate(s) {
         slots = s;
-        unsubscribe = store.subscribe((_state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) render(); });
+        unsubscribe = store.subscribe((_state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) render();
+          // Enheter says how many are checked in the list, and those are what it sends.
+          else if (changed.includes('selectedIds') && devicesPanel) devicesPanel.render(); });
         render();
       }
       const dropCde = () => { if (cdePanel) { cdePanel.destroy(); cdePanel = null; } };
@@ -68,7 +71,9 @@
         const body = h('div', { class: 'dm-stack' }); place.hold(slots.center, `${tab} ${state.selectedId || ''}`);
         // The tabs that send a model's file say so when a step can put its georeference right (B-201).
         const sent = ['paket', 'github', 'devices', 'cde'].includes(tab) ? selected() : null;
-        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), whoCard(), tabsEl, sent ? D.require('ui/share/georef-note').create(ctx, sent) : null, body);
+        // And whatever goes from here goes without the steps in Rita that are not approved (P-3182); Till CDE says it beside each model.
+        const waits = ['paket', 'github', 'devices', 'share', 'publish'].includes(tab);
+        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), whoCard(), tabsEl, sent ? D.require('ui/share/georef-note').create(ctx, sent) : null, waits ? D.require('ui/share/unapproved-note').all(ctx, state.datasets) : null, body);
         drawn++;
         dropGithub();
         if (tab !== 'devices') dropDevices();
@@ -253,7 +258,8 @@
           if (!ds) { ui.toast.show(t('dela.publish.needs.dataset'), { kind: 'warn' }); return; }
           try { const review = D.require('ui/share/review'); const ok = doc.context ? await review.handover(ctx, doc, ds.id) : (await review.warn(ctx, [ds.id])) && {}; if (!ok) return; const res = await D.require('docgen/generate').generate(doc, ds.id, 'html', ok); services.files.download(res.blob, res.filename); published({ name: doc.name });
             // What the document could not show is told, as in Exportera: its place in the page is empty.
-            if (res.problems.length) { const lost = res.problems.join(' '); shell.log(lost, 'warn'); ui.toast.show(lost, { kind: 'warn', timeout: 15000 }); } } catch (err) { fail(err); }
+            if (toldLost) { toldLost.remove(); toldLost = null; }
+            if (res.problems.length) { const lost = res.problems.join(' '); shell.log(lost, 'warn'); toldLost = ui.toast.show(lost, { kind: 'warn', timeout: 15000 }); } } catch (err) { fail(err); }
         }));
         // The material passport counts with the climate's categories: the earlier choices of the browser are offered here too (P-2570).
         const told = h('div', { hidden: '' });

@@ -130,6 +130,11 @@
         const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
         if (cmd) cmd.run();
       }
+      /** A new model with Hus ur mått in hand (ui/bearbeta/draw-start), for the command when no model is chosen. */
+      const drawHouse = async () => {
+        const start = D.require('ui/bearbeta/draw-start').create(ctx, { alive: () => true, onMade: () => {}, redraw: () => {} });
+        await start.begin('house'); if (start.error()) ui.toast.show(start.error(), { kind: 'error', timeout: 10000 });
+      };
       /** Rita with the tool of a command in hand. @param {string} id */
       const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, tool: id.slice(TOOL.length) } }) : null; };
       /**
@@ -332,8 +337,10 @@
           for (const g of dialogs.shownGroups('model')) if (g.kinds && !(ds && g.kinds.includes(ds.kind || 'table'))) for (const id of g.ops) cmds.push({ id: 'op:' + id, label: t('op.' + id), off: t('palette.off.model'), group: t('palette.group.ops'), icon: 'wand-sparkles', keywords: [t('op.group.' + g.id)], ...findOp(id) });
           if (kinds.shown('model') && (!(kindView && kindView.commands) || showTable)) {
             const model = !!ds && ds.kind === 'model'; const ready = model && openIn.hasRita() && !kinds.isDxf(ds) && openIn.drawable(ds);
+            // A house needs no model beforehand: its command makes one, as Rita's own first page does (P-3186).
+            const canBegin = openIn.hasRita() && D.require('ui/datasets/new-dataset').shownItems().some((/** @type {any} */ x) => x.id === 'newmodel');
             // Without Rita the tools are the model view's own, listed while it shows.
-            cmds.push(...D.require('ui/bearbeta/model-view').paletteTools(ready ? '' : t(!model ? 'palette.off.model' : openIn.hasRita() ? 'palette.off.ifc' : 'palette.off.view')).map((c) => (ready ? Object.assign(c, { run: () => drawWith(c.id) }) : c)));
+            cmds.push(...D.require('ui/bearbeta/model-view').paletteTools(ready ? '' : t(!model ? 'palette.off.model' : openIn.hasRita() ? 'palette.off.ifc' : 'palette.off.view')).map((c) => (ready ? Object.assign(c, { run: () => drawWith(c.id) }) : c.id === TOOL + 'house' && canBegin ? Object.assign(c, { off: '', run: drawHouse }) : c)));
           }
           if (!ds) {
             for (const g of dialogs.shownGroups('table')) for (const id of g.ops) cmds.push({ id: 'op:' + id, label: t('op.' + id), off: t('palette.off.dataset'), group: t('palette.group.ops'), icon: 'wand-sparkles', keywords: [t('op.group.' + g.id)], ...findOp(id) });
@@ -687,7 +694,7 @@
         el.deletable = !linked && (ds.kind || 'table') === 'table';
         el.addEventListener('dm-row-delete', (e) => deleteRow(ds, /** @type {any} */ (e).detail.index));
         el.addEventListener('dm-row-menu', (e) => { const d = /** @type {any} */ (e).detail; D.require('ui/menu').open({ x: d.x, y: d.y, label: t('bearbeta.row'), items: [{ id: 'row-delete', label: t('bearbeta.row.delete'), icon: 'trash-2', onSelect: () => deleteRow(ds, d.index) }] }); });
-        el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); });
+        el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); shell.showInspector(true); }); // in a narrow window too the answer is seen (P-3183)
         // A schedule's rows are sorted under their headings (data/heading-rows), which is said once per sorting.
         el.addEventListener('dm-sort', (e) => { if (/** @type {any} */ (e).detail.sort && D.require('data/heading-rows').has(el.columns.map((c) => ({ name: c.key })))) shell.log(t('table.sort.headings'), 'info'); });
         el.addEventListener('dm-cell-commit', (e) => { if (!linked) commitCell(ds, /** @type {any} */ (e).detail); });

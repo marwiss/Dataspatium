@@ -116,6 +116,18 @@
     return 'ok';
   }), 240000);
 
+  test('rita-start: Hus ur mått from the palette needs no model chosen: it makes one, as the first page does (P-3186)', async (assert) => inRita(assert, async ({ shell, waitFor, q, chosen }) => {
+    const table = await datasets.create({ name: 'Virke', columns: [{ name: 'namn', type: 'text' }], rows: [['a']] }); await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === table.id), 5000, 'listed');
+    for (const id of [null, table.id]) {
+      shell.store.set({ selectedId: id }); shell.activate('bearbeta'); await waitFor(() => shell.store.get().mode === 'bearbeta', 20000, 'Bearbeta'); await wait(300);
+      const all = await shell.palette.collect(); const of = (/** @type {string} */ x) => all.find((/** @type {any} */ c) => c.id === 'model-tool:' + x);
+      assert.ok(of('house') && !of('house').off && typeof of('house').run === 'function', JSON.stringify(of('house'))); assert.equal(of('wall').off, t('palette.off.model'), 'a wall asks for a model still');
+      of('house').run();
+      await waitFor(() => chosen() && chosen().kind === 'model' && chosen().name.startsWith(t('rita.start.house.name')) && q('[data-model-tool="house"][pressed="true"]'), 60000, 'the house with its tool'); assert.equal(shell.store.get().mode, 'rita');
+    }
+    return 'ok';
+  }), 180000);
+
   test('rita-start: with a table chosen the question stands too, with the way to the table', async (assert) => inRita(assert, async ({ shell, waitFor, q, chosen, plan }) => {
     const table = await datasets.create({ name: 'Bygglov', columns: [{ name: 'namn', type: 'text' }], rows: [['a']] }); await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === table.id), 5000, 'listed');
     shell.store.set({ selectedId: table.id }); await waitFor(() => q('[data-rita-none]'), 10000, 'the question');

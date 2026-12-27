@@ -967,6 +967,8 @@
         // What was clicked is shown in Planbestämmelser too: its heading opened and its line marked and in view.
         s.reveal = true;
         pick(rows, { toggle, keepList: true });
+        // In a narrow window the panel is closed: what the plan says there is what was asked for (P-3183). Not while drawing or choosing several.
+        if (rows.length && !toggle && !editor.editing && shell.showInspector) shell.showInspector(true);
       }
       /**
        * The objects a rectangle meets, the one on top first: chosen (added with Shift) and listed in the inspector, with the plan

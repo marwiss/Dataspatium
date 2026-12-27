@@ -90,8 +90,9 @@
       // The selection, if the user has one in a dataset on the list: send all of it or only that.
       const selected = D.require('data/selection').get();
       const onlySwitch = selected && list.some((d) => d.id === selected.datasetId) ? /** @type {any} */ (h('dm-switch', { label: t('bundle.only.selection', { n: i18n.formatNumber(selected.rowids.length) }) })) : null;
+      const unapproved = list.some((d) => d.kind === 'model') ? await D.ensure(['model'], () => D.require('ui/share/unapproved-note').all(ctx, list, null)) : null;
       const body = h('div', { class: 'dm-stack' },
-        h('p', { class: 'dm-help', text: t('bundle.help') }), name, message, authorIn,
+        h('p', { class: 'dm-help', text: t('bundle.help') }), unapproved, name, message, authorIn,
         h('h4', { text: t('shell.datasets') }), onlySwitch, allRow, list.length ? h('div', { class: 'dm-stack-sm' }, switches) : h('p', { class: 'dm-help', text: t('datasets.empty') }),
         trash.length ? h('details', { class: 'dm-more', 'data-bundle-trash': '' }, h('summary', { text: t('bundle.trash', { n: trash.length }) }), h('p', { class: 'dm-help', text: t('bundle.trash.help') }), h('div', { class: 'dm-stack-sm' }, trashSwitches)) : null,
         h('h4', { text: t('bundle.include') }), h('div', { class: 'dm-row-wrap' }, incSwitches),

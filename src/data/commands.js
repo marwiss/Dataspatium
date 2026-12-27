@@ -370,6 +370,20 @@
         const seen = said.view; const w = seen ? aiPolicy.watch(seen) : null; let out; try { out = await runChecked(name, args, seen ? Object.assign({}, options, { closed: (/** @type {string} */ id) => !!seen.dataset(id) }) : options); } finally { if (w) await w.end(); }
         try { return await aiPolicy.after(said, cmd, out, { files: outputs, read: w ? w.read : new Set(), left: w ? w.left : undefined }); } catch (err) { return heldBack(err); }
       }
+      /**
+       * A model's steps in Rita that are not approved are in no answer and no file (P-3182): a command that names the model says how many.
+       * @param {any} cmd @param {any} given @returns {Promise<{waiting_steps: number, waiting_note: string}|null>}
+       */
+      async function unapproved(cmd, given) {
+        try {
+          const props = (cmd.parameters && cmd.parameters.properties) || {}; const many = Object.keys(props).find((k) => /^dataset ids or exact names/.test(String(props[k].description)));
+          const refs = datasetsNamed(cmd.parameters, given).concat((many && given[many]) || []); const whole = !!many && !given[many] && /null for all/.test(props[many].description);
+          if (!refs.length && !whole) return null;
+          const every = await datasets.list(); const named = whole ? every : Array.from(new Set(refs.map((ref) => pick(every, ref, 'dataset')))); if (!named.some((d) => d.kind === 'model')) return null;
+          const n = Array.from((await D.ensure(['model'], () => D.require('data/model-drafts').counts(named))).values()).reduce((sum, c) => sum + c, 0);
+          return n ? { waiting_steps: n, waiting_note: t('commands.waiting', { n }) } : null;
+        } catch (err) { D.log('commands', 'steps not approved', err); return null; } // the command has run; its answer stands without the line
+      }
       async function runChecked(name, args, options) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
         if (!cmd) return { ok: false, error: t('commands.err.unknown', { name: String(name) }) };
@@ -414,6 +428,7 @@
           if (asked.address && result && result.done === false) return { ok: false, error: notDone(result) };
           // A saved flow keeps the answer it had; anyone else who used an old name is told the new one.
           if (asked.old && !options.saved && result && typeof result === 'object' && !Array.isArray(result)) result.renamed_to = cmd.name;
+          if (result && typeof result === 'object' && !Array.isArray(result) && !('waiting_steps' in result)) Object.assign(result, await unapproved(cmd, given));
           return { ok: true, result };
         } catch (err) {
           console.error('[commands] ' + cmd.name, err);
