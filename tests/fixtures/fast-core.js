@@ -11,7 +11,9 @@
   D.define('tests/fixtures/fast-core', [], () => ({ code: String.raw`
 """Prototype (P-3167): what the core reads of the whole model for each change set is read once per base and kept."""
 import contextlib
-def install(d, KNOWN):
+SIZES = {}  # how many instances an open model has and its highest id, forgotten when it is carried on
+
+def install_core(d, KNOWN):
     Old=d._ChangeSet
     def make(model,*a,**k): return (Fast if model.transaction is not None else Old)(model,*a,**k)
     class Fast(Old):
@@ -73,6 +75,37 @@ def install(d, KNOWN):
             return part()
     d._ChangeSet=make
 
+"""Second prototype: the count, the highest id, the file's sum, the GlobalIds and the writing follow the change, not the file (native trial)."""
+import collections.abc
+def install(d, K):
+    install_core(d, K); T=d._IfcTouched; init=T.__init__
+    size=SIZES
+    def init2(s, model):
+        got=size.get(id(model))
+        if got is None: init(s, model); size[id(model)]=(s.count, s.top); return
+        s.file, s.old, s.made = model, set(), set(); s.count, s.top = got; s.was={}; s.head=[(e,tuple(e)) for e in d._ifc_header(model)]; s.whole="characters" if d._SPF_RECODED[0] else None; model.transaction=s
+    T.__init__=init2
+    src=__import__('inspect').getsource(T.back)
+    a=src.index("            as_was = len("); b=src.index("            return None if not as_was")
+    body=src[:a]+'''            as_was = not any(_ifc_has(model, i) for i in self.made if i not in self.was) and all(tuple(e) == v for e, v in self.head) and all(
+                e.to_string(True) == row and self.named(e) == named for e, (_, row, named, _) in ((model.by_id(i), was) for i, was in self.was.items()))
+'''+src[b:]
+    ns=d.__dict__; import textwrap; exec(textwrap.dedent(body), ns, loc:={}); T.back=loc['back']
+    class Over(collections.abc.Mapping):  # the file's GlobalIds with what the change moved laid over
+        def __init__(s,had,more): s.h,s.m=had,more
+        def __getitem__(s,g):
+            n=s.h.get(g,0)+s.m.get(g,0)
+            if not n and g not in s.m: raise KeyError(g)
+            return n
+        def __iter__(s): yield from s.h; yield from (g for g in s.m if g not in s.h)
+        def __len__(s): return len(s.h)
+        def get(s,g,x=None): return s.h.get(g,0)+s.m.get(g,0) or x
+    def after(model,touched,facts):
+        had=K.get('n')
+        if had is None or K.get('nf') is not K['base']: had=K['n']={g:len(i) for g,i in K['ids'].items()}; K['nf']=K['base']
+        return Over(had,touched.guids()), had
+    d._ifc_guids_after=after
+
 def keep_through(d):
     """An approval keeps the open model as a preview does."""
     old = d._ifc_changeset
@@ -93,7 +126,7 @@ def carry(d, new, ops, cs, known=0):
     i = loose.rfind(1) if loose else -1
     while i >= 0:
         m.remove(m.by_id(i)); i = loose.rfind(1, 0, i)
-    m.recalculate_id_counter(); a = time.perf_counter() - t
+    m.recalculate_id_counter(); SIZES.clear(); a = time.perf_counter() - t
     k["key"] = d._ifc_file_key(new, known); k["facts"] = {}
     return json.dumps({"carried": True, "steps": round(a, 2), "with the sum": round(time.perf_counter() - t, 2)})
 ` }));
