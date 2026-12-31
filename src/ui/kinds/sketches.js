@@ -61,7 +61,7 @@
     /** Bars per name, longest first. @param {Array<{name: string, count: number}>} rows */
     function bars(rows) {
       const top = Math.max(1, ...rows.map((r) => r.count));
-      return h('div', { class: 'dm-sketch-bars' }, rows.map((r) => h('div', { class: 'dm-sketch-bar' },
+      return h('div', { class: 'dm-sketch-bars' }, rows.map((r) => h('div', { class: 'dm-sketch-bar', 'data-tip': r.tip || null },
         h('span', { class: 'dm-truncate dm-small', text: r.name }),
         h('span', { class: 'dm-sketch-track' }, h('span', { class: 'dm-sketch-fill', style: `width:${Math.round((r.count / top) * 100)}%` })),
         h('span', { class: 'dm-num dm-small', text: base.i18n.formatNumber(r.count) }))));
