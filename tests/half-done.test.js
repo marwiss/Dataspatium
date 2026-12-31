@@ -282,6 +282,26 @@
     } finally { if (dlg.open) dlg.close(); said.remove(); }
   });
 
+  test('messages: one with a button waits ten seconds, the time stands still under the pointer and the focus, and an error stands until it is closed, three at most (G1)', async (assert) => {
+    const overlays = D.require('ui/overlays'); const { toast } = overlays; const w = /** @type {any} */ (window); const real = [w.setTimeout, w.clearTimeout]; const all = () => Array.from(document.querySelectorAll('.dm-toast')); for (const x of all()) x.remove();
+    let now = performance.now(); let last = 1e9; const due = /** @type {Map<number, {at: number, fn: Function}>} */ (new Map()); const logged = /** @type {string[]} */ ([]); const before = toast.keptBy((/** @type {string} */ text) => logged.push(text));
+    /** The clock goes on. @param {number} ms */
+    const pass = (ms) => { const end = now + ms; for (;;) { const next = Array.from(due).filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at)[0]; if (!next) break; due.delete(next[0]); now = Math.max(now, next[1].at); next[1].fn(); } now = end; };
+    const on = (/** @type {Element} */ el, /** @type {string} */ type) => { el.dispatchEvent(new Event(type, { bubbles: type.startsWith('focus') })); pass(0); };
+    // The whole test is one turn of the page: no timer but the messages' own is held up.
+    try {
+      w.setTimeout = (/** @type {Function} */ fn, ms = 0) => { due.set(++last, { at: now + ms, fn }); return last; }; w.clearTimeout = (/** @type {number} */ id) => { if (!due.delete(id)) real[1].call(w, id); }; performance.now = () => now;
+      const plain = toast.show('Sparat.', { kind: 'ok' }); const undo = toast.show('Datamängden är borttagen.', { kind: 'ok', action: { label: 'Ångra', onClick() {} } }); const longer = toast.show('Taket.', { timeout: 15000, action: { label: 'Dra upp', onClick() {} } });
+      pass(4600); assert.ok(!plain.isConnected && undo.isConnected, 'one that only tells goes as before; one with a button stands'); pass(5000); assert.ok(undo.isConnected, 'still there after 9,6 seconds'); pass(500); assert.ok(!undo.isConnected && longer.isConnected, 'gone after ten; one that asked for longer has it'); longer.remove();
+      const held = toast.show('Raden är borttagen.', { kind: 'ok', action: { label: 'Ångra', onClick() {} } }); pass(9000); on(held, 'pointerenter'); pass(60000); assert.ok(held.isConnected, 'the time stands still under the pointer'); on(held, 'pointerleave'); pass(900); assert.ok(held.isConnected, 'and goes on where it stopped'); pass(200); assert.ok(!held.isConnected, 'to its end');
+      const keyed = toast.show('Kolumnen är borttagen.', { kind: 'ok', action: { label: 'Ångra', onClick() {} } }); const button = /** @type {HTMLElement} */ (keyed.querySelector('button')); on(button, 'focusin'); pass(60000); assert.ok(keyed.isConnected, 'and under the focus'); on(button, 'focusout'); pass(10100); assert.ok(!keyed.isConnected, 'which leaves it');
+      const err = toast.show('Kunde inte läsa filen.', { kind: 'error', timeout: 8000 }); pass(3600000); assert.ok(err.isConnected, 'an error stands until it is closed');
+      const again = toast.show('Kunde inte läsa filen.', { kind: 'error' }); assert.ok(!err.isConnected && again.isConnected, 'the same one is said once'); for (const x of ['Två', 'Tre', 'Fyra']) toast.show(x, { kind: 'error' });
+      assert.deepEqual(all().map((x) => /** @type {any} */ (x.querySelector('.dm-toast-text')).textContent), ['Två', 'Tre', 'Fyra'], 'three at most, the newest'); assert.deepEqual(logged, ['Kunde inte läsa filen.'], 'and the oldest stands in the log');
+      /** @type {HTMLElement} */ (Array.from(all()[0].querySelectorAll('button')).pop()).click(); assert.equal(all().length, 2, 'its cross takes one away');
+    } finally { [w.setTimeout, w.clearTimeout] = real; delete (/** @type {any} */ (performance)).now; toast.keptBy(before); for (const x of all()) x.remove(); }
+  });
+
   test('permit time: days that could not be kept are said to be so, until they are', async (assert) => {
     await D.ensure(['kontrollera']); let full = true; const { h } = D.require('ui/base'); const kept = /** @type {any[]} */ ([]);
     const s = D.require('ui/kinds/permit-time').section({ received: '2026-12-01' }, async (days) => { if (full) throw new Error('fullt'); kept.push(days); }, () => '2026-12-23'); const host = h('div', null, s.el); document.body.appendChild(host);

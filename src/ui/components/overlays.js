@@ -346,9 +346,25 @@
       placeToasts(); follow(); if (container.hasAttribute('data-over')) setTimeout(() => { if (el.isConnected) offButtons(); }, READ + 20);
       // What the message speaks of stays in sight: over it, the messages go to the window's foot (the phone's form, J175).
       if (opts.clearOf) { const a = container.getBoundingClientRect(); const b = opts.clearOf.getBoundingClientRect(); container.toggleAttribute('data-foot', a.top < b.bottom && b.top < a.bottom); } else offFields();
-      const timeout = opts.timeout === undefined ? (kind === 'error' ? 9000 : 4500) : opts.timeout;
-      if (timeout > 0) setTimeout(() => el.remove(), timeout);
+      const timeout = opts.timeout === undefined ? 4500 : opts.timeout;
+      if (kind === 'error') fewErrors(el); else if (timeout > 0) lasts(el, opts.action ? Math.max(timeout, WITH_BUTTON) : timeout);
       return el;
+    }
+    /** How long a message with a button of its own stands at least, in milliseconds; how many errors stand at once (G1). */ const WITH_BUTTON = 10000; const ERRORS = 3;
+    /** Takes a message away when its time is out; the time stands still while the pointer or the focus is on it (WCAG 2.2.1). @param {HTMLElement} el @param {number} left milliseconds */
+    function lasts(el, left) {
+      let timer = 0; let since = 0;
+      const run = () => { if (timer || el.matches(':hover') || el.contains(document.activeElement)) return; since = performance.now(); timer = window.setTimeout(() => el.remove(), left); };
+      const hold = () => { if (!timer) return; clearTimeout(timer); timer = 0; left = Math.max(0, left - (performance.now() - since)); };
+      for (const type of ['pointerenter', 'focusin']) el.addEventListener(type, hold);
+      for (const type of ['pointerleave', 'focusout']) el.addEventListener(type, () => setTimeout(run, 0));
+      run();
+    }
+    /** An error stands until it is closed: the same one is said once, and of more than three the oldest goes to the log. @param {HTMLElement} el the one just shown */
+    function fewErrors(el) {
+      const words = (/** @type {Element} */ x) => x.querySelector('.dm-toast-text').textContent; const all = Array.from(container.querySelectorAll('.dm-toast[data-kind="error"]'));
+      for (const x of all) if (x !== el && words(x) === words(el)) x.remove();
+      for (const x of all.filter((y) => y.isConnected).slice(0, -ERRORS)) { x.remove(); if (keeper) keeper(words(x), 'error'); }
     }
 
     /**
