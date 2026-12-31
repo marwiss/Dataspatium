@@ -342,15 +342,19 @@
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
       shell.activate('inhamta');
-      const item = await waitFor(() => root.querySelector('[data-source="geoportal"]'), 5000, 'Geodataportalen in the tree');
+      const item = await waitFor(() => root.querySelector('[data-source="geodata"]'), 5000, 'Geodata in the tree');
       assert.ok(D.require('ui/modes/inhamta').GROUPS.find((g) => g.id === 'geodata').items.some((i) => i.id === 'geoportal'), 'under Geodatakällor');
       /** @type {HTMLElement} */ (item).click();
-      const input = await waitFor(() => root.querySelector('.dm-center .dm-geoportal-search dm-input'), 8000, 'the search');
-      assert.ok(root.querySelector('.dm-center [data-source-lead="geoportal"]'), 'the lead says what it is for');
-      assert.ok(root.querySelector('.dm-center [data-geoportal-fetchable]'), 'the filter on what can be fetched');
+      const input = await waitFor(() => root.querySelector('.dm-center [data-geodata-search]'), 8000, 'the search');
+      const further = () => root.querySelector('.dm-center [data-geodata-portal-search]'); const before0 = searches.length;
       /** @type {any} */ (input).value = 'handel'; input.dispatchEvent(new Event('input', { bubbles: true }));
-      buttonByText(t('geoportal.search')).click();
+      assert.equal(searches.length, before0, 'a word written asks the catalogue nothing');
+      /** @type {HTMLElement} */ (further().querySelector('button')).click();
       await waitFor(() => root.querySelectorAll('.dm-center .dm-geoportal-card').length === 5, 8000, 'the posts');
+      assert.ok(root.querySelector('.dm-center [data-geoportal-fetchable]') && !root.querySelector('.dm-center .dm-geoportal-search') && !further(), 'the filter on what can be fetched, no second field, and the way there has been gone');
+      assert.ok(root.querySelector('.dm-right').textContent.includes(t('geoportal.right.short')), 'the inspector says what a post does');
+      // Another word: the hits of the first are not taken for its own; the first again has them.
+      for (const [word, n] of /** @type {Array<[string, number]>} */ ([['annat', 0], ['handel', 5]])) { /** @type {any} */ (input).value = word; input.dispatchEvent(new Event('input', { bubbles: true })); assert.equal(root.querySelectorAll('.dm-center .dm-geoportal-card').length, n, word); assert.equal(!!further(), !n); }
       // A low list, so that it scrolls whatever the window's height.
       root.appendChild(Object.assign(document.createElement('style'), { textContent: '.dm-center .dm-geoportal .dm-geoportal-list { max-height: 160px; }' }));
       const list = () => /** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-geoportal-list'));
@@ -360,18 +364,18 @@
       buttonByText(t('geoportal.download.format', { format: 'GeoJSON' }), /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center .dm-geoportal-card')[1])).click();
       await waitFor(() => root.querySelector('.dm-center') && root.querySelector('.dm-center').textContent.includes('Profil 1'), 10000, 'the preview of the fetched file');
       // The word, the hits, the switch and the place in the list stay for the next file, also when another mode was open between (J132).
-      const portal = /** @type {HTMLElement} */ (root.querySelector('[data-source="geoportal"]')); portal.click();
+      const portal = /** @type {HTMLElement} */ (root.querySelector('[data-source="geodata"]')); portal.click();
       const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
       await waitFor(() => center.querySelectorAll('.dm-geoportal-card').length === 5, 3000, 'the hits after the file');
       const only = /** @type {any} */ (center.querySelector('[data-geoportal-fetchable]')); const was = only.checked;
       assert.equal(list().scrollTop, top, 'the place in the list after the file');
       for (const away of ['hantera', 'inhamta']) { await shell.activate(away); await waitFor(() => shell.store.get().mode === away, 3000, away); }
       await waitFor(() => center.querySelectorAll('.dm-geoportal-card').length === 5, 3000, 'the hits after another mode');
-      assert.equal(/** @type {any} */ (center.querySelector('.dm-geoportal-search dm-input')).value, 'handel', 'the word');
+      assert.equal(/** @type {any} */ (center.querySelector('[data-geodata-search]')).value, 'handel', 'the word');
       assert.equal(/** @type {any} */ (center.querySelector('[data-geoportal-fetchable]')).checked, was, 'the switch');
       assert.equal(list().scrollTop, top, 'the place in the list after another mode');
       // A WFS: the form Egen geodatakälla in the workspace with the family and the address filled in (B-81.3).
-      /** @type {HTMLElement} */ (root.querySelector('[data-source="geoportal"]')).click();
+      /** @type {HTMLElement} */ (root.querySelector('[data-source="geodata"]')).click();
       await waitFor(() => root.querySelectorAll('.dm-center .dm-geoportal-card').length === 5, 8000, 'the posts kept');
       buttonByText(t('geoportal.add.wfs')).click();
       const field = await waitFor(() => root.querySelector('.dm-center [data-source-form="owngeodata"] [data-family-field="baseUrl"]'), 8000, 'the geodata form');
@@ -379,6 +383,10 @@
       const family = /** @type {any} */ (Array.from(root.querySelectorAll('.dm-center [data-source-form="owngeodata"] dm-select')).find((s) => (s.getAttribute('label') || '') === t('families.family')));
       assert.equal(family && family.value, 'wfs', 'the family of the post');
       assert.equal(/** @type {any} */ (root.querySelector('.dm-center [data-source-form="owngeodata"] [data-family-field="name"]')).value, 'Handelsområden WFS', 'the post\'s title as the source\'s name (G546)');
+      // Back to the hits it came from, and Geodataportalen by its own link.
+      /** @type {HTMLElement} */ (center.querySelector('[data-geodata-back] button')).click();
+      assert.equal(center.querySelectorAll('.dm-geoportal-card').length, 5, 'the hits again');
+      await shell.openRoute({ mode: 'inhamta', object: 'geoportal' }); await waitFor(() => center.querySelector('[data-geodata-search]'), 3000, 'the page by the link');
     } finally {
       if (before) await connectors.save(before); else await connectors.remove(ID).catch(() => {});
       root.remove();

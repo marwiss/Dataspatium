@@ -5,7 +5,7 @@
  * server, a Neo4j database or a geodata service of the user's own (api/families/geodata, Egen geodatakälla). Enter the address
  * and the key, and get a connector with one endpoint per discovered table or layer plus a generic one. The CORS requirement and
  * the documentation link of the family are shown; keys stay in the session (api/secrets). With `ready` the geodata form is the
- * list of ready-made open geodata services instead (Geodatakälla; presets/geodata/services.json, all verified to allow requests
+ * list of ready-made open geodata services instead (`readyList`, also a part of ui/api/geodata-page; presets/geodata/services.json, all verified to allow requests
  * from the browser): a preset opens, any other is added with one click.
  *
  * The form is built once and shown in one of two places (F126 a): in Inhämta's workspace (`form`), or as a dialog (`open`) when
@@ -52,6 +52,89 @@
       return OWN.includes(options.family || '') ? t('families.' + options.family + '.add') : t('families.title');
     }
 
+    /** Says that a source was added, and what could not be read of it. @param {any} ctx @param {any} res */
+    function announce(ctx, res) {
+      const msg = res.entities.length ? t('families.created', { name: res.connector.name, n: res.entities.length }) : t('families.created.plain', { name: res.connector.name });
+      if (ctx && ctx.shell) ctx.shell.log(msg, 'ok');
+      overlays.toast.show(msg, { kind: 'ok' });
+      if (res.discoveryError) {
+        // Families that discover something other than tables say so in their own words.
+        const type = res.connector.family && res.connector.family.type;
+        const geo = type === 'geodata' || !!geodata.byId(type);
+        const key = `families.${geo ? 'geodata' : type}.discover.failed`;
+        const problem = res.connector.family && res.connector.family.problem;
+        const warn = problem ? res.discoveryError : t(D.require('ui/i18n').has(key) ? key : 'families.discover.failed', { message: res.discoveryError });
+        if (ctx && ctx.shell) ctx.shell.log(geo && !problem ? `${warn} ${res.discoveryError}` : warn, 'warn');
+        overlays.toast.show(warn, { kind: 'warn', timeout: 10000 });
+      }
+    }
+
+    /**
+     * The verified open geodata services, the own country's first and the others' folded; one word lists what has it. A preset opens,
+     * another service is added with one click.
+     * @param {any} ctx @param {(connector: any) => any} finish as in `build`
+     * @returns {{el: HTMLElement, show: (word: string, fold?: boolean) => void}} fold: the own country's are folded too
+     */
+    function readyList(ctx, finish) {
+      const state = { word: '', fold: false, services: /** @type {any[]|null} */ (null), adding: '', error: '' };
+      const el = h('div', { class: 'dm-stack-sm dm-geodata-ready' });
+      const own = D.require('data/country').current();
+      /** The countries folded and unfolded by hand. @type {Map<string, boolean>} */ const byHand = new Map();
+      const listOf = (/** @type {any[]} */ list) => h('div', { class: 'dm-list dm-geodata-ready-list' }, list.map(item));
+      function draw() {
+        const word = state.word.toLowerCase(); const all = state.services || [];
+        const sorted = all.filter((s) => s.country === own).concat(all.filter((s) => s.country !== own));
+        const shown = word ? sorted.filter((s) => `${s.name} ${s.publisher} ${aboutOf(s)} ${t('country.' + s.country)} ${s.kind}`.toLowerCase().includes(word)) : sorted;
+        const error = state.error ? h('p', { class: 'dm-error', text: state.error }) : null;
+        if (!shown.length) { replace(el, h('p', { class: 'dm-help dm-small', text: state.services ? t('geodata.ready.none') : t('common.loading') }), error); return; }
+        if (word) { replace(el, listOf(shown), error); return; }
+        replace(el, Array.from(new Set(shown.map((s) => s.country))).map((code) => {
+          const list = shown.filter((s) => s.country === code); const open = byHand.has(code) ? byHand.get(code) : code === own && !state.fold;
+          const fold = /** @type {any} */ (h('dm-collapsible', { heading: t('country.' + code), count: i18n.formatNumber(list.length), closed: open ? null : '', 'data-ready-country': code }, listOf(list)));
+          fold.addEventListener('click', (/** @type {any} */ e) => { if (e.target.closest('summary')) byHand.set(code, !fold.open); });
+          return fold;
+        }), error);
+      }
+      function item(/** @type {any} */ svc) {
+        const reach = D.require('api/reach');
+        const why = reach.blocked(svc);
+        const sub = [t('country.' + svc.country), svc.publisher, t('geodata.badge.' + svc.kind) || svc.kind, svc.key ? t('api.level2') : null, why ? reach.label(why) : null].filter(Boolean).join(' · ');
+        return h('div', { class: 'dm-list-item dm-list-item-static dm-geodata-ready-item' },
+          icons.icon(svc.kind === 'geoportal' ? 'search' : svc.kind === 'arcgis' ? 'layers' : 'map', 16),
+          h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: svc.name }), h('span', { class: 'dm-list-sub dm-truncate', text: sub }), aboutOf(svc) ? h('span', { class: 'dm-list-sub', text: aboutOf(svc) }) : null),
+          basic.button({ label: t(svc.preset ? 'geodata.ready.open' : 'geodata.ready.add'), icon: svc.preset ? 'chevron-right' : 'plus', size: 'sm', variant: svc.preset ? 'ghost' : 'default', loading: state.adding === svc.id, title: svc.url, onClick: () => consent.during(() => use(svc)) }));
+      }
+      /** A preset opens as it is; another service becomes a connector of its family with the address filled in. @param {any} svc */
+      async function use(svc) {
+        if (state.adding) return;
+        if (svc.preset) {
+          const existing = await connectors.get(svc.preset);
+          if (existing) { await finish(existing); return; }
+        }
+        if (!geodata.byId(svc.kind)) { state.error = t('geodata.ready.unsupported'); draw(); return; }
+        state.adding = svc.id; state.error = ''; draw();
+        try {
+          // A service that logs in like a preset (`authFrom`, NGP's other datasets) becomes its own source with that login.
+          const authFrom = svc.authFrom ? await connectors.get(svc.authFrom) : null;
+          const res = authFrom ? await geodata.createConnector(svc.kind, { baseUrl: svc.url, name: svc.name }, { authFrom }) : await createFor(svc.kind, { baseUrl: svc.url, name: svc.name });
+          announce(ctx, res);
+          state.adding = ''; draw();
+          await finish(res.connector);
+        } catch (err) { state.adding = ''; state.error = (err && err.message) || String(err); draw(); }
+      }
+      draw();
+      services().then((list) => { state.services = list; draw(); });
+      return { el, show: (word, fold = false) => { state.word = word.trim(); state.fold = fold; draw(); } };
+    }
+
+    /** The list with a field of its own, as the dialog has it. @param {any} ctx @param {(connector: any) => any} finish */
+    function readyForm(ctx, finish) {
+      const list = readyList(ctx, finish);
+      const filter = /** @type {any} */ (h('dm-input', { type: 'search', label: t('geodata.search'), placeholder: t('geodata.ready.filter.placeholder'), inline: true }));
+      filter.addEventListener('input', () => list.show(filter.value));
+      return h('div', { class: 'dm-stack', 'data-family-form': 'geodata-ready' }, filter, list.el);
+    }
+
     /**
      * The form's element; `finish(connector)` is called with the saved connector.
      * @param {any} ctx the mode context (shell for the log)
@@ -62,18 +145,17 @@
      * @param {(connector: any) => any} finish what it answers is waited for: the errand of the press lasts until the source is open
      */
     function build(ctx, options, finish) {
+      if (readyOf(options)) return readyForm(ctx, finish);
       const group = groupOf(options);
-      const ready = readyOf(options);
       const own = OWN.includes(options.family || '') ? options.family : '';
       const list = () => (group === 'geodata' ? geodata.FAMILIES : own ? [byId(own)] : families.FAMILIES.filter((f) => !OWN.includes(f.id)));
-      const state = { family: options.family || list()[0].id, values: Object.assign({}, options.values || {}), busy: false, error: '', filter: '', services: null, adding: '', unanswered: '', local: false, localError: '', port: '', other: false };
+      const state = { family: options.family || list()[0].id, values: Object.assign({}, options.values || {}), busy: false, error: '', unanswered: '', local: false, localError: '', port: '', other: false };
       // The link the server's start file opens names this computer: then the one press is the card's own.
       const here = own === 'opencde' && local.fits(state.values.baseUrl);
       if (here) state.port = String(local.portIn(state.values.baseUrl));
-      const body = h('div', { class: 'dm-stack', 'data-family-form': own || (ready ? 'geodata-ready' : group) });
+      const body = h('div', { class: 'dm-stack', 'data-family-form': own || group });
 
       function render() {
-        if (ready) { replace(body, readyServices(), state.error ? h('p', { class: 'dm-error', text: state.error }) : null); return; }
         const fam = list().find((f) => f.id === state.family) || list()[0];
         state.family = fam.id;
         const sel = /** @type {any} */ (h('dm-select', { label: t('families.family') }));
@@ -159,69 +241,6 @@
           await begun;
         } catch (err) { state.local = false; state.localError = (err && err.message) || String(err); render(); }
       });
-      /** The list of verified open geodata services: presets open, the others are added with one click. */
-      function readyServices() {
-        const box = h('div', { class: 'dm-stack-sm dm-geodata-ready' });
-        const filter = /** @type {any} */ (h('dm-input', { label: t('geodata.ready.filter'), placeholder: t('geodata.ready.filter.placeholder'), inline: true }));
-        filter.value = state.filter;
-        filter.addEventListener('input', () => { state.filter = filter.value; renderList(); });
-        const listEl = h('div', { class: 'dm-list dm-fill dm-geodata-ready-list' });
-        const renderList = () => {
-          const all = state.services || [];
-          const q = state.filter.trim().toLowerCase();
-          const shown = q ? all.filter((s) => `${s.name} ${s.publisher} ${aboutOf(s)} ${t('country.' + s.country)} ${s.kind}`.toLowerCase().includes(q)) : all;
-          replace(listEl, shown.length ? shown.map(serviceItem) : h('p', { class: 'dm-help dm-small', text: state.services ? t('geodata.ready.none') : t('common.loading') }));
-        };
-        replace(box, h('h3', { class: 'dm-small', text: t('geodata.ready.title') }), h('p', { class: 'dm-help dm-xs', text: t('geodata.ready.hint') }), filter, listEl);
-        if (!state.services) services().then((svcs) => { state.services = svcs; renderList(); });
-        else renderList();
-        return box;
-      }
-      function serviceItem(svc) {
-        const busy = state.adding === svc.id;
-        const reach = D.require('api/reach');
-        const why = reach.blocked(svc);
-        const sub = [t('country.' + svc.country), svc.publisher, t('geodata.badge.' + svc.kind) || svc.kind, svc.key ? t('api.level2') : null, why ? reach.label(why) : null].filter(Boolean).join(' · ');
-        return h('div', { class: 'dm-list-item dm-list-item-static dm-geodata-ready-item' },
-          icons.icon(svc.kind === 'geoportal' ? 'search' : svc.kind === 'arcgis' ? 'layers' : 'map', 16),
-          h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: svc.name }), h('span', { class: 'dm-list-sub dm-truncate', text: sub }), aboutOf(svc) ? h('span', { class: 'dm-list-sub', text: aboutOf(svc) }) : null),
-          basic.button({ label: t(svc.preset ? 'geodata.ready.open' : 'geodata.ready.add'), icon: svc.preset ? 'chevron-right' : 'plus', size: 'sm', variant: svc.preset ? 'ghost' : 'default', loading: busy, title: svc.url, onClick: () => useService(svc) }));
-      }
-      /** A preset opens as it is; another service becomes a connector of its family with the address filled in. */
-      const useService = (/** @type {any} */ svc) => D.require('platform/consent').during(() => useServiceNow(svc));
-      /** @param {any} svc */
-      async function useServiceNow(svc) {
-        if (state.busy || state.adding) return;
-        if (svc.preset) {
-          const existing = await connectors.get(svc.preset);
-          if (existing) { await finish(existing); return; }
-        }
-        if (!geodata.byId(svc.kind)) { state.error = t('geodata.ready.unsupported'); render(); return; }
-        state.adding = svc.id; state.error = ''; render();
-        try {
-          // A service that logs in like a preset (`authFrom`, NGP's other datasets) becomes its own source with that login.
-          const authFrom = svc.authFrom ? await connectors.get(svc.authFrom) : null;
-          const res = authFrom ? await geodata.createConnector(svc.kind, { baseUrl: svc.url, name: svc.name }, { authFrom }) : await createFor(svc.kind, { baseUrl: svc.url, name: svc.name });
-          announce(res);
-          state.adding = '';
-          await finish(res.connector);
-        } catch (err) { state.adding = ''; state.error = (err && err.message) || String(err); render(); }
-      }
-      function announce(res) {
-        const msg = res.entities.length ? t('families.created', { name: res.connector.name, n: res.entities.length }) : t('families.created.plain', { name: res.connector.name });
-        if (ctx && ctx.shell) ctx.shell.log(msg, 'ok');
-        overlays.toast.show(msg, { kind: 'ok' });
-        if (res.discoveryError) {
-          // Families that discover something other than tables say so in their own words.
-          const type = res.connector.family && res.connector.family.type;
-          const geo = type === 'geodata' || !!geodata.byId(type);
-          const key = `families.${geo ? 'geodata' : type}.discover.failed`;
-          const problem = res.connector.family && res.connector.family.problem;
-          const warn = problem ? res.discoveryError : t(D.require('ui/i18n').has(key) ? key : 'families.discover.failed', { message: res.discoveryError });
-          if (ctx && ctx.shell) ctx.shell.log(geo && !problem ? `${warn} ${res.discoveryError}` : warn, 'warn');
-          overlays.toast.show(warn, { kind: 'warn', timeout: 10000 });
-        }
-      }
       /**
        * Adds the source. A service that does not answer, or answers without a table or a layer, is not added: the form says why and
        * asks whether to add it anyway. OpenCDE and Neo4j, which ask for a sign-in first, are added as before.
@@ -246,7 +265,7 @@
           const res = await createFor(state.family, state.values, Object.assign(options.perHost ? { perHost: true } : {}, own ? {} : anyway ? { discover: false } : { keep: false }));
           if (!res.connector) { state.busy = false; state.unanswered = String(res.discoveryError); render(); return; }
           if (anyway) res.discoveryError = said || null;
-          announce(res);
+          announce(ctx, res);
           state.busy = false; state.values = {}; render();
           await finish(res.connector);
         } catch (err) { state.busy = false; state.error = (err && err.message) || String(err); render(); }
@@ -278,6 +297,6 @@
       return overlays.dialog.open({ title: titleOf(options), help, size: 'lg', body: (done) => build(ctx, options, done), actions: [{ label: t('common.cancel'), value: null }] })
         .then((result) => (result && typeof result === 'object' ? result : null));
     }
-    return { open, form, ALL, OWN, byId, services, setServices, SERVICES_ASSET };
+    return { open, form, readyList, ALL, OWN, byId, services, setServices, SERVICES_ASSET };
   });
 })();

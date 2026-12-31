@@ -45,7 +45,8 @@
     /**
      * The left column, group by group in this order (B-81): each source has an id (the deep link #/inhamta/<id>), an icon, its
      * name and the line under it (keys, or a function), and the tier's feature that shows it. Tillagda källor lists what the
-     * person has added. A new source is one more post here and a branch in renderCenter.
+     * person has added. A new source is one more post here and a branch in renderCenter. `within`: a part of another source's
+     * page, which its link and its command open; it has a row of its own only where the tier hides that page.
      */
     const GROUPS = [
       { id: 'common', label: 'import.sources.common', items: [
@@ -63,9 +64,9 @@
         { id: 'apifile', icon: 'file-json', label: 'api.add.file.short', sub: 'import.sources.api.hint' }] },
       { id: 'geodata', label: 'import.sources.geodata', items: [
         { id: 'geodata', icon: 'map', label: 'geodata.add.short', sub: 'geodata.ready.sub', feature: 'source:geodata' },
-        { id: 'owngeodata', icon: 'map-pin', label: 'geodata.own.short', sub: 'geodata.add.hint', feature: 'source:geodata' },
-        { id: 'geoportal', icon: 'search', label: 'geoportal.title', sub: 'geoportal.hint', feature: 'source:geodata' },
-        { id: 'boundaries', icon: 'grid-2x2', label: 'presets.geo.label', sub: 'import.sources.boundaries.hint' }] },
+        { id: 'owngeodata', icon: 'map-pin', label: 'geodata.own.short', sub: 'geodata.add.hint', feature: 'source:geodata', within: 'geodata' },
+        { id: 'geoportal', icon: 'search', label: 'geoportal.title', sub: 'geoportal.hint', feature: 'source:geodata', within: 'geodata' },
+        { id: 'boundaries', icon: 'grid-2x2', label: 'presets.geo.label', sub: 'import.sources.boundaries.hint', within: 'geodata' }] },
       { id: 'added', label: 'import.sources.added', items: [] },
       { id: 'other', label: 'import.sources.other', items: [
         { id: 'examples', icon: 'sparkles', label: 'examples.title', sub: 'examples.hint' },
@@ -86,11 +87,7 @@
       database: { options: { group: 'databases' }, lead: 'families.database.lead' },
       opencde: { options: { family: 'opencde' }, lead: 'families.opencde.add.hint' },
       neo4j: { options: { family: 'neo4j' }, lead: 'families.neo4j.add.hint' },
-      geodata: { options: { group: 'geodata', ready: true }, lead: 'geodata.ready.lead' },
-      owngeodata: { options: { group: 'geodata' }, lead: 'geodata.own.lead' },
     };
-    /** The catalogue that the source Geodataportalen searches (presets/api/geodataportalen.api.json). */
-    const GEOPORTAL = 'geodataportalen';
     /** Under this key the tree keeps which groups are folded, per browser (ui/tree memory). */
     const GROUPS_KEY = 'inhamta.groups';
     /** @param {string} id */
@@ -109,9 +106,8 @@
       let apiId = null;
       /** @type {any} */ let bridgeUi = null;
       /** @type {any} */ let guidesUi = null;
-      /** Geodataportalen (ui/api/geoportal-view), kept while it is the source. @type {any} */ let geoportalUi = null;
-      /** Whether it is on the screen and how far it was scrolled when it was left. */
-      let geoportalShown = false; let geoportalTop = 0;
+      /** Geodata (ui/api/geodata-page), kept with its word and hits from one visit to the next. @type {any} */ let geodataUi = null;
+      /** The part of it asked for next: {part, given}. @type {{part: string, given?: any}|null} */ let geodataWanted = null;
       /** Rita ett hus of the first page: the model is being made, and why it could not be. */
       let houseBusy = false; let houseError = '';
       /** Mobilen (ui/field/mobile-source), kept while it is the source. @type {any} */ let mobileUi = null;
@@ -208,10 +204,10 @@
         if (store.get().pendingLink) void consumeLink(store.get());
         services.importer.loadAhead();
       }
-      /** The geodata portal is left: the next file is fetched from the same list, at the same place in it (J132). */
-      function leaveGeoportal() { if (geoportalShown && slots) { geoportalTop = slots.center.scrollTop; geoportalUi.leave(); } geoportalShown = false; }
+      /** Geodata is left for another source or mode. */
+      const leaveGeodata = () => { if (geodataUi && slots && slots.center.contains(geodataUi.el)) geodataUi.leave(slots.center); };
       function deactivate() {
-        leaveGeoportal(); if (linkCard) linkCard.stop();
+        leaveGeodata(); if (linkCard) linkCard.stop();
         slots = null;
         freeThumbs();
         if (unsubConnectors) unsubConnectors();
@@ -222,7 +218,7 @@
         if (bridgeUi) { bridgeUi.destroy(); bridgeUi = null; }
         if (guidesUi) { guidesUi.destroy(); guidesUi = null; }
         // Its word, hits and switch stay for the next visit; only the maps and what is on its way go.
-        if (geoportalUi) geoportalUi.rest();
+        if (geodataUi) geodataUi.rest();
         if (mobileUi) { mobileUi.destroy(); mobileUi = null; }
         if (examplesUi) { examplesUi.destroy(); examplesUi = null; }
         if (leftTree) { leftTree.destroy(); leftTree = null; }
@@ -250,8 +246,9 @@
         const wanted = MOVED[id] || id;
         if (!itemOf(wanted) || !shownItem(itemOf(wanted))) return false;
         if (id === 'field') mobileTab = 'field';
-        if (store.get().mode !== 'inhamta' || !slots) { source = wanted; shell.activate('inhamta'); return true; }
-        choose(wanted);
+        const page = pageOf(wanted); if (page !== wanted || wanted === 'geodata') geodataWanted = { part: page === wanted ? '' : wanted };
+        if (store.get().mode !== 'inhamta' || !slots) { source = page; shell.activate('inhamta'); return true; }
+        choose(page);
         return true;
       }
       /** Why a link to a source cannot open it: there is no such source, or the tier hides it; '' when it can. @param {string} id */
@@ -296,7 +293,7 @@
         try { bridgeSources = await bridge.remembered(); } catch (_e) { bridgeSources = []; }
         if (slots) renderLeft();
         // Chosen before the sources were read: the centre says Laddar … until now.
-        if (slots && ((source === 'geoportal' && !geoportalUi) || (first && (source === 'catalog' || source.startsWith('api:'))))) renderCenter();
+        if (slots && first && (source === 'catalog' || source.startsWith('api:'))) renderCenter();
       }
       const isAddedConnector = (c) => !c.preset || addedPresets.has(c.id);
       // The sources of a family or a preset the tier hides (platform/tier) are kept and left out of the lists.
@@ -309,6 +306,7 @@
         const hiddenApi = source.startsWith('api:') && connectorList.some((c) => c.id === source.slice(4) && !tier.showsConnector(c));
         const item = itemOf(source);
         if (hiddenApi || (item && !shownItem(item))) source = 'file';
+        else if (pageOf(source) !== source) { geodataWanted = { part: source }; source = pageOf(source); }
         // A file the tier did not read: once the tier is raised the notice goes, with the refusal it stood for, and the file can be
         // chosen again.
         if (wiz.hidden && tier.shows(wiz.hidden)) { wiz.hidden = ''; wiz.error = ''; }
@@ -319,6 +317,8 @@
       // ---- left: the groups of sources, a tree in the simple mode (B-81) ----
       /** @param {any} item a post of GROUPS */
       const shownItem = (item) => !item.feature || tier.shows(item.feature);
+      /** The source whose page a source is a part of, where the tier shows it; else the source itself. @param {string} id */
+      const pageOf = (id) => { const item = itemOf(id); const page = item && item.within ? itemOf(item.within) : null; return page && shownItem(page) ? page.id : id; };
       /** The line under a source's name. @param {any} item */
       const subOf = (item) => t(item.sub);
       function sourceNode(item) {
@@ -341,7 +341,7 @@
       function leftNodes() {
         const nodes = [];
         for (const g of GROUPS) {
-          const children = g.id === 'added' ? addedNodes() : g.items.filter(shownItem).map(sourceNode);
+          const children = g.id === 'added' ? addedNodes() : g.items.filter((item) => shownItem(item) && pageOf(item.id) === item.id).map(sourceNode);
           if (children.length) nodes.push({ id: 'group:' + g.id, label: t(g.label), icon: false, mainClass: 'dm-tree-heading', mainAttrs: { 'data-source-group': g.id }, children });
         }
         // After the common sources, where it is seen without scrolling, and no sources (B-103): the way to the forms of Ny datamängd for who looks for them here (P-897). A tap opens the form in Hantera.
@@ -364,13 +364,13 @@
         if (node.id.startsWith('group:')) return false;
         if (node.id === 'added:none') return true;
         if (node.id.startsWith(NEW)) { openSource(node.id.slice(NEW.length)); return true; }
+        if (node.id === 'geodata') geodataWanted = { part: '' };
         choose(node.id);
         if (slots) slots.left.dispatchEvent(new CustomEvent('dm-choose', { bubbles: true }));
         return true;
       }
       /** @param {string} id */
       function choose(id) {
-        if (id !== 'geoportal') leaveGeoportal();
         const other = source !== id;
         source = id; if (other) leaveLink();
         // What went wrong with one source says nothing about the next.
@@ -492,13 +492,14 @@
        * @param {string} id
        */
       function loadAhead(id) {
-        const sources = id.startsWith('api:') || id.startsWith('bridge') || id === 'guides' || id === 'geoportal' || !!FAMILY_FORMS[id];
+        const sources = id.startsWith('api:') || id.startsWith('bridge') || id === 'guides' || id === 'geodata' || !!FAMILY_FORMS[id];
         const wanted = sources ? D.ensure(['sources']) : id === 'mobile' ? D.ensure(['dela', 'field']) : null;
         if (wanted) wanted.catch((err) => D.log('inhamta', 'load ahead', id, err));
       }
 
       // ---- centre ----
       function renderCenter() {
+        if (source !== 'geodata') leaveGeodata();
         // What a source keeps while it is shown goes when another one is chosen.
         if (source !== 'mobile' && mobileUi) { mobileUi.destroy(); mobileUi = null; }
         if (source !== examplesFor && examplesUi) { examplesUi.destroy(); examplesUi = null; }
@@ -509,7 +510,7 @@
         if (source === 'bridge') { renderBridge(); return; }
         if (source === 'mobile') { renderMobile(); return; }
         if (source === 'guides') { renderGuides(); return; }
-        if (source === 'geoportal') { renderGeoportal(); return; }
+        if (source === 'geodata') { renderGeodata(); return; }
         if (source === 'examples' || source === 'samplemodels') { renderExamples(); return; }
         if (source === 'boundaries' || source === 'apifile' || FAMILY_FORMS[source]) { renderForm(); return; }
         const stepper = /** @type {any} */ (h('dm-stepper'));
@@ -598,8 +599,8 @@
 
       // ---- the forms that add a source, in the workspace with their help (F126 a) ----
       /**
-       * The form of the source chosen, built once per opening: Extern databas, OpenCDE, Neo4j, Geodatakälla (the ready-made
-       * services) and Egen geodatakälla (ui/api/family-dialog in the group 'sources'), API från fil and Gränser för kartor
+       * The form of the source chosen, built once per opening: Extern databas, OpenCDE and Neo4j
+       * (ui/api/family-dialog in the group 'sources'), API från fil and, where the tier hides the page Geodata, Gränser för kartor
        * (ui/import/source-forms). The same forms open as dialogs from other places. A form that adds a source opens the source
        * when it is saved.
        */
@@ -612,7 +613,6 @@
         leftForms.delete(id);
         if (!formUi) {
           formWanted = null;
-          // A post of Geodataportalen names its family (WFS, OGC API, ArcGIS) and came from content: consent per host (F103 a).
           const opened = async (/** @type {any} */ connector) => {
             if (!connector) return;
             try {
@@ -623,7 +623,7 @@
             } catch (err) { D.require('ui/overlays').failed(shell, err); }
           };
           const f = family
-            ? D.require('ui/api/family-dialog').form(ctx, Object.assign({ opened }, family.options, wanted ? { values: wanted.values } : {}, wanted && wanted.family && wanted.family !== id && (id === 'database' || id === 'owngeodata') ? { family: wanted.family } : {}, wanted && wanted.perHost ? { perHost: true } : {}))
+            ? D.require('ui/api/family-dialog').form(ctx, Object.assign({ opened }, family.options, wanted ? { values: wanted.values } : {}, wanted && wanted.family && wanted.family !== id && id === 'database' ? { family: wanted.family } : {}))
             : id === 'apifile' ? sourceForms.apiFileForm.form(ctx) : sourceForms.boundariesForm.form(ctx);
           const mine = { id, el: f.el, title: f.title };
           formUi = mine;
@@ -648,26 +648,28 @@
         if (mobileTab) { mobileUi.setTab(mobileTab); mobileTab = ''; }
         mobileUi.render({ center: slots.center, right: slots.right });
       }
-      // ---- Geodataportalen: search the national catalogue and fetch what its posts link to (PLAN 12 a4) ----
+      // ---- Geodata: the ready-made services, Geodataportalen, an address of one's own and the boundaries (ui/api/geodata-page) ----
       /**
-       * What a post does in Inhämta: a service opens the form Egen geodatakälla with the address filled in, a fetched file goes
-       * to the import wizard as a file from an address, and the bridge's own view opens when a service shuts the browser out.
+       * What a post of Geodataportalen does in Inhämta: a service opens the form of a source of one's own with its family and address
+       * filled in, and asks consent for its host as it came from content (F103 a); a fetched file goes to the import wizard as a file
+       * from an address, and the bridge's own view opens when a service shuts the browser out.
        */
       const geoportalActions = {
-        add: (family, url, rec) => { formWanted = { id: 'owngeodata', values: { baseUrl: url, name: String((rec && rec.titel) || '').trim().slice(0, 120) }, family, perHost: true }; formUi = null; choose('owngeodata'); },
-        open: (file, url) => { leaveGeoportal(); source = 'url'; restart(); useFetched(url, file, { config: false }); },
+        add: (family, url, rec) => { geodataWanted = { part: 'owngeodata', given: { values: { baseUrl: url, name: String((rec && rec.titel) || '').trim().slice(0, 120) }, family, perHost: true } }; choose('geodata'); },
+        open: (file, url) => { source = 'url'; restart(); useFetched(url, file, { config: false }); },
         bridge: () => choose('bridge'),
         // A layer fetched straight from a catalogue post: chosen in the list, opened where the person goes next.
         fetched: (meta) => { store.set({ selectedId: meta.id }); },
       };
-      function renderGeoportal() {
+      function renderGeodata() {
         if (!sourcesReady()) return;
-        const connector = connectorList.find((c) => c.id === GEOPORTAL);
-        const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('search', 20), t('geoportal.title')));
-        if (!connector) { replace(slots.center, head, h('p', { class: 'dm-help', text: t('common.loading') })); return; }
-        if (!geoportalUi) { geoportalUi = D.require('ui/api/geoportal-view').create({ connector, log: (m, k) => shell.log(m, k), actions: geoportalActions }); geoportalUi.start(); }
-        replace(slots.center, head, h('p', { class: 'dm-help', 'data-source-lead': 'geoportal', text: t('geoportal.lead') }), geoportalUi.el);
-        if (!geoportalShown) { geoportalShown = true; geoportalUi.back(); if (geoportalTop) slots.center.scrollTop = geoportalTop; }
+        if (!geodataUi) geodataUi = D.require('ui/api/geodata-page').create(ctx, { opened: openConnector, actions: geoportalActions, onPart: () => { if (slots && source === 'geodata') renderRight(); } });
+        if (!slots.center.contains(geodataUi.el)) {
+          replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('map', 20), t('geodata.add.short'))), h('div', { class: 'dm-stack', 'data-source-form': 'geodata' }, h('p', { class: 'dm-help', 'data-source-lead': 'geodata', text: t('geodata.ready.lead') }), geodataUi.el));
+        }
+        const next = geodataWanted; geodataWanted = null;
+        if (next) geodataUi.show(next.part, next.given);
+        geodataUi.back(slots.center, !!(next && next.part));
       }
       function renderGuides() {
         // The guides fetch through the families and are part of the group 'sources' (src/boot.js).
@@ -1766,11 +1768,10 @@
         const inspect = (sections) => paneSections.render(slots.right, 'pane.right.inhamta', sections);
         const hintRight = (text, tip) => inspect([{ id: 'hint', content: paneSections.hint(text, tip) }]);
         if (source === 'examples' || source === 'samplemodels') { if (examplesUi) examplesUi.renderRight(slots.right); return; }
-        if (source === 'boundaries') { hintRight(t('boundaries.right.short'), t('boundaries.right')); return; }
+        if (source === 'boundaries' || source === 'geodata') { const key = { owngeodata: 'import.form.right', geoportal: 'geoportal.right', boundaries: 'boundaries.right' }[source === 'geodata' ? (geodataUi ? geodataUi.part() : '') : source] || 'geodata.ready.right'; hintRight(t(key + '.short'), t(key)); return; }
         if (source === 'apifile') { hintRight(t('apifile.right.short'), t('apifile.right')); return; }
-        if (FAMILY_FORMS[source]) { const key = source === 'geodata' ? 'geodata.ready.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
+        if (FAMILY_FORMS[source]) { hintRight(t('import.form.right.short'), t('import.form.right')); return; }
         if (source === 'guides') { hintRight(t('guides.right')); return; }
-        if (source === 'geoportal') { hintRight(t('geoportal.right.short'), t('geoportal.right')); return; }
         if (source.startsWith('api:')) { if (apiUi) apiUi.renderRight(slots.right); else inspect([]); return; }
         if (source === 'catalog') { hintRight(t('api.catalog.hint.short'), t('api.catalog.hint')); return; }
         if (source === 'bridge' || source.startsWith('bridge:')) { hintRight(t(bridge.isConnected() ? 'bridge.help.connected' : 'bridge.help.short'), t('bridge.help')); return; }

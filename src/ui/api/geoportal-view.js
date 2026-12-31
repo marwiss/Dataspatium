@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Geodataportalen (PLAN 12 a4): search in a geodata catalogue (GeoNetwork), in Inhämta under Geodatakällor and as the view of
+ * Geodataportalen (PLAN 12 a4): search in a geodata catalogue (GeoNetwork), in Inhämta's page Geodata (ui/api/geodata-page) and as the view of
  * the catalogue source. Free text, by default only the posts that have something the app can fetch (the search endpoint
  * `fetchable`, filtered on the links' protocols), then one card per post with its title, organisation, abstract and an action
  * per kind of link:
@@ -87,8 +87,8 @@
     }
 
     /**
-     * @param {{connector: any, log?: Function, onConnector?: Function, actions?: {add?: (family: string, url: string, rec: any) => void, open?: (file: File, url: string) => void, bridge?: () => void}, tileFactory?: Function}} api
-     *   actions: what Inhämta does with a post (the form of a geodata source, the import wizard, the bridge); tileFactory for tests
+     * @param {{connector: any, log?: Function, onConnector?: Function, field?: boolean, actions?: {add?: (family: string, url: string, rec: any) => void, open?: (file: File, url: string) => void, bridge?: () => void}, tileFactory?: Function}} api
+     *   actions: what Inhämta does with a post (the form of a geodata source, the import wizard, the bridge); field: false when the page has the field for the word (ui/api/geodata-page); tileFactory for tests
      */
     function create(api) {
       const { connector } = api;
@@ -372,6 +372,7 @@
       }
 
       function render() {
+        const field = api.field !== false;
         const input = /** @type {any} */ (h('dm-input', { label: t('geoportal.query'), placeholder: t('geoportal.query.placeholder') }));
         input.value = state.q;
         input.addEventListener('input', () => { state.q = input.value; });
@@ -380,9 +381,9 @@
         only.checked = state.fetchable;
         only.addEventListener('change', () => { state.fetchable = !!only.checked; if (state.rows) search(); });
         const nodes = [
-          h('div', { class: 'dm-row-end dm-geoportal-search' }, input, basic.button({ title: t('tip.geoportal.search'), label: t('geoportal.search'), icon: 'search', variant: 'primary', loading: state.loading, onClick: search })),
+          field ? h('div', { class: 'dm-row-end dm-geoportal-search' }, input, basic.button({ title: t('tip.geoportal.search'), label: t('geoportal.search'), icon: 'search', variant: 'primary', loading: state.loading, onClick: search })) : null,
           only,
-          h('p', { class: 'dm-help', text: t('geoportal.help') }),
+          field ? h('p', { class: 'dm-help', text: t('geoportal.help') }) : state.loading ? h('dm-progress', { indeterminate: true, label: t('common.loading') }) : null,
         ];
         if (state.error) nodes.push(h('p', { class: 'dm-error dm-small', text: state.error }), consentWay.button(state.error, search),
           // The error names Fler alternativ for a proxy: here it is, on the page that failed.
@@ -394,7 +395,7 @@
         leave();
         replace(el, nodes.filter(Boolean));
         back();
-        if (!state.rows && !state.loading) requestAnimationFrame(() => { try { input.focus(); } catch (_e) { /* ignore */ } });
+        if (field && !state.rows && !state.loading) requestAnimationFrame(() => { try { input.focus(); } catch (_e) { /* ignore */ } });
       }
       function start() { render(); }
       function destroy() { if (abort) abort.abort(); closeMaps(); }
