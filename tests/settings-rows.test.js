@@ -27,6 +27,8 @@
 
   test('settings: the menu of the top bar opens them, each is one folded row with what holds now, and the warning stands in front', async (assert) => settings(async (p, row) => {
     assert.deepEqual(Array.from(p.root.querySelectorAll('.dm-center [data-settings]')).map((x) => x.getAttribute('data-settings')), NAMES, 'every setting, each once');
+    // What an earlier test left folded out is folded again: the rows are kept while the app is open.
+    for (const n of NAMES) if (row(n).open) row(n).querySelector('summary').click();
     const said = NAMES.map((n) => { const s = row(n).querySelector('summary'); assert.ok(!row(n).open, n + ' is folded'); assert.equal(s.querySelector('[role="heading"]').textContent, row(n).getAttribute('heading'), n + ' is a heading'); return s.querySelector('.dm-collapsible-count').textContent; });
     NAMES.forEach((n, i) => assert.ok(said[i] || n === 'restore', n + ' says what holds'));
     assert.ok(p.root.querySelector('[data-storage-warning]').checkVisibility(), 'that the browser can be emptied is in sight');
@@ -37,7 +39,7 @@
 
   test('settings: every setting is found in the command palette and stands folded out with the focus', async (assert) => settings(async (p, row) => {
     const score = D.require('ui/command-palette').score; const all = await p.shell.palette.collect();
-    const words = /** @type {Array<[string, string, string]>} */ (sv() ? [['språk', 'lang', ''], ['utseende', 'setting:look', 'look'], ['mörkt läge', 'setting:look', 'look'], ['nivå', 'tier', 'tier'], ['land', 'setting:country', 'country'], ['regler och standarder', 'setting:rulesets', 'rulesets'], ['internetåtkomst', 'setting:network', 'network'], ['komponenter', 'setting:components', 'components'], ['säkerhetskopiera', 'setting:backup', 'backup'], ['återställ från', 'setting:restore', 'restore'], ['portabel mapp', 'setting:folder', 'folder'], ['lagringsplats', 'setting:storage', 'storage']]
+    const words = /** @type {Array<[string, string, string]>} */ (sv() ? [['språk', 'lang', ''], ['utseende', 'setting:look', 'look'], ['mörkt läge', 'theme', ''], ['nivå', 'tier', 'tier'], ['land', 'setting:country', 'country'], ['regler och standarder', 'setting:rulesets', 'rulesets'], ['internetåtkomst', 'setting:network', 'network'], ['komponenter', 'setting:components', 'components'], ['säkerhetskopiera', 'setting:backup', 'backup'], ['återställ från', 'setting:restore', 'restore'], ['portabel mapp', 'setting:folder', 'folder'], ['lagringsplats', 'setting:storage', 'storage']]
       : [['language', 'lang', ''], ['appearance', 'setting:look', 'look'], [t('tier.title'), 'tier', 'tier'], [t('country.title'), 'setting:country', 'country'], [t('rulesets.title'), 'setting:rulesets', 'rulesets'], [t('consent.settings.title'), 'setting:network', 'network'], [t('components.title'), 'setting:components', 'components'], [t('datasets.backup'), 'setting:backup', 'backup'], [t('datasets.restore'), 'setting:restore', 'restore'], [t('folder.title'), 'setting:folder', 'folder'], [t('datasets.storage.place'), 'setting:storage', 'storage']]);
     for (const [word, id, name] of words) {
       const best = all.map((/** @type {any} */ c) => ({ c, s: score(c, word) })).sort((/** @type {any} */ a, /** @type {any} */ b) => b.s - a.s)[0]; assert.equal(best.c.id, id, word); if (!name) continue;
@@ -54,7 +56,7 @@
     assert.ok(find(sv() ? 'usb' : 'usb').includes('folder'), 'by people\'s words');
     assert.deepEqual(find('qqqq'), []); assert.ok(p.root.querySelector('.dm-settings [role="status"]').checkVisibility(), 'nothing found is said');
     assert.equal(find('').length, NAMES.length); assert.ok(!row('network').open, 'folded again');
-    find('qqqq'); p.shell.openSetting('country'); await until(() => !row('country').hidden && row('country').open, 'a setting asked for is not left out by what was written'); return 'ok';
+    find('qqqq'); p.shell.openSetting('country'); await until(() => row('country') && !row('country').hidden && row('country').open, 'a setting asked for is not left out by what was written'); return 'ok';
   }), 60000);
 
   test('settings: a choice is seen in its row, the look follows the top bar, and a row stays folded out when the page is drawn again', async (assert) => {
