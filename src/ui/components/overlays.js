@@ -295,7 +295,7 @@
     /** While messages stand, the page under them may be drawn anew, scrolled or another: they are held off its buttons then too. */
     let looking = false; /** @type {MutationObserver|null} */ let watch = null;
     function follow() {
-      const shell = document.querySelector('.dm-shell'); const dlg = container && container.closest('dialog'); if (!shell || typeof MutationObserver !== 'function') return;
+      const phone = document.querySelector('.dm-m'); const shell = document.querySelector('.dm-shell') || (phone && phone.parentElement); const dlg = container && container.closest('dialog'); if (!shell || typeof MutationObserver !== 'function') return;
       // The shell and the dialog that are there now, also when an earlier one was watched and has left the page.
       const both = () => { for (const el of [shell, dlg]) if (el && watch) watch.observe(el, { childList: true, subtree: true }); };
       if (looking) { both(); return; } looking = true; let waits = 0; let again = false;
@@ -303,7 +303,7 @@
       const look = () => {
         if (waits) { again = true; return; } again = false;
         waits = window.setTimeout(() => { waits = 0; if (again) look(); }, 100);
-        requestAnimationFrame(() => { if (container && container.childElementCount) offButtons(); else stop(); });
+        requestAnimationFrame(() => { if (container && container.childElementCount) { offButtons(); offFields(); } else stop(); });
       };
       const seen = watch = new MutationObserver(look); const stop = () => { looking = false; watch = null; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
       both(); addEventListener('scroll', look, true); addEventListener('resize', look);
@@ -368,19 +368,20 @@
     }
 
     /**
-     * On the phone, whose messages stand under the head: on a page that is scrolled a field can lie there, and the messages go to the window's
-     * foot when they cover fewer fields and buttons there (P-2091). While something is written they stay up, over the keyboard, unless they would
-     * lie on what is written.
+     * On the phone, whose messages stand under the head: where they lie on fields or buttons they go to the window's foot, or back, to where they cover
+     * fewer (P-2091). At an end of the page what lies there cannot be scrolled clear of them, so there they stand at the other end; anywhere else a
+     * scroll brings it out (G1: a message can stand long). While something is written they stay up, over the keyboard, unless they would lie on it.
      */
     function offFields() {
-      const main = container && document.querySelector('.dm-m-main'); if (!main || !main.getClientRects().length) return;
-      const covered = () => { const a = container.getBoundingClientRect(); return Array.from(main.querySelectorAll('input, textarea, select, button')).filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right; }); };
-      if (container.getBoundingClientRect().top > innerHeight / 2) return;
-      const up = covered(); if (!up.length) return;
-      const at = document.activeElement; const writes = !!at && main.contains(at) && at.matches('input:not([type="checkbox"], [type="radio"]), textarea');
-      if (writes && !up.includes(at)) return;
-      container.toggleAttribute('data-foot', true);
-      if (!writes && covered().length >= up.length) container.removeAttribute('data-foot');
+      const main = container && container.childElementCount && document.querySelector('.dm-m-main'); if (!main || !main.getClientRects().length || container.closest('dialog')) return;
+      const box = () => container.getBoundingClientRect(); const was = container.hasAttribute('data-foot');
+      const covered = (/** @type {boolean} */ foot) => { container.toggleAttribute('data-foot', foot); const a = box(); return Array.from(main.querySelectorAll('input, textarea, select, button, summary, a[href]')).filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right; }); };
+      const at = document.activeElement;
+      if (at && main.contains(at) && at.matches('input:not([type="checkbox"], [type="radio"]), textarea')) { container.toggleAttribute('data-foot', covered(false).includes(at)); return; }
+      const here = covered(was).length; if (!here) return;
+      const page = document.documentElement; const reach = box().height + 100; const below = page.scrollHeight - innerHeight - window.scrollY;
+      const foot = below + window.scrollY < 2 || (below >= reach && window.scrollY >= reach) ? (covered(!was).length < here ? !was : was) : window.scrollY <= below;
+      container.toggleAttribute('data-foot', foot);
     }
     /** On the phone a new screen has other buttons where the messages stand: their place is chosen anew. */
     function placeAnew() { if (!container || !container.childElementCount) return; container.removeAttribute('data-foot'); offFields(); }
