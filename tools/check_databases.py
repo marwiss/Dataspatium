@@ -31,6 +31,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -931,6 +932,122 @@ def check_sqlserver(bridge, writer, how, source):
     check(label + "write protection and an approved write", writes)
 
 
+class Doorway:
+    """The first steps of SQL Server's protocol (MS-TDS: PRELOGIN and TLS) at an address of the network, with a certificate that nobody has
+    signed, up to the login: LocalDB answers this computer only. `seen` holds how each login came, "plain" or "encrypted"."""
+
+    def __init__(self, folder):
+        cert, key = pathlib.Path(folder, "cert.pem"), pathlib.Path(folder, "key.pem")
+        tool = shutil.which("openssl") or str(pathlib.Path(os.environ.get("ProgramFiles", "C:/Program Files"), "Git/usr/bin/openssl.exe"))
+        subprocess.run([tool, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=prov.example", "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True, timeout=120)
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.maximum_version = ssl.TLSVersion.TLSv1_2
+        self.context.load_cert_chain(cert, key)
+        self.seen, self.sock = [], socket.socket()
+        host = socket.gethostbyname(socket.gethostname())
+        self.sock.bind((host, 0))
+        self.sock.listen(8)
+        self.server = "tcp:%s,%d" % (host, self.sock.getsockname()[1])
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                client = self.sock.accept()[0]
+            except OSError:
+                return
+            threading.Thread(target=self.meet, args=(client,), daemon=True).start()
+
+    @staticmethod
+    def message(stream):
+        """A message of one or more packets: (type, content)."""
+        kind, content = 0, b""
+        while True:
+            head = stream.read(8)
+            if len(head) < 8:
+                raise ConnectionError("closed")
+            kind = head[0]
+            content += stream.read(int.from_bytes(head[2:4], "big") - 8)
+            if head[1] & 1:
+                return kind, content
+
+    @staticmethod
+    def packets(kind, content):
+        parts = [content[i:i + 4000] for i in range(0, len(content), 4000)]
+        return b"".join(bytes([kind, 1 if n == len(parts) - 1 else 0]) + (len(part) + 8).to_bytes(2, "big") + bytes([0, 0, n + 1, 0]) + part for n, part in enumerate(parts))
+
+    def meet(self, client):
+        try:
+            with client, client.makefile("rb") as stream:
+                client.settimeout(30)
+                _, asked = self.message(stream)
+                options, at = {}, 0
+                while asked[at] != 255:
+                    start, size = int.from_bytes(asked[at + 1:at + 3], "big"), int.from_bytes(asked[at + 3:at + 5], "big")
+                    options[asked[at]] = asked[start:start + size]
+                    at += 5
+                wants = options.get(1, b"\x02")[0] in (1, 3)  # ENCRYPT_ON or ENCRYPT_REQ
+                parts = [(0, bytes([15, 0, 8, 0, 0, 0])), (1, b"\x01" if wants else b"\x02"), (2, b"\0"), (3, b""), (4, b"\0")]
+                head, body, start = b"", b"", 5 * len(parts) + 1
+                for token, value in parts:
+                    head += bytes([token]) + (start + len(body)).to_bytes(2, "big") + len(value).to_bytes(2, "big")
+                    body += value
+                client.sendall(self.packets(4, head + b"\xff" + body))
+                if not wants:
+                    if self.message(stream)[0] == 16:
+                        self.seen.append("plain")
+                    return
+                come, go = ssl.MemoryBIO(), ssl.MemoryBIO()
+                tls = self.context.wrap_bio(come, go, server_side=True)
+                while True:
+                    try:
+                        tls.do_handshake()
+                        done = True
+                    except ssl.SSLWantReadError:
+                        done = False
+                    if go.pending:
+                        client.sendall(self.packets(18, go.read()))
+                    if done:
+                        break
+                    come.write(self.message(stream)[1])
+                # From here the packets lie within TLS, and not the other way round.
+                while True:
+                    try:
+                        first = tls.read(1)
+                        break
+                    except ssl.SSLWantReadError:
+                        more = stream.read1(65536)
+                        if not more:
+                            return
+                        come.write(more)
+                if first == b"\x10":
+                    self.seen.append("encrypted")
+        except (OSError, ConnectionError, IndexError):
+            pass  # the bridge went away, as it does from a certificate it cannot check
+
+    def stop(self):
+        self.sock.close()
+
+
+def check_encryption(bridge, how, door, other, trusting):
+    """`other`: a server on another computer as the form or a string of one's own gives it; `trusting`: with the choice to trust its certificate."""
+    label = "%s, sqlserver %s: " % (bridge.name, how)
+
+    def refused():
+        del door.seen[:]
+        status, out = bridge.call("/tables", {"source": other})
+        equal([status, door.seen, bool(re.search("certifikat kunde inte", str(out.get("error"))))], [500, [], True], "a certificate that nobody has signed, on another computer: %s" % str(out)[:600])
+        return out["error"][-250:]
+
+    def trusted():
+        del door.seen[:]
+        status, out = bridge.call("/tables", {"source": trusting})
+        equal([status, sorted(set(door.seen))], [500, ["encrypted"]], "the login comes encrypted when the certificate is trusted by choice: %s" % str(out)[:600])
+
+    check(label + "a certificate that cannot be checked is refused before the login", refused)
+    check(label + "the choice to trust it still encrypts", trusted)
+
+
 def sqlserver():
     """SQL Server Express LocalDB where the computer already has it, as GitHub's Windows machines do: nothing is fetched or installed.
     Windows PowerShell's SqlClient, and Microsoft's ODBC driver when it is there, through both bridges."""
@@ -982,6 +1099,14 @@ def sqlserver():
             say("  skipped: no ODBC driver for SQL Server that knows LocalDB, or no pyodbc")
         for reader, writer in bridges if drivers else ():
             check_sqlserver(reader, writer, "through " + drivers[-1], {"kind": "odbc", "connectionString": "Driver={%s};Server=%s;Database=kommun;Trusted_Connection=yes;" % (drivers[-1], server)})
+        with tempfile.TemporaryDirectory() as folder:
+            door = Doorway(folder)
+            at = {"kind": "sqlserver", "server": door.server, "database": "kommun", "user": "lasare", "password": secret()}
+            check_encryption(powershell[0], "through SqlClient", door, at, dict(at, tls="trust"))
+            for reader, _ in bridges if drivers else ():
+                text = "Driver={%s};Server=%s;Database=kommun;Uid=lasare;Pwd=%s;" % (drivers[-1], door.server, secret())
+                check_encryption(reader, "through " + drivers[-1], door, {"kind": "odbc", "connectionString": text}, {"kind": "odbc", "connectionString": text + "TrustServerCertificate=yes;"})
+            door.stop()
     finally:
         for pair in bridges:
             for b in pair:

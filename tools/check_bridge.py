@@ -422,6 +422,14 @@ def check_drivers():
     bridge_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge_mod)
     check_values(bridge_mod)
+    # SQL Server on another computer is reached encrypted when one's own connection string says nothing of it.
+    mine, there = "Driver={ODBC Driver 17 for SQL Server};Server=%s;Pwd={a;Encrypt=no};", "Encrypt=yes;Driver={ODBC Driver 17 for SQL Server};Server=%s;Pwd={a;Encrypt=no};"
+    for at in ("db.example", "tcp:db.example,1433", "10.0.0.7\\SQL", "np:\\\\db.example\\pipe\\sql\\query", "localhost.example", "127.0.0.1.example"):
+        assert bridge_mod.encrypted_odbc(mine % at) == there % at, at
+    for at in ("localhost\\SQLEXPRESS", ".", "(local)", "(localdb)\\prov", "tcp:127.0.0.1,1433", "lpc:x", socket.gethostname()):
+        assert bridge_mod.encrypted_odbc(mine % at) == mine % at, at
+    for text in ("Driver={ODBC Driver 17 for SQL Server};Server=db.example;encrypt = no;", "Driver={psqlODBC};Server=db.example;", "DSN=x;Server=db.example;"):
+        assert bridge_mod.encrypted_odbc(text) == text, text
     # A secret that begins with a dash cannot be written after --token: the program reads it as another option.
     made, real = iter(["-abc", "-", "a-bc"]), bridge_mod.secrets.token_urlsafe
     bridge_mod.secrets.token_urlsafe = lambda size: next(made)
@@ -1801,7 +1809,7 @@ def main():
             status, out = call_at("http://127.0.0.1:%d" % bare, "POST", "/fetch", {"url": "https://198.18.0.1/"})
             assert status == 403, (status, out)
             _, info = call_at("http://127.0.0.1:%d" % bare, "GET", "/")
-            assert info["edit"] is False and info["version"] == "2.16.0", info
+            assert info["edit"] is False and info["version"] == "2.17.0", info
         finally:
             try:
                 call_at("http://127.0.0.1:%d" % bare, "POST", "/stop", {})

@@ -126,25 +126,15 @@
      * The datasets marked sensitive (ISO 19650-5; data/datasets SENSITIVITIES) among those on their way out, and with `open` (a way
      * to anyone, as a published site) the internal ones too: [{id, name, level}]. One that is not marked itself but was made of one that is, as
      * far as its source says so, is among them with `from`, that one's name: those made before the mark was passed on (P-3190). Nothing is changed.
-     * @param {any} ctx @param {string[]} ids @param {boolean} [open] @returns {Array<{id: string, name: string, level: string, from?: string}>}
+     * @param {any} ctx @param {string[]} ids @param {boolean} [open] @returns {Array<{id: string, name: string, level: string, from?: string, judged?: boolean}>} judged: the person has given it another mark
      */
     function marked(ctx, ids, open) {
       const st = ctx.store && ctx.store.get ? ctx.store.get() : {};
-      const byId = new Map((st.datasets || []).concat(st.trash || []).map((d) => [d.id, d]));
+      const list = (st.datasets || []).concat(st.trash || []); const byId = new Map(list.map((d) => [d.id, d]));
       const held = (/** @type {any} */ d) => d.sensitivity === 'sensitive' || (open && d.sensitivity === 'internal');
-      /** The strictest marked one that a dataset was made of, however many steps back. @param {any} d */
-      const origin = (d) => {
-        const seen = new Set([d.id]); const next = ties.refs({ source: d.source }); let internal = null;
-        while (next.length) {
-          const id = /** @type {string} */ (next.shift()); const x = byId.get(id); if (!x || seen.has(id)) continue; seen.add(id);
-          if (x.sensitivity === 'sensitive') return x; if (held(x)) internal = internal || x;
-          next.push(...ties.refs({ source: x.source }));
-        }
-        return internal;
-      };
       return ids.map((id) => byId.get(id)).filter(Boolean).flatMap((d) => {
-        const from = d.sensitivity === 'sensitive' ? null : origin(d);
-        if (from && !(held(d) && from.sensitivity !== 'sensitive')) return [{ id: d.id, name: d.name, level: from.sensitivity, from: from.name }];
+        const from = d.sensitivity === 'sensitive' ? null : ties.markedOrigin(d, list, !!open);
+        if (from && !(held(d) && from.sensitivity !== 'sensitive')) return [{ id: d.id, name: d.name, level: from.sensitivity, from: from.name, judged: !!d.sensitivity }];
         return held(d) ? [{ id: d.id, name: d.name, level: d.sensitivity }] : [];
       });
     }
@@ -153,7 +143,16 @@
       return h('div', { class: 'dm-stack-xs', 'data-review-sensitive': String(list.length) },
         h('h4', { text: t('review.sensitivity.title') }),
         h('p', { class: 'dm-warn dm-small', text: t(open ? 'review.sensitivity.help.open' : 'review.sensitivity.help') }),
-        h('ul', { class: 'dm-stack-xs' }, list.map((d) => h('li', { 'data-review-sensitive-id': d.id, text: d.from ? t('review.sensitivity.from', { name: d.name, source: d.from, level: t('sensitivity.' + d.level) }) : `${d.name}: ${t('sensitivity.' + d.level)}` }))));
+        h('ul', { class: 'dm-stack-xs' }, list.map((d) => {
+          const own = `${d.name}: ${t('sensitivity.' + d.level)}`; const text = h('span', { text: d.from ? t('review.sensitivity.from', { name: d.name, source: d.from, level: t('sensitivity.' + d.level) }) : own });
+          const row = h('li', { 'data-review-sensitive-id': d.id }, text);
+          // Offered, never done by itself; one that the person has judged keeps that answer.
+          if (d.from && !d.judged) {
+            const give = D.require('ui/basic').button({ label: t('sensitivity.give', { level: t('sensitivity.' + d.level) }), title: t('sensitivity.give.tip'), size: 'sm', 'data-review-sensitive-give': '', onClick: async () => { await D.require('data/datasets').updateMeta(d.id, { sensitivity: d.level }); text.textContent = own; give.remove(); } });
+            row.append(' ', give);
+          }
+          return row;
+        })));
     }
 
     /** What kind of personal data a finding is, for the answer about a server (data/server-privacy). @param {any} f a column's finding */

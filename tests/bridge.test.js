@@ -312,6 +312,12 @@
       assert.ok(!advice(), 'a file has no account');
       view.state.source = { kind: 'sqlserver', server: 'localhost', database: 'kommun' }; view.render();
       assert.equal(advice().textContent, t('bridge.account'));
+      // Encryption to SQL Server: checked unless something else is chosen, in plain words, and an older bridge that cannot is named.
+      const tls = root.querySelector('.dm-center [data-bridge-field="tls"]');
+      assert.deepEqual([view.state.source.tls, tls.options.map((o) => o.value), tls.options[1].label], ['auto', ['auto', 'trust'], t('bridge.tls.trust')], 'the choice');
+      const note = () => { const el = root.querySelector('.dm-center [data-bridge-tls]'); return [el.className, el.textContent]; };
+      assert.deepEqual(note(), ['dm-warn', t('bridge.tls.old')], 'a bridge from before the choice');
+      const was = view.state.info; view.state.info = { ...was, version: '2.17.0' }; view.render(); assert.deepEqual(note(), ['dm-help', t('bridge.tls.sqlserver')]); view.state.info = was; view.render();
       labels.push(bridge.sourceLabel(view.state.source));
       const answer = async (key) => {
         const b = await waitFor(() => Array.from(document.querySelectorAll('dialog[open] dm-button, dialog[open] button')).find((x) => x.textContent.trim() === t(key)), 5000, key);
