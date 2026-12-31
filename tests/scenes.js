@@ -390,7 +390,7 @@
           return o && o.first ? { bytes: candidate.slice(), info: Object.assign({ begun: 'x' }, info), log: [], rest: async () => { await new Promise((r) => { checked = () => r(0); }); return whole; } } : { bytes: candidate.slice(), info: whole, log: [] };
         };
         try {
-          bridge.state = 'ready'; await s.open(ds); const step = (name, i) => ({ tool: 'create_wall', args: { storey: null, start: [2 + i * 2.2, 0], end: [2 + i * 2.2, 5], thickness: 0.1, height: 2.5, type: null, load_bearing: null, status: null, name, base: null, partition: false } });
+          bridge.state = 'ready'; await s.draw(ds); const step = (name, i) => ({ tool: 'create_wall', args: { storey: null, start: [2 + i * 2.2, 0], end: [2 + i * 2.2, 5], thickness: 0.1, height: 2.5, type: null, load_bearing: null, status: null, name, base: null, partition: false } });
           D.shell.store.set({ openModelAi: { datasetId: ds.id, mode: 'change', steps: names.map(step) } }); await until(() => q('[data-ai-preview]'), 'the steps'); press('[data-ai-preview]'); await until(() => q('[data-model-waits-said="checking"]'), 'drawn and not checked', 60000); await wait(1500); await shot('fore-kontrollen');
           checked(); await until(() => q('[data-model-waits-drop]') && q('[data-step-check="failed"]'), 'the step at fault', 30000); await wait(800); await shot('underkand');
         } finally { checked(); [bridge.runIfcChangeset, bridge.state] = keep; }

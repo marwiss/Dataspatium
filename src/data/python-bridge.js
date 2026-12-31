@@ -651,8 +651,9 @@
           const info = await this.engine.evalJson(`_dataspatium.${options.first ? '_ifc_changeset_first' : '_ifc_changeset'}("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
           const files = [MODEL, MODEL + '.json', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths); const begun = info && info.begun ? String(info.begun) : '';
           const readLater = async (/** @type {any} */ told) => { if (options.keep === true && sized && told && told.kept && told.kept.left === 0 && await this.engine.evalJson(`_dataspatium._ifc_open_later(${JSON.stringify(MODEL)})`)) this.openAgain(options.wanted); };
-          await readLater(info);
-          const out = /** @type {any} */ (await this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), begun ? [] : files));
+          // The new file is put together out of the one it was, which readLater may take away.
+          const out = /** @type {any} */ (await this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), []));
+          await readLater(info); if (!begun) for (const p of files) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           const token = begun || keep && info && info.kept && info.kept.token;
           const sum = token || info && info.shape && info.shape.ids ? digest.sha256Hex(await turns.copy(out.bytes), { given: true }).catch(() => '') : '';
           this.made = token && !begun ? { token, sum } : null; out.sums = { was: wheel.sum || '', now: sum }; out.rest = null;

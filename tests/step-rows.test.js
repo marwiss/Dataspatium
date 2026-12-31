@@ -146,9 +146,9 @@ def go(ops, opts):
     return same(json.dumps(rep, sort_keys=True)), same(open(OUT, encoding="utf-8").read()), "reread" in times, kept
 back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open_lazily, {}
 halves = {}
-def counted(path):
+def counted(path, known=False):
     opens[0] += 1
-    return real(path)
+    return real(path, known)
 json.dump({"name": "en.ifc", "maxId": 0}, open(P + ".json", "w"))
 try:
     d._ifc_open_lazily = counted

@@ -78,9 +78,9 @@ def _try_held():
     return json.dumps([_SPF_LAZILY[0], of(told) == of(plain) == of(asked), told.count, len(told.guids), len(told.void), told.unowned, _ifc_roots(m, path) is None])
 `;
     const rel = "#13=IFCRELDEFINESBYPROPERTIES('3YvctVUKr0kugbFTf53O9L',$,$,$,(#7),"; const own = (/** @type {string} */ s) => s.replace("FILE_SCHEMA(('IFC4'))", "FILE_SCHEMA(('IFC2X3'))");
-    for (const [name, text, want] of /** @type {Array<[string, string, any[]]>} */ ([['as it is', made(), [12, 3, 0, false]], ['a set', made(ROWS.concat([rel + '#9);'])), [13, 4, 0, false]], ['a set that is not there', made(ROWS.concat([rel + '#99);'])), [13, 4, 1, false]],
-      ['a name like a GlobalId', sub(10, "#10=IFCPROPERTYSINGLEVALUE('4YvctVUKr0kugbFTf53O9L',$,IFCLABEL('x'),$);"), [12, 3, 0, false]], ['no owner', own(made()), [12, 3, 0, true]], ['a short GlobalId', sub(7, "#7=IFCWALL('kort',$,'V',$,$,#8,$,$,.SOLIDWALL.);"), [12, 3, 0, false]]])) {
-      await bridge.writeFile('/data/prov/kand.ifc', latin(text)); const got = await py(KNOWN, '_try_known("/data/prov/kand.ifc")'); assert.deepEqual(got, ['', true, ...want, true], name);
+    for (const [name, text, want] of /** @type {Array<[string, string, any[]]>} */ ([['as it is', made(), [12, 4, 0, false]], ['a set', made(ROWS.concat([rel + '#9);'])), [13, 5, 0, false]], ['a set that is not there', made(ROWS.concat([rel + '#99);'])), [13, 5, 1, false]],
+      ['a name like a GlobalId', sub(10, "#10=IFCPROPERTYSINGLEVALUE('4YvctVUKr0kugbFTf53O9L',$,IFCLABEL('x'),$);"), [12, 4, 0, false]], ['no owner', own(made()), [12, 4, 0, true]], ['a short GlobalId', sub(7, "#7=IFCWALL('kort',$,'V',$,$,#8,$,$,.SOLIDWALL.);"), [12, 4, 0, false]]])) {
+      await bridge.writeFile('/data/prov/kand.ifc', latin(text)); const got = await py(KNOWN, '_dataspatium._try_known("/data/prov/kand.ifc")'); assert.deepEqual(got, ['', true, ...want, true], name);
     }
     const opened = /** @type {string[]} */ ([]); const refused = /** @type {string[]} */ ([]);
     for (const [name, text] of FILES) {
