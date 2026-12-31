@@ -102,4 +102,32 @@
       assert.equal(String(map.getView().getCenter()), centre, 'the map stands'); await tap(at([60, 250])); assert.equal(corners(), 3, 'and a tap goes on');
     } finally { back(); map.setTarget(null); el.remove(); }
   }, 30000);
+
+  test('the plan map with a finger: held still it opens the menu of the area under it, Markera flera is there for who marks many, and a swipe or two fingers open nothing (F879 a, G2)', async (assert) => {
+    const back = fingers.loose(); const root = document.createElement('div'); root.style.cssText = 'position:fixed; inset:0; z-index:30; background:white;'; document.body.appendChild(root); const consent = D.require('platform/consent'); const datasets = D.require('data/datasets'); let id = '';
+    const q = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel)); const t = D.require('ui/i18n').t; const menu = () => document.querySelector('.dm-menu:has([data-menu-item])'); const item = (/** @type {string} */ name) => /** @type {any} */ (menu() && /** @type {any} */ (menu()).querySelector(`[data-menu-item="${name}"]`));
+    try {
+      consent.setAsker(async () => ({ allow: false, remember: false })); history.replaceState(null, '', location.pathname + location.search); D.require('ui/finger').set('touch'); await D.ensure(['plan', 'bearbeta']); const plan = D.require('data/plan');
+      const box = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]] });
+      const rows = [{ objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP 1', geometri: box(15.2, 59.27, 0.02, 0.01) }, { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', geometri: box(15.2, 59.27, 0.01, 0.01) }, { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: box(15.21, 59.27, 0.01, 0.01) }];
+      const ds = await datasets.create({ name: 'Fingrar på plankartan', kind: 'plan', columns: plan.DP_COLUMNS, rows: plan.toRows(rows.map((r, i) => Object.assign({}, r, { ordning: i })), plan.DP_COLUMNS) }); id = ds.id;
+      const hd = await datasets.ensureOpen(id); hd.meta.plan = Object.assign({}, hd.meta.plan, { slag: 'detaljplan', beteckning: 'DP 1', namn: 'Fingrar på plankartan', crs: 'EPSG:3006', status: 'samråd' }); await hd.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['plan', JSON.stringify(hd.meta.plan)]); await datasets.save(id);
+      const shell = await D.require('app').start(root); shell.store.set({ selectedId: id }); shell.activate('bearbeta'); const map = () => q('.dm-plan-view[data-plan-layers-drawn]'); await waitFor(() => map() && fingers.seen(map()), 30000, 'the plan map'); await wait(900);
+      const shut = async () => { if (innerWidth < 1100) for (const side of ['left', 'right']) { const b = q(`.dm-${side} .dm-sheet-close button`); if (b && fingers.seen(b)) { b.click(); await wait(300); } } }; await shut();
+      // The two areas lie beside each other: a place by its share of the plan's width, below the middle where no designation stands.
+      const at = (/** @type {number} */ k) => { const hold = map()._dmPlan; hold.map.updateSize(); hold.map.renderSync(); const px = hold.map.getPixelFromCoordinate(hold.toMap([15.2 + 0.02 * k, 59.273])); const r = map().querySelector('.ol-viewport').getBoundingClientRect(); return [r.left + px[0], r.top + px[1]]; }; const west = at(0.3); const picked = () => map().getAttribute('data-plan-picked') || '0';
+      await tap(west); await waitFor(() => picked() === '1', 5000, 'one area marked'); await wait(400); await shut();
+      let f = await fingers.hold(at(0.7)); assert.ok(!menu() && picked() === '1', 'nothing happens while it is held'); await f.up(); await waitFor(menu, 4000, 'the menu'); await wait(400); assert.equal(picked(), '1', 'the menu changes nothing');
+      for (const x of /** @type {any} */ (menu()).querySelectorAll('[data-menu-item]')) { const r = x.getBoundingClientRect(); assert.ok((r.height >= 43.5 || !(innerWidth < 760 || matchMedia('(any-pointer: coarse)').matches)) && r.left >= 0 && r.right <= innerWidth + 0.5, `${x.textContent}: ${Math.round(r.width)}×${Math.round(r.height)}`); }
+      assert.equal(item('add').textContent.trim(), t('plan.menu.add')); await fingers.press(item('add')); await waitFor(() => picked() === '2', 5000, 'added'); f = await fingers.hold(at(0.7)); await f.up(); await waitFor(menu, 4000, 'the menu again'); assert.equal(item('add').textContent.trim(), t('plan.menu.remove')); await fingers.press(item('none')); await waitFor(() => picked() === '0', 5000, 'all let go');
+
+      // A swipe that is slow, and two fingers held, open nothing.
+      f = await fingers.hold(at(0.3), 200); await f.to([west[0] + 40, west[1]]); await wait(500); await f.up(); assert.ok(!menu(), 'a drag'); f = await fingers.hold(at(0.4), 100); await f.second(at(0.6)); await wait(600); await f.up(); assert.ok(!menu() && picked() === '0', 'two fingers');
+
+      // Who marks many turns on Markera flera, in sight or in Fler alternativ, and then a tap is enough.
+      const many = () => q('[data-view-tool="selectMany"]'); const inMore = () => Array.from(root.querySelectorAll('dm-menu-button')).filter(fingers.seen).some((/** @type {any} */ b) => { const x = typeof b.items === 'function' ? b.items() : b.items; return Array.isArray(x) && x.some((y) => y && y.label === t('viewbar.selectMany')); });
+      assert.ok(many() && (fingers.seen(many()) || inMore()), 'Markera flera is within reach'); f = await fingers.hold(at(0.45)); await f.up(); await waitFor(menu, 4000, 'the menu once more'); assert.equal(item('many').getAttribute('aria-checked'), 'false'); await fingers.press(item('many')); await waitFor(() => map().hasAttribute('data-plan-many'), 3000, 'Markera flera on'); await wait(300);
+      await tap(at(0.25)); await waitFor(() => picked() === '1', 5000, 'one'); await wait(300); await tap(at(0.75)); await waitFor(() => picked() === '2', 5000, 'two with two taps');
+    } finally { back(); consent.setAsker(null); D.require('ui/finger').set(''); root.remove(); if (id) await datasets.remove(id).catch(() => {}); }
+  }, 120000);
 })();

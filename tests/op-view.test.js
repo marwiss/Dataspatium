@@ -742,7 +742,7 @@
     return 'ok';
   }, 60000);
 
-  test('op view: every legend category is shown and hidden by its eye and marks and unmarks its areas; a tap on an area marks it alone and again unmarks it; Markera flera and a long press add areas without a key; Avmarkera clears', async (assert) => {
+  test('op view: every legend category is shown and hidden by its eye and marks and unmarks its areas; a tap on an area marks it alone and again unmarks it; Markera flera and the menu of a finger held still add areas without a key; Avmarkera clears', async (assert) => {
     const ds = await deliveredPlan('ÖP markera');
     const opSymbols = D.require('viz/op-symbols');
     await withApp(async (shell) => {
@@ -809,7 +809,7 @@
         assert.deepEqual(picked(), ['o-2'], 'a tap takes one away');
         many.click();
         await waitFor(() => many.getAttribute('aria-pressed') === 'false', 3000, 'off');
-        // A long press adds an area without the switch; a move or a second finger cancels it; no menu of the browser on the map.
+        // A finger held still opens the map's menu, where the area is added (F879 a, G2); the mouse held still adds it as before. A move or a second finger cancels it; no menu of the browser on the map.
         const vp = pv.view.handle.map.getViewport();
         const at = [15.245, 59.275];
         // The map's size first: finger-sized buttons (a touch screen on the machine) wrap the view bar of this narrow map, and the
@@ -817,10 +817,17 @@
         pv.view.handle.map.updateSize();
         pv.view.handle.map.getView().setCenter(pv.view.handle.toMap(at));
         pv.view.handle.map.renderSync();
-        olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'touch' });
-        await wait(700);
-        olh.pointer(pv.view, 'pointerup', at, { pointerType: 'touch', buttons: 0 });
-        await waitFor(() => picked().includes('o-3'), 3000, 'the long press added');
+        // A lifted finger is heard where it was put down. The view stands still in the window meanwhile, as in the app: the page of tests is scrolled by Firefox when what lies above grows.
+        pv.where.host.style.position = 'fixed';
+        const place = () => { const px = pv.view.handle.map.getPixelFromCoordinate(pv.view.handle.toMap(at)); const r = vp.getBoundingClientRect(); return [r.left + px[0], r.top + px[1]]; }; let put = place();
+        const lift = (extra) => { vp.dispatchEvent(new PointerEvent('pointerup', Object.assign({ bubbles: true, cancelable: true, composed: true, clientX: put[0], clientY: put[1], pointerId: 7, isPrimary: true, button: 0, buttons: 0 }, extra))); };
+        const menuNow = () => /** @type {any} */ (document.querySelector('.dm-menu [data-menu-item]')) && document.querySelector('.dm-menu:has([data-menu-item])'); const item = (id) => /** @type {any} */ (menuNow().querySelector(`[data-menu-item="${id}"]`));
+        const held = async () => { put = place(); olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'touch' }); await wait(700); assert.deepEqual(picked(), before, 'nothing changes while it is held'); lift({ pointerType: 'touch' }); await waitFor(menuNow, 3000, 'the menu'); assert.ok(item('add'), `the area is under the finger: ${Array.from(menuNow().querySelectorAll('[data-menu-item]')).map((x) => x.getAttribute('data-menu-item'))}`); await wait(350); assert.deepEqual(picked(), before, 'nor by the menu itself'); };
+        let before = ['o-2']; await held(); assert.ok(item('add') && item('only') && item('zoom') && item('many') && item('none') && item('fit'), 'what the area and the map take'); assert.equal(item('add').textContent.trim(), t('plan.menu.add'));
+        item('add').click(); await waitFor(() => picked().includes('o-3'), 3000, 'added from the menu');
+        before = ['o-2', 'o-3']; await held(); assert.equal(item('add').textContent.trim(), t('plan.menu.remove')); item('add').click(); await waitFor(() => !picked().includes('o-3'), 3000, 'taken away from the menu');
+        put = place(); olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'mouse' }); await wait(700); lift({ pointerType: 'mouse' });
+        await waitFor(() => picked().includes('o-3'), 3000, 'the mouse held still adds as before'); assert.ok(!menuNow(), 'and opens no menu'); await wait(750);
         assert.deepEqual(picked(), ['o-2', 'o-3'], 'added to what was marked');
         olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'touch' });
         olh.pointer(pv.view, 'pointermove', [at[0] + 0.03, at[1]], { pointerType: 'touch' });
@@ -832,7 +839,7 @@
         await wait(700);
         olh.pointer(pv.view, 'pointerup', at, { pointerType: 'touch', buttons: 0 });
         olh.pointer(pv.view, 'pointerup', [15.205, 59.275], { pointerType: 'touch', pointerId: 8, buttons: 0 });
-        assert.deepEqual(picked(), ['o-2', 'o-3'], 'a pinch is no long press');
+        assert.deepEqual(picked(), ['o-2', 'o-3'], 'a pinch is no long press'); assert.ok(!menuNow(), 'nor a menu');
         const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
         vp.dispatchEvent(menu);
         assert.ok(menu.defaultPrevented, 'no context menu over the map');
