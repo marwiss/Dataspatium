@@ -925,7 +925,7 @@
     'presets.done': 'The dataset {name} has been imported.',
     'viz.new': 'New chart',
     'viz.new.title': 'New chart',
-    'viz.kind.vega': 'Chart builder (Vega-Lite)',
+    'viz.kind.vega': 'Bars, lines and other common charts',
     'viz.kind.vega.help': 'Choose type, columns and settings. Saved as a shareable specification that can be recreated on the same dataset.',
     'viz.gallery.open': 'Open',
     'viz.name': 'Chart name',

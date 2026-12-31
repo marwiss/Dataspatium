@@ -925,7 +925,7 @@
     'presets.done': 'Datamängden {name} är importerad.',
     'viz.new': 'Nytt diagram',
     'viz.new.title': 'Nytt diagram',
-    'viz.kind.vega': 'Diagrambyggare (Vega-Lite)',
+    'viz.kind.vega': 'Staplar, linjer och andra vanliga diagram',
     'viz.kind.vega.help': 'Välj typ, kolumner och inställningar. Sparas som en delbar specifikation som kan återskapas på samma datamängd.',
     'viz.gallery.open': 'Öppna',
     'viz.name': 'Diagrammets namn',

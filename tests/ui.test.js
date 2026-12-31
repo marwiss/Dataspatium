@@ -481,7 +481,7 @@
       /** @type {HTMLElement} */ (root.querySelector('.dm-center dm-tabs [role="tab"]')).click();
       await waitFor(() => root.querySelector('dm-code') && root.querySelector('.dm-console'), 5000, 'R console in Analysera');
       shell.activate('visualisera');
-      await waitFor(() => root.querySelector('dm-empty-state, .dm-gallery'), 5000, 'visualisera gallery');
+      await waitFor(() => root.querySelector('dm-empty-state, .dm-gallery, [data-viz-suggested]'), 5000, 'visualisera gallery');
       assert.ok(root.querySelector('.dm-log li'), 'log has entries');
       return 'ok';
     } finally {

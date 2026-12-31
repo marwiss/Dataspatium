@@ -894,7 +894,7 @@
     'presets.done': 'Der Datensatz {name} wurde importiert.',
     'viz.new': 'Neues Diagramm',
     'viz.new.title': 'Neues Diagramm',
-    'viz.kind.vega': 'Diagramm-Editor (Vega-Lite)',
+    'viz.kind.vega': 'Balken, Linien und andere gängige Diagramme',
     'viz.kind.vega.help': 'Typ, Spalten und Einstellungen wählen. Gespeichert wird eine teilbare Spezifikation, die sich auf demselben Datensatz wiederherstellen lässt.',
     'viz.gallery.open': 'Öffnen',
     'viz.name': 'Name des Diagramms',

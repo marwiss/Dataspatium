@@ -11,7 +11,7 @@
     const { h, t, i18n, replace } = base;
 
     /**
-     * @param {{charts: any[], onOpen: Function, onExport: Function, onDelete: Function, first?: () => any, action?: () => any, chosen?: () => any}} options first the button of an empty gallery, action the head's, chosen the dataset that is chosen
+     * @param {{charts: any[], onOpen: Function, onExport: Function, onDelete: Function, first?: (after?: boolean) => any, action?: () => any, chosen?: () => any, suggestions?: (ds: any) => Promise<HTMLElement[]|null>}} options first the button of an empty gallery (after: it stands after suggestions), action the head's, chosen the dataset that is chosen, suggestions the charts that fit it
      */
     function create(options) {
       let columns = 2; let live = false;
@@ -59,17 +59,21 @@
       }
 
       function render_() {
-        destroy(); saying = '';
+        destroy(); saying = ''; turn++;
         badge.textContent = String(options.charts.length); act();
         liveBtn.setAttribute('pressed', String(live));
         if (options.charts.length) replace(body, h('div', { class: 'dm-gallery', style: { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } }, options.charts.map(card))); else empty();
       }
       /** An empty gallery asks for a dataset only when none is chosen (P-3152). */
       const emptyText = () => { const ds = options.chosen ? options.chosen() : null; return ds ? t('viz.gallery.empty.chosen', { name: ds.name }) : t('viz.gallery.empty'); };
-      let saying = '';
-      function empty() { saying = emptyText(); replace(body, h('dm-empty-state', { icon: 'chart-column', heading: t('viz.gallery'), text: saying }, options.first ? options.first() : null)); }
+      let saying = ''; let turn = 0; let of = /** @type {any} */ (null);
+      function empty() { saying = emptyText(); replace(body, h('dm-empty-state', { icon: 'chart-column', heading: t('viz.gallery'), text: saying }, options.first ? options.first() : null));
+        // The charts that fit the chosen dataset stand here at once, so that one is a press away (F868 a, X1).
+        const mine = ++turn; const ds = options.chosen ? options.chosen() : null; of = ds && ds.id; if (!ds || !options.suggestions) return;
+        options.suggestions(ds).then((found) => { if (found && mine === turn) replace(body, h('div', { class: 'dm-stack', 'data-viz-suggested': '' }, h('p', { class: 'dm-help', text: saying }), ...found, h('h4', { text: t('viz.suggest.own') }), h('div', {}, options.first ? options.first(true) : null))); }).catch((err) => D.log('gallery', err));
+      }
       /** What follows the chosen dataset: the head's one main action (`options.action`), or none, and the words of an empty gallery. */
-      function act() { replace(actions, options.action ? options.action() : null); if (saying && !options.charts.length && emptyText() !== saying) empty(); }
+      function act() { replace(actions, options.action ? options.action() : null); const ds = options.chosen ? options.chosen() : null; if (saying && !options.charts.length && (emptyText() !== saying || (ds && ds.id) !== of)) empty(); }
       /** The inspector's one part: how many cards stand beside each other. @returns {Array<{id: string, content: any}>} */
       function inspector() {
         const cols = /** @type {any} */ (h('dm-select', { label: t('viz.gallery.columns'), 'data-gallery-columns': '' }));

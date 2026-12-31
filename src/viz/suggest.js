@@ -106,17 +106,25 @@
       if (value && !series) out.push({ key: 'viz.suggest.histogram', params: { value: value.name }, chart: vegaChart(ds, `${ds.name}: ${value.name}`, 'histogram', columns, (state) => { state.x = builder.channel(value, { bin: true }); }) });
       return out;
     }
+    /**
+     * Whether bars have anything to show: a table always stands there in a model or a graph, also when nothing is written in it (X1).
+     * @param {any} handle @param {{by?: string, value?: string, table?: string}} of without a value the rows are counted @returns {Promise<boolean>}
+     */
+    async function drawable(handle, { by, value, table = 'data' }) {
+      const r = await handle.engine.exec(`select 1 from ${q(table)}${value ? ` where ${q(by)} is not null and ${q(value)} <> 0` : ''} limit 1`);
+      return !!(r[0] && r[0].values.length);
+    }
     /** What fits the kinds that are more than a table. */
-    async function forKind(ds, columns) {
+    async function forKind(ds, handle, columns) {
       const col = (name) => named(columns, name);
       const out = [];
       switch (kinds.of(ds)) {
         case kinds.PROFILES.document:
-          out.push({ key: 'viz.suggest.documents', params: {}, chart: bars(ds, `${ds.name}: ${t('document.characters')}`, columns, col('dokument'), col('tecken')) });
+          if (await drawable(handle, { by: 'dokument', value: 'tecken' })) out.push({ key: 'viz.suggest.documents', params: {}, chart: bars(ds, `${ds.name}: ${t('document.characters')}`, columns, col('dokument'), col('tecken')) });
           break;
         case kinds.PROFILES.images:
           if (maps() && await facets.has(ds.id, 'spatial')) out.push({ key: 'viz.suggest.map', params: {}, chart: await ownChart(ds, 'map') });
-          out.push({ key: 'viz.suggest.cameras', params: {}, chart: bars(ds, `${ds.name}: ${t('gallery.camera')}`, columns, col('kamera'), null) });
+          if (await drawable(handle, {})) out.push({ key: 'viz.suggest.cameras', params: {}, chart: bars(ds, `${ds.name}: ${t('gallery.camera')}`, columns, col('kamera'), null) });
           break;
         case kinds.PROFILES.plan:
           if (maps()) out.push({ key: 'viz.suggest.map', params: {}, chart: await ownChart(ds, 'map') });
@@ -129,19 +137,19 @@
         case kinds.PROFILES.ifcx: {
           out.push({ key: 'viz.suggest.graph', params: {}, chart: await ownChart(ds, 'graph') });
           const edges = await D.require('viz/data').columnsOf(ds.id, '_edges');
-          out.push({ key: 'viz.suggest.edges', params: {}, chart: bars(ds, `${ds.name}: ${t('viz.table._edges')}`, edges, named(edges, 'typ'), null, '_edges') });
+          if (await drawable(handle, { table: '_edges' })) out.push({ key: 'viz.suggest.edges', params: {}, chart: bars(ds, `${ds.name}: ${t('viz.table._edges')}`, edges, named(edges, 'typ'), null, '_edges') });
           break;
         }
         case kinds.PROFILES.model:
           if (kinds.isDxf(ds)) {
-            out.push({ key: 'viz.suggest.layers', params: {}, chart: bars(ds, `${ds.name}: ${t('model.col.lager')}`, columns, col('lager'), null) });
+            if (await drawable(handle, {})) out.push({ key: 'viz.suggest.layers', params: {}, chart: bars(ds, `${ds.name}: ${t('model.col.lager')}`, columns, col('lager'), null) });
             break;
           }
           if (kinds.shown(ds)) out.push({ key: 'viz.suggest.model', params: {}, chart: await ownChart(ds, 'model') });
-          out.push({ key: 'viz.suggest.types', params: {}, chart: bars(ds, `${ds.name}: ${t('model.col.typ')}`, columns, col('typ'), null) });
+          if (await drawable(handle, {})) out.push({ key: 'viz.suggest.types', params: {}, chart: bars(ds, `${ds.name}: ${t('model.col.typ')}`, columns, col('typ'), null) });
           {
             const amounts = await D.require('viz/data').columnsOf(ds.id, '_quantities');
-            if (named(amounts, 'varde')) out.push({ key: 'viz.suggest.quantities', params: {}, chart: bars(ds, `${ds.name}: ${t('viz.table._quantities')}`, amounts, named(amounts, 'namn'), named(amounts, 'varde'), '_quantities') });
+            if (named(amounts, 'varde') && await drawable(handle, { by: 'namn', value: 'varde', table: '_quantities' })) out.push({ key: 'viz.suggest.quantities', params: {}, chart: bars(ds, `${ds.name}: ${t('viz.table._quantities')}`, amounts, named(amounts, 'namn'), named(amounts, 'varde'), '_quantities') });
           }
           break;
         default: break;
@@ -155,7 +163,7 @@
     async function forDataset(ds) {
       const handle = await datasets.ensureOpen(ds.id);
       const columns = await datasets.columns(ds.id);
-      return kinds.isCollection(ds) ? forKind(ds, columns) : forTable(ds, handle, columns);
+      return kinds.isCollection(ds) ? forKind(ds, handle, columns) : forTable(ds, handle, columns);
     }
     /**
      * The picture of a suggestion as SVG text, or null for what takes too long to draw just to choose it.
