@@ -5475,6 +5475,7 @@
     'energy.part.innerdoor': 'Türen gegen unbeheizte Räume',
     'country.DE.states': 'Deutschland: Die Bauordnung ist Landesrecht, wählen Sie deshalb das Bundesland. In der App sind die Bauordnungen für {states}; für die anderen Länder wird nichts gegen die Bauordnung geprüft. Planungsrecht, Energie und Arbeitsstätten sind Bundesrecht. Koordinaten werden in UTM 32 oder 33 angegeben und die Höhe getrennt davon in DHHN2016.',
     'approve.from.code': 'Der laufende {language}-Code möchte Folgendes tun:',
+    'approve.from.code.after': 'Der laufende {language}-Code möchte Folgendes tun. Eine KI hat vorher in derselben Sitzung Code ausgeführt, es kann also von dort kommen:',
     'approve.flow': 'Ein Schritt des laufenden Ablaufs möchte Folgendes tun:',
     'approve.steps': '{n} Schritte werden zusammen freigegeben:',
     'approve.steps.one': '1 Schritt wird freigegeben:',

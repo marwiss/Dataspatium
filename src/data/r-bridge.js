@@ -37,7 +37,7 @@
         /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
         /** Only what an AI's run named is mirrored; the next run of a person's brings the rest (data/code-origin). */ this.narrow = false;
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
-        /** An AI's code has run in this session: what it left behind, a task or a changed function, may act in the person's next run, so that files are tried as an AI's until the engine starts anew. */ this.aiRan = false; /** The steps of recipes run, by which data/commands sees that an AI's command ran one. */ this.steps = 0;
+        /** An AI's code has run in this session: what it left behind, a task or a changed function, may act in the person's next run, so that files are tried and commands are answered as an AI's until the engine starts anew. It lives here alone: the code can neither read nor change it. */ this.aiRan = false; /** The steps of recipes run, by which data/commands sees that an AI's command ran one. */ this.steps = 0;
         /**
          * Images of the current run, one array per device page. webR's canvas device sends one
          * incremental ImageBitmap (transparent except for the newly drawn marks) per drawing batch and a
@@ -46,7 +46,7 @@
          */
         this.pages = [[]];
         this.plotSeq = 0;
-        /** The way to the app's commands of the code that runs, when it has one (data/code-commands). @type {any} */ this.calls = null;
+        /** The way to the app's commands of the code that runs, when it has one (data/code-commands). @type {any} */ this.calls = null; /** What it has to tell the person of the run. @type {(() => any[])|null} */ this.told = null;
         /** The session that has jsonlite, which carries the answers. @type {any} */ this.jsonlite = null;
         /** The session whose code has mentioned a command: its later runs may ask for one through a function. @type {any} */ this.asking = null;
         this.listeners = new Set();
@@ -235,7 +235,7 @@
         this.pages = [[]]; this.lostPicture = false;
         const entries = [{ kind: 'input', text: code }];
         const installed = [];
-        this.interrupted = false; this.ai = !!options.ai; if (this.ai) this.aiRan = true; this.refused = [];
+        this.interrupted = false; this.ai = !!options.ai; if (this.ai) this.aiRan = true; this.refused = []; this.told = null;
         const made = /** @type {any[]} */ ([]);
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
@@ -274,7 +274,8 @@
           await this.collectPages(entries);
           for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
           for (const name of this.refused) entries.push({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' });
-          if (!options.ai && this.refused.length) entries.push({ kind: 'stderr', text: D.t('code.session.ai', { language: 'R' }) + '\n' });
+          if (!options.ai && this.refused.length) entries.push(codeCommands.restarts('r'));
+          if (this.told) entries.push(...this.told());
         } finally { this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
         return { entries, ms: performance.now() - t0 };
       }
@@ -288,8 +289,8 @@
       async inTurn(code, options, made) {
         const engine = this.engine; const out = /** @type {any[]} */ ([]); let line = '';
         if (this.jsonlite !== engine) { await engine.installPackages(['jsonlite']); this.jsonlite = engine; }
-        const calls = codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, language: 'r', around: (run, writes) => this.lend(run, writes, made) });
-        this.calls = calls;
+        const calls = codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, after: () => this.aiRan, language: 'r', around: (run, writes) => this.lend(run, writes, made) });
+        this.calls = calls; this.told = calls.told;
         const capture = async (r) => (await engine.capture(r, { captureConditions: false })).output;
         try {
           out.push(...await capture(`.dm_start(${JSON.stringify(code)})`));
@@ -363,13 +364,13 @@
        * A code step in a recipe: run `function(df) {...}` on the dataset bytes (a SQLite file) and return the resulting
        * file. Used by data/code-steps; an R error is thrown with its message. `ask: false`: a recipe replayed by a flow at start,
        * which asks for nothing (see ensureRemote()).
-       * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean}} [options]
+       * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean, ai?: boolean}} [options] ai: an AI's step, after which the session counts as one it has run code in
        * @returns {Promise<{bytes: ArrayBuffer, log: string[], read: string[]}>}
        */
       async runStep(code, bytes, options = {}) {
         await this.start();
         if (this.state === 'busy') throw new Error(D.t('r.err.busy'));
-        this.setState('busy'); this.steps++;
+        this.setState('busy'); this.steps++; if (options.ai) this.aiRan = true;
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
           await this.engine.mkdir('/data/step');

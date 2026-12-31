@@ -3448,6 +3448,7 @@
     'commands.do.find_scan_areas': 'Hitta ytor på kartan till {name}, som förslag',
     'commands.do.read_provisions': 'Läs bestämmelser ur {name}, som förslag',
     'approve.from.code': 'Koden i {language} som körs vill göra det här:',
+    'approve.from.code.after': 'Koden i {language} som körs vill göra det här. En AI har kört kod i samma session tidigare, så det kan komma därifrån:',
     'approve.flow': 'Ett steg i flödet som körs vill göra det här:',
     'approve.steps': '{n} steg godkänns tillsammans:',
     'approve.steps.one': '1 steg godkänns:',
