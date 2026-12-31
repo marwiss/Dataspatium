@@ -63,7 +63,7 @@
         // The files' choice stands only under a dataset that goes along.
         const files = filesChoice(d);
         const follow = () => { if (files) files.hidden = !sw.checked; };
-        sw.addEventListener('change', () => { if (sw.checked) chosen.add(d.id); else chosen.delete(d.id); follow(); });
+        sw.addEventListener('change', () => { if (sw.checked) chosen.add(d.id); else chosen.delete(d.id); follow(); told(); });
         follow(); follows.push(follow);
         return h('div', { class: 'dm-stack-xs' }, sw, files);
       };
@@ -73,6 +73,7 @@
         for (const d of list) { if (on) chosen.add(d.id); else chosen.delete(d.id); }
         for (const el of switches) /** @type {any} */ (el.querySelector('dm-switch')).checked = on;
         for (const follow of follows) follow();
+        told();
       };
       const allRow = list.length > 3 ? h('div', { class: 'dm-row-wrap', 'data-bundle-all': '' },
         ui.button({ title: t('tip.package.all'), label: t('api.picker.all'), size: 'sm', variant: 'ghost', onClick: () => chooseAll(true) }), ui.button({ title: t('tip.package.none'), label: t('api.picker.none'), size: 'sm', variant: 'ghost', onClick: () => chooseAll(false) })) : null;
@@ -83,9 +84,19 @@
       const incSwitches = Object.keys(inc).map((k) => {
         const sw = /** @type {any} */ (h('dm-switch', { label: t('bundle.include.' + k) }));
         sw.checked = true;
-        sw.addEventListener('change', () => { inc[k] = sw.checked; });
+        sw.addEventListener('change', () => { inc[k] = sw.checked; told(); });
         return sw;
       });
+      // What goes along is said: how many of the datasets, and how many charts, templates, scripts and lists, by name when opened.
+      const going = h('h4', { 'data-bundle-going': '' }); const also = h('summary'); const names = h('p', { class: 'dm-help dm-own-name', 'data-bundle-also-names': '' }); let turn = 0;
+      const told = async () => {
+        const now = ++turn;
+        going.textContent = t('bundle.datasets.going', { n: list.filter((d) => chosen.has(d.id)).length, of: list.length });
+        const found = await services.workspace.bundleExtras(Array.from(chosen), inc).catch((/** @type {any} */ err) => { D.log('bundle', err); return null; });
+        if (now !== turn) return;
+        also.textContent = t('bundle.also', { n: found ? found.length : '?' }); names.textContent = (found || []).map((/** @type {any} */ x) => x.name).join(', ');
+      };
+      await told();
       const dpSwitch = /** @type {any} */ (h('dm-switch', { label: t('bundle.datapackage'), 'data-bundle-datapackage': '' }));
       // The selection, if the user has one in a dataset on the list: send all of it or only that.
       const selected = D.require('data/selection').get();
@@ -93,9 +104,9 @@
       const unapproved = list.some((d) => d.kind === 'model') ? await D.ensure(['model'], () => D.require('ui/share/unapproved-note').all(ctx, list, null)) : null;
       const body = h('div', { class: 'dm-stack' },
         h('p', { class: 'dm-help', text: t('bundle.help') }), unapproved, name, message, authorIn,
-        h('h4', { text: t('shell.datasets') }), onlySwitch, allRow, list.length ? h('div', { class: 'dm-stack-sm' }, switches) : h('p', { class: 'dm-help', text: t('datasets.empty') }),
+        going, onlySwitch, allRow, list.length ? h('div', { class: 'dm-stack-sm' }, switches) : h('p', { class: 'dm-help', text: t('datasets.empty') }),
         trash.length ? h('details', { class: 'dm-more', 'data-bundle-trash': '' }, h('summary', { text: t('bundle.trash', { n: trash.length }) }), h('p', { class: 'dm-help', text: t('bundle.trash.help') }), h('div', { class: 'dm-stack-sm' }, trashSwitches)) : null,
-        h('h4', { text: t('bundle.include') }), h('div', { class: 'dm-row-wrap' }, incSwitches),
+        h('details', { class: 'dm-more', 'data-bundle-also': '' }, also, h('div', { class: 'dm-row-wrap' }, incSwitches), names),
         // The tables also as a Frictionless data package (CSV and schema) for programs without the app (io/datapackage).
         h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), dpSwitch, h('p', { class: 'dm-help dm-xs', text: t('bundle.datapackage.help') })));
       const ok = await ui.dialog.open({ title: t('bundle.title'), help: 'dela', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size || Object.values(inc).some(Boolean)) return true; ui.toast.show(t('bundle.nothing'), { kind: 'warn' }); return false; } }] });

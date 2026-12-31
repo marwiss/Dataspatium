@@ -497,7 +497,7 @@
     assert.ok(J.facts.charts.length === 2 && J.facts.boards.length === 1 && J.facts.books.length === 1 && J.facts.lists.length === 1 && J.facts.documents.length === 1, JSON.stringify([J.facts.charts, J.facts.boards, J.facts.books.length, J.facts.lists, J.facts.documents.length]));
     await mode('dela');
     J.files.length = 0;
-    await press(t('bundle.create'));
+    await press(t('bundle.whole'));
     await fill(t('bundle.name'), 'Resans paket', dialog);
     await primary();
     // The review asks only when something calls for it.
