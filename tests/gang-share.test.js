@@ -36,7 +36,7 @@
   });
   step('Sparade listor, Sparade skript och mönster', async (assert, g) => {
     await made(); const idb = D.require('platform/storage/idb'); await D.require('data/lists').save({ name: 'Gångens lista', datasetId: table.id, kind: 'search', text: 'Al' }); await idb.putScript({ id: 'gang-skript', name: 'Gångens skript', language: 'r', code: 'summary(1)', updatedAt: new Date().toISOString() });
-    const on = await bundle(assert, g, async () => {}); const off = await bundle(assert, g, async () => { await g.press('Sparade listor'); await g.press('Sparade skript och mönster'); });
+    const on = await bundle(assert, g, async () => {}); const off = await bundle(assert, g, async () => { if (!g.names().includes('Sparade listor')) await g.press(/^Diagram, mallar, skript och listor/, { inside: 'dialog[open]' }); await g.press('Sparade listor'); await g.press('Sparade skript och mönster'); });
     const m = (x) => { const k = Object.keys(x.files).find((y) => /manifest|bundle|workspace/.test(y)); return k ? new TextDecoder().decode(x.files[k]).slice(0, 700) : ''; }; const has = (/** @type {any} */ o, /** @type {string} */ dir) => Object.keys(o.files).filter((k) => k.startsWith(dir + '/')).length; g.say(m(on)); assert.ok(has(on, 'lists') >= 1 && has(on, 'scripts') >= 1 && !has(off, 'lists') && !has(off, 'scripts'), `on ${Object.keys(on.files).join(', ')} || off ${Object.keys(off.files).join(', ')}`); return `on: ${Object.keys(on.files).join(', ')} || off: ${Object.keys(off.files).join(', ')}`;
   });
   step('Spara fil (delningsmenyn)', async (assert, g) => {
