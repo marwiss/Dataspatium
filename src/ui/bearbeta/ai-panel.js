@@ -248,7 +248,7 @@
           // The scan for text that looks like instructions to an AI, when one of this version is kept; a question runs it otherwise.
           s.injection = meta && meta.kind === 'model' ? await injection.latest(options.datasetId, meta).catch(() => null) : null;
           s.idsTitles = Object.fromEntries((await idsPresets.list().catch(() => [])).map((x) => [x.file, x.title]));
-          s.providers = list;
+          s.providers = list; s.loaded = true;
           await keys.refresh();
           server.know().then(() => { if (server.state.offered && !gone) render(); });
         }
@@ -1308,18 +1308,20 @@
           // Beside the choice of provider: beside the heading it broke the heading over four lines in a narrow inspector.
           const manageBtn = basic.button({ label: t('ai.providers.manage'), icon: 'settings', size: 'sm', title: t('ai.providers.manage.hint'), 'data-ai-providers': '', onClick: () => manage(ctx).then(() => load().then(render)) });
           const p = provider();
+          // Without an AI there is nothing to send to: the choice of one stands in the place of the empty field, which stays where something is written in it (C1).
+          const none = !!s.loaded && !s.providers.length; const empty = none && !s.question.trim() && !(s.attachments || []).length;
           replace(el,
             h('strong', { text: t(building() ? 'ai.title.build' : checking() ? 'ai.title.check' : changing() ? 'ai.title.change' : 'ai.title') }),
             // A question from the AI comes first, marked, while the run waits for the answer (B-83).
             s.questionBox ? questionView() : null,
-            h('p', { class: 'dm-help dm-xs', text: t(building() ? 'ai.hint.build' : checking() ? 'ai.hint.check' : changing() ? 'ai.hint.change' : 'ai.hint') }),
-            s.providers.length ? h('div', { class: 'dm-row-wrap' }, sel, model, pol, mode, manageBtn) : h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', 'data-ai-none': '', text: t('ai.providers.none') }), h('div', { class: 'dm-row' }, manageBtn)),
+            empty ? null : h('p', { class: 'dm-help dm-xs', text: t(building() ? 'ai.hint.build' : checking() ? 'ai.hint.check' : changing() ? 'ai.hint.change' : 'ai.hint') }),
+            s.providers.length ? h('div', { class: 'dm-row-wrap' }, sel, model, pol, mode, manageBtn) : none ? aiProviders.choose(() => load().then(render)) : null,
             aiProviders.keyNotice(p, keys.state, () => keys.refresh().then(render)),
             injectionNotice(),
-            building() ? formView() : null,
-            q,
-            withPictures() ? attachRow() : null,
-            h('div', { class: 'dm-row-wrap' },
+            building() && !empty ? formView() : null,
+            empty ? null : q,
+            withPictures() && !empty ? attachRow() : null,
+            empty ? null : h('div', { class: 'dm-row-wrap' },
               run.button({ label: t(building() ? 'ai.build.run' : checking() ? 'ai.check.run' : changing() ? 'ai.propose' : 'ai.ask'), icon: 'cpu', variant: 'primary', size: 'sm', loading: s.busy, disabled: !s.providers.length, title: t('ai.run.hint'), 'data-ai-ask': '', onClick: askNow, focusQuestion: () => aiRun.reveal(el) }),
               s.busy ? basic.button({ label: t('common.cancel'), size: 'sm', title: t('ai.run.cancel.hint'), 'data-ai-cancel': '', onClick: cancel }) : null,
               s.elements.length && !s.busy ? basic.button({ title: t('tip.ai.mark'), label: t('ai.mark', { n: i18n.formatNumber(s.elements.length) }), icon: 'list-checks', size: 'sm', 'data-ai-mark': '', onClick: mark }) : null),

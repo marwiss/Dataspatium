@@ -94,6 +94,15 @@
       return sel;
     }
 
+    /**
+     * What a panel shows while no AI is added: the two kinds to choose between, each opening the form filled in for it (C1).
+     * @param {(saved: any) => void} onDone after the form, with the saved provider or null
+     */
+    function choose(onDone) {
+      const way = (/** @type {string} */ id, /** @type {string} */ preset, /** @type {string} */ icon) => basic.button({ label: t('ai.choose.' + id), title: t('ai.choose.' + id + '.tip'), icon, 'data-ai-choose': id, onClick: () => ways.edit(null, preset).then(onDone) });
+      return h('div', { class: 'dm-stack-sm', 'data-ai-none': '' }, h('p', { text: t('ai.choose') }), h('div', { class: 'dm-row-wrap' }, way('here', 'ollama', 'cpu'), way('net', 'anthropic', 'globe')));
+    }
+
     /** The dialog that lists the providers with where their keys are, and adds, changes or removes one. */
     async function manage(_ctx) {
       for (;;) {
@@ -126,17 +135,18 @@
 
     /**
      * One provider's form: a preset to start from, then kind, name, address, model and key. The key is never shown again; the form
-     * says where it is kept and can try it. @param {any} existing @returns {Promise<any>} the saved provider, or null
+     * says where it is kept and can try it. @param {any} existing @param {string} [from] the preset a new one starts from @returns {Promise<any>} the saved provider, or null
      */
-    async function edit(existing) {
-      const values = Object.assign({ kind: 'anthropic', name: '', baseUrl: providers.KINDS.anthropic.baseUrl, model: providers.KINDS.anthropic.model, models: undefined }, existing || {});
+    async function edit(existing, from = '') {
+      const start = providers.PRESETS.find((p) => p.id === from);
+      const values = Object.assign({ kind: 'anthropic', name: '', baseUrl: providers.KINDS.anthropic.baseUrl, model: providers.KINDS.anthropic.model, models: undefined }, start ? { kind: start.kind, name: t(start.nameKey), baseUrl: start.baseUrl, model: start.model } : {}, existing || {});
       let error = '';
       let keep = existing && (await providers.keyState(existing)) === 'saved' ? 'saved' : 'session';
       for (;;) {
         const state = existing ? await providers.keyState(existing) : 'missing';
         const preset = /** @type {any} */ (h('dm-select', { label: t('ai.preset') }));
         preset.options = [{ value: '', label: t('ai.preset.own') }].concat(providers.PRESETS.map((p) => ({ value: p.id, label: t(p.nameKey) })));
-        preset.value = '';
+        preset.value = start ? start.id : '';
         const kind = /** @type {any} */ (h('dm-select', { label: t('ai.kind') }));
         kind.options = Object.keys(providers.KINDS).map((k) => ({ value: k, label: t(providers.KINDS[k].labelKey) }));
         kind.value = values.kind;
@@ -242,6 +252,7 @@
       providers.setKey(saved.id, typed);
       return t('ai.key.done.session', { name: saved.name });
     }
-    return { manage, edit, keyBadge, keyNotice, keyWatch, modelSelect, unlock, OTHER };
+    const ways = { manage, choose, edit, keyBadge, keyNotice, keyWatch, modelSelect, unlock, OTHER };
+    return ways;
   });
 })();
