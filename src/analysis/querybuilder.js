@@ -12,7 +12,7 @@
  *   columns: [{ source: 0, column, agg: null|'count'|'count_distinct'|'sum'|'avg'|'min'|'max', alias }],
  *   where: { op: 'and'|'or', items: [{ source, column, cmp, value } | { op, items }] },
  *   orderBy: [{ alias, dir: 'asc'|'desc' }],
- *   limit: 1000
+ *   limit: 1000, limitOwn: true when the person wrote it
  * }
  * source 0 is the primary dataset (`data`), source n the n-th join.
  */
@@ -320,10 +320,17 @@
       }
       return out;
     }
-    /** The result as a new dataset. */
+    /** The question without the limit on what is shown, which cuts what is kept only when the person wrote it. @param {any} spec */
+    const whole = (spec) => (spec.limitOwn || (spec.limit && Number(spec.limit) !== DEFAULT_LIMIT) ? spec : Object.assign({}, spec, { limit: 0 }));
+    /** How many rows the question keeps as a dataset. @param {any} spec @returns {Promise<number>} */
+    async function count(spec) {
+      const { sql } = compile(await prepare(whole(spec)), await metasFor(spec));
+      return Number(((await query.select(spec.from.datasetId, `select count(*) from (${sql})`, { limit: 1 })).values[0] || [0])[0]);
+    }
+    /** The result as a new dataset: every row, or as many as the person asked for. */
     async function toDataset(spec, name) {
       const metas = await metasFor(spec);
-      const { sql } = compile(await prepare(spec), metas);
+      const { sql } = compile(await prepare(whole(spec)), metas);
       return query.createDataset(spec.from.datasetId, sql, { name, source: { kind: 'derived', op: 'query', sql, spec } });
     }
     /** The comparisons' names in the texts (fraga.cmp.*). @type {Record<string, string>} */
@@ -357,6 +364,6 @@
     /** An empty spec for a dataset. */
     function empty(datasetId) { return { from: { datasetId }, joins: [], columns: [], where: { op: 'and', items: [] }, orderBy: [], limit: DEFAULT_LIMIT }; }
 
-    return { unmatched, AGGS, CMP, CMP_KEYS, valuesFor, valueError, holds, DEFAULT_LIMIT, MAX_STEPS, ISSUE_STATES, issueRows, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
+    return { count, unmatched, AGGS, CMP, CMP_KEYS, valuesFor, valueError, holds, DEFAULT_LIMIT, MAX_STEPS, ISSUE_STATES, issueRows, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
   });
 })();
