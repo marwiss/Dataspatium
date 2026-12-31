@@ -90,7 +90,8 @@
           apply: (/** @type {number} */ v) => {
             const offset = g.offset(v);
             if (offset < o.x0 - 1e-6 || offset + o.width > o.x1 + 1e-6) return t('model.edit.gap.far');
-            if (Math.abs(v - g.gap) >= 1e-6) kit.add('move_opening', { id: one.id, wall_id: o.wall, offset, sill: null }, shapes.stateOf(read.facts, kit.ops()));
+            // One that another program drew goes along its wall by edit_element alone (core 1.173.0).
+            if (Math.abs(v - g.gap) >= 1e-6) kit.add(o.drawn ? 'edit_element' : 'move_opening', o.drawn ? { id: one.id, offset } : { id: one.id, wall_id: o.wall, offset, sill: null }, shapes.stateOf(read.facts, kit.ops()));
             return '';
           } }));
       }
