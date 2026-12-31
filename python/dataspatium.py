@@ -5340,6 +5340,16 @@ def _ifc_topology_storey(key_json, storey):
 PARAMETERS_MAX = 200
 
 
+def _own_size(cs, e, out):
+    """The core's measures of an element, those of a door or a window that is smaller than its hole as its own OverallWidth and OverallHeight: edit_element
+    takes them so (core 1.173.0), while the core's parameters tell the hole's."""
+    for key, name in (("width", "OverallWidth"), ("height", "OverallHeight")):
+        own = getattr(e, name, None)
+        if own and out.get("kind") == "opening" and isinstance(out.get(key), (int, float)) and abs(float(own) * cs.scale - out[key]) > 1e-4:
+            out[key] = round(float(own) * cs.scale, 6)
+    return out
+
+
 def _ifc_parameters_file(in_file, ids_json, out_file, options_json=None):
     """The measures edit_element reads of elements (_ChangeSet.parameters), for the read tool get_parameters: ids_json is a JSON list of
     STEP ids or GlobalIds, at most PARAMETERS_MAX; an id the model lacks gives {"id", "error"}. The original IFC is read from the SQLite
@@ -5351,7 +5361,7 @@ def _ifc_parameters_file(in_file, ids_json, out_file, options_json=None):
             try:
                 e = cs.entity(ref)
                 place = _read_place(model, e)
-                out.append(dict(cs.parameters(e), **({"place": place} if place is not None else {})))
+                out.append(dict(_own_size(cs, e, cs.parameters(e)), **({"place": place} if place is not None else {})))
             except ModelOpsError as exc:
                 out.append({"id": ref, "error": str(exc)})
         text = json.dumps(out, ensure_ascii=False, default=str)
@@ -5676,7 +5686,7 @@ def _ifc_edit_file(in_file, ref, out_file, options_json=None):
     with _ifc_reading(in_file, os.path.join(os.path.dirname(out_file), "edit-in.ifc"), options_json) as model:
         cs = _ChangeSet(model)
         e = cs.entity(ref)
-        parameters = cs.parameters(e)
+        parameters = _own_size(cs, e, cs.parameters(e))
         classes = {"wall": ("IfcWallType",), "slab": ("IfcSlabType",)}.get(parameters.get("kind"), ())
         types = sorted(({"id": t.id(), "guid": t.GlobalId, "name": _ifc_text(t.Name)} for c in classes for t in model.by_type(c)),
                        key=lambda x: (str(x["name"] or ""), x["id"]))

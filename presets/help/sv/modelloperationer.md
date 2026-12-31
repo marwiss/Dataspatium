@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.140.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.141.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -26,7 +26,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`remove_classification`](#removeclassification) | Tar bort en klass i ett namngivet klassifikationssystem från element eller typer. | ändrar | – |
 | [`assign`](#assign) | Flyttar element till en våning, ger dem ett material eller båda. | ändrar | – |
 | [`set_material`](#setmaterial) | Ger ett material i modellen dess kategori, dess densitet, den resurs i ett bibliotek som det står för, ett nytt namn eller en beskrivning. | ändrar | – |
-| [`edit_element`](#editelement) | Ändrar en vägg, ett bjälklag, en öppning, ett tak, en trappa eller terrängen på plats och behåller dess GlobalId. | ändrar | – |
+| [`edit_element`](#editelement) | Ändrar en vägg, ett bjälklag, en öppning, en dörr, ett fönster, ett tak, en trappa eller terrängen på plats och behåller dess GlobalId. | ändrar | – |
 | [`transform_elements`](#transformelements) | Flyttar element en sträcka i våningens plan. | ändrar | – |
 | [`delete_elements`](#deleteelements) | Tar bort element med det som hänger på dem. | tar bort | – |
 | [`set_site`](#setsite) | Placerar modellen på jorden: platsens läge och kartkonverteringen. | ändrar projektet | – |
@@ -342,7 +342,7 @@ Gränser: `text_length` 200 tecken.
 
 ## edit_element
 
-Ändrar en vägg, ett bjälklag, en öppning, ett tak, en trappa eller terrängen på plats och behåller dess GlobalId.
+Ändrar en vägg, ett bjälklag, en öppning, en dörr, ett fönster, ett tak, en trappa eller terrängen på plats och behåller dess GlobalId.
 
 Argument: `id` (heltal | text), `name` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (tal | null), `height` (tal | null), `type` (heltal | text | null), `outline` (lista med [x, y] | null), `offset` (tal | null), `width` (tal | null), `sill` (tal | null), `pitch` (tal | null), `overhang` (tal | null), `lower_pitch` (tal | null), `break` (tal | null), `base` (tal | null), `slant` (tal | null), `through` ([x, y] | null), `pitches` (lista med tal | null | null), `slope` (objekt | null), `depth` (tal | null), `diameter` (tal | null), `stair` (objekt | null), `heights` (lista med [x, y] | null), `top` (tal | null), `shape` (objekt | null), `falls` (objekt | null), `level` (sant eller falskt | null), `follow` (sant eller falskt | null), `straight` (sant eller falskt | null), `uncut` (sant eller falskt | null), `railing` (objekt | null).
 
