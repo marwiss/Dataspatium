@@ -271,6 +271,8 @@
       },
       /** The elements of the latest `run` that have a body in the file and gave no triangles: the engine says nothing of them itself. */
       failed: function (model) { return dataspatiumPlanBodies().withBody(model.bytes, model.missed || []); },
+      /** The engine has the file in its own memory once it is open: this copy is let go of at once, not when the browser gets to it (P-3274). */
+      letGo: function (model) { var b = model.bytes; model.bytes = null; if (b && /** @type {any} */ (b.buffer).transfer) /** @type {any} */ (b.buffer).transfer(0); },
       // The view's frame is the model's own Y-up frame less the RTC offset, (x, y, z) in IFC's axes being (x, z, -y) in the view's; what
       // `run` moves back has the model's own frame.
       coordination: function (model) { var r = model.rtc; var b = model.back; return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, b[0] - r[0], b[1] - r[2], b[2] + r[1], 1]; },
@@ -515,7 +517,7 @@
         model = liteHeld; if (!msg.keep) liteHeld = null;
       } else model = ifcLite.open(new Uint8Array(msg.bytes), true, msg.pp);
       try {
-        var acc = newAcc(); var seen = 0; var free = ifcLite.free(model, msg.jobs);
+        var acc = newAcc(); var seen = 0; var free = ifcLite.free(model, msg.jobs); if (!msg.held) ifcLite.letGo(model);
         ifcLite.run(model, msg.jobs, function (id, placed) {
           if (free.has(id)) seeThrough(placed);
           for (var g = 0; g < placed.length; g++) addPlaced(acc, id, placed[g]);
@@ -523,7 +525,8 @@
           if (seen % 200 === 0) report(seen);
         });
         var out = finish(acc, seen, ifcLite.coordination(model));
-        out.result.failed = ifcLite.failed(model);
+        // Which of them have a body the worker that keeps the file says of all parts at once (`liteMissed`).
+        out.result.failed = []; out.result.missed = model.missed;
         out.result.engine = 'ifclite';
         out.result.memory = ifcLite.memory();
         out.result.planBodies = model.plan ? model.plan.bodies : 0;
@@ -916,6 +919,10 @@
         try { var merged = handOver(mergeParts(msg.parts)); self.postMessage({ id: msg.id, ok: true, result: merged.result }, merged.transfer); } catch (err) { fail(err); }
         return;
       }
+      if (msg.type === 'liteMissed') {
+        try { var asked = liteHeld; if (!asked) throw new Error('IFClite has no file open in this worker'); liteHeld = null; asked.missed = msg.missed; var without = ifcLite.failed(asked); ifcLite.letGo(asked); ifcLite.close(asked); self.postMessage({ id: msg.id, ok: true, result: without }); } catch (err) { fail(err); }
+        return;
+      }
       if (msg.type === 'litePrepass' || msg.type === 'litePart') {
         ifcLite.start().then(function () {
           if (msg.type === 'litePart') { var part = handOver(litePart(msg, report)); self.postMessage({ id: msg.id, ok: true, result: part.result }, part.transfer); return; }
@@ -1252,7 +1259,7 @@
       const helpers = [];
       try {
         const parts = await Promise.all(shares.map(async (share, k) => {
-          if (k === 0) return send('ifclite', { type: 'litePart', held: true, jobs: share, detail: level }, [share.buffer], tell(0), options.signal);
+          if (k === 0) return send('ifclite', { type: 'litePart', held: true, keep: true, jobs: share, detail: level }, [share.buffer], tell(0), options.signal);
           const name = 'ifclite:' + k;
           helpers.push(name);
           const copy = (await turns.copy(bytes)).buffer;
@@ -1263,6 +1270,8 @@
           return part;
         }));
         parts.unshift(...done);
+        // The first worker reads the file once for the elements nothing was made of, and lets go of it before the parts are joined.
+        parts[0].failed = await send('ifclite', { type: 'liteMissed', missed: parts.flatMap((p) => p.missed) }, [], undefined, options.signal);
         const buffers = [];
         for (const p of parts) { for (const b of p.batches) buffers.push(b.positions.buffer, b.normals.buffer, b.ids.buffer, b.elems.buffer, b.index.buffer); buffers.push(p.ranges.buffer, p.stats.buffer); }
         const out = await rowed(await send('ifclite', { type: 'merge', parts }, buffers, undefined, options.signal));

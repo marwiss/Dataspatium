@@ -79,7 +79,7 @@
       await step(`${of}: spara`, () => datasets.flushSaves()); await datasets.close(meta.id); step9.stop(); await wait(8000);
       const own = (await model.original(meta.id)).bytes; log(`${of}: ${(own.length / 1e6).toFixed(0)} MB`);
       const heads = await step(`${of}: läget på kartan`, () => D.require('data/model-links').headOf(meta.id)); log(`${of}: läget ${await sumOf(heads)}`);
-      const meshes = await step(`${of}: geometrin`, () => draw.meshesOf(meta.id), 900); assert.ok(meshes, 'the shapes'); log(`${of}: ${meshes.elements} former, ${meshes.workers || 1} arbetare`);
+      const meshes = await step(`${of}: geometrin`, () => draw.meshesOf(meta.id), 900); assert.ok(meshes, 'the shapes'); log(`${of}: ${meshes.elements} former`);
       const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:0; top:0; width:1000px; height:700px;'; document.body.appendChild(host);
       const hd = await step(`${of}: rita 3D`, () => draw.render(host, { datasetId: meta.id, meshes }, { width: 1000, height: 700, pixelRatio: 1 }));
       const plan = await step(`${of}: planerna`, () => step9.plan(own)); if (plan) { const sums = []; for (const st of plan.storeys) sums.push(await sumOf(st)); log(`${of}: planerna ${await sumOf(sums)}`); }
