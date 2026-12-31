@@ -50,7 +50,7 @@
         // The file says the same, and what the core tells of it is in the app's words.
         const f = await step.shape(`drawn:${id}`, async () => (await model.original(id)).bytes, second); assert.deepEqual([f.opening.height, f.overall.height, f.typeName === 'Fast 10x12'], [1.3, Math.round((1.3 - own) * 1000) / 1000, false], 'the hole, the window and a type of its own');
         const out = await io.previewChangeset(id, [{ tool: 'edit_element', id: first, height: 1.4 }], { changesetId: 'ab'.repeat(16) }); const notes = out.report.notes || []; for (const x of notes) assert.ok(words.noteOf(x) !== x, 'in the app\'s language: ' + x);
-        let no = ''; try { await io.previewChangeset(id, [{ tool: 'edit_element', id: first, height: 0.1 }], { changesetId: 'cd'.repeat(16) }); } catch (err) { no = words.refusalOf(err); } assert.equal(no, t('core.err.drawn.least.high', { element: `#${first} 'F1'`, height: formatNumber(0.1 + own), least: formatNumber(0.228) }), 'a refusal in the app\'s language');
+        let no = ''; try { await io.previewChangeset(id, [{ tool: 'edit_element', id: first, height: 0.1 }], { changesetId: 'cd'.repeat(16) }); } catch (err) { no = words.refusalOf(err); } assert.equal(no, t('core.err.drawn.least.high', { element: `#${first} 'F1'`, height: formatNumber(0.1), least: formatNumber(Math.round((0.228 - own) * 1000) / 1000) }), 'a refusal in the app\'s language, with the height that was given');
       } finally { io.forgetPreview(); root.remove(); D.require('viz/model-draw').clearCache(); if (id) await datasets.remove(id).catch(() => {}); }
     }
     return 'ok';
