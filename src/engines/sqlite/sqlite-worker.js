@@ -987,8 +987,9 @@
     /** Whether two files are the same, byte for byte. */
     function alike(a, b) {
       if (a.length !== b.length) return false;
-      var n = 0; if (!(a.byteOffset % 8) && !(b.byteOffset % 8)) { n = Math.floor(a.length / 8); var x = new BigUint64Array(a.buffer, a.byteOffset, n); var y = new BigUint64Array(b.buffer, b.byteOffset, n); for (var i = 0; i < n; i++) if (x[i] !== y[i]) return false; }
-      for (var k = n * 8; k < a.length; k++) if (a[k] !== b[k]) return false;
+      // Four at a time: with BigUint64Array each eight bytes are made a number of their own, which takes five times as long.
+      var n = 0; if (!(a.byteOffset % 4) && !(b.byteOffset % 4)) { n = Math.floor(a.length / 4); var x = new Uint32Array(a.buffer, a.byteOffset, n); var y = new Uint32Array(b.buffer, b.byteOffset, n); for (var i = 0; i < n; i++) if (x[i] !== y[i]) return false; }
+      for (var k = n * 4; k < a.length; k++) if (a[k] !== b[k]) return false;
       return true;
     }
     /** The dataset's original becomes a new version told by its splices, [where, how many bytes went, what came]; tried against the whole new file. */
