@@ -10,7 +10,6 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'rita.strip.remove.all': 'Delete all',
     'rita.strip.checking': 'Drawn. Not checked yet …',
     'ai.change.express.later': 'The schema\'s EXPRESS rules found no new errors where the change wrote. The rest of the file is tried shortly, once the model has been left alone.',
     'rules.later.new': '{name}: the change broke {n} of the schema\'s EXPRESS rules that the quick check at the approval missed ({rules}). Undo the change, or mend the model.',
@@ -23,6 +22,7 @@
     'changes.check.looking': 'A fault was found. Finding which step it is in …',
     'changes.check.fault': 'Steps {steps} did not pass.',
     'changes.check.fault.one': 'Step {steps} did not pass.',
+    'changes.check.fault.why': 'Step {step} did not pass: {why}',
     'changes.check.others': 'The other {n} steps are checked.',
     'changes.check.others.one': 'The other step is checked.',
     'changes.check.others.waiting': 'The others are not checked yet.',
