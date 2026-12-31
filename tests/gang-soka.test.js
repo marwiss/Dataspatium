@@ -58,7 +58,7 @@
   step('Fråga: kolumner, villkor, sortering, spara, SQL', async (assert, g) => {
     const a = g.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === 'Rumslista'); await g.show(a, 'soka'); await tab(g, 'fraga'); await wait(500); g.say('met by: ' + g.read() + ' || lies on ' + g.seen('.dm-center .dm-card').length + ' cards'); await g.press(/^Alla kolumner i/); await wait(300); await g.press(t('fraga.where.add')); await wait(400); g.say('a condition: ' + g.read('.dm-center [data-fraga-lacks]') + ' || the cursor is in ' + (document.activeElement && document.activeElement.getAttribute('aria-label')));
     await g.choose(t('fraga.where.column'), /area/i); await g.write(t('fraga.where.value'), 'stor'); await wait(200); g.say('a word for a number: ' + g.read('.dm-center [data-fraga-lacks]')); await g.choose(t('fraga.where.cmp'), t('fraga.cmp.gt')); await g.write(t('fraga.where.value'), '11,5'); await g.choose(t('fraga.order'), /area/i); await wait(200); await g.press(t('fraga.run')); await waitFor(() => g.seen('.dm-center .dm-fraga-sql').length, 15000, 'the answer; ' + g.read()); await wait(300); g.say('the answer: ' + g.read());
-    const n = g.shell.store.get().datasets.length; await g.press(t('fraga.save.dataset')); g.say('dataset named: ' + await answer(g, 'Stora rum')); await waitFor(() => g.shell.store.get().datasets.length > n, 10000, 'it'); w.at.made.push(g.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === 'Stora rum').id);
+    const n = g.shell.store.get().datasets.length; await waitFor(() => /\d/.test(g.read('.dm-center [data-fraga-save]')), 10000, 'how many rows'); await g.press(g.read('.dm-center [data-fraga-save]').trim()); g.say('dataset named: ' + await answer(g, 'Stora rum')); await waitFor(() => g.shell.store.get().datasets.length > n, 10000, 'it'); w.at.made.push(g.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === 'Stora rum').id);
     await g.press(t('fraga.save.list')); g.say('list named: ' + await answer(g, 'Stora')); await tab(g, 'listor'); g.say('listed: ' + g.read()); await tab(g, 'fraga'); await wait(400); g.say('still there: ' + g.read().slice(0, 300)); await g.press(t('fraga.open.sql')); await waitFor(() => g.shell.store.get().mode === 'analysera', 20000, 'Analysera'); await wait(900); g.say('there: ' + g.read()); assert.ok(true); return 'ok';
   });
   step('En annan datamängd vald medan Fråga är öppen', async (assert, g) => {
@@ -123,6 +123,13 @@
     } finally { await datasets.remove(made.id); }
     return 'ok';
   }, 60000);
+  test('fraga: every row is saved, not only those shown, and the button says how many; a number of one\'s own holds (S4, B-441)', (assert) => own(async (g, made) => {
+    const a = await has(g, made, 'nr;ort\n' + Array.from({ length: 1234 }, (_x, i) => `${i};${i % 2 ? 'Lund' : 'Umeå'}`).join('\n') + '\n', 'manga.csv', 'Många'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); await wait(300);
+    const said = () => g.read('.dm-center [data-fraga-save]').replace(/[^\d]/g, '');
+    await g.press(/^Alla kolumner i/); await wait(300); await g.press(t('fraga.run')); await waitFor(() => qt.state.result, 15000, 'the answer'); assert.equal(qt.state.result.values.length, 1000, 'a thousand are shown');
+    const all = await qt.saveAsDataset('Alla många'); made.push(all.id); assert.equal(all.rowCount, 1234, 'all of them are kept'); await waitFor(() => said() === '1234', 8000, 'the number on the button: ' + g.read());
+    await g.write(t('fraga.limit'), '1100'); await g.press(t('fraga.run')); await waitFor(() => said() === '1100', 8000, 'as many as asked for'); const some = await qt.saveAsDataset('Några'); made.push(some.id); assert.equal(some.rowCount, 1100);
+  }), 60000);
   test('fraga: a place goes along to Analysera, a question whose dataset is gone can be left, and an old answer is not shown under a new question', (assert) => own(async (g, made) => {
     const a = await has(g, made, POINTS, 'p.csv', 'Platser'); const b = await has(g, made, 'x\n1\n', 'x.csv', 'Kortlivad'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); const qb = D.require('analysis/querybuilder');
     const spec = Object.assign(qb.empty(a.id), { columns: [{ source: 0, column: 'namn' }], where: { op: 'and', items: [{ special: 'place', place: { type: 'near', lat: '55,7', lon: '13,2', km: '10' } }] } }); const real = qb.run; let go = () => {};

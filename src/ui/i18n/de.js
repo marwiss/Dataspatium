@@ -5866,6 +5866,7 @@
     'fraga.open.sql': 'In Analysieren öffnen',
     'fraga.save.list': 'Als Liste speichern',
     'fraga.save.dataset': 'Als Datensatz speichern',
+    'fraga.save.rows': '{n} {n|Zeile|Zeilen} speichern',
     'fraga.mark3d': 'In 3D anzeigen',
     'fraga.mark3d.hint': 'Die gefundenen Zeilen im Modell markieren und es in Bearbeiten öffnen',
     'fraga.sql': 'Erzeugtes SQL',

@@ -6002,6 +6002,7 @@
     'fraga.open.sql': 'Open in Analyse',
     'fraga.save.list': 'Save as list',
     'fraga.save.dataset': 'Save as dataset',
+    'fraga.save.rows': 'Save {n} {n|row|rows}',
     'fraga.mark3d': 'Show in 3D',
     'fraga.mark3d.hint': 'Mark the rows the question finds in the model and open it in Process',
     'fraga.sql': 'Generated SQL',

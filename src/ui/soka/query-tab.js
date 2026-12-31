@@ -265,18 +265,20 @@
         const dir = select(t('fraga.order.dir'), [{ value: 'asc', label: t('fraga.order.asc') }, { value: 'desc', label: t('fraga.order.desc') }], first ? first.dir : 'asc', (v) => { if (spec.orderBy[0]) spec.orderBy[0].dir = v; });
         const limit = /** @type {any} */ (h('dm-input', { type: 'number', label: t('fraga.limit'), min: '1' }));
         limit.value = String(spec.limit || qb.DEFAULT_LIMIT);
-        limit.addEventListener('change', () => { spec.limit = Math.max(1, Math.floor(Number(limit.value)) || qb.DEFAULT_LIMIT); limit.value = String(spec.limit); });
+        limit.addEventListener('change', () => { const own = Math.floor(Number(limit.value)); spec.limit = Math.max(1, own || qb.DEFAULT_LIMIT); spec.limitOwn = own ? true : undefined; limit.value = String(spec.limit); });
         return h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('fraga.order.title') }), h('div', { class: 'dm-row-wrap' }, by, first ? dir : null, limit));
       }
 
       function actionsRow() {
         const errors = errorsNow();
+        // How many rows are kept, when the answer is to the question as it stands.
+        const rows = state.result && state.result.asked === asks() && state.result.all !== undefined ? state.result.all : null;
         const runBtn = ui.button({ title: t('tip.query.run'), label: t('fraga.run'), icon: 'play', variant: 'primary', loading: state.running, disabled: !!errors.length, onClick: () => run() });
         return h('div', { class: 'dm-stack-sm' },
           h('div', { class: 'dm-row-wrap' }, runBtn,
             ui.button({ label: t('fraga.open.sql'), title: t('tip.open.sql'), icon: 'database', disabled: !!errors.length, onClick: () => openInAnalysera() }),
             ui.button({ label: t('fraga.save.list'), title: t('tip.list.save'), icon: 'list-checks', disabled: !!errors.length, onClick: () => saveAsList() }),
-            ui.button({ label: t('fraga.save.dataset'), title: t('tip.hits.save'), icon: 'table', disabled: !!errors.length, onClick: () => saveAsDataset() }),
+            ui.button({ label: rows === null ? t('fraga.save.dataset') : t('fraga.save.rows', { n: i18n.formatNumber(rows) }), title: t('tip.hits.save'), icon: 'table', 'data-fraga-save': '', disabled: !!errors.length, onClick: () => saveAsDataset() }),
             isModel() ? ui.button({ label: t('fraga.mark3d'), icon: 'box', disabled: !!errors.length, title: t('fraga.mark3d.hint'), 'data-fraga-mark3d': '', onClick: () => markIn3d() }) : null),
           // The line stands also when nothing is lacking, so that the page does not move under the pointer while a value is typed.
           h('p', { class: 'dm-help', 'data-fraga-lacks': errors.length ? '' : null, text: errors[0] || '\u00a0' }));
@@ -305,6 +307,11 @@
         if (!(state.spec.joins || []).length) return;
         try { r.missed = await qb.unmatched(state.spec); } catch (err) { D.log('fraga', 'the rows without a match', err); return; }
         if (state.result === r && missedEl) replace(missedEl, ...missedLines(r));
+      }
+      /** How many rows there are beyond those shown, for the button that keeps them. @param {any} r */
+      async function countAll(r) {
+        try { r.all = r.truncated ? await qb.count(state.spec) : r.values.length; } catch (err) { D.log('fraga', 'the number of rows', err); return; }
+        if (state.result === r) redrawActions();
       }
       function resultCard() {
         if (state.error && !state.result) return h('p', { class: 'dm-error', text: state.error });
@@ -339,7 +346,7 @@
         catch (err) { if (mine !== turn) return null; state.result = null; state.error = (err && err.message) || String(err); shell.log(state.error, 'error'); }
         state.running = false;
         render();
-        if (state.result) void countMissed(state.result);
+        if (state.result) { void countMissed(state.result); void countAll(state.result); }
         // The answer stands below the question, often out of sight.
         if (el.isConnected && el.lastElementChild) el.lastElementChild.scrollIntoView({ block: 'nearest' });
         return state.result;
@@ -383,7 +390,8 @@
       async function saveAsDataset(name) {
         try {
           const suggested = state.list ? state.list.name : qb.describe(state.spec, state.metas).slice(0, 60);
-          const given = name !== undefined ? name : await ui.dialog.prompt(t('fraga.dataset.name'), { title: t('fraga.save.dataset'), value: suggested });
+          // The number is said before anything is kept, also when the question was not run first.
+          const given = name !== undefined ? name : await ui.dialog.prompt(t('fraga.dataset.name'), { title: t('fraga.save.rows', { n: i18n.formatNumber(await qb.count(state.spec)) }), value: suggested });
           if (given === null) return null;
           const meta = await qb.toDataset(state.spec, given);
           shell.log(t('soka.list.dataset.done', { name: meta.name, n: i18n.formatNumber(meta.rowCount || 0) }), 'ok');

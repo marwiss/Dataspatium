@@ -6024,6 +6024,7 @@
     'fraga.open.sql': 'Öppna i Analysera',
     'fraga.save.list': 'Spara som lista',
     'fraga.save.dataset': 'Spara som datamängd',
+    'fraga.save.rows': 'Spara {n} {n|rad|rader}',
     'fraga.mark3d': 'Visa i 3D',
     'fraga.mark3d.hint': 'Markera raderna som frågan hittar i modellen och öppna den i Bearbeta',
     'fraga.sql': 'Genererad SQL',
