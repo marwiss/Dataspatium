@@ -89,12 +89,13 @@
     // adds what the browser's processes hold at the time written.
     const mb = (/** @type {number} */ n) => Math.round(n / 1e6);
     async function point(/** @type {string} */ label) {
-      await wait(3000); let said = ''; const measure = /** @type {any} */ (performance).measureUserAgentSpecificMemory;
+      await wait(3000); let said = ''; let page = 0; const measure = /** @type {any} */ (performance).measureUserAgentSpecificMemory;
       if (globalThis.crossOriginIsolated && measure) {
         try {
           const r = /** @type {any} */ (await Promise.race([measure.call(performance), wait(90000)])); if (!r) said = ', webbläsaren svarade inte';
           else {
             const sum = (/** @type {(b: any) => boolean} */ f) => mb(r.breakdown.filter(f).reduce((/** @type {number} */ n, /** @type {any} */ b) => n + b.bytes, 0)); const worker = (/** @type {any} */ b) => b.attribution.some((/** @type {any} */ a) => /Worker/.test(a.scope));
+            page = r.breakdown.filter((/** @type {any} */ b) => !worker(b)).reduce((/** @type {number} */ n, /** @type {any} */ b) => n + b.bytes, 0);
             said = `, webbläsarens egen räkning ${mb(r.bytes)} MB (sidan ${sum((b) => !worker(b))}, arbetare ${sum(worker)})`;
           }
         } catch (err) { said = ', FEL ' + err; }
@@ -102,7 +103,7 @@
       await wait(2500); const heap = /** @type {any} */ (performance).memory;
       log(`minnespunkt ${label} UTC ${new Date().toISOString().slice(11, 19)}: sidans heap ${heap ? mb(heap.usedJSHeapSize) : '?'} MB${said}, element ${document.getElementsByTagName('*').length}, arbetare ${alive.size}, öppna datamängder ${(shell.store.get().datasets || []).filter((/** @type {any} */ d) => datasets.isOpen(d.id)).length}`);
       if (STOP) { /** @type {any} */ (globalThis).perfStop = label; log('STOPP ' + label); while (/** @type {any} */ (globalThis).perfStop) await wait(50); }
-      await wait(1500);
+      await wait(1500); return page;
     }
     // What is left is let go of once it has rested (data/left-open), here after seconds instead of a minute.
     if (D.has('data/left-open')) D.require('data/left-open').limits.rest = 2000;
@@ -138,6 +139,7 @@
     }
 
     await D.assets.loadScript('fixtures/wall-grid.js'); const grid = D.require('tests/fixtures/wall-grid');
+    /** What the page held when the first model of a size was removed: another opened and removed leaves no more (P-3177). @type {Map<number, number>} */ const gone = new Map(); const MORE = 40e6;
     for (const walls of PARTS.includes('models') ? SIZES.flatMap((n) => Array(AGAIN).fill(n)) : []) {
       const name = `modell med ${walls} väggar`; let file = /** @type {File|null} */ (new File([grid.ifcText({ walls, storeys: 10 })], 'vaggar.ifc'));
       const meta = await step(`${name}: läs in ${(/** @type {File} */ (file).size / 1e6).toFixed(1)} MB`, () => importer.run(file, { format: 'model' }, null, 'Väggar')); file = null; if (!meta) continue;
@@ -149,7 +151,8 @@
       await step(`${name}: sök i tabellen`, () => { const f = el('[data-table-search]'); f.value = 'Vagg 10-77'; f.dispatchEvent(new Event('input', { bubbles: true })); }, () => { const r = el('.dm-center dm-table .dm-tr'); return r && /Vagg 10-77/.test(r.textContent); });
       await step(`${name}: tillbaka till 3D`, tab('model:3d'), drawn);
       if (PARTS.includes('laps') && walls === SIZES[Math.min(1, SIZES.length - 1)]) await laps(name);
-      await leave(); await point(`${name}, lämnad`); await drop(meta.id); await point(`${name}, borttagen`);
+      await leave(); await point(`${name}, lämnad`); await drop(meta.id); const now = Number(await point(`${name}, borttagen`)); const was = gone.get(walls);
+      if (now && was && now - was > MORE) { failed++; log(`${name}, borttagen: FEL sidan håller ${mb(now - was)} MB mer än efter den förra`); } if (now && !was) gone.set(walls, now);
     }
     // What a second dictionary holds, read when a text is missing in the language in use.
     if (PARTS.includes('words')) await D.require('ui/i18n').loadLanguage('en'); await point('efter ännu en ordbok');

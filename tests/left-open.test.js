@@ -65,4 +65,30 @@
       assert.ok(await until(() => !datasets.isOpen(left)), 'let go of'); assert.equal(keeps(left), false, 'and its triangles with it');
     } finally { draw.clearCache(); } return 'ok';
   }));
+
+  test('left datasets: a panel of a view taken down is let go of, and what was typed in it still waits', async (assert) => {
+    await D.ensure(['bearbeta']); const unsaved = D.require('ui/bearbeta/unsaved'); const id = 'prov-lamnad'; let asked = 0; /** @type {any[]} */ const got = [];
+    const panel = (/** @type {string} */ key, /** @type {any} */ value) => unsaved.attach({ datasetId: id, key, el: null, read: () => { asked++; return value; }, write: (/** @type {any} */ d) => { got.push(d); return true; } });
+    try {
+      panel('typed', { text: 'halv' }); panel('empty', null); unsaved.rest(id); const once = asked; assert.equal(once, 2, 'each is asked when the view goes');
+      unsaved.collect(id); assert.equal(asked, once, 'and never after'); panel('typed', null); panel('empty', null); assert.deepEqual(got, [{ text: 'halv' }], 'the next panel is given it');
+    } finally { unsaved.drop(id, 'typed'); unsaved.drop(id, 'empty'); }
+    return 'ok';
+  });
+
+  test('left datasets: nothing on the page knows of a model\'s view that is taken down, and its storeys are not read again (P-3177)', async (assert) => {
+    await D.ensure(['bearbeta', 'ai', 'draw']); const grid = D.require('tests/fixtures/wall-grid'); const step = D.require('data/ifc-step'); const { toast } = D.require('ui/overlays'); const real = step.plan; let reads = 0; let late = () => {};
+    const ds = await D.require('io/import').run(new File([grid.ifcText({ walls: 4, storeys: 1 })], 'lamnas.ifc'), { format: 'model' }, null, 'Lämnas'); const [root, host, center, right] = [0, 1, 2, 3].map(() => document.createElement('div'));
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; host.style.cssText = 'position:absolute; left:-10000px; width:1000px; height:800px;'; center.style.height = '700px'; host.append(center, right); document.body.append(root, host); let view = /** @type {any} */ (null);
+    try {
+      const shell = await D.require('app').start(root); const record = () => shell.store.get().datasets.find((/** @type {any} */ d) => d.id === ds.id); assert.ok(await until(record, 15000), 'the dataset');
+      step.plan = async (/** @type {any[]} */ ...a) => { reads++; const read = await real.apply(step, a); await new Promise((r) => { late = () => r(undefined); }); return read; };
+      const mine = () => toast.over().filter((/** @type {Element} */ x) => center.contains(x) || !x.isConnected).length;
+      view = D.require('ui/bearbeta/model-view').create(shell.ctx, { onTable() {} }); await view.render(record(), { center, right }); assert.ok(await until(() => view.handle && view.handle.meshes, 30000), 'the model in 3D'); assert.ok(mine() > 0, 'the place of the tools\' choices keeps the messages over it');
+      view.commands().find((/** @type {any} */ c) => c.id === 'model-tool:wall').run(); assert.ok(await until(() => reads === 1, 30000), 'the storeys are being read');
+      const { state } = view; view.destroy(); view = null; assert.equal(mine(), 0, 'and is let go of with the view'); late(); await wait(800);
+      assert.equal(state.planRead, null, 'what was being read is not kept'); assert.equal(reads, 1, 'nor read again'); assert.deepEqual(D.require('ui/bearbeta/unsaved').knows(ds.id), [], 'no panel of it is known');
+    } finally { late(); step.plan = real; if (view) view.destroy(); host.remove(); root.remove(); await datasets.remove(ds.id).catch(() => null); }
+    return 'ok';
+  }, 120000);
 })();
