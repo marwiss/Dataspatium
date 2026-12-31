@@ -129,12 +129,12 @@
        */
       async function runViewCommand(id) {
         if (!mode.draw && openIn.hasRita() && id.startsWith(TOOL) && id !== TOOL + 'measure') return drawWith(id);
-        if (shell.store.get().mode !== mode.id) {
-          await shell.activate(mode.id);
-          for (let i = 0; i < 100 && !(kindView && kindView.commands); i++) await new Promise((r) => setTimeout(r, 50));
-        }
-        const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
-        if (cmd) cmd.run();
+        const on = store.get().selectedId; const find = () => (kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null);
+        if (store.get().mode !== mode.id) await shell.activate(mode.id);
+        // A view being drawn has the command before its page can answer it (`waits`).
+        let cmd = find();
+        for (let i = 0; i < 100 && (!cmd || cmd.waits) && store.get().selectedId === on; i++) { await new Promise((r) => setTimeout(r, 50)); cmd = find(); }
+        if (cmd && !cmd.waits && store.get().selectedId === on) cmd.run();
       }
       /** A new model with Hus ur mått in hand (ui/bearbeta/draw-start), for the command when no model is chosen. */
       const drawHouse = async () => {
@@ -148,11 +148,11 @@
       /** A command of the view of this mode, run once the view has it and it can be used: a view just opened may read its file still. @param {any} ds @param {string} id */
       async function runWhenReady(ds, id) {
         let cmd = /** @type {any} */ (null);
-        for (let i = 0; i < 400 && store.get().selectedId === ds.id; i++) { cmd = kindView && kindView.commands && currentId === ds.id ? kindView.commands().find((x) => x.id === id) : null; if (cmd && !cmd.off) { cmd.run(); return; }
+        for (let i = 0; i < 400 && store.get().selectedId === ds.id; i++) { cmd = kindView && kindView.commands && currentId === ds.id ? kindView.commands().find((x) => x.id === id) : null; if (cmd && !cmd.off && !cmd.waits) { cmd.run(); return; }
           // The table was left standing in the view's place.
           if (i === 40 && showTable && slots && currentId === ds.id && kinds.ownView(ds)) { viewId = kinds.ownView(ds); showTable = false; renderMain(ds); }
           await new Promise((r) => setTimeout(r, 50)); }
-        if (cmd) ui.toast.show(cmd.off, { kind: 'info' });
+        if (cmd) ui.toast.show(cmd.off || t('palette.off.loading'), { kind: 'info' });
       }
       /** Rita with the tool of a command in hand, or the form of a new storey open. @param {string} id */
       const drawWith = (id) => { const ds = current(); kept.stay(); return ds ? openIn.open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, ...(id.startsWith(TOOL) ? { tool: id.slice(TOOL.length) } : { tool: '', storey: true }) } }) : null; };

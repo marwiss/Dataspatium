@@ -156,4 +156,25 @@
     } finally { await p.leave(); await datasets.remove(id); await back(); }
     return 'ok';
   }, 120000);
+
+  test('search scope: a command of the model view asked for while the view is made, or drawn anew, waits until its page stands and is then carried out (P-3271)', async (assert) => {
+    const back = await fresh(); const turns = D.require('platform/turns'); const real = turns.next; const p = await person.start(); const house = await p.shell.ctx.services.importer.run(new File([D.require('tests/fixtures/drawing-house').ifcText({})], 'hus.ifc'), {}, null, 'Huset'); const id = house.id || house.ids[0];
+    const book = () => p.root.querySelector('.dm-center [data-logbook]'); const said = /** @type {string[]} */ ([]);
+    const command = async () => { const c = (await p.shell.palette.collect()).find((/** @type {any} */ x) => x.id === 'model-head:data:logbook'); assert.ok(c && !c.off, 'Loggbok is listed'); return c; };
+    // The turn between the head's buttons made and their page in place, long enough for the command to be asked for in it.
+    let held = 0; const hold = () => { turns.next = async () => { held += 1; await real(); await wait(400); }; };
+    try {
+      await until(() => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 'the model'); p.shell.store.set({ selectedId: id }); await p.mode('hantera');
+      const first = await command(); hold(); await first.run(); turns.next = real; assert.ok(held > 0, 'the view was held');
+      await until(book, 'Loggbok in the view just made').catch((err) => { said.push(err.message); });
+      if (!book()) { await (await command()).run(); await until(book, 'Loggbok in the view that stands'); }
+      // Drawn anew, as after a saved table: the same command puts Loggbok away.
+      await until(() => p.root.querySelector('.dm-center canvas'), 'the model drawn', 40000); const again = await command(); held = 0; hold();
+      p.shell.store.set({ datasets: p.shell.store.get().datasets.map((/** @type {any} */ d) => (d.id === id ? Object.assign({}, d, { updatedAt: new Date(Date.now() + 1000).toISOString() }) : d)) });
+      await until(() => held > 0, 'the view drawn anew'); await again.run(); turns.next = real;
+      await until(() => !book(), 'Loggbok put away in the view drawn anew').catch((err) => { said.push(err.message); });
+      assert.deepEqual(said, [], 'the commands carried out');
+    } finally { turns.next = real; await p.leave(); await datasets.remove(id); await back(); }
+    return 'ok';
+  }, 120000);
 })();
