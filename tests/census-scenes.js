@@ -174,8 +174,33 @@
       const pick = async (/** @type {string} */ to) => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => new RegExp('^' + to + '$').test(C.sq(e.textContent))); if (b) b.click(); await wait(2200); };
       await s.draw(ds); await wait(1500); await s.shot('3d', { before: async () => { await wait(500); read('3D'); } }); await pick('2D'); await s.shot('2d', { before: async () => { await wait(500); read('2D'); } });
       await s.menu('build', 'wall'); await wait(900); await s.shot('verktyg', { before: async () => { await wait(500); read('2D, Vägg i handen'); read('2D, Vägg i handen, egna raden', '.dm-near-row'); } });
+      // The first point set with a made finger: the way out, what to do next and Klar in one row.
+      const take = Element.prototype.setPointerCapture; Element.prototype.setPointerCapture = function (id) { try { take.call(this, id); } catch (_e) { /* a made pointer */ } };
+      try {
+        await s.shot('forsta', { before: async () => {
+          await wait(500); if (!q('.dm-near-row [data-model-tools-finish]')) {
+            const plan = q('[data-model-plan] .dm-model-plan-map'); const px = plan._dmStorey.pixelOf([2, 3.4]); const r = plan.getBoundingClientRect(); const at = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.left + px[0], clientY: r.top + px[1] }; const el = document.elementFromPoint(at.clientX, at.clientY) || plan;
+            for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, Object.assign({ pointerId: 321, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0 }, at)));
+            el.dispatchEvent(new MouseEvent('click', Object.assign({ detail: 1 }, at))); await wait(600);
+          } } });
+      } finally { Element.prototype.setPointerCapture = take; }
       await s.draw(ds, [s.ids(text, 'IFCWALL')[0]]); await wait(1500); await s.shot('vald', { before: async () => { await wait(500); read('en vägg vald'); read('en vägg vald, egna raden', '.dm-near-row'); } });
       const T = D.require('platform/text'); await s.page('matt', `<!doctype html><meta charset="utf-8"><title>Raden</title><style>td,th{border:1px solid #999;padding:2px 6px;font:12px sans-serif}</style><table><tr>${['läge', 'namn', 'tips', 'x', 'bredd', 'höjd', 'innehåll'].map((x) => `<th>${x}</th>`).join('')}</tr>${got.map((r) => `<tr>${r.map((x) => `<td>${T.escapeHtml(String(x))}</td>`).join('')}</tr>`).join('')}</table>`, 'true');
+    } });
+    // The sight of a finger held still with a tool in hand, in 3D and on the plan (F879 a, G1), and the plan map's menu (G2). The finger is put down anew for each picture.
+    scenes.SCENES.push({ name: 'finger-sikte', finger: true, async run() {
+      const fingers = D.require('tests/fingers'); const back = fingers.loose(); /** @type {any} */ let held = null; const free = async () => { if (held) await held.cancel(); held = null; };
+      const pick = async (/** @type {string} */ to) => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => new RegExp('^' + to + '$').test(C.sq(e.textContent))); if (b) b.click(); await wait(2200); };
+      try {
+        await D.require('platform/tier').set(2); await s.app(); const ds = await s.model(D.require('tests/fixtures/drawing-house').ifcText({}), 'Kvarnen A-modell'); await s.draw(ds); await wait(1500); await s.menu('build', 'wall'); await wait(900);
+        await s.shot('3d', { before: async () => { await free(); await wait(500); const r = q('.dm-model-canvas').getBoundingClientRect(); const line = q('.dm-model-hint'); const foot = line && C.vis(line) ? Math.min(r.bottom, line.getBoundingClientRect().top) : r.bottom; held = await fingers.hold([r.left + r.width * 0.5, foot - 24], 700); } }); await free(); await pick('2D');
+        const plan = () => q('[data-model-plan] .dm-model-plan-map'); const at = (/** @type {number[]} */ p) => { const px = plan()._dmStorey.pixelOf(p); const r = plan().getBoundingClientRect(); return [r.left + px[0], r.top + px[1] + 64]; };
+        await fingers.tap([at([2, 3.4])[0], at([2, 3.4])[1] - 64]); // Another theme draws the plan anew, and the finger must be put on the new one.
+        await s.shot('2d', { before: async () => { await free(); await wait(2500); held = await fingers.hold(at([4.4, 3.4]), 700); } });
+        await s.shot('2d-avbryt', { before: async () => { await free(); await wait(2500); const p = at([4.4, 3.4]); held = await fingers.hold(p, 700); await held.to([plan().getBoundingClientRect().left + 1, p[1]]); } }); await free();
+        const made = await s.plan(); await s.mode('bearbeta', made); await wait(1500);
+        await s.shot('karta-meny', { before: async () => { document.querySelectorAll('.dm-menu').forEach((m) => m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); document.querySelectorAll('.dm-toasts button').forEach((b) => b.click()); await wait(700); const m = q('.dm-plan-view'); m._dmPlan.map.renderSync(); const px = m._dmPlan.map.getPixelFromCoordinate(m._dmPlan.toMap([15.215, 59.28])); const r = m.querySelector('.ol-viewport').getBoundingClientRect(); const x = await fingers.hold([r.left + px[0], r.top + px[1]], 700); await x.up(); await wait(300); } });
+      } finally { await free(); back(); }
     } });
     scene('kolumn', async (/** @type {any} */ t) => {
       await s.mode('bearbeta', await s.table()); await wait(900); const th = all('.dm-center [role="columnheader"], .dm-center th').filter(C.vis)[3]; th.click(); await wait(900); await t.note('bearbeta/kolumn', { pic: true });

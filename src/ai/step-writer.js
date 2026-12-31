@@ -40,6 +40,7 @@
         a = got.args; note = got.note || ''; mark.table = got.table || '';
       }
       const out = writeTools.call(cs, name, a, mark);
+      if (out.ok && name === 'delete_elements') await withHoles(cs, out);
       if (out.ok && name === 'set_classification') out.note = [note, mark.table ? `tried against the person's table of ${mark.table}` : 'no table of the person\'s holds this system, so the code is untried: say so'].filter(Boolean).join('; ');
       return out;
     }
@@ -101,12 +102,12 @@
       if (name === 'manage_changeset') return manage(cs, args);
       const out = await write(cs, name, args);
       // Walls that end below the roof drawn or edited, or over the wall drawn, are told at once, with the step that brings them up (P-3067).
-      if (out && out.ok && name === 'delete_elements') return withHoles(cs.datasetId, cs.ops, out);
       return out && out.ok ? withGaps(cs.datasetId, cs.ops, cs.ops[cs.ops.length - 1], out) : out;
     }
-    /** An answer with the holes in the walls that the deleting leaves (data/open-holes, P-3024). @param {string} datasetId @param {any[]} ops @param {any} out */
-    async function withHoles(datasetId, ops, out) {
-      try { const holes = await D.ensure(['flows'], () => D.require('data/open-holes')); const said = holes.told((await holes.left(datasetId, ops))[ops.length - 1]); return said ? Object.assign(out, said, { note: [out.note, said.note].filter(Boolean).join('; ') }) : out; } catch (err) { D.log('step-writer', err); return out; }
+    /** The holes of the doors and windows that the last step deletes go with them, and the answer says which went or stayed (data/open-holes, B-456). @param {any} cs @param {any} out */
+    async function withHoles(cs, out) {
+      const op = cs.ops[cs.ops.length - 1];
+      try { const holes = await D.ensure(['flows'], () => D.require('data/open-holes')); const [got] = (await holes.take(cs.datasetId, cs.ops, op)).slice(-1); const said = holes.told(got); if (said) Object.assign(out, said, { description: writeTools.describe(op), note: [out.note, said.note].filter(Boolean).join('; ') }); } catch (err) { D.log('step-writer', err); }
     }
     /** An answer with what data/roof-gaps says of its step; the answer as it is when that cannot be told. @param {string} datasetId @param {any[]} ops @param {any} op @param {any} out */
     async function withGaps(datasetId, ops, op, out) {

@@ -364,9 +364,11 @@
   test('cde propose: who approves is the server\'s own word when it says it, a team without a user name, and as before when it does not (P-2358)', async (assert) => {
     const life = D.require('ui/share/change-proposal'); const was = { trials: world.trials, clean: world.clean, actions: world.actions }; world.clean = true;
     const tried = async (says) => {
-      world.says = says; world.trials = 5; const mine = { guid: 't-1', title: 'x', trial: { state: 'queued' }, approveUrl: BASE + '/approve', picks: [] }; const state = { cde: { projectId: 'p-1' }, proposed: mine };
-      const one = life.create({ state, log() {}, fail() {}, render() {} }); await one.trial(connector, BASE + '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal', mine);
+      world.says = says; world.trials = 5; const mine = /** @type {any} */ ({ guid: 't-1', title: 'x', trial: { state: 'queued' }, approveUrl: BASE + '/approve', picks: [] }); const state = { cde: { projectId: 'p-1', connectorId: connector.id }, proposed: mine }; let asked = 0;
+      const one = life.create({ state, log() {}, fail() { asked++; }, render() {} }); await one.trial(connector, BASE + '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal', mine);
       const el = document.createElement('div'); el.append(...one.view().filter(Boolean)); const who = el.querySelector('[data-ai-approve-who]');
+      // Where the server has said no, nothing is asked of it.
+      if (says.may_approve === false) { mine.trial.id = 'try-1'; await one.approve({ confirmed: true }); assert.deepEqual([asked, !!mine.approved], [0, false], 'not asked in vain'); }
       return { button: !!el.querySelector('[data-ai-approve-server]'), who: who ? who.textContent : '', kept: one.kept() };
     };
     try {
@@ -375,6 +377,13 @@
       assert.deepEqual([team.button, team.who], [false, t('ai.change.approve.server.team.user', { team: 'Stomme', user: 'bo' })]); assert.deepEqual(team.kept.approvers, { role: 'team_responsible', team: 'Stomme', username: 'bo' });
       assert.equal((await tried({ may_approve: false, approvers: { role: 'team_responsible', team: 'Stomme' } })).who, t('ai.change.approve.server.team', { team: 'Stomme' }), 'only the team where the name is not given');
       assert.deepEqual([(await tried({ may_approve: false, approvers: { role: 'manager' } })).who, (await tried({ may_approve: true, approvers: { role: 'manager' } })).button], [t('ai.change.approve.server.who'), true]);
+      // The project has another person approve: said with who may, and what to do when nobody else may, which only `available` false says (P-3236).
+      const own = { may_approve: false, may_approve_reason: 'own_proposal', may_reject: true }; const key = 'ai.change.approve.server.own';
+      for (const [approvers, words] of /** @type {Array<[any, string]>} */ ([[{ role: 'manager' }, t(key)], [{ role: 'team_responsible', team: 'Stomme' }, t(key + '.team', { team: 'Stomme' })], [{ role: 'team_responsible', team: 'Stomme', username: 'bo' }, t(key + '.team.user', { team: 'Stomme', user: 'bo' })], [{ role: 'manager', available: true }, t(key)], [{ role: 'manager', available: false }, t(key + '.none')], [undefined, t(key)]])) {
+        const got = await tried(Object.assign({ approvers }, own)); assert.deepEqual([got.button, got.who, got.kept.approvers.own], [false, words, true], JSON.stringify(approvers));
+      }
+      assert.ok(t(key + '.none') !== t(key) && !life.approversOf({ may_approve: false, approvers: { role: 'manager', available: false } }).none && !(await tried({ may_approve: true, approvers: { role: 'manager' } })).who, 'the requirement turned off');
+      assert.deepEqual([life.isOwn({ status: 403, code: 'own_proposal' }), life.isOwn({ status: 403, code: 'forbidden' }), life.ownOf().own], [true, false, true]);
       assert.ok((await tried({})).button, 'a manager, by the project\'s own actions'); world.actions = ['createTopic', 'createDocument'];
       const old = await tried({}); assert.deepEqual([old.button, old.who, old.kept.approvers], [false, t('ai.change.approve.server.who'), null], 'as before when the server says nothing');
       assert.equal(life.approversOf({ approvers: { role: 'something else' } }), null);

@@ -99,6 +99,8 @@
         q.findings.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-quick-findings': String(q.findings.length) }, q.findings.slice(0, QUICK_SHOWN).map((/** @type {any} */ f) => h('li', { class: 'dm-xs', text: line(f) }))) : null,
         q.findings.length && more > 0 ? h('p', { class: 'dm-help dm-xs', 'data-ai-quick-more': String(more), text: t('ai.change.quick.more', { n: more }) }) : null);
     }
+    /** The server's word for a person's own proposal in a project where another person approves (`approval_by_another`, Dataregium's F337 b). */
+    const OWN = 'own_proposal';
     /** A finding of a trial as a line, with what it comes from (`said_by`, trialOf). @param {any} f */
     const issueLine = (f) => h('li', { class: 'dm-xs', text: `${f.kind || ''}${f.rule ? ' ' + f.rule : ''}${f.step_id ? ' #' + f.step_id : ''}: ${f.message || ''}${f.said_by ? ` (${f.said_by})` : ''}` });
 
@@ -222,7 +224,8 @@
       async function approve(options = {}) {
         const mine = s.proposed;
         const cde = s.cde;
-        if (!mine || !cde || !mine.approveUrl || !mine.trial || mine.trial.state !== 'clean' || mine.approved || s.approvingServer || busy()) return;
+        // Nor when the server has said that this person may not: who may stands in the button's place, and nothing is asked in vain.
+        if (!mine || !cde || !mine.approveUrl || !mine.trial || mine.trial.state !== 'clean' || mine.mayApprove === false || mine.approved || s.approvingServer || busy()) return;
         const connector = await connectors.get(cde.connectorId);
         if (!connector) return;
         if (!mine.trial.id) { await readAnew(connector, mine); return; }
@@ -242,7 +245,7 @@
           // A change that touches one team's part is the team's responsible's to approve, not a manager's (403).
           if (s.proposed === mine && err && err.status === 403) {
             const teams = (mine.trial && mine.trial.teams) || []; const one = teams.length === 1 && !(mine.trial && mine.trial.teamsError);
-            D.log('cde', err); mine.mayApprove = false; mine.refused = one; s.error = '';
+            D.log('cde', err); mine.mayApprove = false; mine.refused = one; s.error = ''; if (isOwn(err)) mine.approvers = ownOf(mine.approvers);
           }
           if (s.proposed === mine && err && err.status === 412 && Array.isArray(err.conflicts)) {
             // The document moved on and the changes collide with what came between: the keys, or everything after a whole file.
@@ -345,7 +348,7 @@
           h('p', { class: 'dm-small', 'data-ai-proposed': p.guid, 'data-ai-proposed-kind': p.kind || 'change_set', text: p.kind === 'file' ? t('ai.change.proposed.file', { title: p.title, file: p.fileName || '' }) : t('ai.change.proposed', { title: p.title }) }),
           tr ? h('p', { class: tr.state === 'issues' || tr.state === 'failed' ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-trial': tr.state, text: trialText(tr) }) : null,
           quickView(tr),
-          tr && (tr.teams || []).length ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams': String(tr.teams.length), text: t(tr.teams.length === 1 ? 'ai.change.trial.team' : 'ai.change.trial.teams', { names: i18n.listOf(tr.teams.map((x) => x.name)) }) }) : null,
+          tr && (tr.teams || []).length && !(tr.teams.length === 1 && p.approvers && p.approvers.own) ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams': String(tr.teams.length), text: t(tr.teams.length === 1 ? 'ai.change.trial.team' : 'ai.change.trial.teams', { names: i18n.listOf(tr.teams.map((x) => x.name)) }) }) : null,
           tr && tr.teamsError ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams-error': '', text: t('ai.change.trial.teams.error', { error: tr.teamsError }) }) : null,
           tr && (tr.list || []).length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-trial-issues': '' }, tr.list.map(issueLine)) : null,
           tr && tr.state === 'clean' && p.approveUrl && !p.approved && p.mayApprove === false ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-ai-approve-who': '', text: whoText(p.approvers || ((tr.teams || []).length === 1 && !tr.teamsError ? { role: 'team_responsible', team: tr.teams[0].name, username: '' } : null)) }) : null,
@@ -479,15 +482,24 @@
     /**
      * Who approves a proposal, as the server's report says it once the trial is over (Dataregium, P-2358): a manager, or the responsible
      * of the one team whose part it touches, by the user name when the person may see it. Null when the report says nothing.
-     * @param {any} report @returns {{role: string, team: string, username: string}|null}
+     * `own`: the project has another person than the one who proposed it approve (`may_approve_reason` own_proposal, P-3236), and `none`
+     * that nobody else there may (`approvers.available` false, from Dataregium 0.5.8; an older server does not say).
+     * @param {any} report @returns {{role: string, team: string, username: string, own?: boolean, none?: boolean}|null}
      */
     function approversOf(report) {
-      const a = report && report.approvers;
+      const own = !!report && report.may_approve === false && report.may_approve_reason === OWN; const a = report && report.approvers;
+      if (own) {
+        return Object.assign({ role: a && a.role === 'team_responsible' && a.team ? 'team_responsible' : 'manager', team: String((a && a.team) || ''), username: String((a && a.username) || ''), own: true }, a && a.available === false ? { none: true } : {});
+      }
       if (!a || (a.role !== 'manager' && !(a.role === 'team_responsible' && a.team))) return null;
       return { role: a.role, team: String(a.team || ''), username: String(a.username || '') };
     }
-    /** @param {{role: string, team: string, username: string}|null} a approversOf's, a manager when null */
-    const whoText = (a) => (a && a.role === 'team_responsible' ? t(a.username ? 'ai.change.approve.server.team.user' : 'ai.change.approve.server.team', { team: a.team, user: a.username }) : t('ai.change.approve.server.who'));
-    return { approversOf, whoText, create, withoutNames, askWords, refusedWords, trialOf, quickOf, issueLine, trialText, conflictValue, wholeConflict, decideConflicts, reasonOf, twinsOf };
+    /** Whether the server refused an approval since the person proposed the change (403 own_proposal). @param {any} err */
+    const isOwn = (err) => !!err && err.status === 403 && err.code === OWN;
+    /** What is said then: `known` is what the trial said of who may, when it did. @param {any} [known] */
+    const ownOf = (known) => (known && known.own ? known : { role: 'manager', team: '', username: '', own: true });
+    /** @param {{role: string, team: string, username: string, own?: boolean, none?: boolean}|null} a approversOf's, a manager when null */
+    const whoText = (a) => (a && a.own ? t('ai.change.approve.server.own' + (a.none ? '.none' : a.role === 'team_responsible' ? (a.username ? '.team.user' : '.team') : ''), { team: a.team, user: a.username }) : a && a.role === 'team_responsible' ? t(a.username ? 'ai.change.approve.server.team.user' : 'ai.change.approve.server.team', { team: a.team, user: a.username }) : t('ai.change.approve.server.who'));
+    return { approversOf, whoText, isOwn, ownOf, create, withoutNames, askWords, refusedWords, trialOf, quickOf, issueLine, trialText, conflictValue, wholeConflict, decideConflicts, reasonOf, twinsOf };
   });
 })();

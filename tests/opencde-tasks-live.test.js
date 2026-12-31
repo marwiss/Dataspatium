@@ -941,6 +941,15 @@
     panel.state.connectors = [who[name]]; panel.state.connector = who[name]; panel.render();
     return { panel, told, pages, close: () => { local.isLocal = isLocal; cdeSend.setPopup(null); panel.destroy(); panel.el.remove(); } };
   }
+  /** Whether another person than the one who proposed must approve in the project, by the server's own way for its managers; on in a new project since 0.5.8. @param {string} pid @param {boolean} on */
+  async function another(pid, on) { const now = await opencde.api(who.officer, `/manage/1.0/projects/${enc(pid)}`, { method: 'PUT', json: { approval_by_another: on } }); assertSame(now && now.approval_by_another, on, 'approval_by_another ' + short(now)); }
+  const assertSame = (/** @type {any} */ a, /** @type {any} */ b, /** @type {string} */ what) => { if (a !== b) throw new Error(`${what}: ${short(a)} for ${short(b)}`); };
+  /** Förslag of the model in Bearbeta, fetched, with the row of one proposal. @param {string} id @param {string} guid */
+  async function proposalsOf(id, guid) {
+    const card = D.require('ui/bearbeta/proposals-card').create(quietCtx(), await datasets.get(id)); document.body.appendChild(card.el); await card.ready; await card.fetch();
+    const row = (card.state.rows || []).find((/** @type {any} */ x) => String(x.topic_guid) === guid); if (!row) throw new Error('the proposal is not in the list: ' + card.state.error + short(card.state.rows, 900));
+    return { card, row, close: () => { card.destroy(); card.el.remove(); } };
+  }
   /** Chooses a side per conflict in Dela's report of the server's 412 and sends again. */
   async function settle(panel, picks) {
     const box = await waitFor(() => panel.el.querySelector('[data-cde-conflicts] [data-cde-merge-choices]'), 15000, 'the choices: ' + panel.el.textContent.slice(0, 600));
@@ -1317,7 +1326,8 @@
     // What goes over the net, whoever sends it: the names must be in none of it.
     const http = D.require('api/http'); const realRequest = http.request; const sent = /** @type {string[]} */ ([]);
     http.request = (/** @type {any} */ req) => { const b = req.body; sent.push(`${req.method || 'GET'} ${req.url} ${b === undefined || b === null ? '' : typeof b === 'string' ? b : b instanceof Uint8Array ? new TextDecoder().decode(b) : String(b)}`); return realRequest(req); };
-    let dela = /** @type {any} */ (null); let panel = /** @type {any} */ (null); let ds = /** @type {any} */ (null);
+    let dela = /** @type {any} */ (null); let panel = /** @type {any} */ (null); let ds = /** @type {any} */ (null); let theirs = /** @type {any} */ (null);
+    const role = (/** @type {string} */ name) => opencde.api(who.admin, `/admin/api/projects/${enc(pid)}/members/${enc(shared.users.inspection_manager)}`, { method: 'PUT', json: { role: name } });
     try {
       ds = await fetched('officer', doc);
       // A program of the person's own saves the model with another name for a person, for an organisation and for a wall.
@@ -1331,13 +1341,28 @@
       log('sent: ' + short(s.proposed.changeSet.changes, 1500));
       assert.ok(short(s.proposed.changeSet, 20000).includes('Provkontoret AB') && short(s.proposed.changeSet, 20000).includes('V11-N'), 'the organisation and the wall go');
       const trial = await waitFor(() => (s.proposed.trial && !['queued', 'running'].includes(s.proposed.trial.state) ? s.proposed.trial : null), 180000, 'the trial'); assert.equal(trial.state, 'clean', short(trial, 1500));
-      await dela.panel.approveOnServer({ confirmed: true }); assert.equal(s.error, ''); assert.equal(s.proposed.approved && s.proposed.approved.index, 2);
+      // As in every new project another person must approve (P-3236): said in the button's place, also that there is no other, and nothing is asked in vain.
+      const own = (/** @type {string} */ end) => t('ai.change.approve.server.own' + end); const told = () => (dela.panel.el.querySelector('[data-ai-approve-who]') || {}).textContent;
+      await waitFor(() => told(), 30000, 'who may approve'); assert.equal(told(), own('.none')); assert.ok(!dela.panel.el.querySelector('[data-ai-approve-server]'), 'no button');
+      const before = sent.length; await dela.panel.approveOnServer({ confirmed: true }); assert.deepEqual([sent.length, s.error, s.proposed.approved], [before, '', null]);
+      const no = await refused(opencde.approveProposal(who.officer, s.proposed.approveUrl, s.proposed.trial.id)); assert.deepEqual([no.status, no.code], [403, 'own_proposal'], said(no));
+      await role('manager');
+      const mineToo = await proposalsOf(ds.id, s.proposed.guid); try {
+        await mineToo.card.showDiff(mineToo.row); assert.equal((mineToo.card.el.querySelector('[data-proposal-who]') || {}).textContent, own(''), 'another manager now'); assert.ok(!mineToo.card.el.querySelector(`[data-proposal-approve="${s.proposed.guid}"]`), 'no button there either');
+      } finally { mineToo.close(); }
+      // The other manager has the model from the server, reads the proposal in Förslag and approves it.
+      theirs = await fetched('inspection_manager', doc); const other = await proposalsOf(theirs.id, s.proposed.guid); let version = /** @type {any} */ (null);
+      try {
+        await other.card.showDiff(other.row); assert.ok(!other.card.el.querySelector('[data-proposal-who]') && other.card.el.querySelector(`[data-proposal-approve="${s.proposed.guid}"]`), 'the button: ' + other.card.el.textContent.slice(0, 700));
+        version = await other.card.approve(other.row, { confirmed: true }); assert.equal(other.card.state.error, ''); assert.equal(version && Number(version.version_index), 2, short(version));
+      } finally { other.close(); }
+      log('approved by another manager, after: ' + own('.none') + ' / ' + own(''));
       const two = await textOf(who.officer, doc, 2); assert.ok(two.includes("'Provkontoret AB'") && two.includes("'V11-N'") && /'Berg',\s*'Bo'/.test(two) && !two.includes('Provhemlig'), 'version 2 has the organisation, and the person as before');
       assert.ok(sent.some((x) => x.includes('Provkontoret AB')) && !sent.some((x) => x.includes('Provhemlig')), 'the name in nothing that was sent');
       // The approved version takes the model's place, as in Hantera: the name written here stays, and it is said.
-      const meta = await opencde.adoptStored(who.officer, ds.id, s.proposed.approved.version); assert.equal(meta.ownNames, t('review.memory.own.changed', { n: 1 }), short(meta.ownNames));
+      const meta = await opencde.adoptStored(who.officer, ds.id, version); assert.equal(meta.ownNames, t('review.memory.own.changed', { n: 1 }), short(meta.ownNames));
       const now = new TextDecoder().decode((await D.require('data/model').original(ds.id)).bytes); assert.ok(now.includes("'Provhemlig'") && now.includes("'Provkontoret AB'"), 'both here'); assert.equal(Number((await datasets.get(ds.id)).source.cde.versionIndex), 2);
-      dela.close(); dela = null;
+      dela.close(); dela = null; await another(pid, false); // From here one approves one's own again.
 
       // The steps in Ändra med AI, made by hand: an approval by an organisation and a person.
       panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: (/** @type {string} */ m) => log('panel: ' + m) }, ui: { button: D.require('ui/basic').button, toast: D.require('ui/overlays').toast, dialog: D.require('ui/overlays').dialog }, services: { exporter: D.require('io/export'), files: D.require('platform/files') }, store: { get: () => ({ datasets: [], trash: [] }), set: () => {} } }, { datasetId: ds.id, mode: 'build', preview: () => {} }); document.body.appendChild(panel.el);
@@ -1365,7 +1390,8 @@
       const last = new TextDecoder().decode((await D.require('data/model').original(ds.id)).bytes); assert.ok(last.includes("'Provhemlig'") && /IFCAPPROVAL\(/.test(last), 'the name written here is there still, with the approval');
       return 'versions 2 and 3';
     } finally {
-      http.request = realRequest; document.querySelectorAll('dialog[open]').forEach((x) => /** @type {any} */ (x).close()); if (dela) dela.close(); if (panel) { panel.destroy(); panel.el.remove(); } if (ds) await datasets.remove(ds.id).catch(() => null);
+      http.request = realRequest; document.querySelectorAll('dialog[open]').forEach((x) => /** @type {any} */ (x).close()); if (dela) dela.close(); if (panel) { panel.destroy(); panel.el.remove(); } for (const d of [ds, theirs]) if (d) await datasets.remove(d.id).catch(() => null);
+      await another(pid, true); await role('editor');
     }
   }, 1500000);
 
@@ -1826,6 +1852,7 @@
     const may = await runs.may(who.officer, pid); log('runs: ' + short(may)); assert.ok(may && may.allowed && may.change.bytes > 0 && may.check.bytes > 0 && may.most > 0 && may.orderBytes > 0, 'the server says yes, with its limits: ' + short(may));
     const made = await put('officer', 'Körning ' + RUN, ifcFile(house())); const doc = String(made.container.document_id); await checked(who.officer, doc, 1);
     try {
+      await another(pid, false); // One approves one's own here, as a project may have it.
       ds = await fetched('officer', doc);
       panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: (/** @type {string} */ m) => log('panel: ' + m) }, ui: { button: D.require('ui/basic').button, toast: D.require('ui/overlays').toast, dialog: D.require('ui/overlays').dialog }, services: { exporter: D.require('io/export'), files: D.require('platform/files') }, store: { get: () => ({ datasets: [], trash: [] }), set: () => {} } }, { datasetId: ds.id, preview: async () => {} });
       document.body.appendChild(panel.el); panel.setMode('change'); await waitFor(() => panel.state.cde && panel.state.changeset, 60000, 'the panel knows where the model comes from');
@@ -1857,7 +1884,7 @@
       // One who may not write in the project is told so by the server, before and at the order.
       const less = await runs.may(who.developer, pid); log('a contributor: ' + short(less)); if (!less.allowed) { assert.equal(less.reason, 'role'); const no = await refused(runs.order(who.developer, pid, { kind: 'check', document_id: doc, version_index: 1 })); assert.equal(no.status, 403, said(no)); assert.equal(runs.refusal(no), t('serverrun.no.role')); }
       return 'tried, proposed, approved, stopped';
-    } finally { sizes.LIMITS.change = most; document.querySelectorAll('dialog[open]').forEach((x) => /** @type {any} */ (x).close()); if (panel) { panel.destroy(); panel.el.remove(); } if (ds) await datasets.remove(ds.id).catch(() => null); }
+    } finally { sizes.LIMITS.change = most; await another(pid, true); document.querySelectorAll('dialog[open]').forEach((x) => /** @type {any} */ (x).close()); if (panel) { panel.destroy(); panel.el.remove(); } if (ds) await datasets.remove(ds.id).catch(() => null); }
   }, 1200000);
 
   runTest('opencde tasks live: a run is stopped in the middle of its work: no version is made of it, its issue stays untried, and the next one gets its turn (P-2519)', async (assert) => {

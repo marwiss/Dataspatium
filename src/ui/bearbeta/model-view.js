@@ -514,7 +514,8 @@
         const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : st.preview && st.preview.check === 'waiting' ? 'checking' : '';
         const at = work ? [] : ai.atFault(); const seeking = !work && !at.length && ai.looking(); const wrong = work ? '' : at.length && n > 1 ? ai.faultText(true) : seeking ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
         const brief = wrong && at.length && n > 1 ? ai.faultText(true, true) : wrong; const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work && work !== 'checking' || !!st.busy || !!st.proposing;
-        const said = JSON.stringify([n, work, wrong, brief, look, off, !!st.preview, errors, parts, at, seeking]);
+        // On a phone the strip would reach over the middle of the plan, where the next point is pressed: only Godkänn keeps its word there.
+        const small = innerWidth < 760; const said = JSON.stringify([n, work, wrong, brief, look, off, !!st.preview, errors, parts, at, seeking, small]);
         if (said === stripSaid && !stripEl.hidden) return;
         stripSaid = said; stripEl.hidden = false;
         const panel = ai;
@@ -524,8 +525,8 @@
             // With a step at fault among others only that one can be taken away here, and the rest is done in the panel.
             at.length && n > 1 ? null : ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || work === 'checking' || errors > 0 || at.length > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
             at.length && n > 1 ? ui.button({ label: t('changes.step.drop', { step: i18n.formatNumber(at[0] + 1) }), icon: 'x', size: 'sm', disabled: off, title: t('changes.step.drop.tip'), 'data-model-waits-drop': String(at[0] + 1), onClick: () => { void panel.dropStep(at[0]); } }) : null,
-            at.length && n > 1 ? null : ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
-            ui.button({ label: t('rita.strip.show'), icon: 'list', size: 'sm', variant: 'ghost', title: t('rita.strip.show.tip'), 'data-model-waits-show': '', onClick: () => { showSteps('changes'); renderInspector(); } })));
+            at.length && n > 1 ? null : ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', 'icon-only': small, size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
+            ui.button({ label: t('rita.strip.show'), icon: 'list', 'icon-only': small, size: 'sm', variant: 'ghost', title: t('rita.strip.show.tip'), 'data-model-waits-show': '', onClick: () => { showSteps('changes'); renderInspector(); } })));
       }
       /** What lies over the view's upper left corner: the steps that wait, and the chosen element's measures under them. @type {HTMLElement|null} */
       let overEl = null;
@@ -818,7 +819,14 @@
               if (!slots || !ds || ds.id !== dataset.id) return;
               // Steps from Python (dm_changeset) join the change set that is open, and otherwise a new one, in Ändringar without the AI.
               const steps = Array.isArray(askedAi.steps) ? askedAi.steps : null;
-              if (steps) { if (askedAi.choose) chooseMade = true; session('change').addSteps(steps, { from: askedAi.from, once: true }); dropSession(); } else {
+              const lay = (/** @type {any[]} */ list) => { if (askedAi.choose) chooseMade = true; session('change').addSteps(list, { from: askedAi.from, once: true }); dropSession(); };
+              // A door or a window that the code deletes takes its hole along, as it does here (B-456).
+              if (steps && askedAi.from === 'python' && steps.some((/** @type {any} */ x) => x && x.tool === 'delete_elements')) {
+                D.ensure(['flows'], () => D.require('data/open-holes')).then((holes) => holes.wide(dataset.id, steps)).catch((err) => { D.log('model-view', 'the holes', err); return { steps, words: [] }; }).then((got) => {
+                  if (!slots || !ds || ds.id !== dataset.id) return;
+                  lay(got.steps); got.words.forEach((x) => ctx.shell.log(x, 'info')); renderInspector();
+                });
+              } else if (steps) lay(steps); else {
                 const again = !!ai && (ai.state.changeset.ops.length > 0 || ai.state.waiting.length > 0);
                 closeSession();
                 session(askedAi.mode || 'build', askedAi.brief);
@@ -2897,7 +2905,7 @@
         return { panLeft: pan(-1 / 3, 0), panRight: pan(1 / 3, 0), panUp: pan(0, 1 / 3), panDown: pan(0, -1 / 3), zoomIn: zoom(1 / 1.25), zoomOut: zoom(1.25),
           fit: () => { const own = alone(); if (plan) { if (own && own.length) plan.fit(own); else plan.fit(undefined, true); } },
           select: () => { leaveTool(); const el = planHost && /** @type {HTMLElement|null} */ (planHost.querySelector('.dm-model-plan-map')); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
-          deselect: letAllGo };
+          selectMany, deselect: letAllGo };
       }
       /** Markera: a drawing tool is left, so that the next click chooses an element. */
       function leaveTool() { if (modelTools && modelTools.state.tool) modelTools.use(''); }
@@ -3034,7 +3042,7 @@
           // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
           // Several under the click say that Tab chooses the next of them (#7): the first time, and at each Tab.
           const view = await olStorey.create(mapEl, storey, { stop: () => stale() || s.plan !== key, onSelect: (id, how) => { pickLayerItem(plan, id, how && how.at); void selectElement(id, 'plan', how && how.toggle ? { stack: [], toggle: true } : {}); if (how && (how.whole || how.part)) ui.toast.show(t(how.whole ? 'model.plan.whole' : 'model.plan.part'), { kind: 'info' }); else if (how && how.of && (how.of.i > 1 || !cycleTold)) { cycleTold = true; ui.toast.show(t('model.plan.cycle', how.of), { kind: 'info' }); } },
-            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onDrop: () => { if (modelTools && modelTools.state.tool === 'ends') modelTools.use(''); }, onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), below: pale || undefined, paper: paper && !pale, within: alone() ? [s.object.id, alone(), faintBeside()] : undefined,
+            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onDrop: () => { if (modelTools && modelTools.state.tool === 'ends') modelTools.use(''); }, onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), many: () => s.many, below: pale || undefined, paper: paper && !pale, within: alone() ? [s.object.id, alone(), faintBeside()] : undefined,
             north: northOfPlan(storey), northUp: !!s.north && s.planNorth === 'map', onNorth: () => { setNorth(s.planNorth === 'map' ? 'project' : 'map').catch((err) => D.require('ui/overlays').failed(shell, err)); } });
           if (!view) return;
           if (stale() || s.plan !== key) { view.destroy(); return; }
@@ -4502,7 +4510,7 @@
         await selectElement(s.picked.length ? s.picked[s.picked.length - 1] : null, 'list');
         return ids;
       }
-      /** Markera flera on or off: every click in the 3D view then adds the element to the marked or takes it away. */
+      /** Markera flera on or off: every click in the 3D view or on the plan then adds the element to the marked or takes it away. */
       function selectMany() {
         s.many = !s.many;
         if (barEl) barEl.sync();

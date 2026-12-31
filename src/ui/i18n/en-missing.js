@@ -10,6 +10,5 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'changes.check.fault.cause': 'Step {step}: {why}',
   }));
 })();

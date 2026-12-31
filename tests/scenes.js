@@ -618,7 +618,7 @@
       { name: 'vanligt-forsta', widths: [768, 390], async run() {
         await s.app(); await s.mode('inhamta'); await until(() => q('[data-first]'), 'the first page'); await shot('sidan'); q('[data-import-formats]').closest('details').open = true; await wait(200); await shot('formaten', { show: '[data-import-formats]' });
         q('[data-first-way="course"]').click(); await wait(600); await shot('visa-mig-hur'); D.shell.course.close();
-        q('[data-first-way="house"]').click(); await until(() => q('[data-model-tool="house"][pressed="true"]'), 'Hus ur mått', 60000); await wait(1500); await shot('rita-ett-hus');
+        q('[data-first-way="house"]').click(); await until(() => q('[data-model-tool="house"]:is([pressed="true"], [data-near-out])'), 'Hus ur mått', 60000); await wait(1500); await shot('rita-ett-hus');
       } },
       { name: 'vanligt-land', widths: [768, 390], async run() {
         const ds = await s.house(); const country = D.require('data/country'); await country.set('SE');

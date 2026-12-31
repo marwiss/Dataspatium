@@ -31,7 +31,8 @@
     await ready();
     const { LIMITS, ENUMS, TOOLS } = D.require('ai/model-ops');
     const writeTools = D.require('ai/write-tools');
-    assert.ok(writeTools.TOOLS === TOOLS, 'the same tools'); assert.ok(/underside/.test(TOOLS.find((tool) => tool.name === 'create_element').parameters.properties.z.description), 'how the height is read (P-3037)');
+    assert.deepEqual(writeTools.TOOLS.filter((tool, i) => tool !== TOOLS[i]).map((tool) => tool.name), ['delete_elements'], 'the same tools');
+    const [own, core] = [writeTools.TOOLS, TOOLS].map((list) => list.find((tool) => tool.name === 'delete_elements')); assert.deepEqual([Object.keys(own.parameters.properties), own.description.startsWith(core.description)], [Object.keys(core.parameters.properties).concat('opening'), true], 'but for the hole, which is the app\'s own (B-456)'); assert.ok(/underside/.test(TOOLS.find((tool) => tool.name === 'create_element').parameters.properties.z.description), 'how the height is read (P-3037)');
     assert.equal(writeTools.MAX_OPS, LIMITS.max_steps);
     const lists = { TYPE_KINDS: 'type_kinds', MATERIAL_CATEGORIES: 'material_categories', LAYER_ROLES: 'layer_roles', STATUSES: 'statuses', ROLES: 'roles', ELEMENT_CLASSES: 'element_classes', DOOR_OPERATIONS: 'door_operations', WINDOW_PARTITIONS: 'window_partitions' };
     for (const [name, key] of Object.entries(lists)) assert.deepEqual(writeTools[name], ENUMS[key], name);

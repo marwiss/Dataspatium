@@ -362,6 +362,8 @@ Tar bort element med det som hänger på dem.
 
 Argument: `ids` (lista med heltal | text), `confirm` (sant eller falskt | null), `contents` (text | null), `container` (text | heltal | null).
 
+Appens eget argument: `opening` (text | null). Hålet i väggen tas bort med dörren eller fönstret som ensamt fyllde det, på alla vägar in i appen, och svaret säger det. `keep` låter hålet vara kvar, `delete` eller null tar bort det. Andra hål rörs aldrig. Kärnan har inte argumentet: där blir hålet kvar om öppningen inte står bland `ids`.
+
 Gränser: `max_ids` 500, `text_length` 200 tecken.
 
 ## set_site

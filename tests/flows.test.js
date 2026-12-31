@@ -210,7 +210,7 @@
       // The palette is opened with its button: on this test page earlier app instances also listen for Ctrl+K.
       await dialog('palette', () => press(toolbar(root, t('palette.open'))));
       await dialog('help', () => press(toolbar(root, t('shell.help'))));
-      await dialog('language', () => press(toolbar(root, t('lang.title'))));
+      await dialog('language', () => press(root.querySelector('[data-topbar-language]')));
       assert.deepEqual(problems, [], 'accessibility');
       assert.deepEqual(capture.errors, [], 'no errors');
       return seen.length + ' dialogs and views';

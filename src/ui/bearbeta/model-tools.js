@@ -1563,6 +1563,10 @@
         release(x, y, ev, moved) { if (s.tool === 'shape') shapeRelease(x, y, ev, moved); else gridDrag.release(x, y, ev, moved); },
         /** The press taken is given up: a second finger came down, which moves the view. */
         drop() { if (s.tool === 'shape') shapeBack(); else gridDrag.cancel(); },
+        /** Whether a finger held still aims with the tool (viz/sight): not where it drags a corner or a grid's line. */
+        aims: () => s.tool !== 'shape' && !gridDrag.dragging(),
+        /** The pointer is gone from the view, as a finger is once lifted: nothing is shown at it. */
+        leave() { s.hover = null; s.hover3 = null; hideMark(); drawSketch(); },
         /** Esc ends the chain of walls or lets go of the element to move, and leaves the tool when nothing is begun; Ctrl+Z takes the last step back. @param {KeyboardEvent} ev */
         key(ev) {
           if (s.tool === 'shape') { shapeKey(ev); return; }
@@ -4456,7 +4460,7 @@
         return s.tool === 'recess' && String(recessAt.at).trim() !== '' ? 'model.edit.recess.pick.at' : hint;
       }
       /** The tool's line in the pane again, over the row, when it does not share it. */
-      function lineApart() { if (mounted && near.el.parentElement && promptEl.nextElementSibling !== near.el) near.el.before(promptEl); }
+      function lineApart() { if (mounted && near.el.parentElement && promptEl.nextElementSibling !== near.el) stillView(() => near.el.before(promptEl)); }
       /** What changes the view's height leaves the plan where it is under the finger. @param {() => void} change */
       function stillView(change) { const view = options.handle(); if (view && view.holdStill) view.holdStill(change); else change(); }
       /**

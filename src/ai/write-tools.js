@@ -173,8 +173,14 @@
     /** A set of the model's own as the guidance names it: country, origin and project, then the set's name (SE-ACME-42_Acoustics). */
     const OWN_SET = /^[A-Z]{2}-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?(?:_[A-Za-z0-9]+)?$/;
     const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
-    /** The tools as the providers see them: the catalogue's. */
-    const TOOLS = CATALOGUE.TOOLS;
+    /**
+     * What the app takes beside the core's fields and never sends to it: the hole of a door or a window deleted (B-456). The core deletes
+     * what is named and leaves the opening, so the app names the opening too (data/open-holes) unless the call says keep.
+     */
+    const OPENING = ' In this app the opening that a deleted door or window alone filled is deleted with it, on every way in, and the answer names it in openings_deleted; opening keep leaves the hole in the wall, delete or null takes it. An opening that belongs to no deleted door or window is never touched.';
+    /** The tools as the providers see them: the catalogue's, and the app's own field on delete_elements. */
+    const TOOLS = CATALOGUE.TOOLS.map((tool) => (tool.name !== 'delete_elements' ? tool : Object.assign({}, tool, { description: tool.description + OPENING,
+      parameters: Object.assign({}, tool.parameters, { properties: Object.assign({}, tool.parameters.properties, { opening: { type: ['string', 'null'] } }) }) })));
     /** Those an AI gets: approving and signing are the person's (ai/person-only). */
     const AI_TOOLS = personOnly.without(TOOLS);
     const has = (name) => TOOLS.some((tool) => tool.name === name);
@@ -2989,6 +2995,7 @@
           if (to !== null && contents !== 'move') throw new Error('container goes with contents: move; it names where the contents are put');
           const container = to === null ? null : typeof to === 'number' || REF.test(String(to).trim()) ? idOrRef(cs, typeof to === 'number' ? to : String(to).trim(), 'container') : String(to).trim();
           if (typeof container === 'string' && container.length > TEXT) throw new Error(`container is longer than ${TEXT} characters`);
+          if (given(a.opening) && a.opening !== 'delete' && a.opening !== 'keep') throw new Error('opening is delete (the hole goes with the door or the window) or keep (the hole stays open), or null for delete');
           return Object.assign({ tool: name, ids: idList(cs, a.ids), confirm: true }, contents ? { contents } : {}, container !== null ? { container } : {});
         }
         case 'set_site': {
@@ -3709,7 +3716,7 @@
      * Run one write tool against a change set: the operation is checked and appended, never applied. Errors are answers, so the model
      * can mend the call.
      * @param {{datasetId: string, ops: any[], refs: number}} cs @param {string} name @param {any} args
-     * @param {{by?: 'hand'|'code'|'ai', table?: string}} [app] what the app keeps with the step and the core never gets: who made it (P-419)
+     * @param {{by?: 'hand'|'code'|'ai', table?: string, opening?: string}} [app] what the app keeps with the step and the core never gets: who made it (P-419)
      */
     function call(cs, name, args, app) {
       if (!cs) return err('no change set is open');
@@ -3732,6 +3739,7 @@
       try { fieldsKnown(name, args, app); op = build(cs, name, refPaths.resolve(args, cs.ops)); } catch (e) { return err(String((e && e.message) || e)); }
       giveRefs(cs, op);
       if (app) op.app = app;
+      if (name === 'delete_elements' && args.opening === 'keep') op.app = Object.assign({}, app, { opening: 'keep' });
       if (app && app.by !== 'ai') asGiven.set(op, { name, args, app });
       cs.ops.push(op);
       const out = { ok: true, step: cs.ops.length, description: describe(op) };

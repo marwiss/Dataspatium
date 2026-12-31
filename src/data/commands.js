@@ -652,6 +652,8 @@
         if (wrong.length) throw new Error(t('commands.err.args', { name: op.id, detail: wrong.slice(0, 8).join('; ') }));
         return params;
       }
+      /** A model as it stands after a change, saved before the answer: what the next command reads of its file is kept by when it was saved, and would be the file before. @param {any} d */
+      const stand = async (d) => { if (d.kind === 'model') await datasets.saveNow(d.id); };
       define({
         name: 'apply_operation',
         async run(a, ctx = {}) {
@@ -659,9 +661,11 @@
           const op = operation(a.operation);
           const params = operationParams(a);
           for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
-          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
+          // A new step on a model, as change_model's: the hole goes with its door or window (data/open-holes). A saved recipe is replayed as it is.
+          const holes = op.id === 'ifc_changeset' ? await openHoles.inText(d.id, params.changes) : null; if (holes) params.changes = holes.changes;
+          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx))); await stand(d);
           const after = await datasets.get(d.id);
-          return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null };
+          return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null, ...(holes && holes.words.length ? { note: holes.words.join(' ') } : {}) };
         },
       });
       define({
@@ -670,7 +674,7 @@
           const d = await dataset(a.dataset);
           await recipes.recall(d.id);
           if (!recipes.canUndo(d.id)) throw new Error(t('recipe.err.nothing.undo'));
-          return { undone: await recipes.undo(d.id) };
+          const undone = await recipes.undo(d.id); await stand(d); return { undone };
         },
       });
 
@@ -782,7 +786,7 @@
           if (out.error) wrong++;
           steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? words.error(out.error) : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
         });
-        if (!wrong && cs.ops.length === steps.length) { await gapsIn(datasetId, cs.ops, steps); await holesIn(datasetId, cs.ops, steps); }
+        if (!wrong && cs.ops.length === steps.length) { await gapsIn(datasetId, cs.ops, steps); await holesIn(datasetId, cs.ops, steps, writeTools.describe); }
         return { cs, steps, wrong };
       }
       /** The walls that the steps leave below a roof when all are done, told once a roof, on the step that drew or edited it last or else on the wall's (P-3067). @param {string} datasetId @param {any[]} ops @param {any[]} steps */
@@ -797,10 +801,10 @@
           }
         } catch (err) { D.log('commands', err); }
       }
-      /** The holes in the walls that the steps leave when they delete a door or a window (P-3024). @param {string} datasetId @param {any[]} ops @param {any[]} steps */
-      async function holesIn(datasetId, ops, steps) {
+      /** The holes of the doors and windows that the steps delete go with them, and each step says which went or stayed (B-456). @param {string} datasetId @param {any[]} ops @param {any[]} steps @param {(op: any) => string} describe */
+      async function holesIn(datasetId, ops, steps, describe) {
         try {
-          (await openHoles.left(datasetId, ops)).forEach((list, i) => { const said = openHoles.told(list); if (said) Object.assign(steps[i], said, { note: [steps[i].note, said.note].filter(Boolean).join('; ') }); });
+          (await openHoles.take(datasetId, ops)).forEach((got, i) => { const said = openHoles.told(got); if (said) Object.assign(steps[i], said, { description: describe(ops[i]), note: [steps[i].note, said.note].filter(Boolean).join('; ') }); });
         } catch (err) { D.log('commands', err); }
       }
       /** What a change does to the ways into the rooms (P-3025); nothing when it cannot be told. @param {string} id @param {any} got the trial's @param {any[]} ops @returns {Promise<any[]>} */
@@ -932,7 +936,7 @@
           if (Number(got.report && got.report.errors)) return { done: false, steps, preview: await reportOf(d.id, got.report) };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
           const warnings = (await reach) || []; // read of the model as it was, before it is changed
-          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
+          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx))); await stand(d);
           return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, await reportOf(d.id, Object.assign({}, result && result.report, { clashes: got.report.clashes, notes: (got.report.near_said || []).concat((result && result.report && result.report.notes) || []) })), warnings.length ? { warnings } : {});
         },
       });
@@ -959,11 +963,12 @@
           const d = await dataset(ref); if (!D.require('data/model').isModel(d) || D.require('data/model').isDxf(d)) return {};
           if (is.name === 'change_model') {
             const said = await named(d.id, await changeSetOf(d.id, typeof a.steps === 'string' ? a.steps : JSON.stringify(a.steps))); const things = said.flatMap((/** @type {any} */ x) => x.things || []);
-            const notes = said.map((/** @type {any} */ x) => (x.holes ? openHoles.words(x.holes) : '')).filter(Boolean); return { things: Array.from(new Map(things.map((/** @type {any} */ x) => [x.id + x.text, x])).values()), ...(notes.length ? { note: Array.from(new Set(notes)).join('; ') } : {}) };
+            const notes = said.map((/** @type {any} */ x) => openHoles.words(x)).filter(Boolean); return { things: Array.from(new Map(things.map((/** @type {any} */ x) => [x.id + x.text, x])).values()), ...(notes.length ? { note: Array.from(new Set(notes)).join('; ') } : {}) };
           }
-          const guids = Array.from(new Set(JSON.stringify(a).match(/(?<![0-9A-Za-z_$])[0-3][0-9A-Za-z_$]{21}(?![0-9A-Za-z_$])/g) || [])); if (!guids.length) return {};
+          const holes = is.name === 'apply_operation' && /^(table\.)?ifc_changeset$/.test(String(a.operation)) ? (await openHoles.inText(d.id, String(operationParams(a).changes))).words : []; const note = holes.length ? { note: holes.join('; ') } : {};
+          const guids = Array.from(new Set(JSON.stringify(a).match(/(?<![0-9A-Za-z_$])[0-3][0-9A-Za-z_$]{21}(?![0-9A-Za-z_$])/g) || [])); if (!guids.length) return note;
           const got = await (await D.ensure(['model-new'], () => D.require('data/element-names'))).read(d.id, guids); const words = D.require('ui/thing-words');
-          return { things: guids.filter((g) => got.has(g)).map((g) => { const x = /** @type {any} */ (got.get(g)); return { text: words.wordsOf({ cls: x.cls, name: x.name || x.type }), id: 'GlobalId ' + g }; }) };
+          return { things: guids.filter((g) => got.has(g)).map((g) => { const x = /** @type {any} */ (got.get(g)); return { text: words.wordsOf({ cls: x.cls, name: x.name || x.type }), id: 'GlobalId ' + g }; }), ...note };
         } catch (err) { D.log('commands', 'the names of a step', err); return {}; }
       }
       /**
@@ -977,7 +982,7 @@
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
           const said = d ? await named(d.id, await changeSetOf(d.id, a.steps)) : await places.said(kind[1], a.dataset, a.steps);
-          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), said: !!x.description, error: x.error, ...(x.holes ? { note: openHoles.words(x.holes) } : {}), things: x.things, args: rest }; }) };
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), said: !!x.description, error: x.error, ...(openHoles.words(x) ? { note: openHoles.words(x) } : {}), things: x.things, args: rest }; }) };
         }
         if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
           // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.
