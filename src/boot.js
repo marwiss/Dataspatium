@@ -351,6 +351,7 @@
     'src/ui/settings/tier-card.js',
     'src/ui/settings/country-card.js',
     'src/ui/settings/rulesets-card.js',
+    'src/ui/settings/page.js',
     'src/ui/import/source-forms.js',
     'src/ui/import/sample-models.js',
     'src/ui/datasets/new-dataset.js',
@@ -1955,7 +1956,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.5-20261231-1025';
+  const BUILD = 'dataspatium-0.8.5-20261231-1104';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

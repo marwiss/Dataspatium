@@ -422,9 +422,9 @@
       await rule(assert, root, t('datasets.storage.title'), { tools: [t('api.refresh.all', { n: 1 })] });
       // Drawn again it keeps its place.
       const body = () => /** @type {HTMLElement} */ (root.querySelector('.dm-center > [data-page="workspace"] > .dm-view-body'));
-      // The backup has its button in its row (P-3217). Two rows folded out make the page long enough to scroll.
+      // The backup has its button in its row (P-3217). The rows folded out make the page long enough to scroll.
       assert.ok(root.querySelector('.dm-center [data-settings="backup"] [data-backup]'), 'the backup in its row');
-      for (const id of ['country', 'network']) /** @type {any} */ (root.querySelector(`.dm-center [data-settings="${id}"] summary`)).click();
+      for (const id of ['backup', 'restore', 'folder', 'storage']) /** @type {any} */ (root.querySelector(`.dm-center [data-settings="${id}"] summary`)).click();
       body().scrollTop = 60; const before = body();
       shell.store.set({ datasets: shell.store.get().datasets.slice() });
       await waitFor(() => body() && body() !== before && body().scrollTop === 60, 8000, 'the same place');

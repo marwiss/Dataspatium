@@ -25,6 +25,8 @@
       const modeShown = (id) => (id === 'rita' && !tier.shows('mode:rita') ? 'bearbeta' : id);
       /** Inhämta's old links to what is no source (ui/modes/inhamta TO_HANTERA): the forms of Ny datamängd and the saved fetches. */
       const INHAMTA_TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable', 'saved'];
+      /** The address of the settings, which are no mode: #/installningar, and #/installningar/<setting>. */
+      const SETTINGS = 'installningar';
       const MODE_ICONS = { inhamta: 'download', hantera: 'database', soka: 'text-search', rita: 'pen-tool', bearbeta: 'wand-sparkles', kontrollera: 'list-checks', analysera: 'terminal', visualisera: 'chart-column', exportera: 'file-output', dela: 'share-2' };
       /** The steps the top bar is fitted by (fitTopbar). */
       const FIT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -358,20 +360,52 @@
           this.updateActivity();
         }
 
-        /** The workspace's page with the settings (Hantera). '__workspace' is its id in the dataset list (WORKSPACE in ui/modes/hantera). */
-        openSettings() {
+        /** The workspace's page in Hantera. '__workspace' is its id in the dataset list (WORKSPACE in ui/modes/hantera). */
+        async openWorkspace() {
+          await this.closeSettings();
           this.activate('hantera');
           this.store.set({ selectedId: '__workspace' });
           this.slots.center.focus({ preventScroll: true });
         }
-        /** A setting of the workspace's page (`data-settings`, ui/settings/rows), folded out and in view once the page has drawn it. */
+        /**
+         * Inställningar (ui/settings/page, P-3270) over the active mode, which stands as it was when they are closed. They are an entry in the
+         * browser's history, so that Back closes them; a page loaded again there (another language) has them open again.
+         */
+        openSettings() {
+          if (!this.settings) this.settings = this.showSettings().catch((err) => this.partFailed(err)).finally(() => { this.settings = null; this.settingsEl = null; });
+          return this.settings;
+        }
+        async showSettings() {
+          const page = await D.require('ui/settings/page').create(this.ctx);
+          if (this.leftPage()) { page.stop(); return; }
+          this.closeSheets(); this.settingsEl = page.el; this.markSettings();
+          const closed = overlays.dialog.open({ title: t('shell.settings'), body: page.el, size: 'lg', still: true, actions: [{ label: t('common.close'), value: true }] });
+          // With fingers the field does not take the focus: the keyboard on the screen would lie over the rows.
+          if (matchMedia('(pointer: coarse)').matches) /** @type {HTMLElement} */ (page.el.closest('dialog').querySelector('.dm-dialog-close button')).focus();
+          await closed;
+          page.stop(); this.settingsEl = null;
+          if (this.onSettings()) await new Promise((resolve) => { window.addEventListener('popstate', resolve, { once: true }); setTimeout(resolve, 1000); history.back(); });
+          // Another country or other rules: the mode under them shows what holds now.
+          if (page.changed()) this.redrawMode();
+        }
+        /** Whether the browser's entry in front is the one of the settings. */
+        onSettings() { return !!(history.state && history.state.dmSettings); }
+        markSettings() { try { if (!this.onSettings()) { history.pushState({ dmSettings: 1 }, ''); this.onGuard = false; } } catch (err) { D.log('shell', 'history', err); } }
+        /** Close the settings, when they are open. @returns {Promise<any>} once the address is that of the mode again */
+        closeSettings() {
+          const dlg = this.settingsEl && this.settingsEl.closest('dialog'); if (!dlg) return Promise.resolve();
+          dlg.dispatchEvent(new Event('cancel', { cancelable: true })); return this.settings || Promise.resolve();
+        }
+        /** A setting (`data-settings`, ui/settings/rows) folded out and in view, where it stands: among the settings or on the workspace's page. */
         openSetting(name) {
-          this.openSettings();
+          const own = !D.require('ui/settings/page').ofWorkspace(name);
+          if (own) this.openSettings(); else this.openWorkspace();
+          const page = () => (own ? this.settingsEl : this.settingsEl ? null : this.slots.center);
           let frames = 0; let shown = /** @type {HTMLElement|null} */ (null); let acted = false;
           const stop = () => { acted = true; }; const EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart']; for (const x of EVENTS) addEventListener(x, stop, { capture: true, passive: true });
           // The page may be drawn again once the storage is counted, and what stands over the card may grow: it is followed for a second, until the person acts.
           const find = () => {
-            const card = /** @type {any} */ (this.slots.center.querySelector(`[data-settings="${name}"]`));
+            const card = /** @type {any} */ (page()?.querySelector(`[data-settings="${name}"]`));
             if (card && card !== shown) { shown = card; if (card.reveal) card.reveal(); frames = Math.max(frames, 240); card.scrollIntoView({ block: 'start' }); card.tabIndex = -1; card.focus({ preventScroll: true }); at = card.getBoundingClientRect().top; } else if (card && Math.abs(card.getBoundingClientRect().top - at) > 1) { card.scrollIntoView({ block: 'start' }); at = card.getBoundingClientRect().top; }
             if (!acted && frames++ < 300) requestAnimationFrame(find); else for (const x of EVENTS) removeEventListener(x, stop, { capture: true });
           };
@@ -398,8 +432,7 @@
         }
         /**
          * The tier changed (platform/tier): the top bar's items follow it, an open assistant closes when the tier no longer holds
-         * it, and the active mode is drawn again, so that its entry points show what the tier now holds; the page keeps its place,
-         * and focus goes back to the card Nivå (or to the page) once it is drawn. A mode still loading draws with the new tier when
+         * it, and the active mode is drawn again, so that its entry points show what the tier now holds. A mode still loading draws with the new tier when
          * it opens. Nothing is loaded, no dataset changes, and the address stays as it is unless the mode went with the tier. A shell no longer on the page does nothing.
          */
         applyTier() {
@@ -408,6 +441,10 @@
           this.drawModes();
           this.fitTopbar();
           if (!tier.shows('assistant') && D.has('ui/assistant')) { const open = D.require('ui/assistant').current(); if (open) open.panel.close(); }
+          this.redrawMode();
+        }
+        /** The active mode drawn again, with its place and the focus kept. */
+        redrawMode() {
           if (this.pending) return;
           const id = this.store.get().mode;
           if (!id || !this.modes.has(id)) return;
@@ -416,7 +453,6 @@
           const scroller = () => /** @type {HTMLElement} */ (center.querySelector(':scope > .dm-view-frame > .dm-view-body') || center);
           const top = scroller().scrollTop;
           const focused = /** @type {any} */ (document.activeElement);
-          const inCard = !!(focused && focused.closest && focused.closest('[data-settings="tier"]'));
           const inCenter = !!(focused && center.contains(focused));
           this.activate(id, { redraw: true });
           if (!top && !inCenter) return;
@@ -424,12 +460,9 @@
           let frames = 0;
           const settle = () => {
             if (this.store.get().mode !== id) return;
-            const card = center.querySelector('[data-settings="tier"]');
-            if ((inCard ? !card : !center.childElementCount) && frames++ < 120) { requestAnimationFrame(settle); return; }
+            if (!center.childElementCount && frames++ < 120) { requestAnimationFrame(settle); return; }
             scroller().scrollTop = top;
-            const target = inCard && card ? card.querySelector('[aria-checked="true"]') : null;
-            if (target) /** @type {HTMLElement} */ (target).focus({ preventScroll: true });
-            else if (inCenter && (!document.activeElement || document.activeElement === document.body)) center.focus({ preventScroll: true });
+            if (inCenter && (!document.activeElement || document.activeElement === document.body)) center.focus({ preventScroll: true });
           };
           requestAnimationFrame(settle);
         }
@@ -754,6 +787,13 @@
           if (this.leftPage()) return;
           const was = this.onGuard;
           this.onGuard = !!(e.state && e.state.dmSheet);
+          // The settings: Back closes a dialog over them, else the settings, and Forward opens them again.
+          if (this.settingsEl && !this.onSettings()) {
+            const over = /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('dialog[open]')).pop());
+            if (over === this.settingsEl.closest('dialog')) this.closeSettings(); else { over.dispatchEvent(new Event('cancel', { cancelable: true })); this.markSettings(); }
+            return;
+          }
+          if (this.onSettings()) { this.openSettings(); return; }
           // Only the entry under the guard is Back from it; a link followed has an entry of its own.
           if (!was || !(e.state && e.state.dmUnder)) return;
           // The mode may have changed since the sheet opened: the address stays that of what is shown.
@@ -867,14 +907,18 @@
           this.reopen();
           const route = this.parseRoute();
           const landing = this.store.get().datasets.length ? 'hantera' : 'inhamta';
+          const reopened = this.onSettings();
           const shown = this.activate(shownModes().includes(route.mode) ? route.mode : landing);
-          if (route.object) shown.then(() => this.openRoute(route)).catch((err) => D.log('shell', 'route', err));
+          if (route.mode === SETTINGS) this.openSetting(route.object); else if (reopened) this.openSettings();
+          if (route.object && route.mode !== SETTINGS) shown.then(() => this.openRoute(route)).catch((err) => D.log('shell', 'route', err));
           window.addEventListener('hashchange', (e) => {
             // A shell that has left the page no longer follows the address (LD-165): each one would switch mode and search again.
             // Nor one that Back has already given back (popped).
             if (this.leftPage() || (e.newURL && e.newURL !== location.href)) return;
-            this.address = location.hash;
             const r = this.parseRoute();
+            // #/installningar[/<setting>] opens the settings over the mode shown, whose address stands again.
+            if (r.mode === SETTINGS) { const old = this.address || '#/' + this.store.get().mode; history.replaceState(D.require('ui/settings/page').ofWorkspace(r.object) ? null : { dmSettings: 1 }, '', old); this.openSetting(r.object); return; }
+            this.address = location.hash;
             if (!shownModes().includes(r.mode)) return;
             const there = r.mode !== this.store.get().mode ? this.activate(r.mode) : Promise.resolve();
             if (r.object) there.then(() => this.openRoute(r)).catch((err) => D.log('shell', 'route', err));
@@ -1081,6 +1125,8 @@
          * @returns {Promise<void>} resolved when the mode is active, or when the workspace says that it could not be loaded
          */
         activate(id, options = {}) {
+          // Another mode asked for from the settings (the palette): they close first.
+          if (this.settingsEl && !options.redraw) return this.closeSettings().then(() => this.activate(id, options));
           // A mode the tier no longer holds (Rita) gives way to another, and the address with it.
           if (modeShown(id) !== id) { id = modeShown(id); options = {}; }
           this.wanted = id;
@@ -1443,7 +1489,8 @@
               run: () => { this.store.set({ selectedId: d.id }); if (!this.store.get().mode || this.store.get().mode === 'inhamta') this.activate('bearbeta'); },
             });
           }
-          cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('shell.settings'), group: t('palette.group.actions'), icon: 'hard-drive', keywords: [t('datasets.backup'), t('shell.settings')], run: () => this.openSettings() });
+          cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('datasets.backup'), group: t('palette.group.actions'), icon: 'hard-drive', run: () => this.openWorkspace() });
+          cmds.push({ id: 'settings', label: t('shell.settings'), hint: t('settings.app.tip'), group: t('palette.group.actions'), icon: 'settings', run: () => this.openSettings() });
           cmds.push({ id: 'theme', label: t('shell.theme'), group: t('palette.group.actions'), icon: THEME_ICON[theme.get()], run: () => this.toggleTheme() });
           for (const size of theme.TEXT_SIZES) cmds.push({ id: 'text:' + size, label: t('shell.textsize') + ': ' + D.inline(t('shell.textsize.' + size)), group: t('palette.group.actions'), icon: 'text-size', keywords: [t('shell.textsize.words')], run: () => { theme.setTextSize(size); this.fitTopbar(); } });
           // A deep link to the current mode and dataset (#/<mode>/<short name>), for notes, QR codes and e-mails.
@@ -1469,7 +1516,7 @@
           }
           // The rest of the workspace's page (Hantera).
           // The theme and the text sizes are commands of their own and answer to those words; Utseende answers to its name.
-          for (const [name, icon, title] of [['backup', 'download', 'datasets.backup'], ['restore', 'package', 'datasets.restore'], ['folder', 'folder', 'folder.title'], ['storage', 'hard-drive', 'datasets.storage.place'], ['look', 'sun', 'settings.look']]) cmds.push({ id: 'setting:' + name, label: t(title), words: name === 'look' ? [] : D.require('ui/find-words').of('setting', name), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
+          for (const [name, icon, title] of [['backup', 'download', 'datasets.backup'], ['restore', 'package', 'datasets.restore'], ['folder', 'folder', 'folder.title'], ['storage', 'hard-drive', 'datasets.storage.place'], ['look', 'sun', 'settings.look']]) cmds.push({ id: 'setting:' + name, label: t(title), words: name === 'look' ? [] : D.require('ui/find-words').of('setting', name), hint: t(name === 'look' ? 'shell.setting.hint' : 'datasets.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
           cmds.push({ id: 'log', label: t('shell.log'), hint: t('shell.toggle.drawer'), group: t('palette.group.actions'), icon: 'panel-bottom', run: () => this.toggle('drawer') });
           cmds.push({ id: 'ai-log', label: t('ailog.title'), hint: t('ailog.tab.tip'), group: t('palette.group.actions'), icon: 'sparkles', run: () => this.showAiLog() });
           cmds.push({ id: 'help', label: t('shell.help'), hint: t('app.version', { version: D.version }), group: t('palette.group.actions'), icon: 'circle-help', run: () => this.showHelp() });

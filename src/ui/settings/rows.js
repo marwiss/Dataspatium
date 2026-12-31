@@ -1,9 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The settings as rows (Hantera's workspace page, P-3217): each setting is one line with its name and what holds now, and folds
- * out under it. `row` makes one, `list` stands them under the heading Inställningar with a field that finds a setting by its name,
- * people's own words for it and what is written in it; and the rows of the app itself, the language and the look.
+ * The settings as rows (ui/settings/page and Hantera's workspace page, P-3217, P-3270): each setting is one line with its name and what holds now, and folds
+ * out under it. `row` makes one, `list` stands them under a field that finds a setting by its name, people's own
+ * words for it and what is written in it; and the rows of the app itself, the language and the look.
  */
 (function () {
   'use strict';
@@ -22,7 +22,7 @@
     function row(o, ...content) {
       const el = /** @type {any} */ (collapsible.create({
         heading: o.title, count: o.value, closed: !(o.open || open.has(o.name)), actions: o.actions,
-        attrs: Object.assign({ class: 'dm-setting', rank: '4', 'data-settings': o.name, 'data-warn': o.warn ? '' : null }, o.attrs || {}),
+        attrs: Object.assign({ class: 'dm-setting', rank: '3', 'data-settings': o.name, 'data-warn': o.warn ? '' : null }, o.attrs || {}),
       }, h('div', { class: 'dm-stack' }, content)));
       el.addEventListener('click', (/** @type {any} */ e) => { if (el.summaryEl && el.summaryEl.contains(e.target)) { if (el.open) open.delete(o.name); else open.add(o.name); } });
       el.addEventListener('focusin', (/** @type {any} */ e) => { if (el.bodyEl && el.bodyEl.contains(e.target)) open.add(o.name); });
@@ -38,16 +38,22 @@
       return said.join(' ');
     }
 
-    /** The rows under their heading, with the field that finds among them. @param {any[]} rows @returns {HTMLElement} */
-    function list(rows) {
+    /**
+     * The rows under the field that finds among them, and among what stands elsewhere (`elsewhere`), which is shown only when it is found and leads there.
+     * @param {any[]} rows @param {Array<{name: string, title: string, open: () => void}>} [elsewhere] @returns {HTMLElement}
+     */
+    function list(rows, elsewhere = []) {
       const find = /** @type {any} */ (h('dm-input', { type: 'search', 'aria-label': t('settings.find'), placeholder: t('settings.find'), 'data-settings-find': '' }));
       const none = h('p', { class: 'dm-help', role: 'status', hidden: '', text: t('settings.none') });
+      const away = elsewhere.map((x) => h('button', { type: 'button', class: 'dm-list-item', hidden: '', 'data-settings-away': x.name, title: t('settings.away.tip'), onclick: x.open }, h('span', { class: 'dm-list-main' }, h('span', { text: x.title }), h('span', { class: 'dm-list-sub', text: t('settings.away') }))));
       /** The folds as they were before anything was written. @type {Map<any, boolean>|null} */
       let before = null;
       const narrow = () => {
         const query = String(find.value || '').trim();
         const got = rows.map((el) => findWords.rank(query, { name: el.getAttribute('heading') || '', words: findWords.of('setting', el.getAttribute('data-settings')), more: query ? written(el) : '' }));
-        const scores = findWords.sift(got);
+        const out = elsewhere.map((x) => findWords.rank(query, { name: x.title, words: findWords.of('setting', x.name) }));
+        const all = findWords.sift(got.concat(out)); const scores = all.slice(0, rows.length);
+        away.forEach((x, i) => { x.hidden = !query || !all[rows.length + i]; });
         if (query && !before) before = new Map(rows.map((el) => [el, el.open]));
         rows.forEach((el, i) => {
           el.hidden = !!query && !scores[i];
@@ -55,12 +61,12 @@
           if (before) el.open = before.get(el) || (!!query && !!scores[i] && !got[i].named) || (!query && open.has(el.getAttribute('data-settings')));
         });
         if (!query) before = null;
-        none.hidden = !query || scores.some(Boolean);
+        none.hidden = !query || all.some(Boolean);
       };
       find.addEventListener('input', narrow);
       for (const el of rows) el.unfilter = () => { if (find.value) { find.value = ''; narrow(); } };
       return h('section', { class: 'dm-settings', 'aria-label': t('shell.settings') },
-        h('div', { class: 'dm-settings-head' }, h('h3', { text: t('shell.settings') }), find), none, h('div', null, rows));
+        find, none, h('div', null, rows), h('div', { class: 'dm-list' }, away));
     }
 
     /** Språk: the languages as they are chosen in the dialog of the top bar. @param {any} shell */
