@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model-part', ['data/ifc-step', 'data/model-whole'], (step, modelWhole) => {
+  D.define('data/model-part', ['data/ifc-step', 'data/model-whole', 'platform/turns'], (step, modelWhole, turns) => {
     const q = (/** @type {string} */ name) => '"' + String(name).replace(/"/g, '""') + '"';
     const latin = (/** @type {string} */ text) => { const out = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i); return out; };
     const values = async (/** @type {any} */ engine, /** @type {string} */ sql, /** @type {any[]} */ params) => { const [r] = await engine.exec(sql, params); return r ? r.values : []; };
@@ -71,7 +71,7 @@
       const touched = JSON.stringify(part.touched);
       const [[held, marked]] = await values(engine, `select count(*), count(del_av_typ) from _entities where id ${asked}`, [touched]); if (marked) return no('parts of a type');
       const [file] = await values(engine, "select _rowid_ from _files where kind = 'original'", []); if (!file) return no('no file');
-      if (!(await engine.mendFile(file[0], part.splices.map((/** @type {[number, number, string]} */ x) => [x[0], x[1], latin(x[2])]), bytes))) return no('the splices give another file');
+      if (!(await engine.mendFile(file[0], part.splices.map((/** @type {[number, number, string]} */ x) => [x[0], x[1], latin(x[2])]), await turns.copy(bytes), true))) return no('the splices give another file');
       await engine.execMany([...statements, { sql: `delete from _entities where id ${asked}`, params: [touched] }]);
       for (const [table, rows] of Object.entries(fresh)) if (rows.length) await engine.insertRows(table, fields[table], rows);
       if (told.entities.length) await engine.insertRows('_entities', fields._entities, told.entities);

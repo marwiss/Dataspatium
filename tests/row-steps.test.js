@@ -55,6 +55,10 @@
       try { await e.patch({ tables: { data: { sql: '', cols: ['id'], rows: [[2, null]] } }, files: [{ rid: 1, size: 5, to: 5, splices: [] }] }); } catch (_err) { refused = true; }
       assert.ok(refused, 'another file is not mended'); assert.equal(await dump(e), before, 'and nothing of the patch is laid');
       assert.equal(await e.mendFile(1, [[0, 0, bytesOf('X')]], bytesOf('annat')), false, 'splices that do not give the file are not taken'); assert.equal(await dump(e), before);
+      // One byte that is another is seen wherever it stands, at the end of the last four too; and what is given away is not kept here.
+      const own = (await e.exec('select bytes from _files where _rowid_ = 1'))[0].values[0][0]; const next = new Uint8Array(own.length + 1); next[0] = 88; next.set(own, 1);
+      for (const at of [1, next.length >> 1, next.length - 4, next.length - 3, next.length - 2, next.length - 1]) { const other = next.slice(); other[at] ^= 1; assert.equal(await e.mendFile(1, [[0, 0, bytesOf('X')]], other), false, 'byte ' + at); assert.equal(other.length, next.length); }
+      const given = next.slice(); assert.equal(await e.mendFile(1, [[0, 0, bytesOf('X')]], given, true), true); assert.equal(given.length, 0, 'given away'); assert.equal(await e.mendFile(1, [[0, 1, bytesOf('')]], own.slice(), true), true); assert.equal(await dump(e), before, 'and back');
       await e.watch(); await e.run('drop table _entities'); assert.equal(await e.changes(0, true), null, 'a table made anew cannot be told row by row');
       return `${steps.length} steps, ${kept.length} patches, ${made}`;
     } finally { e.terminate(); if (other) other.terminate(); }

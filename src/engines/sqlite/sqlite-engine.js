@@ -177,8 +177,8 @@
           await new Promise((done) => setTimeout(done, 0));
         }
       }
-      /** A file in the dataset becomes a new version of itself: [where, how many bytes went, what came]. @param {number} rid @param {Array<[number, number, Uint8Array]>} splices @param {Uint8Array} bytes the new version, which they have to give @returns {Promise<boolean>} false when they do not, and nothing is changed */
-      mendFile(rid, splices, bytes) { return this.call('mendFile', { rid, splices, bytes }); }
+      /** A file in the dataset becomes a new version of itself: [where, how many bytes went, what came]. @param {number} rid @param {Array<[number, number, Uint8Array]>} splices @param {Uint8Array} bytes the new version, which they have to give @param {boolean} [given] they are given away: a large file is then neither cloned nor does it hold the page @returns {Promise<boolean>} false when they do not, and nothing is changed */
+      mendFile(rid, splices, bytes, given = false) { return this.call('mendFile', { rid, splices, bytes }, given ? [bytes.buffer] : []); }
       /** Lays a patch on the dataset, all of it or nothing. @param {any} patch @param {string[]} [but] the tables left as they are @param {string[]} [keys] the facts in _meta left as they are */
       patch(patch, but, keys) { this.epoch++; return this.call('patch', { patch, but, keys }); }
       /** @returns {Promise<ArrayBuffer>} the database file */
