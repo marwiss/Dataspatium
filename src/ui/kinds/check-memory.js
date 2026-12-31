@@ -5,7 +5,7 @@
  * the sum of the file it was made of, and the whole answer beside it. A card made anew, when the person comes back to Kontrollera or
  * the app is opened again, shows the answer when it is of the model as it is now; one of an older version is only told of, since its
  * steps and marks belong to another file. The card's element carries `check`, by which the list of checks (ui/modes/model-checks)
- * runs it and follows it.
+ * runs it and follows it. A check read in Python goes on when its card is made anew while it is read (`reading`, P-3297).
  */
 (function () {
   'use strict';
@@ -15,6 +15,16 @@
     const live = new Map();
     const MOST = 60;
     const name = (ds, id) => ds.id + ':' + id;
+    /** What is being read now, by dataset and check. @type {Map<string, {sum: Promise<string>, value: Promise<any>, kept: Promise<any>, done: boolean}>} */
+    const going = new Map();
+    /** An answer kept, as the result of the file with that sum; '' for the file as it is. */
+    async function put(ds, id, value, o, sum) {
+      const all = await validation.record(ds.id, id, Object.assign({}, o.found(value), sum ? { sum } : {}));
+      const at = String((validation.latestOf(all, id) || {}).at || '');
+      live.delete(name(ds, id)); live.set(name(ds, id), { at, value });
+      if (live.size > MOST) live.delete(live.keys().next().value);
+      await validation.keepAnswer(ds.id, id, at, o.store ? o.store(value) : value);
+    }
 
     /**
      * @param {HTMLElement} el the card @param {any} ds the model @param {string} id the check
@@ -30,11 +40,7 @@
         if (value === null || value === undefined) return;
         // A card that a newer one has replaced, since the model changed while it ran: its answer is of the version before (`sum`), not of the file as it is.
         const now = el.isConnected ? null : await D.require('data/datasets').get(ds.id).catch(() => null);
-        const all = await validation.record(ds.id, id, Object.assign({}, o.found(value), now && ds.updatedAt && now.updatedAt !== ds.updatedAt ? { sum: 'before' } : {}));
-        const at = String((validation.latestOf(all, id) || {}).at || '');
-        live.delete(name(ds, id)); live.set(name(ds, id), { at, value });
-        if (live.size > MOST) live.delete(live.keys().next().value);
-        await validation.keepAnswer(ds.id, id, at, o.store ? o.store(value) : value);
+        await put(ds, id, value, o, now && ds.updatedAt && now.updatedAt !== ds.updatedAt ? 'before' : '');
       }
       const look = async () => {
         const r = validation.latestOf(await validation.results(ds.id), id);
@@ -52,10 +58,39 @@
       return memo;
     }
     /**
+     * A card whose check is read on its button. The page is drawn anew whenever the dataset is saved, also for a name or a source, and the
+     * card with it: what is being read is therefore the check's and not the card's, and a card made meanwhile says that it goes on and
+     * shows the answer or the error. The answer is of the file it was read from; when that is not the file as it is, the list says so.
+     * @param {HTMLElement} el the card @param {any} ds the model @param {string} id the check
+     * @param {{read: () => Promise<any>, draw: (state: {busy: boolean, error: string, denied: any, value: any, run: () => Promise<void>}) => void, found: (value: any) => any}} o
+     */
+    function reading(el, ds, id, o) {
+      const key = name(ds, id);
+      const state = { busy: false, error: '', denied: /** @type {any} */ (null), value: /** @type {any} */ (null), run: () => { const job = going.get(key); return follow(job && !job.done ? job : begin(), true); } };
+      const show = (/** @type {any} */ now) => { Object.assign(state, now); o.draw(state); };
+      function begin() {
+        const job = /** @type {any} */ ({ done: false, sum: validation.fileSum(ds.id) });
+        job.value = job.sum.then(o.read).finally(() => { job.done = true; });
+        job.kept = job.value.then(async (/** @type {any} */ value) => put(ds, id, value, o, await job.sum), () => {}).catch((/** @type {any} */ err) => { D.log('check-memory', err); }).then(() => { if (going.get(key) === job) going.delete(key); });
+        going.set(key, job); return job;
+      }
+      async function follow(/** @type {any} */ job, mine = false) {
+        show({ busy: true, error: '', denied: null, value: null });
+        try {
+          const value = await job.value;
+          show({ busy: false, value: mine || (await job.sum) === (await validation.fileSum(ds.id)) ? value : null });
+        } catch (err) { show({ busy: false, error: String((err && err.message) || err), denied: err }); }
+        await job.kept;
+      }
+      o.draw(state);
+      of(el, ds, id, { run: state.run, get: () => state.value, error: () => state.error, found: o.found, set: (value) => { if (!state.busy) show({ value }); } });
+      const job = going.get(key); if (job) follow(job);
+    }
+    /**
      * A number of findings as a result. With nothing tried it is no clean bill (G499). @param {number} count
      * @param {{tried?: number, left?: number}} [o] how much could be tried, and how much of what was asked for could not
      */
     const counted = (count, o = {}) => ({ state: count ? 'warn' : o.tried === 0 ? 'empty' : 'ok', count, ...(o.tried === undefined ? {} : { tried: o.tried }), ...(o.left ? { left: o.left } : {}) });
-    return { of, counted };
+    return { of, reading, counted };
   });
 })();
