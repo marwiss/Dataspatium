@@ -156,7 +156,7 @@
     await load(); const { t } = D.require('ui/i18n'); const p = await D.require('tests/person').start(); let meta = /** @type {any} */ (null);
     try {
       meta = await D.require('io/importers/detaljplan').importFile(new File([JSON.stringify(FILE())], 'op.geojson', { type: 'application/geo+json' }), {}, 'ÖP i Dela'); await waitFor(() => p.shell.store.get().selectedId === meta.id, 'the plan chosen'); p.shell.store.set({ delaTab: 'publish' }); await p.mode('dela');
-      await p.press(`[data-ngpsend-open="${meta.id}"]`, 'the way there', 20000); const trial = await waitFor(() => document.querySelector('dialog[open] [data-ngpsend-trial]'), 'the dialog', 20000); assert.equal(trial.textContent, t('ngpsend.trial')); const body = /** @type {Element} */ (trial.closest('[data-ngpsend]')); assert.ok(body.querySelector('.dm-auth-panel').textContent.includes(t('ngpsend.key.help')));
+      await D.require('tests/person').publishAs(p.root, 'ngp', 'ÖP i Dela'); await p.press(`[data-ngpsend-open="${meta.id}"]`, 'the way there', 20000); const trial = await waitFor(() => document.querySelector('dialog[open] [data-ngpsend-trial]'), 'the dialog', 20000); assert.equal(trial.textContent, t('ngpsend.trial')); const body = /** @type {Element} */ (trial.closest('[data-ngpsend]')); assert.ok(body.querySelector('.dm-auth-panel').textContent.includes(t('ngpsend.key.help')));
       assert.ok(await waitFor(() => body.querySelector('[data-ngpsend-send] button[disabled]'), 'no key, no sending')); assert.equal(p.asked.length, 0); /** @type {any} */ (body.closest('dialog')).close();
     } finally { await p.leave(); if (meta) await datasets.remove(meta.id, { quiet: true }); }
   }, 90000);

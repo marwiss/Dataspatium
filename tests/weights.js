@@ -410,6 +410,7 @@
     'import-ways.test.js': 1.4,
     'element-measures.test.js': 0.0,
     'send-ways.test.js': 0.9,
+    'publish-chosen.test.js': 3.0,
     'tool-row.test.js': 37.3,
     'dangling.test.js': 0.5,
     'journey-broken-refs.test.js': 19.2,

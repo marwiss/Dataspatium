@@ -551,6 +551,16 @@
         await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { await tabTo(id); await shot(id); }
         await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center [data-bundle-whole] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
       } },
+      // Dela, Publicera, with what the page costs to look through: rows, buttons, words and windows, with two datasets and with twelve.
+      { name: 'publicera-vald', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const cost = D.require('tests/task-cost');
+        const said = (what) => { const card = q('.dm-center .dm-card:has(dm-button[data-text-key="dela.publish.html"])'); const box = q('.dm-center'); let up = card; while (up && up !== document.body && !(up.scrollHeight > up.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(up).overflowY))) up = up.parentElement; const of = up && up !== document.body ? up : box;
+          console.error(`T1 | publicera ${what} | ${innerWidth} | windows ${(of.scrollHeight / of.clientHeight).toFixed(2)} | rows ${Array.from(card.querySelectorAll('.dm-row')).filter((x) => x.getClientRects().length).length} | buttons ${Array.from(card.querySelectorAll('dm-button')).filter((x) => x.getClientRects().length).length} | words ${cost.wordsIn(card.innerText).length}`); };
+        const at = async (d) => { D.shell.store.set({ delaTab: 'publish', selectedId: null }); D.shell.store.set({ selectedId: d.id }); await until(() => q('.dm-center .dm-card dm-button[data-text-key="dela.publish.html"]'), 'the pages'); await wait(1500); };
+        await s.mode('dela', ds); await at(ds); await shot('tabell', { before: async () => said('tabell, 2 datamängder') }); await at(model); await shot('modell', { before: async () => said('modell, 2 datamängder') });
+        for (let i = 1; i <= 10; i++) await s.file(`lista${i}.csv`, 'a;b\n1;2\n', 'Lista ' + i); await at(ds); await shot('tolv', { before: async () => said('tabell, 12 datamängder') });
+        if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };
@@ -2270,7 +2280,7 @@
       } },
       { name: 'byggwebb-dialog', async run() {
         const told = /** @type {string[]} */ ([]); const toast = D.require('ui/overlays').toast; const show = toast.show; toast.show = (m, o) => { told.push(String(m)); return show.call(toast, m, o); };
-        const ds = await s.house(); D.require('platform/files').download = () => {}; D.shell.store.set({ delaTab: 'publish' }); await s.mode('dela', ds); await shot('dela', { show: '[data-byggweb-open]' }); press(await until(() => q('[data-byggweb-open]'), 'the row'));
+        const ds = await s.house(); D.require('platform/files').download = () => {}; D.shell.store.set({ delaTab: 'publish' }); await s.mode('dela', ds); await until(() => q('[data-publish-as]'), 'the choice'); await D.require('tests/person').publishAs(document, 'byggweb'); await shot('dela', { show: '[data-byggweb-open]' }); press(await until(() => q('[data-byggweb-open]'), 'the row'));
         const next = () => { const list = all('dialog[open] .dm-dialog-actions dm-button'); press(list[list.length - 1]); }; await until(() => q('dialog[open]'), 'a dialog', 60000); await wait(500); if (!q('dialog[open] [data-byggweb]')) next(); await until(() => q('dialog[open] [data-byggweb]'), 'the choices', 60000).catch((err) => { throw new Error(err.message + '; told: ' + told.join(' | ')); }); await shot('utsidan');
         const scope = q('[data-byggweb-field="scope"]'); scope.value = 'whole'; scope.dispatchEvent(new Event('change')); q('[data-byggweb-field="ifcFile"]').checked = true; await wait(200); await shot('hela', { show: '[data-byggweb-part="facts"]' }); next(); await until(() => !q('dialog[open]') && told.length || q('dialog[open] [data-byggweb-over]'), 'the file or what to look over', 60000); if (q('dialog[open] [data-byggweb-over]')) { await shot('se-over'); next(); await until(() => told.length, 'the file made', 60000); } await wait(500); await shot('klar');
       } },
