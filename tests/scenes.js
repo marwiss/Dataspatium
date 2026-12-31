@@ -2877,7 +2877,7 @@
       { name: 'hjalp-karta-toppraden', async run() {
         await s.app(); const theme = D.require('ui/theme'); await s.mode('inhamta'); await shot('vanlig');
         const big = async (v) => { theme.setTextSize(v); D.shell.fitTopbar(); await wait(400); };
-        try { await big('largest'); await shot('storst'); const own = q('[data-text-size]'); press(own && own.getClientRects().length ? '[data-text-size]' : '[data-topbar-more]'); await wait(400); await shot('valet'); const menu = D.require('ui/menu').current(); if (menu) menu.close(false); } finally { theme.setTextSize('normal'); }
+        try { await big('largest'); await shot('storst'); D.shell.openSetting('look'); await until(() => q('[data-settings-text]'), 'the row'); await wait(400); await shot('valet'); await D.shell.closeSettings(); } finally { theme.setTextSize('normal'); }
         D.shell.showHelp(); const f = await until(() => q('.dm-help-panel dm-input'), 'the search'); f.value = 'diagram'; f.dispatchEvent(new Event('input', { bubbles: true })); await wait(900); await shot('hjalpen-soker');
       } },
       // The modes' names under their icons on a tablet, a tablet on its side and a phone (P-2401), the last mode chosen, and at the largest text.

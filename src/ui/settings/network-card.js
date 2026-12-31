@@ -46,10 +46,10 @@
             } })));
         }
       }
-      const logEl = h('div', { class: 'dm-stack-sm' });
+      const logEl = h('div', { class: 'dm-stack-sm' }); const logNone = h('span', { class: 'dm-help', text: t('consent.log.empty') });
       const fillLog = () => {
         const entries = (D.net && D.net.log ? D.net.log() : []).slice(-15).reverse();
-        if (!entries.length) { replace(logEl, h('p', { class: 'dm-help', text: t('consent.log.empty') })); return; }
+        logNone.hidden = !!entries.length; logEl.hidden = !entries.length; if (!entries.length) return;
         replace(logEl, h('table', { class: 'dm-columns-table' },
           h('thead', null, h('tr', null, h('th', { text: t('consent.log.time') }), h('th', { text: t('consent.log.request') }), h('th', { class: 'dm-num', text: t('consent.log.status') }), h('th', { class: 'dm-num', text: 'ms' }))),
           h('tbody', null, entries.map((e) => h('tr', null,
@@ -87,27 +87,32 @@
       const remoteState = h('p', { class: 'dm-help dm-small' });
       // The switch and its line follow the steering while the card stands: a no to the internet question turns it off (J174).
       const showRemote = (/** @type {any} */ s) => {
-        remoteSw.checked = s.on; remoteState.textContent = remoteText(s);
+        remoteSw.checked = s.on; remoteState.textContent = remoteText(s); remoteState.hidden = remoteState.textContent === t('remote.state.off'); // the line of the switch says so already
         remoteState.setAttribute('data-remote-state', !s.on ? (s.reason === 'denied' ? 'denied' : 'off') : s.connected ? (s.away ? 'away' : 'connected') : s.reason || 'waiting');
       };
       showRemote(rs);
       const made = performance.now(); // a card is in the page soon after it is made; one that is not any more has been drawn anew
       const unfollow = remote.subscribe((s) => { if (!remoteState.isConnected && performance.now() - made > 5000) unfollow(); else showRemote(s); });
-      const el = settingRows.row({ name: 'network', title: t('consent.settings.title'), value: value() },
+      /** A heading with what is said beside it. */
+      const head = (/** @type {string} */ key, /** @type {any[]} */ ...beside) => h('div', { class: 'dm-row' }, h('h4', { text: t(key) }), beside);
+      /** A switch with the line that must be seen under it; the rest is told in the fold (P-3273). */
+      const told = (/** @type {any} */ sw, /** @type {string} */ key, /** @type {any[]} */ ...more) => h('div', { class: 'dm-stack-xs' }, sw, h('p', { class: 'dm-help dm-small', text: t(key) }), more);
+      const more = (/** @type {string} */ title, /** @type {string} */ key) => h('p', { class: 'dm-help dm-small' }, h('strong', { text: t(title) + ': ' }), t(key));
+      const el = settingRows.row({ name: 'network', title: t('consent.settings.title'), value: value() }, h('div', { class: 'dm-stack-sm' },
         h('p', { class: 'dm-help', text: t('consent.settings.hint') }),
         consent.override() ? h('p', { class: 'dm-warn dm-small', text: t('consent.override') }) : null,
         h('div', { class: 'dm-setting-choices' }, rows),
-        h('h4', { text: t('consent.hosts.title') }),
-        h('p', { class: 'dm-help dm-small', text: t('consent.hosts.hint') }),
-        hostRows.length ? h('div', { class: 'dm-stack-sm', 'data-consent-hosts': '' }, hostRows) : h('p', { class: 'dm-help', 'data-consent-hosts': '', text: t('consent.hosts.empty') }),
-        h('div', { class: 'dm-stack-sm' }, photon, h('p', { class: 'dm-help dm-small', text: t('mapstart.photon.help') })),
-        h('div', { class: 'dm-stack-sm' }, relay, h('p', { class: 'dm-help dm-small', text: t('bridge.relay.help') })),
-        h('div', { class: 'dm-stack-sm' }, remoteSw, remoteState,
+        hostRows.length ? h('h4', { text: t('consent.hosts.title') }) : head('consent.hosts.title', h('span', { class: 'dm-help', 'data-consent-hosts': '', text: t('consent.hosts.empty') })),
+        hostRows.length ? h('div', { class: 'dm-stack-sm', 'data-consent-hosts': '' }, hostRows) : null,
+        told(photon, 'mapstart.photon.short'),
+        told(relay, 'bridge.relay.short'),
+        told(remoteSw, 'remote.short', remoteState,
           h('div', { class: 'dm-row' }, ui.button({ label: t('chat.title'), title: t('chat.tip'), icon: 'terminal', size: 'sm', 'data-chat-open': '', onClick: () => D.ensure(['chat'], () => D.require('ui/settings/chat').open(ctx)).catch((err) => shell.partFailed(err)) }),
-            ui.button({ label: t('help.open'), icon: 'circle-help', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-chat-help': '', onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef('ai-chatt')); }).catch((err) => shell.partFailed(err)) })),
-          h('p', { class: 'dm-help dm-small', text: t('remote.help') })),
-        h('div', { class: 'dm-row' }, h('h4', { class: 'dm-grow', text: t('consent.log.title') }), ui.button({ title: t('tip.netlog'), label: t('consent.log.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', onClick: fillLog })),
-        logEl);
+            ui.button({ label: t('help.open'), icon: 'circle-help', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-chat-help': '', onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef('ai-chatt')); }).catch((err) => shell.partFailed(err)) }))),
+        h('details', { class: 'dm-more', 'data-network-more': '' }, h('summary', { text: t('consent.more') }), h('div', { class: 'dm-stack-sm' },
+          more('consent.hosts.title', 'consent.hosts.hint'), more('mapstart.photon', 'mapstart.photon.help'), more('bridge.relay', 'bridge.relay.help'), more('remote.switch', 'remote.help'))),
+        head('consent.log.title', logNone, h('span', { class: 'dm-grow' }), ui.button({ title: t('tip.netlog'), label: t('consent.log.refresh'), icon: 'refresh-cw', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: fillLog })),
+        logEl));
       return el;
     }
 

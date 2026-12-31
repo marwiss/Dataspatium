@@ -584,6 +584,8 @@ dm-collapsible.dm-setting > details > .dm-collapsible-head { padding-right: 0; }
 .dm-setting-choices > dm-select > .dm-field { flex: 0 1 50%; width: auto; min-width: 0; }
 /* The button of a row takes its room from what holds now, so that the names and the values keep their columns. */
 .dm-setting[data-actions] > details > .dm-collapsible-head > .dm-collapsible-count { padding-right: calc(var(--dm-collapsible-actions-w, var(--dm-s-8)) + var(--dm-s-1)); }
+/* A line of its own for each purpose, close together, where the fields are made for fingers. */
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-setting-choices { row-gap: 0; } }
 @media (max-width: 759px) { .dm-setting > details > .dm-collapsible-head > .dm-collapsible-title { flex-basis: 45%; }
   /* Beside a button there is no room for the value: it stands under the name. */
   .dm-setting[data-actions] > details > .dm-collapsible-head { flex-wrap: wrap; }

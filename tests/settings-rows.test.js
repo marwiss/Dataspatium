@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The settings (P-3217, P-3270): Inställningar in the top bar's menu opens what holds for the whole app over the active mode and gives the
+ * The settings (P-3217, P-3270): the cog in the top bar opens what holds for the whole app over the active mode and gives the
  * mode back when closed, also by Back; every setting is one line with what holds now, folds out, and is found in the field and in the
  * palette. What belongs to the workspace has its rows on the workspace's page in Hantera, and is found from the settings too.
  */
@@ -25,14 +25,13 @@
     try {
       await p.shell.activate('exportera');
       const menu = async () => {
-        p.root.querySelector('[data-topbar-more] button').click();
-        /** @type {HTMLElement} */ (await until(() => document.querySelector('.dm-menu [data-menu-item="settings"]'), 'Inställningar in the menu')).click(); await until(() => row('components'), 'the settings');
+        p.root.querySelector('[data-topbar-settings] button').click(); await until(() => row('components'), 'the settings');
       };
       return await fn(p, menu);
     } finally { await p.shell.closeSettings(); await p.leave(); }
   }
 
-  test('settings: the menu of the top bar opens them over the mode, each is one folded row with what holds now, and Back and Stäng give the mode back', async (assert) => app(async (p, menu) => {
+  test('settings: the cog in the top bar opens them with one press over the mode, each is one folded row with what holds now, and Back and Stäng give the mode back', async (assert) => app(async (p, menu) => {
     const modes = p.root.querySelectorAll('.dm-mode-btn').length; const kept = p.root.querySelector('.dm-center').firstElementChild; const at = location.hash; await menu(); fold(NAMES.map(row));
     assert.deepEqual(names(page()), NAMES, 'the settings of the app, each once'); assert.equal(p.root.querySelectorAll('.dm-mode-btn').length, modes, 'no mode more');
     const said = NAMES.map((n) => { const s = row(n).querySelector('summary'); assert.ok(!row(n).open, n + ' is folded'); assert.equal(s.querySelector('[role="heading"]').textContent, row(n).getAttribute('heading'), n + ' is a heading'); assert.ok(says(row(n)), n + ' says what holds'); return says(row(n)); });
@@ -42,6 +41,16 @@
     history.back(); await until(() => !page(), 'closed by Back'); await wait(200); same('Back');
     history.forward(); await until(() => row('components'), 'open again by Forward'); assert.ok(NAMES.every((n) => !row(n).open), 'and all folded again'); page().closest('dialog').querySelector('.dm-dialog-actions button').click(); await until(() => !page() && !(history.state && history.state.dmSettings), 'closed by Stäng'); same('Stäng');
     return said.join(' | ');
+  }), 60000);
+
+  test('top bar: what has no room there has a row in the activity\'s panel, and only then; the language\'s tip says which one holds (B-464)', async (assert) => app(async (p) => {
+    const s = p.shell; const bar = s.topbar; const was = bar.style.width; const rowOf = (/** @type {string} */ id) => p.root.querySelector(`[data-topbar-away="${id}"]`);
+    assert.ok(p.root.querySelector('[data-topbar-language] button').getAttribute('aria-label').includes(i18n.LANGUAGES.find((/** @type {any} */ l) => l.code === i18n.language()).label), 'the language in use');
+    assert.ok(!p.root.querySelector('[data-topbar-more]'), 'no menu of three dots');
+    for (const [id, btn] of [['palette', s.paletteBtn], ['assistant', s.assistantEl]]) assert.equal(rowOf(id).hidden, btn.hidden || btn.getClientRects().length > 0, id + ' stands in one place');
+    const old = s.paletteBtn.style.display; s.paletteBtn.style.display = 'none';
+    try { s.fitTopbar(); assert.ok(!rowOf('palette').hidden, 'the search has a row when it has no room'); s.activityBtn.click(); rowOf('palette').click(); await until(() => document.querySelector('dialog[open] input'), 'the search'); document.querySelector('dialog[open]').dispatchEvent(new Event('cancel', { cancelable: true })); } finally { s.paletteBtn.style.display = old; bar.style.width = was; s.fitTopbar(); }
+    assert.equal(rowOf('palette').hidden, true); return 'ok';
   }), 60000);
 
   test('settings: the workspace keeps its own rows, the warning in front and one way to the settings', async (assert) => app(async (p) => {
@@ -71,6 +80,9 @@
     await menu(); fold(NAMES.map(row)); const find = (/** @type {string} */ v) => { const f = page().querySelector('[data-settings-find]'); f.value = v; f.dispatchEvent(new Event('input')); return Array.from(page().querySelectorAll('[data-settings], [data-settings-away]')).filter((x) => x.checkVisibility()).map((x) => x.getAttribute('data-settings') || x.getAttribute('data-settings-away')); };
     assert.ok(find(t('tier.title')).includes('tier'), 'by name'); assert.ok(!row('tier').open, 'as it stood');
     assert.ok(find('photon').includes('network'), 'by what is written in it'); assert.ok(row('network').open, 'and folded out');
+    // What goes to a service and what the switches let in stands in sight; the rest is told in the fold (P-3273).
+    for (const key of ['mapstart.photon.short', 'bridge.relay.short', 'remote.short']) assert.ok(Array.from(row('network').querySelectorAll('p')).some((/** @type {any} */ x) => x.textContent === t(key) && x.checkVisibility()), key);
+    const more = row('network').querySelector('[data-network-more]'); assert.ok(!more.open && ['consent.hosts.hint', 'mapstart.photon.help', 'bridge.relay.help', 'remote.help'].every((key) => more.textContent.includes(t(key))), 'nothing of what was told is gone');
     assert.deepEqual(find('qqqq'), []); assert.ok(page().querySelector('[role="status"]').checkVisibility(), 'nothing found is said');
     assert.deepEqual(find(''), NAMES, 'all, and nothing of the workspace\'s'); assert.ok(!row('network').open, 'folded again');
     for (const [word, name] of [[t('datasets.backup.row'), 'backup'], [t('datasets.restore'), 'restore'], ['usb', 'folder'], [t('folder.title'), 'folder'], [t('datasets.storage.place'), 'storage']]) assert.ok(find(word).includes(name), `${word}: ${find(word)}`);

@@ -55,7 +55,7 @@
   }, 240000);
   step('Arbetsyta: säkerhetskopia och återställning', async (assert, g) => {
     await g.mode('hantera'); await g.press(/^Arbetsyta/, { inside: '.dm-left' }); await wait(800); g.say('page: ' + g.read()); const n = g.saved.length; await g.press(t('datasets.backup.do'), { inside: '.dm-center' }); const f = await g.file(n, 60000); g.say(`${f.name}, ${f.blob.size} bytes; ${g.read('.dm-toast')}`);
-    g.seen('.dm-center [data-settings="restore"] summary')[0].click(); await wait(300); const zone = g.seen('.dm-center dm-dropzone')[0]; zone.dispatchEvent(new CustomEvent('dm-files', { detail: { files: [new File(['x'], 'fel.zip')] }, bubbles: true })); await wait(800); g.say('a file that is none: ' + g.read('.dm-toast')); assert.ok(/\.zip$/.test(f.name)); return 'ok';
+    const restore = g.seen('.dm-center [data-settings="restore"]')[0]; if (!restore.open) restore.querySelector('summary').click(); await wait(300); const zone = g.seen('.dm-center dm-dropzone')[0]; zone.dispatchEvent(new CustomEvent('dm-files', { detail: { files: [new File(['x'], 'fel.zip')] }, bubbles: true })); await wait(800); g.say('a file that is none: ' + g.read('.dm-toast')); assert.ok(/\.zip$/.test(f.name)); return 'ok';
   });
   step('Flöden, Bibliotek, Sparade hämtningar, Servrar', async (assert, g) => {
     await g.mode('hantera'); for (const page of ['flows.title', 'library.title', 'api.saved.title', 'servers.title']) { await g.press(new RegExp('^' + t(page)), { inside: '.dm-left' }); await wait(900); g.say(`${t(page)}: ${g.read()} || right: ${g.read('.dm-right')} || ${g.names('.dm-center').join(' | ')}`); }

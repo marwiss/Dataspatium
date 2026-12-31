@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The page Inställningar (P-3270): what holds for the whole app, opened from the top bar's menu over whatever mode is active and
+ * The page Inställningar (P-3270): what holds for the whole app, opened from the cog in the top bar over whatever mode is active and
  * closed back to it: the language, the look, the tier, the country, the rules, the internet access and the components, each a row
  * (ui/settings/rows). What belongs to the workspace (backup, restore, folder, storage) stands on its page in Hantera; the field here
  * finds that too and leads there.

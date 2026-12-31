@@ -29,7 +29,7 @@
       const SETTINGS = 'installningar';
       const MODE_ICONS = { inhamta: 'download', hantera: 'database', soka: 'text-search', rita: 'pen-tool', bearbeta: 'wand-sparkles', kontrollera: 'list-checks', analysera: 'terminal', visualisera: 'chart-column', exportera: 'file-output', dela: 'share-2' };
       /** The steps the top bar is fitted by (fitTopbar). */
-      const FIT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      const FIT_LEVELS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
       const THEME_ICON = { auto: 'sun', light: 'sun', dark: 'moon' };
       const ENGINE_STATES = { idle: 'shell.engine.state.idle', starting: 'shell.engine.state.starting', ready: 'shell.engine.state.ready', busy: 'shell.engine.state.busy', error: 'shell.engine.state.error' };
       /** How long a page is held after what it waited for ended without a page, in ms. */
@@ -111,11 +111,7 @@
           this.modeFrame = h('div', { class: 'dm-modes-frame' }, h('span', { class: 'dm-modes-more', 'data-side': 'start', 'aria-hidden': 'true' }, icons.icon('chevron-left', 16)), this.modeNav, h('span', { class: 'dm-modes-more', 'data-side': 'end', 'aria-hidden': 'true' }, icons.icon('chevron-right', 16)));
           this.modeNav.addEventListener('scroll', () => this.markMore(), { passive: true });
           this.drawModes();
-          this.themeBtn = basic.button({ label: t('shell.theme'), icon: THEME_ICON[theme.get()], 'icon-only': true, variant: 'ghost', onClick: () => this.toggleTheme() });
-          this.textBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'text-size', label: t('shell.textsize'), 'icon-only': '', variant: 'ghost', 'data-text-size': '' }));
-          this.textBtn.items = () => this.textItems();
-          this.follow((fn) => theme.onChange(fn), (now) => this.themeBtn.setAttribute('icon', THEME_ICON[now] || THEME_ICON.auto));
-          this.langBtn = basic.button({ label: t('lang.title'), icon: 'languages', 'icon-only': true, variant: 'ghost', onClick: () => this.chooseLanguage() });
+          this.langBtn = basic.button({ label: t('lang.title') + ': ' + (i18n.LANGUAGES.find((l) => l.code === i18n.language()) || { label: '' }).label, icon: 'languages', 'icon-only': true, variant: 'ghost', 'data-topbar-language': '', onClick: () => this.chooseLanguage() });
           this.logList = h('ul', { class: 'dm-log', 'aria-live': 'polite', 'data-empty': t('shell.log.empty') });
           overlays.toast.keptBy((/** @type {string} */ text, /** @type {string} */ kind) => this.logOnce(text, kind));
           this.slots.center.setAttribute('tabindex', '-1');
@@ -143,7 +139,10 @@
           this.flowEl = row({ class: 'dm-pop-row dm-tb-flow', hidden: true, 'aria-label': t('shell.flow.hint'), title: t('shell.flow.hint'), onclick: () => { this.activityPop.close(false); this.openFlows('flows'); } }, icons.icon('play', 16), h('span'));
           // Stoppa: the flow stops before its next step or round (decision F33 b).
           this.flowStopEl = row({ class: 'dm-pop-row dm-tb-flow dm-tb-flow-stop', hidden: true, title: t('flows.cancel.hint'), onclick: () => D.ensure(['flows'], () => D.require('data/flows').cancel()) }, icons.icon('octagon-x', 16), h('span', { text: t('flows.cancel') }));
-          this.activityPanel = h('div', { class: 'dm-tb-panel' }, this.netEl, this.engineEls.r, this.engineEls.python, this.loadingEl, this.flowEl, this.flowStopEl,
+          const went = (id, icon, label, run) => row({ hidden: true, 'data-topbar-away': id, title: label, onclick: () => { this.activityPop.close(false); run(); } }, icons.icon(icon, 16), h('span', { text: label }));
+          this.paletteRow = went('palette', 'search', t('palette.open'), () => this.palette.open());
+          this.assistantRow = went('assistant', 'sparkles', t('assistant.open'), () => this.openAssistant());
+          this.activityPanel = h('div', { class: 'dm-tb-panel' }, this.paletteRow, this.assistantRow, this.netEl, this.engineEls.r, this.engineEls.python, this.loadingEl, this.flowEl, this.flowStopEl,
             h('div', { class: 'dm-pop-sep', role: 'separator' }),
             row({ 'data-shell-log': '', title: t('shell.toggle.drawer'), onclick: () => { this.activityPop.close(false); this.toggle('drawer'); } }, icons.icon('panel-bottom', 16), h('span', { text: t('shell.log') })));
           this.activityPop = menu.popover(this.activityBtn, this.activityPanel, { label: t('shell.activity') });
@@ -170,20 +169,11 @@
             left: basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'left', onClick: () => this.toggle('left') }),
             right: basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'right', onClick: () => this.toggle('right') }),
           };
-          // The menu has the settings at every width. When the top bar is short of room (fitTopbar), the language, the text size and the theme,
-          // and last of all the palette, go into it, so that the modes keep their room; under 1 100 px the first three are there. The help stays in sight at every width (F692 a).
+          // The language and the settings stand at the end at every width (B-464), and so does the help (F692 a). When the bar is short of room (fitTopbar) the
+          // assistant and last of all the palette go into the activity's panel, where their rows are shown only then.
           this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', class: 'dm-tb-palette', onClick: () => this.palette.open() });
           this.helpBtn = basic.button({ label: t('shell.help'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', onClick: () => this.showHelp() });
-          this.moreBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'more-horizontal', label: t('common.more'), 'icon-only': '', variant: 'ghost', 'data-topbar-more': '' }));
-          const away = (el) => !el.getClientRects().length;
-          this.moreBtn.items = () => [
-            away(this.paletteBtn) ? { id: 'palette', label: t('palette.open'), icon: 'search', onSelect: () => this.palette.open() } : null,
-            away(this.langBtn) ? { id: 'lang', label: t('lang.title'), icon: 'languages', onSelect: () => this.chooseLanguage() } : null,
-            away(this.themeBtn) ? { id: 'theme', label: t('shell.theme'), hint: t('shell.theme.' + theme.get()), icon: THEME_ICON[theme.get()], onSelect: () => this.toggleTheme() } : null,
-            away(this.assistantEl) && !this.assistantEl.hidden ? { id: 'assistant', label: t('assistant.open'), icon: 'sparkles', onSelect: () => this.openAssistant() } : null,
-            { id: 'settings', label: t('shell.settings'), icon: 'settings', onSelect: () => this.openSettings() },
-            ...(away(this.textBtn) ? [{ separator: true, label: t('shell.textsize') }, ...this.textItems()] : []),
-          ];
+          this.settingsBtn = basic.button({ label: t('shell.settings'), icon: 'settings', 'icon-only': true, variant: 'ghost', 'data-topbar-settings': '', onClick: () => this.openSettings() });
           // Urval: in a slim foot under the object panel, shown only while there is a selection.
           this.selectionEl = h('button', { type: 'button', class: 'dm-pane-selection', hidden: true, 'aria-label': t('selection.status.hint'), title: t('selection.status.hint'), onclick: () => this.selectionMenu() }, icons.icon('list-checks', 14), h('span'));
           this.selectionFoot = h('div', { class: 'dm-pane-foot', hidden: true, 'data-pane-foot': 'left' }, this.selectionEl);
@@ -195,8 +185,6 @@
           this.setEngine('python', 'idle');
           // The tool row at the bottom, in the window's full width (F588 a): the active view's bar, docked or floating (B-149).
           this.toolRow = toolRowMod.create({ key: 'dataspatium.toolrow', watch: this.slots.center });
-          // The buttons that give way first (fit level 1), see fitTopbar.
-          const wide = (el) => { el.classList.add('dm-tb-wide', 'dm-tb-fit1'); return el; };
           this.el = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'open', 'data-drawer': 'closed' },
             h('a', { class: 'dm-skip', href: '#dm-center', text: t('shell.skip'), onclick: (e) => { e.preventDefault(); this.slots.center.focus(); } }),
             (this.topbar = h('header', { class: 'dm-topbar' },
@@ -212,11 +200,9 @@
                 this.panelToggles.right,
                 h('span', { class: 'dm-tb-sep', 'aria-hidden': 'true' }),
                 this.paletteBtn,
-                wide(this.langBtn),
-                wide(this.textBtn),
-                wide(this.themeBtn),
                 this.helpBtn,
-                this.moreBtn))),
+                this.langBtn,
+                this.settingsBtn))),
             (this.leftAside = h('aside', { class: 'dm-left', 'aria-label': t('shell.datasets') }, sheetClose('left'), this.slots.left, this.selectionFoot, h('dm-splitter', { for: 'left' }))),
             this.slots.center,
             (this.rightAside = h('aside', { class: 'dm-right', 'aria-label': t('shell.inspector') }, h('dm-splitter', { for: 'right' }), sheetClose('right'), this.slots.right)),
@@ -278,12 +264,12 @@
           this.fitTopbar();
         }
         /**
-         * Fit the top bar to its width (F587 a), a step at a time until the modes have their room: 1 the language, the text size and the theme
-         * go into Fler alternativ, 2 the app's name gives way to its symbol, 3 the lines between the buttons go, 4 the modes
+         * Fit the top bar to its width (F587 a), a step at a time until the modes have their room:
+         * 2 the app's name gives way to its symbol, 3 the lines between the buttons go, 4 the modes
          * stand closer, 5 they show their names only, so that a window of 1 280 px still names them all (P-1505), 6 the modes show
          * their icons only, with the text on the active one, 7 the active one its name only, 8 the AI assistant
-         * goes into the menu too, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
-         * under it, 10 the symbol goes, and last the palette, the way to everything for who does not know Ctrl+K (B-439), goes into the menu. The version stays at every width, so that a picture of the app always tells it.
+         * goes into the activity's panel, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
+         * under it, 10 the symbol goes, and last the palette, the way to everything for who does not know Ctrl+K (B-439), goes there too. The version stays at every width, so that a picture of the app always tells it.
          * Whatever still does not fit scrolls, and the row's edges say so. Under 1 100 px every mode has its name under its icon, on a row of
          * their own under the buttons (P-2401): there the steps are for the buttons alone, when they lack room beside the version. When the modes' own row is too long for its names
          * (a large text, a long language, a wide typeface) the names stand closer (dm-fit-modes-1) and then a little smaller (-2), if that shows
@@ -311,6 +297,7 @@
             const nr = nav.getBoundingClientRect(); const cr = cur.getBoundingClientRect(); const edge = parseFloat(getComputedStyle(nav).scrollPaddingLeft) || 0;
             if (cr.left < nr.left + edge || cr.right > nr.right - edge) nav.scrollLeft += (cr.left + cr.right - nr.left - nr.right) / 2;
           }
+          for (const [btn, line] of [[this.paletteBtn, this.paletteRow], [this.assistantEl, this.assistantRow]]) if (line) line.hidden = btn.hidden || btn.getClientRects().length > 0;
           this.markMore();
         }
         /** The edges of the modes' row beyond which there are more modes. */
@@ -1426,10 +1413,6 @@
         }
 
         /** The text sizes as a menu's ticked items. */
-        textItems() {
-          return theme.TEXT_SIZES.map((size) => ({ id: 'text-' + size, label: t('shell.textsize.' + size), checked: theme.textSize() === size, onSelect: () => { theme.setTextSize(size); this.fitTopbar(); } }));
-        }
-
         /**
          * Language chooser: the choice is saved and the page reloads, after pending saves are flushed.
          * With `required` (the first start) the dialog cannot be dismissed; the detected language is

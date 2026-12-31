@@ -290,6 +290,7 @@
             for (const b of nav.children) b.querySelector('span').textContent = i18n.tIn(code, 'mode.' + b.getAttribute('data-mode'));
             shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} }); const steps = Array.from(bar.classList).filter((c) => /^dm-fit-\d/.test(c)).length; const r = glass.getBoundingClientRect();
             out.push(`${width} ${code}: ${steps} steps, the glass ${seen(glass) ? 'seen' : 'away'}, the assistant ${seen(ai) ? 'seen' : 'away'}`);
+            for (const x of ['language', 'settings']) { const el = bar.querySelector('[data-topbar-' + x + ']'); const q = el.getBoundingClientRect(); assert.ok(seen(el) && q.left >= 0 && q.right <= width, x + ', ' + out.at(-1)); }
             assert.ok(seen(glass) && r.left >= 0 && r.right <= width, out.at(-1)); if (width === 1400 || width === 768) assert.ok(seen(ai), out.at(-1));
           }
         });
