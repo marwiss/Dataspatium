@@ -202,6 +202,9 @@
     const section = (title, text) => ({ slug: help.slug(title), title, level: 2, text });
     const made = { docs: [{ id: 'a', title: 'A', sections: [section('Berättelsen om en karta', 'Här står ta bort en rad mitt i texten.'), section('Datamängder', 'Man kan ta bort mycket, en rad i taget.'), section('Rader', 'Den som vill ta bort en rad gör så.'), section('Så kan du ta bort en rad', 'Tryck på raden.')] }] };
     assert.deepEqual(help.search(made, 'ta bort en rad').map((x) => x.section.title), ['Så kan du ta bort en rad', 'Rader', 'Berättelsen om en karta', 'Datamängder'], 'the heading as written, more of the words in the heading, less of them, the words in the text only');
+    // A word that only begins another, in a heading, does not go before the word itself in a text.
+    const tasks = { docs: [{ id: 'a', title: 'A', sections: [section('link_tasks', 'Anger ordningen, eller tar bort den.'), section('Grafer', 'Du kan ta bort noder.'), section('Ta bort noder', 'Tryck på noden.')] }] };
+    assert.deepEqual(help.search(tasks, 'ta bort').map((x) => x.section.title), ['Ta bort noder', 'Grafer', 'link_tasks']);
     const sv = await help.load('sv');
     const hits = help.search(sv, 'versioner'); const flags = hits.map((x) => x.inTitle);
     assert.ok(hits.length && flags.lastIndexOf(true) < (flags.indexOf(false) < 0 ? flags.length : flags.indexOf(false)), 'no text before a heading: ' + flags.join(' '));

@@ -208,7 +208,7 @@
     }
 
     /**
-     * Sections containing every word of the query, each with the sentence that has the most of them. Those whose heading has the words come
+     * Sections containing every word of the query, those with the words whole first, each with the sentence that has the most of them. Those whose heading has the words come
      * first: the words as written, then every word, then as much of the words as the heading has (a word counts where one begins, so
      * that "en" in "ta bort en rad" lifts nothing by standing inside another).
      * @returns {Array<{doc: any, section: any, inTitle: boolean, snippet: string}>}
@@ -218,12 +218,13 @@
       if (!words.length) return [];
       const phrase = words.join(' ');
       const begins = words.map((w) => new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u'));
+      const wholes = begins.map((r) => new RegExp(r.source + '(?![\\p{L}\\p{N}])', 'u'));
       const hits = [];
       const letters = words.reduce((n, w) => n + w.length, 0);
-      /** The words in the heading weigh before anything in the text, however much of it there is. */
+      /** A section with every word whole goes before one where a word is only the beginning of another; then the words in the heading weigh before anything in the text, however much of it there is. */
       const rankOf = (title, body) => {
         const got = words.filter((_w, i) => begins[i].test(title)).reduce((n, w) => n + w.length, 0);
-        return (title.includes(phrase) ? 4 : 0) + (got === letters ? 2 : got / letters) + (words.length > 1 && body.includes(phrase) ? 0.1 : 0);
+        return (wholes.every((r) => r.test(title) || r.test(body)) ? 8 : 0) + (title.includes(phrase) ? 4 : 0) + (got === letters ? 2 : got / letters) + (words.length > 1 && body.includes(phrase) ? 0.1 : 0);
       };
       for (const doc of bundle.docs) {
         for (const section of doc.sections) {
