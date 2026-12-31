@@ -3349,26 +3349,26 @@ Dataspatium.assets.manifest({
   "ifc-lite/ifc-lite_bg.wasm": {
    "file": "vendor/ifc-lite/ifc-lite_bg.wasm.js",
    "encoding": "gzip+base64",
-   "size": 6977289,
-   "sha256": "23af39d62494ab99bae8fe9a6c79771a79b3ce1f6bb27cb2d1eb26b79eb10ccb",
+   "size": 7400873,
+   "sha256": "59c100d113c0adbea602b6a57103bed529254540dc5a34ff717d88fd1d85929d",
    "library": "ifc-lite",
-   "fileSize": 3447423
+   "fileSize": 3744375
   },
   "ifc-lite/ifc-lite.js": {
    "file": "vendor/ifc-lite/ifc-lite.js.js",
    "encoding": "text",
-   "size": 282601,
-   "sha256": "5132db937d7df15ef637f3e5ba3ebf4aa325d201e797e8c35ef93004ca63d329",
+   "size": 283138,
+   "sha256": "1a6d03e1dfd5fdac70ee6e2b426de5c4ce4c81f522a01f8284b41117d8053081",
    "library": "ifc-lite",
-   "fileSize": 289551
+   "fileSize": 290101
   },
   "ifc-lite-validate/validate.js": {
    "file": "vendor/ifc-lite-validate/validate.js.js",
    "encoding": "text",
-   "size": 3397291,
-   "sha256": "ad22240986731e9731fd77318f42b3705f18446101c5defcb8dc55f9c0e5f35e",
+   "size": 3398938,
+   "sha256": "8b8e9e8f1df76cfeb37ff80bf96555681a0a9a8a02602a33329e998aecab7605",
    "library": "ifc-lite-validate",
-   "fileSize": 3658741
+   "fileSize": 3660397
   },
   "three/graph/index.json": {
    "file": "vendor/three/graph.bundle.js",
@@ -3836,14 +3836,14 @@ Dataspatium.assets.manifest({
    "notes": "Unchanged files from the npm package under MPL-2.0: the classic IIFE build of the API and the single-threaded WebAssembly build. They turn an IFC file's geometry into triangle meshes in Dataspatium's shimmed Blob worker (engines/ifc); the source is at the homepage. The tables (entities, properties, quantities) come from the app's own STEP reader (data/ifc-step)."
   },
   "ifc-lite": {
-   "version": "19.0.0",
+   "version": "20.0.0",
    "license": "MPL-2.0",
    "homepage": "https://github.com/LTplus-AG/ifc-lite",
    "direct": [
     "THIRD_PARTY_NOTICES.txt"
    ],
    "assets": 2,
-   "notes": "IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 7.0 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed, with their licence texts, in THIRD_PARTY_NOTICES.txt, which lies unchanged beside the engine in vendor/ifc-lite/ (it covers the other builds in the npm package too). Source: the homepage."
+   "notes": "IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 7.4 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed, with their licence texts, in THIRD_PARTY_NOTICES.txt, which lies unchanged beside the engine in vendor/ifc-lite/ (it covers the other builds in the npm package too). Source: the homepage."
   },
   "ifc-lite-ifcx": {
    "version": "4.8.1",
@@ -3854,7 +3854,7 @@ Dataspatium.assets.manifest({
    "notes": "IFClite's reader of IFC5 files (IFCX), with the parts of IFClite's data, encoding and point cloud packages and of @noble/hashes it imports. The packages ship only as ES modules, so tools/wrap_assets.py makes them one classic script for a classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. The EPSG index and areas of use of IFClite's data package (4.8 MB), which only its own search functions load on demand and the IFCX reader never calls, are left out (`omit`). The script is not in the release ZIP (F562 b): it is a component on demand, fetched after consent from the app's own address on GitHub Pages and checked against the SHA-256 that vendor/manifest.js records for it. The packages come from npm, checked against the integrity pinned here. Source: the homepage and https://github.com/paulmillr/noble-hashes."
   },
   "ifc-lite-validate": {
-   "version": "0.2.0",
+   "version": "0.3.0",
    "license": "MPL-2.0",
    "homepage": "https://github.com/LTplus-AG/ifc-lite",
    "direct": [],

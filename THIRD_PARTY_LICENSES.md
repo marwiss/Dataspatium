@@ -4326,11 +4326,11 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-## ifc-lite 19.0.0
+## ifc-lite 20.0.0
 
 - Licens: MPL-2.0
 - Webbplats: https://github.com/LTplus-AG/ifc-lite
-- Not: IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 7.0 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed, with their licence texts, in THIRD_PARTY_NOTICES.txt, which lies unchanged beside the engine in vendor/ifc-lite/ (it covers the other builds in the npm package too). Source: the homepage.
+- Not: IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 7.4 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed, with their licence texts, in THIRD_PARTY_NOTICES.txt, which lies unchanged beside the engine in vendor/ifc-lite/ (it covers the other builds in the npm package too). Source: the homepage.
 
 ```text
 Mozilla Public License Version 2.0
@@ -5116,7 +5116,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## ifc-lite-validate 0.2.0
+## ifc-lite-validate 0.3.0
 
 - Licens: MPL-2.0
 - Webbplats: https://github.com/LTplus-AG/ifc-lite
