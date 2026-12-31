@@ -139,7 +139,8 @@
     if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
     await D.ensure(['engines', 'ai', 'model-new', 'draw', 'bearbeta', 'import', 'road'], () => null); await D.require('data/python-bridge').bridge.start(); const { text } = D.require('tests/fixtures/pavement-fixture'); const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const w = D.require('ai/write-tools'); const E = D.require('data/road-equipment');
     const ds = await D.require('io/import').run(new File([text], 'vag.ifc'), { format: 'model' }, null, 'Väg med märken'); const reading = D.require('data/road-reading'); const draw = D.require('viz/model-draw');
-    const apply = async (/** @type {any} */ cs) => recipes.apply(ds.id, 'ifc_changeset', { changes: JSON.stringify(w.toWheel(cs)), changeset_id: cs.id });
+    // Saved at once, as a command does it: what is read of the file is kept by when the model was saved.
+    const apply = async (/** @type {any} */ cs) => { const out = await recipes.apply(ds.id, 'ifc_changeset', { changes: JSON.stringify(w.toWheel(cs)), changeset_id: cs.id }); await datasets.saveNow(ds.id); return out; };
     const rows = async (/** @type {string} */ sql) => { const { engine } = await datasets.ensureOpen(ds.id); const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
     try {
       const cs = w.create('marken'); assert.ok(!w.call(cs, 'create_spatial', { ifc_class: 'IfcRoad', parent: null, name: 'Vägen', long_name: null, description: null, predefined_type: null, object_type: null, usage_type: null, at: null, elevation: null, rotation: null }).error); const home = cs.ops[0].ref;

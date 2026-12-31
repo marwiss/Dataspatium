@@ -73,6 +73,7 @@
       // A door drawn and deleted in the same change: nothing names its hole, and the answer says that it stays.
       const draw = { tool: 'create_opening', wall_id: guid['Vagg soder'], fill: 'door', width: 0.9, height: 2, offset: 3.2, sill: 0 };
       const same = (await tried([draw, del('new-1')]))[1]; assert.ok(/the hole drawn with new-1 .*stays/.test(same.note) && !same.next && !same.openings_deleted, JSON.stringify(same));
+      assert.equal((await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([draw, del('new-1')]) })).steps[1].note, t('holes.drawn', { n: 1 }), 'and the person reads it before the yes');
       assert.ok(!(await tried([draw, del('new-1', guid['Vagg soder'])]))[1].note, 'the wall goes, and the hole with it');
       for (const steps of [[del(guid['Dorr A'], guid['hal Dorr A'])], [del(guid['Dorr A']), one.next && del(...one.next.args.ids)], [del(guid['Dorr A'], guid['Vagg soder'])], [del(guid['Vagg soder'])]]) assert.ok((await tried(steps)).every((/** @type {any} */ x) => !x.holes), 'nothing is left: ' + JSON.stringify(steps));
       const left = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([keep(guid['Dorr A'])]) })).steps[0]; assert.equal(left.note, t('holes.stay', { n: 1, names: 'Vagg soder' }), 'also of one that stays');
@@ -108,7 +109,8 @@
       for (const steps of [kept, JSON.parse(recipes.exportJson(kept, 'Sparat')).steps]) { const d = await open('Byggt om'); assert.ok((await recipes.replay(d.id, steps)).every((/** @type {any} */ x) => x.ok)); assert.equal(await textOf(d.id), after, 'the same file'); assert.equal((await recipes.steps(d.id))[0].params.changes, old.changes, 'and the same step'); }
       assert.deepEqual(given, Array(3).fill(JSON.parse(old.changes)));
       // A step made now takes the hole along, and it is the step that says so: built anew it needs nothing more.
-      bridge.state = 'ready'; const next = await open('Nytt'); const done = await commands.run('change_model', { dataset: next.id, steps: old.changes, note: null }, { trusted: true }); assert.ok(done.ok && done.result.done, JSON.stringify(done));
+      bridge.state = 'ready'; const next = await open('Nytt'); await datasets.saveNow(next.id); const saved = (await datasets.get(next.id)).updatedAt; const done = await commands.run('change_model', { dataset: next.id, steps: old.changes, note: null }, { trusted: true }); assert.ok(done.ok && done.result.done, JSON.stringify(done));
+      assert.ok((await datasets.get(next.id)).updatedAt > saved, 'saved before the answer, so that the next command reads the file as it is now');
       const now = await recipes.steps(next.id); assert.deepEqual(JSON.parse(now[0].params.changes)[0].ids, [guid.Dorr, guid.Hal]); const whole = await textOf(next.id); assert.ok(!whole.includes(guid.Hal));
       const anew = await open('Nytt om'); assert.ok((await recipes.replay(anew.id, now)).every((/** @type {any} */ x) => x.ok)); assert.equal(await textOf(anew.id), whole);
       // The other ways that make a new step: a flow saved before the change, and the operation itself by the command; keep holds there too.
@@ -122,6 +124,32 @@
     } finally { bridge.runIfcChangeset = real.run; bridge.state = real.state; for (const id of made) await datasets.remove(id); }
     return 'ok';
   }, 90000);
+
+  test('ai answers with Python: the core deletes the hole with its door by a new step and by a saved flow, leaves it by a step saved before and where the step says keep, and the note of a door drawn and deleted in one change is true (P-3253)', async (assert) => {
+    if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await D.ensure(['engines', 'flows', 'import', 'recipes', 'ai', 'model-new']); await D.require('data/python-bridge').bridge.start(); const commands = D.require('data/commands'); const recipes = D.require('data/recipes'); const made = /** @type {string[]} */ ([]);
+    const open = async (/** @type {string} */ text, /** @type {string} */ name) => { const d = await take(text, name); made.push(d.id); return d.id; }; const textOf = async (/** @type {string} */ id) => new TextDecoder().decode((await D.require('data/model').original(id)).bytes);
+    const has = async (/** @type {string} */ id) => { const x = await textOf(id); return ['IFCDOOR', 'IFCOPENINGELEMENT', 'IFCRELVOIDSELEMENT', 'IFCWALL'].map((c) => (x.match(new RegExp('=\\s*' + c + '\\(', 'g')) || []).length); };
+    const change = async (/** @type {string} */ id, /** @type {any[]} */ steps) => { const r = await commands.run('change_model', { dataset: id, steps: JSON.stringify(steps), note: null }, { trusted: true }); assert.ok(r.ok && r.result.done, JSON.stringify(r).slice(0, 900)); return r.result; };
+    // The time the file was written is all that may differ.
+    const plain = (/** @type {string} */ x) => x.replace(/FILE_NAME\([\s\S]*?\);/, '');
+    try {
+      const first = await open(D.require('tests/fixtures/core182').house, 'Med dörr'); const wall = String((await datasets.ensureOpen(first).then((/** @type {any} */ h) => h.engine.exec("select guid from data where typ = 'IfcWall' and namn = 'Syd'")))[0].values[0][0]);
+      const draw = { tool: 'create_opening', wall_id: wall, fill: 'door', width: 0.9, height: 2.1, offset: 3, sill: 0, name: 'Ytterdörr' };
+      const drawn = await change(first, [draw]); assert.deepEqual(await has(first), [1, 1, 1, 4]); const door = drawn.created.find((/** @type {any} */ x) => x.ifc_class === 'IfcDoor').guid; const base = await textOf(first);
+      const del = { tool: 'delete_elements', ids: [door], confirm: true };
+      // Saved before the hole went along: applied, taken back, done again and built anew.
+      const old = await open(base, 'Sparat'); await recipes.apply(old, 'ifc_changeset', { changes: JSON.stringify([del]), changeset_id: '0f8fad5b-d9cb-469f-a165-70867728950e' }); const after = await textOf(old); assert.deepEqual(await has(old), [0, 1, 1, 4], 'the hole is there');
+      await recipes.undo(old); assert.equal(await textOf(old), base); await recipes.redo(old); assert.equal(await textOf(old), after);
+      const again = await open(base, 'Byggt om'); assert.ok((await recipes.replay(again, await recipes.steps(old))).every((/** @type {any} */ x) => x.ok)); assert.equal(plain(await textOf(again)), plain(after), 'the same file');
+      // A new step, by the command and by a flow saved before; and one that says keep.
+      const next = await open(base, 'Nytt'); const said = await change(next, [del]); assert.deepEqual(await has(next), [0, 0, 0, 4]); assert.ok(/the hole goes too/.test(said.steps[0].note), JSON.stringify(said.steps));
+      const flowed = await open(base, 'Ur flöde'); const ran = await D.require('data/flows').run({ id: 'x-dorren-py', name: 'Dörren bort', steps: [{ type: 'command', params: { command: 'change_model', args: { dataset: flowed, steps: JSON.stringify([del]), note: null } } }] }); assert.ok(ran.ok, JSON.stringify(ran.steps)); assert.deepEqual(await has(flowed), [0, 0, 0, 4]);
+      const kept = await open(base, 'Hålet kvar'); await change(kept, [Object.assign({}, del, { opening: 'keep' })]); assert.deepEqual(await has(kept), [0, 1, 1, 4]);
+      const both = await open(D.require('tests/fixtures/core182').house, 'Ritad och borttagen'); const note = (await change(both, [draw, Object.assign({}, del, { ids: ['new-1'] })])).steps[1].note; assert.ok(/the hole drawn with new-1 .*stays/.test(note), note); assert.deepEqual(await has(both), [0, 1, 1, 4], 'as the note says');
+    } finally { for (const id of made) await datasets.remove(id); }
+    return 'ok';
+  }, 600000);
 
   test('ai answers: rooms that a change leaves without a way in, cut off or reached only through another are told, and what was so before is not (P-3025)', async (assert) => {
     await D.ensure(['flows', 'import', 'engines', 'ai']); const reach = D.require('analysis/room-reach'); const { house } = D.require('tests/house-fixture'); const commands = D.require('data/commands'); const ifcOps = D.require('data/ifc-ops'); const { bridge } = D.require('data/python-bridge');

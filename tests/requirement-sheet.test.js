@@ -296,9 +296,9 @@
       const value = at('[data-reqsheet-editor="10"] [data-reqsheet-edit="value"]'); value.value = 'Ja'; value.dispatchEvent(new Event('input', { bubbles: true })); assert.ok(at('[data-reqsheet-now]').textContent.includes('Pset_ColumnCommon.LoadBearing'));
       press('[data-reqsheet-done]'); assert.deepEqual(states(), { ok: 6, check: 3, none: 1 }); assert.equal(at('[data-reqsheet-count]').getAttribute('data-reqsheet-count'), '7');
       /** @type {any} */ (dlg().querySelector('.dm-dialog-actions dm-button[variant="primary"] button')).click();
-      await waitFor(() => root.querySelector('[data-ids-lint]'), 30000, 'the IDS with its lint');
-      const now = await waitFor(async () => { const d = await datasets.get(shell.store.get().selectedId).catch(() => null); return d && d.kind === 'ids' ? d : null; }, 5000, 'the IDS chosen'); made.push(now.id);
-      const lint = /** @type {any} */ (root.querySelector('[data-ids-lint]')); assert.equal(lint.getAttribute('data-ids-lint-ok'), 'true', lint.textContent);
+      const now = await waitFor(async () => { const d = await datasets.get(shell.store.get().selectedId).catch(() => null); return d && d.kind === 'ids' ? d : null; }, 30000, 'the IDS chosen'); made.push(now.id);
+      // The card is drawn anew when the IDS is saved: the one that stands there is read.
+      const lint = /** @type {any} */ (await waitFor(() => root.querySelector('[data-ids-lint]'), 30000, 'the IDS with its lint')); assert.equal(lint.getAttribute('data-ids-lint-ok'), 'true', lint.textContent);
       const rest = (await datasets.list('all')).find((d) => d.name === t('reqsheet.rest', { name: 'Kravlista Kvarnen' })); assert.ok(rest, 'the list of what did not follow'); made.push(rest.id);
       const rows = await datasets.query(rest.id); assert.deepEqual(rows.map((r) => [r[0], r[5]]), [[4, t('reqsheet.why.notapproved')], [5, t('reqsheet.why.notapproved')], [9, t('reqsheet.why.class')]]);
       assert.equal((await datasets.get(ds.id)).updatedAt, before, 'the table is as it was');
