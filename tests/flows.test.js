@@ -171,7 +171,7 @@
       area('hantera comments');
       // The tree's node Arbetsyta opens the workspace view (F131 b).
       /** @type {HTMLElement} */ (root.querySelector('.dm-left [data-node="workspace"] [data-part="main"]')).click();
-      await waitFor(() => toolbar(root, t('datasets.backup')), 5000, 'workspace view');
+      await waitFor(() => toolbar(root, t('datasets.backup.do')), 5000, 'workspace view');
       area('hantera workspace');
       // Dela: every tab, and the bundle dialog from Paket.
       shell.activate('dela');
