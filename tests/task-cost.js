@@ -191,8 +191,10 @@
       const press = async (/** @type {any} */ el) => { const why = await g.at(el.querySelector('button') || el); if (why) throw new Error(`${id} is ${why}`); };
       const row = '.dm-toolrow'; const own = q(`${row} [data-view-tool="${id}"], ${row} [data-model-tool="${id}"]`); if (own && g.shown(own)) { await press(own); return; }
       const name = t((['measure', 'walldims'].includes(id) ? 'model.edit.tool.' : 'viewbar.') + id); const is = (/** @type {any} */ x) => !!x && x.label === name;
+      const item = () => Array.from(document.querySelectorAll('.dm-menu .dm-menu-item')).find((x) => Array.from(x.querySelectorAll('*')).concat(x).some((e) => squash(e.textContent) === name));
+      if (item()) { await press(item()); return; } // The menu stands open since the last press.
       const menu = /** @type {any} */ (Array.from(document.querySelectorAll(row + ' dm-menu-button')).find((/** @type {any} */ b) => g.shown(b) && (typeof b.items === 'function' ? b.items() : b.items || []).some(is))); if (!menu) throw new Error(`the row has no ${id}`);
-      const item = () => Array.from(document.querySelectorAll('.dm-menu .dm-menu-item')).find((x) => Array.from(x.querySelectorAll('*')).concat(x).some((e) => squash(e.textContent) === name)); await press(menu); await waitFor(item, 5000, name + ' in the menu'); await press(item());
+      await press(menu); await waitFor(item, 5000, name + ' in the menu'); await press(item());
     }
     /** A dataset by its row in the panel to the left. @param {any} g @param {string} name */
     const row = (g, name) => g.press(new RegExp('^' + name + '(?=[a-zåäö_0-9]+ ·)'), { inside: '.dm-left' });

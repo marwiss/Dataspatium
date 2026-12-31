@@ -1040,7 +1040,7 @@
         // The view bar under the view and the drawing; the drawing keeps its own keys (the bar then answers none of them). Avmarkera
         // counts what the tools take (options.marked): in plan the plan's picks, which outlive a new 3D drawing after an approval.
         actions3d = null;
-        barEl = viewBar.create({ coming: dxfView ? viewBar.MOVES.concat('deselect') : comingNow(), target: dxfView ? null : host, label: t('viewbar.label'), lead: modelTools ? [modelTools.strip] : [], trail: groupEls,
+        barEl = viewBar.create({ gather: !!options.draw, coming: dxfView ? viewBar.MOVES.concat('deselect') : comingNow(), target: dxfView ? null : host, label: t('viewbar.label'), lead: modelTools ? [modelTools.strip] : [], trail: groupEls,
           state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: (onPlan() ? s.picked.length : handle ? handle.marked().length : (s.selected ? 1 : 0)) + (modelTools ? modelTools.taken() : 0) + (s.boxMode ? 1 : 0) }) });
         barEl.letGo = (/** @type {KeyboardEvent} */ ev) => { if (!modelTools || !modelTools.state.tool || s.boxMode) return false; modelTools.tool.key(ev); return true; };
         if (headFit) headFit.disconnect();
