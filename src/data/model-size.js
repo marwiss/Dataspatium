@@ -60,13 +60,17 @@
       const words = { size: size(bytes), need: i18n.formatNumber(Math.round(need)) };
       return memory ? D.t('model.import.heavy', Object.assign({ have: i18n.formatNumber(memory) }, words)) : D.t('model.import.heavy.unknown', words);
     }
+    /** The gigabytes a model may need in Firefox to be started ahead: 8 less a margin of 1.5. */
+    const FIREFOX = 6.5;
     /**
-     * Whether Python and a model of that size may be started before anything asks for them: never on a phone or a tablet or with 4 GB or less. Where the browser does not tell (Firefox, Safari)
-     * a computer is taken to have 4 GB, as `warning` does, and the model must fit in that. @param {number} bytes @param {any} [nav] the browser's navigator
+     * Whether Python and a model of that size may be started before anything asks for them: never on a phone or a tablet or with 4 GB or less. Firefox does not
+     * tell: 77 % of its computers have 8 GB or more and 16 % have 6 GB or less (Mozilla's Firefox Public Data Report, 2026-12-21), so one is taken to have 8 GB, less a margin
+     * (FIREFOX): up to 320 MB. The model is open by then, which is what takes the most memory. A Firefox of 32 bits, and Safari, are taken to have 4 GB, as `warning` does. @param {number} bytes @param {any} [nav] the browser's navigator
      */
     function roomAhead(bytes, nav = navigator) {
       if (/iPhone|iPad|iPod|Android|Mobile/.test(nav.userAgent || '') || (/Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1)) return false;
-      return !(nav.deviceMemory <= 4) && needs(bytes) <= (nav.deviceMemory || 4);
+      const firefox = /Firefox\//.test(nav.userAgent || '') && /Win64|Linux (x86_64|aarch64)|Macintosh/.test(nav.userAgent || '');
+      return !(nav.deviceMemory <= 4) && needs(bytes) <= (nav.deviceMemory || (firefox ? FIREFOX : 4));
     }
     return { LIMITS, needs, read, python, told, warning, roomAhead };
   });

@@ -91,7 +91,7 @@
       shell.activate(modeId);
       const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-left [data-tree-row]')).find((el) => textOf(el.querySelector('[data-part="main"]') || el).startsWith(backup[2].trim())), 8000, 'the row ' + backup[2]);
       /** @type {HTMLElement} */ (row.querySelector('[data-part="main"]')).click();
-      await waitFor(() => root.querySelector('.dm-center [data-backup]'), 8000, 'Säkerhetskopiera arbetsytan');
+      await waitFor(() => buttonIn(root.querySelector('.dm-center'), t('datasets.backup.do')), 8000, 'Säkerhetskopiera');
       assert.ok(/säkerhetskopia/i.test(section), 'and the README calls it a backup');
       return 'ok';
     } finally {

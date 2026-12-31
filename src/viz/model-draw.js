@@ -1217,7 +1217,7 @@
       function faultSign() {
         const now = theme.tokens(); const c = document.createElement('canvas'); c.width = c.height = 64; const g = /** @type {any} */ (c.getContext('2d'));
         g.beginPath(); g.arc(32, 32, 27, 0, 2 * Math.PI); g.fillStyle = now.error; g.fill(); g.lineWidth = 6; g.strokeStyle = now.background; g.stroke();
-        g.fillStyle = now.background; g.fillRect(28, 15, 8, 21); g.fillRect(28, 41, 8, 8); return new THREE.CanvasTexture(c);
+        g.fillStyle = now.background; g.fillRect(28, 15, 8, 21); g.fillRect(28, 41, 8, 8); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; return map;
       }
       /** The faults among the colour groups, marked so that they are found without the colour too. */
       function drawFaults() {

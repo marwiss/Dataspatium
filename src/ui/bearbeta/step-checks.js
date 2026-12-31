@@ -12,8 +12,8 @@
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/step-checks', ['ai/write-tools'], (writeTools) => {
     /**
-     * @typedef {{state: 'waiting'|'done'|'failed'|'rests'|'untried', why?: string, on?: number, refused?: boolean}} Mark `on`: the place of the step it builds on; `refused`: the core could not do it
-     * @typedef {{errors: number, why?: string, step?: number, failed?: boolean}} Outcome `step`: the place, from 1, of the step that the core refused; `failed`: the check itself could not be made
+     * @typedef {{state: 'waiting'|'done'|'failed'|'rests'|'untried', why?: string, cause?: string, on?: number, refused?: boolean}} Mark `cause`: why without the thing it is about; `on`: the place of the step it builds on; `refused`: the core could not do it
+     * @typedef {{errors: number, why?: string, cause?: string, step?: number, failed?: boolean}} Outcome `step`: the place, from 1, of the step that the core refused; `failed`: the check itself could not be made
      */
     const text = (/** @type {any} */ op) => JSON.stringify(op);
 
@@ -86,7 +86,7 @@
             if (!got.errors && !got.step) { pass(ops, part); return; }
             const one = got.step ? { k: got.step - 1, got } : await first(ops, part, got, is); if (!one) return;
             if (one.got.failed) { untried(ops); return; }
-            blame(ops, part.at[one.k], { state: 'failed', why: one.got.why || '', refused: !!one.got.step });
+            blame(ops, part.at[one.k], { state: 'failed', why: one.got.why || '', cause: one.got.cause || '', refused: !!one.got.step });
           }
         } finally { if (is()) { looking = false; o.changed(); } }
       }

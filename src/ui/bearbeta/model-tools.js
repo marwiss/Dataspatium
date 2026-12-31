@@ -4520,7 +4520,7 @@
         const in3d = !!one && !s.tool && !!one.formOn && !isRoof(String(one.type || ''));
         const leave = () => { if (s.shape) back(s.shape.id, true); };
         // Where a finger points or the window is narrow, what is chosen or in hand has a row of its own at the view's foot, and Ångra never folds (F878 a).
-        const apart = mounted && near.on(); const inHand = !!s.tool && !sh;
+        const apart = mounted && near.on(); const holding = !!s.tool && !sh;
         const groupOf = many ? { order: toolOrder.forMany(many.types), label: t('model.edit.own.many', { n: many.ids.length }), mark: 'many', button: (n) => manyButton(n, many), item: (n) => manyItem(n, many) }
           : one ? { order: orderOf(one), label: t('model.edit.own', { name: String(one.type || '') }), mark: String(one.type || ''), button: (n) => ownButton(n, one), item: (n) => ownItem(n, one), after: [
             ...(one && !s.tool && options.planOf && !(options.byItself && options.byItself()) ? wallGap.fields({ one, plan: wallMover.standing(options.planOf(one.storey || (storey() ? keyOf(storey()) : ''))), ops: [], view: options.handle(), num: measureText.metres, redraw: drawSketch,
@@ -4532,12 +4532,12 @@
           : groupOf && !apart ? toolOrder.group(groupOf) : null;
         const only = options.only ? options.only() : null;
         const done = waiting ? basic.button({ label: t('model.edit.finish'), icon: 'check', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', 'data-bar-overflow': '', onClick: () => { if (s.ctx !== null) back(s.ctx, true); else if (onPath() && onPath().proposed()) { beamLine(); drawSketch(); render(); } else if (outlineHeld()) closeOutline(); else finish(); } }) : null;
-        if (apart) showNear({ only, sh, in3d, inHand, ownGroup, groupOf, done }); else { lineApart(); near.show(null, stillView); }
+        if (apart) showNear({ only, sh, in3d, inHand: holding, ownGroup, groupOf, done }); else { lineApart(); near.show(null, stillView); }
         replace(strip, only || apart ? null : ownGroup, !apart && (sh || in3d) ? null :
           h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.tools') },
             ...(only ? only.map(toolButton) : MENUS.flatMap(([group, sections]) => (sections.length > 1 ? [groupButton(group, sections)] : sections[0][1].map(toolButton)))),
             apart ? null : s.tool && !['measure', 'walldims'].includes(s.tool) && s.ctx === null ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], 'icon-only': true, size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, 'data-bar-overflow': '', onClick: () => use(s.tool) }) : null,
-            apart && (inHand || sh || in3d) ? null : snapRow(),
+            apart && (holding || sh || in3d) ? null : snapRow(),
             apart ? null : done),
           sh && !apart ? null : h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.history') },
             basic.button({ label: t('model.edit.undo'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', 'data-bar-overflow': apart ? null : '', onClick: () => { if (s.tool === 'shape') shapeBack(); else if (!dropLastPoint()) undo(); } }),

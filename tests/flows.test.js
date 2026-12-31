@@ -171,7 +171,7 @@
       area('hantera comments');
       // The tree's node Arbetsyta opens the workspace view (F131 b).
       /** @type {HTMLElement} */ (root.querySelector('.dm-left [data-node="workspace"] [data-part="main"]')).click();
-      await waitFor(() => root.querySelector('.dm-center [data-backup]'), 5000, 'workspace view');
+      await waitFor(() => toolbar(root, t('datasets.backup.do')), 5000, 'workspace view');
       area('hantera workspace');
       // Dela: every tab, and the bundle dialog from Paket.
       shell.activate('dela');
@@ -210,7 +210,7 @@
       // The palette is opened with its button: on this test page earlier app instances also listen for Ctrl+K.
       await dialog('palette', () => press(toolbar(root, t('palette.open'))));
       await dialog('help', () => press(toolbar(root, t('shell.help'))));
-      await dialog('language', () => press(toolbar(root, t('lang.title'))));
+      await dialog('language', () => press(root.querySelector('[data-topbar-language]')));
       assert.deepEqual(problems, [], 'accessibility');
       assert.deepEqual(capture.errors, [], 'no errors');
       return seen.length + ' dialogs and views';
