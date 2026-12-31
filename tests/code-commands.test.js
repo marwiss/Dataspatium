@@ -248,7 +248,7 @@
       // The person's own run after it is answered as an AI's, and says why; a new session is the person's own again.
       const mine = 'dm_run("model.set_approval", dataset = "x", name = "E", ids = 1)'; const no = t('commands.err.person').slice(0, 40);
       got = await run(mine); assert.ok(text(got, 'error').includes(no) && asked.length === n && got.some((e) => e.restart === 'r' && e.text.includes(t('code.session.person', { language: 'R' }))), text(got));
-      got = await run('dm_run("read_rows", dataset = "Rkommando")$total'); assert.ok(text(got).includes('[1] 2') && !got.some((e) => e.restart), text(got));
+      got = await run(`dm_run("read_rows", dataset = "${ds.id}")$total`); assert.ok(text(got).includes('[1] 2') && !got.some((e) => e.restart), text(got));
       await r.restart(); got = await run(mine); assert.ok(got.some((e) => e.kind === 'error') && !text(got).includes(no) && !got.some((e) => e.restart), text(got));
     });
     return 'ok';
