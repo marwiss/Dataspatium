@@ -115,7 +115,7 @@
     // The same document made into a page in Dela, Publicera (P-2570).
     await idb.changeSetting('klimat:kategorier', {}, (was) => Object.assign({}, was, { [guids[page.id]]: 'grund' })); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.append(root);
     try {
-      history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); await wait(() => shell.store.get().datasets.some((d) => d.id === page.id), 'the dataset'); shell.store.set({ selectedId: page.id, delaTab: 'publish' }); shell.activate('dela');
+      history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); await wait(() => shell.store.get().datasets.some((d) => d.id === page.id), 'the dataset'); shell.store.set({ selectedId: page.id, delaTab: 'publish' }); shell.activate('dela'); await D.require('tests/person').publishAs(root, 'builtin-materialpass', page.name);
       t.ok((await wait(() => root.querySelector('[data-climate-earlier-about]'), 'the card in Publicera')).textContent.toLowerCase().includes('materialpass'), 'the card says that it is about the material passport (P-2583)');
       await adopt(root, page, 'Publicera'); t.ok(!root.querySelector('[data-climate-told]:not([hidden])'), 'nothing left to say');
     } finally { root.remove(); }

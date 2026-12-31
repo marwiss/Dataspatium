@@ -69,6 +69,19 @@
       return { ast: markdown.parse(rendered.text, rendered), ctx, problems, cleaned };
     }
 
+    /**
+     * The templates that a dataset can fill: a report of findings needs findings, a control plan's a model with a plan, and the ones with a context
+     * of their own what that context reads. The others are filled from any dataset. @param {any[]} docs @param {any} meta @returns {Promise<any[]>}
+     */
+    async function fitting(docs, meta) {
+      const model = D.require('data/model').isModel(meta) && !D.require('data/model').isDxf(meta);
+      const planned = model && docs.some((d) => d.controlplan) && await D.require('data/control-plan').has(meta.id);
+      const required = docs.some((d) => d.context === 'requirements-doc') && !!(await D.require('data/delivery-plan').kindOf(meta));
+      const compared = findings.isComparison(meta);
+      const found = docs.some((d) => d.findings) && (findings.isFindings(meta) || (!meta.kind || meta.kind === 'table') && findings.hasFindingColumns((await D.require('data/datasets').columns(meta.id)).map((/** @type {any} */ c) => c.name)));
+      return docs.filter((d) => (d.controlplan ? planned : d.context ? (d.context === 'requirements-doc' ? required : model) : d.findings ? found && (!d.builtin || compared === (d.id === findings.COMPARISON)) : true));
+    }
+
     /** The questions that stand, so that a preview and a document made meanwhile share one. @type {Map<string, Promise<boolean>>} */
     const asking = new Map();
     /**
@@ -180,6 +193,6 @@
       return { blob, count: names.length, files: names, errors, left, problems: Array.from(problems) };
     }
 
-    return { FORMATS, formatsFor, buildAst, generate, preview, batch };
+    return { FORMATS, formatsFor, fitting, buildAst, generate, preview, batch };
   });
 })();

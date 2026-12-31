@@ -87,15 +87,15 @@
       const got = [];
       shell.ctx.services.files.download = (blob, name) => { got.push({ blob, name }); };
       try {
+        shell.store.set({ selectedId: plain.id });
         shell.activate('dela');
         const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('dela.tabs.publish')), 3000, 'the tab');
         /** @type {HTMLElement} */ (tab).click();
-        const heading = await waitFor(() => Array.from(root.querySelectorAll('h4')).find((x) => x.textContent === t('dela.publish.issues')), 5000, 'the issue reports');
-        const rows = [];
-        for (let el = heading.nextElementSibling; el && el.tagName !== 'H4'; el = el.nextElementSibling) rows.push(...Array.from(el.querySelectorAll('.dm-row')));
-        assert.ok(rows.some((r) => r.textContent.includes('Rapportärenden')), 'the issues are offered');
-        assert.ok(!rows.some((r) => r.textContent.includes('Inga ärenden här')), 'a plain table is not');
-        /** @type {HTMLElement} */ (rows.find((r) => r.textContent.includes('Rapportärenden')).querySelector('dm-button button')).click();
+        const { publishAs } = D.require('tests/person');
+        await publishAs(root, 'page', 'Inga ärenden här');
+        assert.ok(!(/** @type {any} */ (root.querySelector('[data-publish-as]')).options.some((o) => o.value === 'issues')), 'a plain table has no issues to report');
+        shell.store.set({ selectedId: meta.id });
+        (await publishAs(root, 'issues', 'Rapportärenden')).click();
         // The review opens when something looks like personal data; it is answered by keeping everything.
         await waitFor(() => got.length === 1 || document.querySelector('dialog[open]'), 8000, 'the review or the page');
         const dialog = document.querySelector('dialog[open]');
