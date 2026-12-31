@@ -40,6 +40,7 @@
       let issuesFor = '';
       let issueIds = /** @type {number[]} */ ([]);
       let issuesShow = /** @type {any} */ (null);
+      let paketBody = /** @type {any} */ (null);
       const dropIssues = () => { if (issuesPanel) { issuesPanel.destroy(); issuesPanel = null; } issuesFor = ''; issueIds = []; };
       const dropGithub = () => { if (githubCard) { githubCard.destroy(); githubCard = null; } };
       const dropDevices = () => { if (devicesPanel) { devicesPanel.destroy(); devicesPanel = null; } };
@@ -52,7 +53,9 @@
         slots = s;
         unsubscribe = store.subscribe((_state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) render();
           // Enheter says how many are checked in the list, and those are what it sends.
-          else if (changed.includes('selectedIds') && devicesPanel) devicesPanel.render(); });
+          else if (changed.includes('selectedIds') && devicesPanel) devicesPanel.render();
+          // Paket begins with them.
+          else if (changed.includes('selectedIds') && tab === 'paket' && paketBody) renderPaket(paketBody); });
         render();
       }
       const dropCde = () => { if (cdePanel) { cdePanel.destroy(); cdePanel = null; } };
@@ -92,14 +95,16 @@
       }
       /** A building model, which a logbook can be made of (ui/share/logbook). */
       const isModel = (ds) => { const kinds = D.require('data/kinds'); return !!ds && kinds.of(ds) === kinds.PROFILES.model && !kinds.isDxf(ds); };
+      /** What a package begins with: the datasets checked in the list, or the one chosen there. */
+      const packed = () => { const s = store.get(); const ids = new Set(s.selectedIds || []); const checked = s.datasets.filter((d) => ids.has(d.id)); const ds = selected(); return checked.length ? checked : ds ? [ds] : []; };
       function renderPaket(body) {
-        const ds = selected();
+        paketBody = body; const ds = selected(); const mine = packed();
         replace(body, h('div', { class: 'dm-card dm-stack' },
           h('h3', { text: t('bundle.title') }),
           h('p', { class: 'dm-help', text: t('bundle.card.hint') }),
           h('div', { class: 'dm-row-wrap' },
-            ui.button({ title: t('tip.bundle.all'), label: t('bundle.create'), icon: 'package', variant: 'primary', onClick: () => share.shareBundle(ctx) }),
-            ds ? ui.button({ title: t('tip.bundle.one'), label: t('dela.paket.selected', { name: ds.name }), icon: 'package', onClick: () => share.shareBundle(ctx, { datasetIds: [ds.id] }) }) : null,
+            mine.length ? ui.button({ title: t('tip.bundle.one'), label: mine.length === 1 ? t('dela.paket.selected', { name: mine[0].name }) : t('dela.paket.checked', { n: mine.length }), icon: 'package', variant: 'primary', 'data-bundle-chosen': '', onClick: () => share.shareBundle(ctx, { datasetIds: mine.map((d) => d.id) }) }) : null,
+            ui.button({ title: t('tip.bundle.all'), label: t('bundle.whole'), icon: 'package', variant: mine.length ? 'default' : 'primary', 'data-bundle-whole': '', onClick: () => share.shareBundle(ctx) }),
             ui.button({ label: t('icdd.open'), icon: 'package', title: t('icdd.open.tip'), 'data-icdd-open': '', onClick: () => { D.ensure(['share'], () => D.require('ui/share/icdd')).then((icdd) => icdd.create(ctx, { datasetIds: ds ? [ds.id] : [] })).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })); } }),
             isModel(ds) ? ui.button({ label: t('logbook.open'), icon: 'book-open', title: t('logbook.open.tip'), 'data-logbook-open': '', onClick: () => { D.ensure(['share'], () => D.require('ui/share/logbook')).then((logbook) => logbook.create(ctx, ds)).catch(fail); } }) : null)));
       }
@@ -460,7 +465,7 @@
       // Command palette: every tab, and to create a bundle from anywhere.
       if (ctx.palette) {
         ctx.palette.register(() => TABS.map((id) => ({ id: 'share:' + id, label: t('dela.palette', { tab: t('dela.tabs.' + id) }), lead: t('dela.palette', { tab: '' }), group: t('mode.dela'), icon: TAB_ICONS[id], keywords: [t('mode.dela')], run: () => { store.set({ delaTab: id }); return shell.activate('dela'); } })));
-        ctx.palette.register(() => [{ id: 'bundle', label: t('bundle.title'), hint: t('bundle.create'), group: t('palette.group.actions'), icon: 'package', run: () => share.shareBundle(ctx) }]);
+        ctx.palette.register(() => [{ id: 'bundle', label: t('bundle.title'), hint: t('bundle.create'), group: t('palette.group.actions'), icon: 'package', run: () => { const mine = packed(); return share.shareBundle(ctx, mine.length ? { datasetIds: mine.map((d) => d.id) } : {}); } }]);
       }
 
       return { id: 'dela', activate, deactivate, get devicesPanel() { return devicesPanel; }, get issuesPanel() { return issuesPanel; }, get cdePanel() { return cdePanel; } };
