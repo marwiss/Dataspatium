@@ -48,6 +48,7 @@
       wrong = 'Väggen får inte plats'; await press('approve'); await waitFor(() => strip() && q('[data-model-waits-said="error"]') && strip().textContent.includes(wrong), 20000, 'the refusal'); assert.equal(applied.length, 0);
       // An error in the result stops it too.
       wrong = ''; errors = 1; await press('approve'); await waitFor(() => strip() && strip().textContent.includes(t('ai.change.findings', { n: 1 })), 20000, 'the finding'); assert.equal(applied.length, 0); assert.ok(!!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')));
+      const high = q('[data-model-waits-show] button').getBoundingClientRect().height; assert.ok(strip().getBoundingClientRect().height <= 2 * high + 28, 'two lines at the most: ' + strip().getBoundingClientRect().height + ' px with buttons of ' + high); assert.equal(q('[data-model-waits-said]').getAttribute('data-tip'), t('ai.change.findings', { n: 1 }), 'the whole of it in the tip');
       // What it was found in is marked in the drawing, and not by its colour alone.
       await waitFor(() => q('.dm-model-host [data-model-faults="1"]'), 10000, 'the mark in the view');
       // Away with it, once asked.

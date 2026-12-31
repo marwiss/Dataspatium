@@ -2139,7 +2139,6 @@
     'rita.strip.show': 'Visa',
     'rita.strip.remove.tip': 'Tar bort ändringarna som väntar. Modellen rörs inte.',
     'rita.strip.remove': 'Ta bort',
-    'rita.strip.remove.all': 'Ta bort alla',
     'rita.strip.look.tip': 'Visar i vyn hur modellen blir. Sedan godkänner du.',
     'rita.strip.approve.tip': 'Provar det du har ritat och skriver in det i modellen. Ångra tar tillbaka det.',
     'rita.strip.approving': 'Skriver in ändringen i modellen …',

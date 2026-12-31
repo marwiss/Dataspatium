@@ -2131,7 +2131,6 @@
     'rita.strip.show': 'Show',
     'rita.strip.remove.tip': 'Takes away the changes that wait. The model is not touched.',
     'rita.strip.remove': 'Delete',
-    'rita.strip.remove.all': 'Delete all',
     'rita.strip.look.tip': 'Shows in the view what the model becomes. Then you approve it.',
     'rita.strip.approve.tip': 'Tries what you have drawn and writes it into the model. Undo takes it back.',
     'rita.strip.approving': 'Writing the change into the model …',
