@@ -5,7 +5,7 @@ In *Visualisieren* erstellen Sie Diagramme, Kartenansichten und Dashboards. Sie 
 ## So fangen Sie an
 
 1. Wählen Sie einen Datensatz, gehen Sie zu *Visualisieren* und klicken Sie auf *Neues Diagramm*.
-2. Wählen Sie einen der Vorschläge oder die Art selbst. *Diagramm-Editor (Vega-Lite)* passt für das meiste.
+2. Wählen Sie einen der Vorschläge oder die Art selbst. *Balken, Linien und andere gängige Diagramme* passt für das meiste.
 3. Bestimmen Sie, was die Achsen zeigen und was die Farbe bedeutet. Das Diagramm wird während der Auswahl gezeichnet.
 4. Geben Sie ihm einen Namen und speichern Sie es.
 5. Speichern Sie es mit der Export-Schaltfläche als Bild oder PDF.

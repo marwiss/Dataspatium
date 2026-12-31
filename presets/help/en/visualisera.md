@@ -5,7 +5,7 @@ In *Visualise* you make charts, map views and dashboards. They are saved, and dr
 ## How to start
 
 1. Choose a dataset, go to *Visualise* and press *New chart*.
-2. Choose one of the suggestions, or choose the kind yourself. *Chart builder (Vega-Lite)* suits most things.
+2. Choose one of the suggestions, or choose the kind yourself. *Bars, lines and other common charts* suits most things.
 3. Decide what the axes show and what the colour means. The chart is drawn while you choose.
 4. Give it a name and save.
 5. Save it as a picture or PDF with the export button.

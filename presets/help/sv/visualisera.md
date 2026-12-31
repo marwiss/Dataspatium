@@ -5,7 +5,7 @@ I *Visualisera* gör du diagram, kartvyer och paneler. De sparas och ritas om n�
 ## Så börjar du
 
 1. Välj en datamängd, gå till *Visualisera* och tryck på *Nytt diagram*.
-2. Välj ett av förslagen, eller välj slag själv. *Diagrambyggare (Vega-Lite)* passar för det mesta.
+2. Välj ett av förslagen, eller välj slag själv. *Staplar, linjer och andra vanliga diagram* passar för det mesta.
 3. Bestäm vad som ska stå på axlarna och vad färgen betyder. Diagrammet ritas medan du väljer.
 4. Ge det ett namn och spara.
 5. Spara det som bild eller PDF med exportknappen.
