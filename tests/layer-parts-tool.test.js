@@ -120,6 +120,13 @@
     const both = toolOf({ 5: level, 6: parallel }); await both.ready(); assert.ok(both.at('falls') && !both.at('go'));
   }, 30000);
 
+  test('layer-parts-tool: a slab of a type with layers may fall over a level underside (core 1.156.0, P-2775)', async (assert) => {
+    await ai(); const tools = D.require('ai/write-tools'); const cs = tools.create('fall-med-skikt'); const type = tools.call(cs, 'define_type', { kind: 'slab', name: 'TB1', predefined_type: null, layers: [{ material: 'Mineralull', thickness: 0.2, category: 'glass', role: null }, { material: 'Betong', thickness: 0.15, category: 'concrete', role: null }] }, { by: 'hand' }); assert.ok(type.ok, JSON.stringify(type));
+    for (const underside of ['level', 'parallel', null]) {
+      const r = tools.call(cs, 'create_slab', { storey: 'Plan 1', outline: [[0, 0], [6, 0], [6, 4], [0, 4]], thickness: null, type: cs.ops[0].ref, name: 'Tak', falls: { drains: [[3, 2]], fall: 2, depth: null, underside } }, { by: 'hand' });
+      const op = cs.ops[cs.ops.length - 1]; assert.ok(r.ok, JSON.stringify(r)); assert.deepEqual([op.type, op.falls.underside], [cs.ops[0].ref, underside]);
+    }
+  });
   test('layer-parts-tool: the rule of the layer that takes up the fall is checked, sent and said, and the core\'s refusals are in words (core 1.156.0)', async (assert) => {
     await ai(); const { t } = D.require('ui/base'); const w = D.require('ai/write-tools'); const cs = w.create('fall'); const { wordsOf, noteOf } = D.require('ai/core-words'); const call = (/** @type {any[]} */ layers) => w.call(cs, 'layers_to_parts', { ids: [7], layers });
     const ok = call([{ layer: 1, as: 'solid', taper: false }, { layer: 2, as: 'insulation', taper: true }]); assert.ok(ok.ok, ok.error); assert.deepEqual(w.toWheel(cs)[0].layers, [{ layer: 1, as: 'solid' }, { layer: 2, as: 'insulation', taper: true }]);

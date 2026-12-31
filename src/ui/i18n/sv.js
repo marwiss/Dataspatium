@@ -25978,7 +25978,7 @@
     'core.note.falls.uneven': '{slab} har typens skikt, men de är inte lika tjocka överallt eftersom undersidan är plan under fallet. Med Bygg upp i delar väljer du skiktet som tar upp fallet.',
     'core.note.built.joists': 'Skikten i {wall} säger inte vad bjälkarna var av: {material}.',
     'core.note.built.class.slab': '{wall} är nu en IfcSlab: en {cls} måste ha sina skikt i en enda kropp.',
-    'core.err.built.slab.form': '{slab} har fall med plan undersida, är skuren eller har en annan form än en platta med en tjocklek, och kan inte byggas upp i delar än så länge.',
+    'core.err.built.slab.form': '{slab} är skuren av något annat eller har en annan form än en kontur med en tjocklek, och kan inte byggas upp i delar än så länge.',
     'core.err.built.slab.falls': 'Skikt {layer}: {slab} har fall mot brunnar, så skikten bryts längs linjerna mellan dem. Välj Isolering, En hel del, Tätskikt eller hela skivor för skiktet.',
     'core.err.built.slab.curved': '{slab} har en böjd kant, och där kan appen inte lägga bjälkar eller skivor av en viss bredd än så länge. Välj En hel del, Isolering eller hela skivor för skikten.',
     'core.err.built.slab.slope': '{slab} lutar, och bjälkarna följer lutningen. Lämna bjälkarnas riktning tom.',
