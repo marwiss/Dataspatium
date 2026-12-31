@@ -584,7 +584,11 @@ dm-collapsible.dm-setting > details > .dm-collapsible-head { padding-right: 0; }
 .dm-setting-choices > dm-select > .dm-field { flex: 0 1 50%; width: auto; min-width: 0; }
 /* The button of a row takes its room from what holds now, so that the names and the values keep their columns. */
 .dm-setting[data-actions] > details > .dm-collapsible-head > .dm-collapsible-count { padding-right: calc(var(--dm-collapsible-actions-w, var(--dm-s-8)) + var(--dm-s-1)); }
-@media (max-width: 759px) { .dm-setting > details > .dm-collapsible-head > .dm-collapsible-title { flex-basis: 45%; } }
+@media (max-width: 759px) { .dm-setting > details > .dm-collapsible-head > .dm-collapsible-title { flex-basis: 45%; }
+  /* Beside a button there is no room for the value: it stands under the name. */
+  .dm-setting[data-actions] > details > .dm-collapsible-head { flex-wrap: wrap; }
+  .dm-setting[data-actions] > details > .dm-collapsible-head > .dm-collapsible-title { flex: 0 0 calc(100% - var(--dm-collapsible-actions-w, var(--dm-s-8)) - var(--dm-s-8)); }
+  .dm-setting[data-actions] > details > .dm-collapsible-head > .dm-collapsible-count { flex: 1 0 100%; padding: 0 0 0 var(--dm-s-5); } }
 
 /* dm-view-bar (ui/view-bar): the slim bar under a map, model or graph with navigation and choice, bordered as the panels. */
 dm-view-bar { display: flex; align-items: center; gap: var(--dm-s-1); flex-wrap: wrap; flex: 0 0 auto; padding: var(--dm-s-1) var(--dm-s-3); background: var(--dm-surface); border-top: 1px solid var(--dm-border); }

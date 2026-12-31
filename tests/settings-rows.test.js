@@ -38,8 +38,9 @@
     const said = NAMES.map((n) => { const s = row(n).querySelector('summary'); assert.ok(!row(n).open, n + ' is folded'); assert.equal(s.querySelector('[role="heading"]').textContent, row(n).getAttribute('heading'), n + ' is a heading'); assert.ok(says(row(n)), n + ' says what holds'); return says(row(n)); });
     const body = page().closest('.dm-dialog-body'); assert.ok(body.scrollHeight <= body.clientHeight + 1, `${body.scrollHeight} px in ${body.clientHeight}`);
     const same = (/** @type {string} */ how) => { assert.equal(p.shell.store.get().mode, 'exportera', how); assert.ok(kept && p.root.querySelector('.dm-center').firstElementChild === kept, how + ': the mode as it was'); assert.equal(location.hash, at, how); };
+    row('tier').querySelector('summary').click(); assert.ok(row('tier').open, 'folded out');
     history.back(); await until(() => !page(), 'closed by Back'); await wait(200); same('Back');
-    history.forward(); await until(() => row('components'), 'open again by Forward'); page().closest('dialog').querySelector('.dm-dialog-actions button').click(); await until(() => !page() && !(history.state && history.state.dmSettings), 'closed by Stäng'); same('Stäng');
+    history.forward(); await until(() => row('components'), 'open again by Forward'); assert.ok(NAMES.every((n) => !row(n).open), 'and all folded again'); page().closest('dialog').querySelector('.dm-dialog-actions button').click(); await until(() => !page() && !(history.state && history.state.dmSettings), 'closed by Stäng'); same('Stäng');
     return said.join(' | ');
   }), 60000);
 

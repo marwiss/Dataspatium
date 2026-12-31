@@ -400,7 +400,7 @@
       // The rule sets the workspace uses (P-1502): the card, a choice with own figures, a country without rules, and a result that says what it rests on.
       { name: 'regelverk', async run() {
         const ds = await s.house(); const store = D.shell.store; const country = D.require('data/country'); const choice = D.require('data/ruleset-choice');
-        const at = async () => { await D.shell.activate('kontrollera'); D.shell.openSetting('rulesets'); await until(() => q('[data-settings="rulesets"][open]'), 'the card'); };
+        const at = async () => { await D.shell.activate('kontrollera'); D.shell.openSetting('rulesets'); await until(() => q('[data-settings="rulesets"][data-open]'), 'the card'); };
         const open = (x) => { q(`[data-rulesets-subject="${x}"]`).open = true; };
         await country.set('SE'); await choice.restore({}); await at(); open('energy'); await shot('kortet', { show: '[data-settings="rulesets"]' });
         await choice.choose('energy', 'se-energy-bbr29'); await choice.setOwn('energy', { 'um.multi': 0.35 }, 'Beställarens krav 2026-11-02'); await at(); open('energy'); await shot('eget-val', { show: '[data-rulesets-subject="energy"]' });

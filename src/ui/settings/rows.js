@@ -31,6 +31,9 @@
       return el;
     }
 
+    /** The rows stand folded the next time they are drawn. @param {string[]} names */
+    function forget(names) { for (const name of names) open.delete(name); }
+
     /** All that is written in a row: its text, and the labels, tips and explanations of its controls. @param {HTMLElement} el */
     function written(el) {
       const said = [el.textContent || ''];
@@ -91,6 +94,6 @@
       return el;
     }
 
-    return { row, list, languageRow, lookRow };
+    return { row, forget, list, languageRow, lookRow };
   });
 })();

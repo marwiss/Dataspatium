@@ -36,7 +36,7 @@
       const again = () => { draw().catch((err) => D.log('settings', err)); };
       const offs = [tier.subscribe(again), country.subscribe(() => { other = true; }), ruleChoice.subscribe(() => { other = true; })];
       await draw();
-      return { el, changed: () => other || places.photonOn() !== photon, stop: () => { turn++; for (const off of offs) off(); } };
+      return { el, changed: () => other || places.photonOn() !== photon, stop: () => { turn++; for (const off of offs) off(); rows.forget(Array.from(el.querySelectorAll('[data-settings]'), (x) => String(x.getAttribute('data-settings')))); } };
     }
     return { create, ofWorkspace };
   });
