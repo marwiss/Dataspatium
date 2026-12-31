@@ -3448,6 +3448,7 @@
     'commands.do.find_scan_areas': 'Find areas on the map of {name}, as proposals',
     'commands.do.read_provisions': 'Read provisions out of {name}, as proposals',
     'approve.from.code': 'The {language} code that is running wants to do this:',
+    'approve.from.code.after': 'The {language} code that is running wants to do this. An AI has run code in the same session before, so it may come from there:',
     'approve.flow': 'A step of the flow that is running wants to do this:',
     'approve.steps': '{n} steps are approved together:',
     'approve.steps.one': '1 step is approved:',

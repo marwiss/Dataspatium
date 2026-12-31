@@ -59,7 +59,7 @@
       params: [{ name: 'code', type: 'code', language: 'python', required: true }],
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
-        const res = await (await bridge()).runIfcStep(String(p.code), await whole(ctx.engine), { name: meta.name, ask: ctx.ask });
+        const res = await (await bridge()).runIfcStep(String(p.code), await whole(ctx.engine), { name: meta.name, ask: ctx.ask, ai: !!ctx.ai });
         ctx.readFrom = res.read;
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
