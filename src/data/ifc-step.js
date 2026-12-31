@@ -115,11 +115,45 @@
       return { b: b, header: header, ids: ids, types: types, starts: starts, ends: ends, count: count, typeNames: typeNames, typeCounts: typeCounts, indexOf: indexOf, dataEnd: i };
     }
 
+    // The text of some bytes, without a view of the file's buffer for each of them: a model has millions of short values, and what was
+    // made to read one was several times larger than the value (P-3274).
+    var FEW = []; for (var few = 0; few <= 64; few++) { FEW.push([]); for (var fi = 0; fi < few; fi++) FEW[few].push(0); }
+    function latinOf(b, from, to) {
+      var n = to - from;
+      if (n > 64) return n < 8192 ? String.fromCharCode.apply(null, b.subarray(from, to)) : new TextDecoder('latin1').decode(b.subarray(from, to));
+      var codes = FEW[n]; for (var i = 0; i < n; i++) codes[i] = b[from + i];
+      return String.fromCharCode.apply(null, codes);
+    }
+    /** An enumeration's or a type's word: a file has few, over and over, so the same text is given again. */
+    var SEEN = []; for (var si = 0; si < 512; si++) SEEN.push('');
+    function wordOf(b, from, to) {
+      var h = to - from; for (var i = from; i < to; i++) h = (h * 31 + b[i]) & 0xffffff;
+      var had = SEEN[h & 511]; var same = had.length === to - from;
+      for (var j = 0; same && j < had.length; j++) same = had.charCodeAt(j) === b[from + j];
+      return same ? had : (SEEN[h & 511] = latinOf(b, from, to));
+    }
+    var TENS = []; for (var ten = 0; ten <= 22; ten++) TENS.push(Number('1e' + ten));
+    /** A number as parseFloat reads it. Up to 15 digits and a power of ten within 22 are both exact, so that one division or product is rounded as parseFloat rounds; the rest it reads itself. */
+    function numberOf(b, from, to) {
+      var i = from; var c = b[i]; var minus = c === 45; if (minus || c === 43) i++;
+      var m = 0; var digits = 0; var any = false; var power = 0;
+      for (; i < to && (c = b[i]) >= 48 && c <= 57; i++) { any = true; if (m || c > 48) digits++; m = m * 10 + c - 48; }
+      if (i < to && b[i] === 46) for (i++; i < to && (c = b[i]) >= 48 && c <= 57; i++) { any = true; if (m || c > 48) digits++; m = m * 10 + c - 48; power--; }
+      if (any && i < to && (b[i] === 69 || b[i] === 101)) {
+        var down = b[++i] === 45; if (down || b[i] === 43) i++;
+        var e = 0; var given = false; for (; i < to && (c = b[i]) >= 48 && c <= 57; i++) { given = true; e = e * 10 + c - 48; }
+        if (!given) any = false; power += down ? -e : e;
+      }
+      if (!any || i < to || digits > 15 || power > 22 || power < -22) return parseFloat(latinOf(b, from, to));
+      m = power < 0 ? m / TENS[-power] : m * TENS[power];
+      return minus ? -m : m;
+    }
+
     function decodeString(b, from, to) {
       var ascii = true; var plain = true;
       for (var i = from; i < to; i++) { var c = b[i]; if (c >= 128) { ascii = false; break; } if (c === 92 || c === 39) plain = false; }
       var s;
-      if (ascii) s = to - from < 8192 ? String.fromCharCode.apply(null, b.subarray(from, to)) : new TextDecoder('latin1').decode(b.subarray(from, to));
+      if (ascii) s = latinOf(b, from, to);
       else {
         plain = false;
         try { s = new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(from, to)); } catch (_e) { s = new TextDecoder('latin1').decode(b.subarray(from, to)); }
@@ -135,52 +169,55 @@
       return s.replace(/\\\\/g, '\\');
     }
 
+    // Where the reading of an entity's attributes is: kept here and not in functions made anew for each of a model's millions of entities.
+    var NONE = new Uint8Array(0); var bytesIn = NONE; var posIn = 0; var endIn = 0;
     /** The attributes of one entity: strings, numbers, null, {r: id}, {e: 'ENUM'}, {t: 'IFCLABEL', v: value} and arrays. */
     function argsOf(f, k) {
-      var b = f.b; var pos = f.starts[k]; var end = f.ends[k];
-      function ws() { while (pos < end && b[pos] <= 32) pos++; }
-      function list() {
-        pos++;
-        var out = [];
-        ws();
-        if (b[pos] === 41) { pos++; return out; }
-        while (pos < end) {
-          out.push(value());
-          ws();
-          if (b[pos] === 44) { pos++; continue; }
-          if (b[pos] === 41) { pos++; break; }
-          break;
-        }
-        return out;
+      bytesIn = f.b; posIn = f.starts[k]; endIn = f.ends[k];
+      // The file is let go again: a worker that waits is not to hold it.
+      try { return listIn(); } finally { bytesIn = NONE; }
+    }
+    function skipIn() { while (posIn < endIn && bytesIn[posIn] <= 32) posIn++; }
+    function listIn() {
+      posIn++;
+      var out = [];
+      skipIn();
+      if (bytesIn[posIn] === 41) { posIn++; return out; }
+      while (posIn < endIn) {
+        out.push(valueIn());
+        skipIn();
+        if (bytesIn[posIn] === 44) { posIn++; continue; }
+        if (bytesIn[posIn] === 41) { posIn++; break; }
+        break;
       }
-      function value() {
-        ws();
-        var c = b[pos];
-        if (c === 35) { pos++; var id = 0; while ((c = b[pos]) >= 48 && c <= 57) { id = id * 10 + c - 48; pos++; } return { r: id }; }
-        if (c === 39) {
-          var from = ++pos;
-          while (pos < end) { if (b[pos] === 39) { if (b[pos + 1] === 39) { pos += 2; continue; } break; } pos++; }
-          var s = decodeString(b, from, pos);
-          pos++;
-          return s;
-        }
-        if (c === 36 || c === 42) { pos++; return null; }
-        if (c === 46) { var e0 = ++pos; while (pos < end && b[pos] !== 46) pos++; var en = String.fromCharCode.apply(null, b.subarray(e0, pos)); pos++; return { e: en }; }
-        if (c === 40) return list();
-        if ((c >= 48 && c <= 57) || c === 45 || c === 43) {
-          var n0 = pos; pos++;
-          while (pos < end && ((c = b[pos]) >= 48 && c <= 57 || c === 46 || c === 69 || c === 101 || c === 45 || c === 43)) pos++;
-          return parseFloat(String.fromCharCode.apply(null, b.subarray(n0, pos)));
-        }
-        if (c === 34) { var h0 = ++pos; while (pos < end && b[pos] !== 34) pos++; var hx = ''; for (var hc = h0; hc < pos; hc += 8192) hx += String.fromCharCode.apply(null, b.subarray(hc, Math.min(pos, hc + 8192))); pos++; return hx; }
-        var t0 = pos;
-        while (pos < end && (c = b[pos]) !== 40 && c !== 44 && c !== 41 && c > 32) pos++;
-        var name = String.fromCharCode.apply(null, b.subarray(t0, pos)).toUpperCase();
-        ws();
-        if (b[pos] === 40) { var inner = list(); return { t: name, v: inner.length === 1 ? inner[0] : inner }; }
-        return name ? { t: name, v: null } : null;
+      return out;
+    }
+    function valueIn() {
+      skipIn();
+      var b = bytesIn; var end = endIn; var c = b[posIn];
+      if (c === 35) { posIn++; var id = 0; while ((c = b[posIn]) >= 48 && c <= 57) { id = id * 10 + c - 48; posIn++; } return { r: id }; }
+      if (c === 39) {
+        var from = ++posIn;
+        while (posIn < end) { if (b[posIn] === 39) { if (b[posIn + 1] === 39) { posIn += 2; continue; } break; } posIn++; }
+        var s = decodeString(b, from, posIn);
+        posIn++;
+        return s;
       }
-      return list();
+      if (c === 36 || c === 42) { posIn++; return null; }
+      if (c === 46) { var e0 = ++posIn; while (posIn < end && b[posIn] !== 46) posIn++; var en = wordOf(b, e0, posIn); posIn++; return { e: en }; }
+      if (c === 40) return listIn();
+      if ((c >= 48 && c <= 57) || c === 45 || c === 43) {
+        var n0 = posIn; posIn++;
+        while (posIn < end && ((c = b[posIn]) >= 48 && c <= 57 || c === 46 || c === 69 || c === 101 || c === 45 || c === 43)) posIn++;
+        return numberOf(b, n0, posIn);
+      }
+      if (c === 34) { var h0 = ++posIn; while (posIn < end && b[posIn] !== 34) posIn++; var hx = ''; for (var hc = h0; hc < posIn; hc += 8192) hx += String.fromCharCode.apply(null, b.subarray(hc, Math.min(posIn, hc + 8192))); posIn++; return hx; }
+      var t0 = posIn;
+      while (posIn < end && (c = b[posIn]) !== 40 && c !== 44 && c !== 41 && c > 32) posIn++;
+      var name = wordOf(b, t0, posIn).toUpperCase();
+      skipIn();
+      if (b[posIn] === 40) { var inner = listIn(); return { t: name, v: inner.length === 1 ? inner[0] : inner }; }
+      return name ? { t: name, v: null } : null;
     }
 
     function headerFacts(f) {
@@ -301,33 +338,52 @@
     }
 
     /**
+     * An object placement carried by the placements around it, from the outermost in. What a placement around another came to is kept on
+     * the file and read once: a storey's is around everything in it (P-3274). As many as 2048 are kept, and 64 deep is the most followed.
+     * @param {any} f @param {any} ref @param {'turns'|'fulls'} kind @param {any} start the world
+     * @param {(p: any[], two: boolean) => any} ownOf a placement in the one around it, from its IfcAxis2Placement's attributes; null when it cannot be read
+     * @param {(around: any, own: any) => any} join a new one, neither changed
+     */
+    function placedIn(f, ref, kind, start, ownOf, join) {
+      if (!ref || ref.r === undefined) return null;
+      var known = f[kind] || (f[kind] = new Map()); var chain = []; var ids = []; var m = start; var deep = 0;
+      for (var depth = 0; ref && ref.r !== undefined && depth < 64; depth++) {
+        var had = depth ? known.get(ref.r) : null;
+        if (had && had.deep + depth <= 64) { m = had.m; deep = had.deep; ref = null; break; }
+        var k = f.indexOf[ref.r];
+        if (k === undefined || k < 0 || !/^IFCL(OCAL|INEAR)PLACEMENT$/.test(f.typeNames[f.types[k]])) return null;
+        var a = argsOf(f, k); if (f.typeNames[f.types[k]] === 'IFCLINEARPLACEMENT') a = [a[0], a[2]]; // along a line: its CartesianPosition says where
+        var pk = a[1] && a[1].r !== undefined ? f.indexOf[a[1].r] : -1;
+        if (pk === undefined || pk < 0) return null;
+        var own = ownOf(argsOf(f, pk), f.typeNames[f.types[pk]] === 'IFCAXIS2PLACEMENT2D');
+        if (!own) return null;
+        chain.push(own); ids.push(ref.r); ref = a[0];
+      }
+      var whole = !ref || ref.r === undefined;
+      for (var i = chain.length - 1; i >= 0; i--) {
+        m = join(m, chain[i]); deep++;
+        if (i && whole) { if (known.size >= 2048) known.clear(); known.set(ids[i], { m: m, deep: deep }); }
+      }
+      return m;
+    }
+
+    /**
      * Where an object placement lies in the world, along its IfcLocalPlacement chain: its origin [x, y, z] and the angle of its X axis
      * from the world's X axis about Z, in radians, in file units. A tilt (an Axis other than Z up) is left aside, as for a storey.
      * Null without a placement or for one the reader cannot follow.
      */
     function placementFrame(f, ref) {
-      if (!ref || ref.r === undefined) return null;
-      var chain = [];
-      for (var depth = 0; ref && ref.r !== undefined && depth < 64; depth++) {
-        var k = f.indexOf[ref.r];
-        if (k === undefined || k < 0 || !/^IFCL(OCAL|INEAR)PLACEMENT$/.test(f.typeNames[f.types[k]])) return null;
-        var a = argsOf(f, k); if (f.typeNames[f.types[k]] === 'IFCLINEARPLACEMENT') a = [a[0], a[2]]; // along a line: its CartesianPosition says where
-        var axis = a[1] && a[1].r !== undefined ? f.indexOf[a[1].r] : -1;
-        if (axis === undefined || axis < 0) return null;
-        var p = argsOf(f, axis);
-        var at = p[0] && p[0].r !== undefined && f.indexOf[p[0].r] >= 0 ? argsOf(f, f.indexOf[p[0].r])[0] : null;
-        var dir = p[2] && p[2].r !== undefined && f.indexOf[p[2].r] >= 0 ? argsOf(f, f.indexOf[p[2].r])[0] : null;
-        chain.push({ x: Array.isArray(at) && typeof at[0] === 'number' ? at[0] : 0, y: Array.isArray(at) && typeof at[1] === 'number' ? at[1] : 0, z: Array.isArray(at) && typeof at[2] === 'number' ? at[2] : 0,
-          angle: Array.isArray(dir) && typeof dir[0] === 'number' && typeof dir[1] === 'number' && (dir[0] || dir[1]) ? Math.atan2(dir[1], dir[0]) : 0 });
-        ref = a[0];
-      }
-      // From the outermost placement in: each local origin turned by the angles of the placements around it.
-      var x = 0; var y = 0; var z = 0; var angle = 0;
-      for (var i = chain.length - 1; i >= 0; i--) {
-        var c = chain[i]; var cos = Math.cos(angle); var sin = Math.sin(angle);
-        x += cos * c.x - sin * c.y; y += sin * c.x + cos * c.y; z += c.z; angle += c.angle;
-      }
-      return { origin: [x, y, z], angle: angle };
+      var first = function (v) { return v && v.r !== undefined && f.indexOf[v.r] >= 0 ? argsOf(f, f.indexOf[v.r])[0] : null; };
+      var got = placedIn(f, ref, 'turns', { x: 0, y: 0, z: 0, angle: 0 }, function (p) {
+        var at = first(p[0]); var dir = first(p[2]);
+        return { x: Array.isArray(at) && typeof at[0] === 'number' ? at[0] : 0, y: Array.isArray(at) && typeof at[1] === 'number' ? at[1] : 0, z: Array.isArray(at) && typeof at[2] === 'number' ? at[2] : 0,
+          angle: Array.isArray(dir) && typeof dir[0] === 'number' && typeof dir[1] === 'number' && (dir[0] || dir[1]) ? Math.atan2(dir[1], dir[0]) : 0 };
+      }, function (m, c) {
+        // Each local origin turned by the angles of the placements around it.
+        var cos = Math.cos(m.angle); var sin = Math.sin(m.angle);
+        return { x: m.x + (cos * c.x - sin * c.y), y: m.y + (sin * c.x + cos * c.y), z: m.z + c.z, angle: m.angle + c.angle };
+      });
+      return got && { origin: [got.x, got.y, got.z], angle: got.angle };
     }
 
     /**
@@ -338,36 +394,22 @@
      * @returns {{o: number[], x: number[], y: number[], z: number[], bent: boolean}|null}
      */
     function placementMatrix(f, ref) {
-      if (!ref || ref.r === undefined) return null;
       var vec = function (r) { var k = r && r.r !== undefined ? f.indexOf[r.r] : -1; var c = k !== undefined && k >= 0 ? argsOf(f, k)[0] : null; return Array.isArray(c) ? [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0] : null; };
       var unit = function (v) { var l = Math.hypot(v[0], v[1], v[2]); return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
-      var chain = []; var bent = false;
-      for (var depth = 0; ref && ref.r !== undefined && depth < 64; depth++) {
-        var k = f.indexOf[ref.r];
-        if (k === undefined || k < 0 || !/^IFCL(OCAL|INEAR)PLACEMENT$/.test(f.typeNames[f.types[k]])) return null;
-        var a = argsOf(f, k); if (f.typeNames[f.types[k]] === 'IFCLINEARPLACEMENT') a = [a[0], a[2]]; // along a line: its CartesianPosition says where
-        var pk = a[1] && a[1].r !== undefined ? f.indexOf[a[1].r] : -1;
-        if (pk === undefined || pk < 0) return null;
-        var p = argsOf(f, pk); var two = f.typeNames[f.types[pk]] === 'IFCAXIS2PLACEMENT2D';
+      return placedIn(f, ref, 'fulls', { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], bent: false }, function (p, two) {
         var z = two ? [0, 0, 1] : unit(vec(p[1]) || [0, 0, 1]);
         var r = (two ? vec(p[1]) : vec(p[2])) || [1, 0, 0];
         if (!z) return null;
-        if (Math.abs(z[0]) > 1e-9 || Math.abs(z[1]) > 1e-9 || z[2] < 0) bent = true;
         var d = r[0] * z[0] + r[1] * z[1] + r[2] * z[2];
         var x = unit([r[0] - d * z[0], r[1] - d * z[1], r[2] - d * z[2]]) || unit(Math.abs(z[0]) < 0.9 ? [1 - z[0] * z[0], -z[0] * z[1], -z[0] * z[2]] : [-z[1] * z[0], 1 - z[1] * z[1], -z[1] * z[2]]);
         if (!x) return null;
-        chain.push({ o: vec(p[0]) || [0, 0, 0], x: x, y: [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], z: z });
-        ref = a[0];
-      }
-      // From the outermost placement in: each local frame carried by the frames around it.
-      var m = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
-      var turn = function (v) { return [m.x[0] * v[0] + m.y[0] * v[1] + m.z[0] * v[2], m.x[1] * v[0] + m.y[1] * v[1] + m.z[1] * v[2], m.x[2] * v[0] + m.y[2] * v[1] + m.z[2] * v[2]]; };
-      for (var i = chain.length - 1; i >= 0; i--) {
-        var c = chain[i]; var o = turn(c.o);
-        m = { o: [m.o[0] + o[0], m.o[1] + o[1], m.o[2] + o[2]], x: turn(c.x), y: turn(c.y), z: turn(c.z) };
-      }
-      m.bent = bent;
-      return m;
+        return { o: vec(p[0]) || [0, 0, 0], x: x, y: [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], z: z, bent: Math.abs(z[0]) > 1e-9 || Math.abs(z[1]) > 1e-9 || z[2] < 0 };
+      }, function (m, c) {
+        // Each local frame carried by the frames around it.
+        var turn = function (v) { return [m.x[0] * v[0] + m.y[0] * v[1] + m.z[0] * v[2], m.x[1] * v[0] + m.y[1] * v[1] + m.z[1] * v[2], m.x[2] * v[0] + m.y[2] * v[1] + m.z[2] * v[2]]; };
+        var o = turn(c.o);
+        return { o: [m.o[0] + o[0], m.o[1] + o[1], m.o[2] + o[2]], x: turn(c.x), y: turn(c.y), z: turn(c.z), bent: m.bent || c.bent };
+      });
     }
 
     /**
@@ -1456,9 +1498,15 @@
         var rings = pl ? profileRings(ref(a[0])) : null;
         return rings ? rings.map(function (r) { return r.map(function (p) { return apply(pl, p); }); }) : null;
       }
-      /** An IfcAxis2Placement3D as its origin and its three axes in its parent's space; null for any other. */
+      var frames3 = new Map();
+      /** An IfcAxis2Placement3D as its origin and its three axes in its parent's space; null for any other. What it gives is read and never changed. */
       function frame3(id) {
         if (id === null || id === undefined) return { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+        // One element's body is asked about several times, and most programs give all bodies one and the same placement (P-3274).
+        if (!frames3.has(id)) { if (frames3.size >= 2048) frames3.clear(); frames3.set(id, readFrame3(id)); }
+        return frames3.get(id);
+      }
+      function readFrame3(id) {
         var k = at(id);
         if (k < 0 || nameOfType(k) !== 'IFCAXIS2PLACEMENT3D') return null;
         var a = argsOf(f, k);
@@ -2281,8 +2329,7 @@
           var c1 = Math.cos(own.angle); var s1 = Math.sin(own.angle); var c2 = Math.cos(st.own.angle); var s2 = Math.sin(st.own.angle);
           // A placement tilted or turned upside down (a covering under a slab, a part in a roof's plane) by its full frame, seen
           // from above, so that it is drawn neither mirrored nor too long; an upright one by its turn about Z, as before.
-          var full = placementMatrix(f, a[5]);
-          if (full && !full.bent) full = null;
+          var fullAt = placementMatrix(f, a[5]); var full = fullAt && fullAt.bent ? fullAt : null;
           var planeOn = function (on) {
             var cs = on === st ? c2 : Math.cos(on.own.angle); var sn = on === st ? s2 : Math.sin(on.own.angle);
             return function (p) {
@@ -2349,7 +2396,7 @@
           // body gives no height lies there too, and one whose top is the floor.
           var low = false;
           if (/^IFC(FOOTING|PILE|SLAB|BEAM)/.test(name) && bodies.length) {
-            var span9 = bodySpan(bodies, full || placementMatrix(f, a[5]) || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }); var deep = /^IFC(FOOTING|PILE)/.test(name);
+            var span9 = bodySpan(bodies, fullAt || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }); var deep = /^IFC(FOOTING|PILE)/.test(name);
             low = span9 ? (span9[1] - st.own.origin[2]) * L < (deep ? 0.001 : -0.01) : deep;
           }
           if (climb) (climb.walks || [climb.walk]).forEach(function (walk) { (st.stairs = st.stairs || []).push(Object.assign({ id: base.id, type: base.type, fronts: (climb.fronts || []).map(function (e) { return e.map(toPlan); }), walk: walk.map(toPlan) }, whole !== null ? { whole: whole } : {})); });
@@ -2363,14 +2410,14 @@
           var cuts = top !== null ? bodyCuts(bodies) : null;
           // A roof, a slab or a ceiling that lies wholly over the height the plan is cut at: drawn as what is above it, never over the rooms.
           var over = false;
-          if (rings && /^IFC(ROOF|SLAB|COVERING|PLATE)/.test(name)) { var lowest = bodies.length ? bodyLow(bodies, full || placementMatrix(f, a[5]) || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }) : null; over = ((lowest === null ? own.origin[2] : lowest) - st.own.origin[2]) * L >= PLAN_CUT; }
+          if (rings && /^IFC(ROOF|SLAB|COVERING|PLATE)/.test(name)) { var lowest = bodies.length ? bodyLow(bodies, fullAt || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }) : null; over = ((lowest === null ? own.origin[2] : lowest) - st.own.origin[2]) * L >= PLAN_CUT; }
           // So a wall whose foot lies over the cut, a dormer's (G402); of a body that does not say how low it reaches, it is not known.
-          if (rings && /^IFCWALL/.test(name) && bodies.length) { var foot = bodyLow(bodies, full || placementMatrix(f, a[5]) || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }); over = foot !== null && (foot - st.own.origin[2]) * L >= PLAN_CUT; }
+          if (rings && /^IFCWALL/.test(name) && bodies.length) { var foot = bodyLow(bodies, fullAt || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }); over = foot !== null && (foot - st.own.origin[2]) * L >= PLAN_CUT; }
           // The plane of a ceiling's, a slab's or a roof's underside over the storey (P-1071, P-1455), null for a ceiling whose body has not one:
           // what hangs under it finds its height there.
           var under;
           if (rings && /^IFC(ROOF|SLAB|COVERING)/.test(name)) {
-            var lie = full || placementMatrix(f, a[5]) || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }; var ck = name === 'IFCCOVERING' ? (a[8] && a[8].e ? a[8].e : '') : '';
+            var lie = fullAt || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }; var ck = name === 'IFCCOVERING' ? (a[8] && a[8].e ? a[8].e : '') : '';
             if (name === 'IFCCOVERING' && (!ck || ck === 'NOTDEFINED')) { var ct = at(typeOf.get(f.ids[k])); var own9 = ct >= 0 ? argsOf(f, ct)[9] : null; if (own9 && own9.e) ck = own9.e; }
             if (ck === 'CEILING' || name !== 'IFCCOVERING') {
               var plane = bodyUnder(bodies, lie); var gx = plane ? c2 * plane[0] + s2 * plane[1] : 0; var gy = plane ? -s2 * plane[0] + c2 * plane[1] : 0;
@@ -2394,7 +2441,7 @@
           var others = rings || fill ? furtherOf(base.id, st) : []; var said = others.length; var shownOn = [];
           if (fill && stands.has(base.id)) furtherOf(hostOf.get(stands.get(base.id)), st).forEach(function (on) { if (others.indexOf(on) < 0) others.push(on); });
           if (others.length) {
-            var span = bodies.length ? bodySpan(bodies, full || placementMatrix(f, a[5]) || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }) : null;
+            var span = bodies.length ? bodySpan(bodies, fullAt || { o: own.origin, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }) : null;
             if (!span && fill && num(a[8]) > 0) span = [own.origin[2], own.origin[2] + num(a[8])];
             others.forEach(function (on, n) {
               if (!span && n >= said) return;

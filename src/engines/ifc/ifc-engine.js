@@ -1257,7 +1257,10 @@
           helpers.push(name);
           const copy = (await turns.copy(bytes)).buffer;
           await ensureWorker(name);
-          return send(name, { type: 'litePart', bytes: copy, pp: pre.pp, jobs: share, detail: level }, [copy, share.buffer], tell(k), options.signal);
+          const part = await send(name, { type: 'litePart', bytes: copy, pp: pre.pp, jobs: share, detail: level }, [copy, share.buffer], tell(k), options.signal);
+          // Its copy of the file and its engine are let go before the parts are joined, which is when most is held (P-3274).
+          if (!Array.from(pending.values()).some((p) => p.worker === name)) stop(name);
+          return part;
         }));
         parts.unshift(...done);
         const buffers = [];

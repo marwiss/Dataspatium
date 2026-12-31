@@ -7,7 +7,8 @@
  * approved, undone and changed in its form, and with ?part=large&read=<n> read by the jobs that take the whole model and
  * changed by a Python step. With &do=checks the model tools are measured on it, an IDS file through ifctester first, and with &do=schema
  * the check against the schema (P-2142). With &do=jobs or &do=rest the changes that ask for more are measured (many steps, a large removal, a library, an
- * IDS file; a table, the clean-up before sharing), with &file=dense or &file=text a file of short instances or of long texts (P-2087), and with ?part=large&linked=<n> a small road is drawn beside three linked ones of that size. Each step says when it
+ * IDS file; a table, the clean-up before sharing), with &file=dense or &file=text a file of short instances or of long texts (P-2087), and with ?part=large&linked=<n> a small road is drawn beside three linked ones of that size. With ?part=large&mb=<n>&do=open a model of walls is read and then opened, without Python in the page: its shapes, its 3D view, its
+ * plans and its health, each with when it was, so that the most the browser held in it can be told, and with sums of what was read (P-3274). Each step says when it
  * begins, so that a page that dies tells where. Nothing is enforced but that no step is lost without a word. On GitHub: a commit whose
  * message has [perf-large], pushed to prov/<branch>, opens the page once for each size (.github/workflows/tests.yml).
  */
@@ -17,7 +18,7 @@
   const { test } = D.require('tests/harness');
   const params = new URLSearchParams(location.search); const MB = Number(params.get('mb')) || 0; const LINKED = Number(params.get('linked')) || 0; const CHANGE = Number(params.get('change')) || 0; const READ = Number(params.get('read')) || 0; const JOBS = params.get('do') || ''; const FILE = params.get('file') || '';
   const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)); const log = (/** @type {string} */ s) => console.log('DATASPATIUM-LOG: perf: ' + s.replace(/\s*\n\s*/g, ' / '));
-  const /** @type {number[]} */ long = [];
+  const clock = () => new Date().toISOString().slice(11, 23); const /** @type {number[]} */ long = [];
   if ((PerformanceObserver.supportedEntryTypes || []).includes('longtask')) new PerformanceObserver((list) => { for (const e of list.getEntries()) long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] });
   const /** @type {string[]} */ lost = [];
   // What held the page: the long tasks' times, and the browser's own profile of the step (tools/profiled_server.py), by function.
@@ -47,13 +48,14 @@
   }
   /** A step, with its time and the page's long tasks; one that says nothing for `most` seconds is lost. @param {string} label @param {() => Promise<any>} work @param {number} [most] */
   async function step(label, work, most = 420) {
-    await wait(300); log(`${label}: börjar`); await traced('start', label); long.length = 0; held.length = 0; const watch = profile(); const from = performance.now(); let out = null; let said = '';
+    await wait(300); log(`${label}: börjar`); const since = clock(); await traced('start', label); long.length = 0; held.length = 0; const watch = profile(); const from = performance.now(); let out = null; let said = '';
     const late = {}; let timer = /** @type {any} */ (0);
     try { out = await Promise.race([work(), new Promise((r) => { timer = setTimeout(() => r(late), most * 1000); })]); } catch (err) { said = `FEL ${String((err && err.message) || err).slice(-700)}`; }
-    clearTimeout(timer); if (out === late) { out = null; said = 'INGET SVAR'; lost.push(label); }
+    clearTimeout(timer); const until = clock(); if (out === late) { out = null; said = 'INGET SVAR'; lost.push(label); }
     const ms = Math.round(performance.now() - from); await wait(200); await traced('stop', label); const heap = /** @type {any} */ (performance).memory;
     log(`${label} ${ms} ms${said ? ': ' + said : ''}, långa uppgifter: ${long.length ? `${long.length} (längst ${long.slice().sort((a, b) => b - a).slice(0, 3).join(', ')} ms)` : 'inga'}, sidans heap ${heap ? Math.round(heap.usedJSHeapSize / 1e6) : '?'} MB`);
     const trace = watch ? await watch.stop() : null; if (trace && held.length) for (const x of holders(trace, from)) log(`${label}: sidan hölls ${x}`);
+    if (JOBS === 'open') log(`minnestid ${label} UTC ${since} ${until}`);
     return said ? null : out;
   }
   // The same steps for tests/perf-work.js.
@@ -67,7 +69,29 @@
   const change = (/** @type {number} */ id) => [{ tool: 'set_attributes', items: [{ id, description: 'Prov' }] }];
   const firstOf = async (/** @type {string} */ id) => Number((await (await datasets.ensureOpen(id)).engine.exec("select id from data where typ = 'IfcKerb' order by id limit 1"))[0].values[0][0]);
 
-  if (MB) test(`perf large: ${MB} MB`, async (assert) => {
+  if (MB && JOBS === 'open') test(`perf large: open ${MB} MB`, async (assert) => {
+    await D.assets.loadScript('fixtures/wall-grid.js'); const of = `öppna ${MB} MB`; log(`${of}: minne enligt webbläsaren ${/** @type {any} */ (navigator).deviceMemory} GB, kärnor ${navigator.hardwareConcurrency}`);
+    // About 745 bytes to a wall.
+    const file = new File([D.require('tests/fixtures/wall-grid').ifcText({ walls: Math.round(MB * 1342 / 50) * 50 })], `vaggar-${MB}.ifc`); const model = D.require('data/model'); const draw = D.require('viz/model-draw'); const step9 = D.require('data/ifc-step');
+    const meta = await step(`${of}: läs in`, () => importer.run(file, { format: 'model' }, null, `Väggar ${MB}`), 900); assert.ok(meta, 'the model is read');
+    const sumOf = (/** @type {any} */ v) => D.require('platform/digest').sha256Hex(new TextEncoder().encode(JSON.stringify(v)));
+    try {
+      await step(`${of}: spara`, () => datasets.flushSaves()); await datasets.close(meta.id); step9.stop(); await wait(8000);
+      const own = (await model.original(meta.id)).bytes; log(`${of}: ${(own.length / 1e6).toFixed(0)} MB`);
+      const heads = await step(`${of}: läget på kartan`, () => D.require('data/model-links').headOf(meta.id)); log(`${of}: läget ${await sumOf(heads)}`);
+      const meshes = await step(`${of}: geometrin`, () => draw.meshesOf(meta.id), 900); assert.ok(meshes, 'the shapes'); log(`${of}: ${meshes.elements} former, ${meshes.workers || 1} arbetare`);
+      const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:0; top:0; width:1000px; height:700px;'; document.body.appendChild(host);
+      const hd = await step(`${of}: rita 3D`, () => draw.render(host, { datasetId: meta.id, meshes }, { width: 1000, height: 700, pixelRatio: 1 }));
+      const plan = await step(`${of}: planerna`, () => step9.plan(own)); if (plan) { const sums = []; for (const st of plan.storeys) sums.push(await sumOf(st)); log(`${of}: planerna ${await sumOf(sums)}`); }
+      const places = await step(`${of}: platserna`, () => step9.placements(own)); log(`${of}: platserna ${await sumOf(places)}`);
+      const sums = await step(`${of}: tabellerna`, () => step9.tableSums(own)); log(`${of}: tabellerna ${await sumOf(sums)}`);
+      await step(`${of}: modellens hälsa`, async () => { const r = await D.require('analysis/model-health').run(meta.id); return r || true; });
+      if (hd) hd.destroy(); host.remove();
+    } finally { await datasets.remove(meta.id).catch(() => {}); }
+    assert.deepEqual(lost, [], 'every step ended with an answer'); return 'measured';
+  }, 2400000, { serial: true });
+
+  if (MB && JOBS !== 'open') test(`perf large: ${MB} MB`, async (assert) => {
     log(`${MB} MB: minne enligt webbläsaren ${/** @type {any} */ (navigator).deviceMemory} GB, kärnor ${navigator.hardwareConcurrency}, grafik ${card()}`);
     const road = await step(`${MB} MB: kärnan gör en väg`, () => facility().road()); assert.ok(road, 'the core made the road');
     const { parts, roads } = facility().many(road, MB); const file = new File(parts, `anlaggning-${MB}.ifc`); log(`${MB} MB: ${roads} vägar, ${roads * 1000} byggdelar, ${(file.size / 1e6).toFixed(0)} MB`);

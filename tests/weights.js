@@ -756,6 +756,7 @@
     'ifcx-steps.test.js': 3.4,
     'storage-parts.test.js': 0.7,
     'step-scan.test.js': 0.3,
+    'step-read.test.js': 0.6,
     'ifcx-server.test.js': 4.4,
     'ifcx-shapes.test.js': 0.6,
     'ifc-corpus.test.js': 0.0,
