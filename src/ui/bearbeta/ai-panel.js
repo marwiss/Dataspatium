@@ -1194,8 +1194,20 @@
           }).catch((err) => D.log('ai-panel', 'the expected time', err));
           return el;
         }
+        /** What each step does to the holes in the walls, in the approval's words (data/open-holes, P-3277), read when a step deletes something. @type {{key: string, words: string[], lines: Map<number, HTMLElement>}} */
+        const holes = { key: '', words: [], lines: new Map() };
+        function readHoles(/** @type {any[]} */ ops) {
+          holes.lines.clear(); if (!ops.some((op) => op.tool === 'delete_elements')) { holes.key = ''; holes.words = []; return; }
+          const key = datasets.contentMarker(options.datasetId) + JSON.stringify(ops); if (key === holes.key) return;
+          holes.key = key; holes.words = [];
+          D.ensure(['flows'], () => D.require('data/open-holes')).then((x) => x.said(options.datasetId, ops)).then((words) => {
+            if (gone || holes.key !== key) return;
+            holes.words = words; for (const [i, line] of holes.lines) { line.textContent = words[i] || ''; line.hidden = !words[i]; }
+          }).catch((err) => D.log('ai-panel', 'the holes', err));
+        }
+        const holeLine = (/** @type {any} */ op, /** @type {number} */ i) => { if (op.tool !== 'delete_elements') return null; const line = h('p', { class: 'dm-help dm-xs', 'data-ai-step-holes': '', hidden: !holes.words[i], text: holes.words[i] || '' }); holes.lines.set(i, line); return line; };
         function renderChanges() {
-          const cs = s.changeset;
+          const cs = s.changeset; readHoles(cs.ops);
           if (namesFor !== cs) { names.forget(); namesFor = cs; }
           const report = s.preview && s.preview.report;
           const errors = report ? Number(report.errors) || 0 : 0;
@@ -1230,7 +1242,7 @@
             cs.ops.length ? h('ol', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-changes': '' }, stepRows((op, i) => h('li', { value: String(i + 1), class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
               names.line(op, cs.ops), ' ', ...changeSteps.marks(op), changeSteps.whole(op),
               basic.button({ label: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), icon: 'x', 'icon-only': '', size: 'sm', variant: 'ghost', disabled: s.busy || s.previewing || s.approving || s.proposing, title: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), 'data-changes-step-drop': String(i + 1), onClick: () => { dropStep(i).catch((err) => failChange(err)); } }),
-              changeSteps.checked(marks[i], saidElsewhere(i)), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
+              holeLine(op, i), changeSteps.checked(marks[i], saidElsewhere(i)), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             cs.ops.length && after ? ifcOf(after, t('changes.ifc.after')) : null,
             options.offers ? options.offers(cs.ops) : null,
             fault ? h('p', { class: faulty() ? 'dm-error dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-fault': atFault().map((i) => i + 1).join(','), text: fault }) : null,
