@@ -303,14 +303,14 @@
      * @returns {Promise<Map<number, any>>}
      */
     async function judge(here, there, pairs, onProgress, signal) {
-      const ifc = await D.ensure(['draw'], () => D.require('engines/ifc'));
+      const ifc = await D.ensure(['draw'], () => D.require('engines/ifc-said'));
       try { return new Map((await ifc.shapes(here, there, pairs, { onProgress, signal })).map((r) => [r.a, r])); } catch (err) { ended(signal); D.log('model-diff', 'the shapes were not compared', err); return new Map(); } finally { ifc.release(); }
     }
     /** A comparison that the person stopped goes no further. @param {AbortSignal} [signal] */
     function ended(signal) { if (signal && signal.aborted) throw Object.assign(new Error('The comparison was stopped'), { name: 'AbortError' }); }
     /** The boxes, areas and volumes that data/diff-pairs asks for (engines/ifc `measures`); none when the engine cannot. @param {Uint8Array} here @param {Uint8Array} there @param {any[]} a @param {any[]} b @param {any} [onProgress] @param {AbortSignal} [signal] */
     async function measure(here, there, a, b, onProgress, signal) {
-      const ifc = await D.ensure(['draw'], () => D.require('engines/ifc')); const items = (list) => list.map((x) => ({ id: x.id, type: x.typ.toUpperCase() }));
+      const ifc = await D.ensure(['draw'], () => D.require('engines/ifc-said')); const items = (list) => list.map((x) => ({ id: x.id, type: x.typ.toUpperCase() }));
       try { return await ifc.measures(here, there, items(a), items(b), { onProgress, signal }); } catch (err) { ended(signal); D.log('model-diff', 'the parts were not measured', err); return { here: new Map(), there: new Map() }; } finally { ifc.release(); }
     }
     /**

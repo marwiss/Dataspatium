@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model-plans', ['data/datasets', 'data/model', 'data/photo-camera', 'data/photo-plans', 'viz/model-draw', 'engines/ifc', 'data/geo', 'data/georef', 'data/sun', 'data/storey-names', 'ui/i18n'], (datasets, model, camera, plansMod, draw, ifc, geo, georef, sun, storeyNames, i18n) => {
+  D.define('data/model-plans', ['data/datasets', 'data/model', 'data/photo-camera', 'data/photo-plans', 'viz/model-draw', 'engines/ifc-said', 'data/geo', 'data/georef', 'data/sun', 'data/storey-names', 'ui/i18n'], (datasets, model, camera, plansMod, draw, ifc, geo, georef, sun, storeyNames, i18n) => {
     const t = (k, p) => i18n.t(k, p);
     /** The box of some elements (the model without odd ones when null) in the model's own coordinates, Z up. */
     function extentOf(meshes, ids) {

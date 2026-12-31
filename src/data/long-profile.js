@@ -102,7 +102,7 @@
       for (const r of got[0] ? got[0].values : []) if (!NOT_CROSSING.test(String(r[2]))) rows.set(Number(r[0]), { guid: String(r[1] || ''), cls: String(r[2] || ''), name: String(r[3] || '') });
       if (Array.from(rows.values()).some((r) => r.cls === 'IfcGeographicElement')) for (const x of (await ifcStep.terrains(bytes)).terrains) rows.delete(Number(x.id));
       const types = [...new Set(Array.from(rows.values(), (r) => r.cls.toUpperCase()))]; let bodies = /** @type {any[]} */ ([]);
-      if (types.length) { const ifc = await D.ensure(['draw'], () => D.require('engines/ifc')); try { bodies = (await ifc.bodies(bytes, types)).filter((/** @type {any} */ b) => rows.has(b.id) && b.ix.length >= 3); } finally { ifc.release(); } }
+      if (types.length) { const ifc = await D.ensure(['draw'], () => D.require('engines/ifc-said')); try { bodies = (await ifc.bodies(bytes, types)).filter((/** @type {any} */ b) => rows.has(b.id) && b.ix.length >= 3); } finally { ifc.release(); } }
       const rods = []; const items = [];
       for (const b of bodies) {
         const row = rows.get(b.id); if (!STRATUM.test(row.cls)) { items.push(b); continue; }

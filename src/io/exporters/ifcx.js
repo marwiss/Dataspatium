@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/exporters/ifcx', ['data/ifc-step', 'engines/ifc', 'engines/ifcx', 'engines/ifcx-more', 'data/model', 'data/datasets', 'data/dataset-files', 'platform/storage/zip', 'platform/turns'], (step, ifc, ifcx, more, model, datasets, dsFiles, zip, turns) => {
+  D.define('io/exporters/ifcx', ['data/ifc-step', 'engines/ifc-said', 'engines/ifcx', 'engines/ifcx-more', 'data/model', 'data/datasets', 'data/dataset-files', 'platform/storage/zip', 'platform/turns'], (step, ifc, ifcx, more, model, datasets, dsFiles, zip, turns) => {
     const CLASS = 'bsi::ifc::class'; const PROP = 'bsi::ifc::prop::'; const SET = 'bsi::ifc::v5a::'; const MATERIAL = 'bsi::ifc::material';
     const MESH = 'usd::usdgeom::mesh'; const CURVES = 'usd::usdgeom::basiscurves'; const MATRIX = 'usd::xformop'; const COLOUR = 'bsi::ifc::presentation::diffuseColor'; const OPACITY = 'bsi::ifc::presentation::opacity';
     const GEOREF = 'ifclite::georeference::v1';

@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/furniture-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc', 'analysis/furniture-core', 'platform/worker-parts', 'analysis/furniture-rules', 'data/ifc-places', 'data/wall-parts'], (datasets, model, schedule, health, ifc, core, workerParts, own, places, wallParts) => {
+  D.define('analysis/furniture-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc-said', 'analysis/furniture-core', 'platform/worker-parts', 'analysis/furniture-rules', 'data/ifc-places', 'data/wall-parts'], (datasets, model, schedule, health, ifc, core, workerParts, own, places, wallParts) => {
     const CHECKS = [{ id: 'M01', severity: 'minor' }, { id: 'M02', severity: 'major' }, { id: 'M03', severity: 'minor' }];
     /** The free depth at a piece and at a door, in metres. */
     const FRONT = 0.7; const PASS = 0.8;

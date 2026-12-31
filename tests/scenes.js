@@ -525,6 +525,14 @@
       } },
       // What the usability trial changed (P-2383 to P-2394), as a person meets it.
       { name: 'vanligt-smalt', widths: [390], async run() { await s.app(); await s.mode('inhamta'); await shot('inhamta-tom'); const ds = await s.table(); await s.mode('inhamta', ds); await shot('inhamta'); } },
+      // P-3280: what the 3D view says when an engine cannot read the model, when the memory is out, and when the other one failed too.
+      { name: 'motorn-kan-inte', widths: [390], async run() {
+        const ds = await s.house(); const engine = await D.ensure(['draw'], () => D.require('engines/ifc')); const real = engine.meshes; let raw = 'RuntimeError: unreachable'; const box = () => q('[data-model-failed]');
+        try {
+          engine.meshes = async () => { throw new Error(raw); }; D.require('viz/model-draw').clearCache(); D.shell.store.set({ selectedId: ds.id }); await D.shell.activate('bearbeta'); await until(box, 'what is said', 60000); await wait(400); await shot('kan-inte'); raw = 'out of memory'; const again = async (sel) => { const was = box(); box().querySelector(sel + ' button').click(); await until(() => box() && box() !== was, 'it once more', 60000); await wait(400); };
+          await again('[data-model-again]'); await shot('minnet'); await again('[data-model-other-engine]'); await shot('ingen-av-dem');
+        } finally { engine.meshes = real; }
+      } },
       // B-433: Inhämta's sources and Hantera's pages as they are met, on a phone too, with the side panel open and shut.
       { name: 'gang-inhamta', widths: [390], async run() {
         await s.app(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };

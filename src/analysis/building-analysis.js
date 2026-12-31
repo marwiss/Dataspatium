@@ -41,7 +41,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/building-analysis', ['data/datasets', 'data/model', 'data/photo-camera', 'engines/ifc', 'analysis/areas', 'analysis/area-measure', 'analysis/design-checks', 'analysis/energy', 'analysis/energy-number', 'analysis/building-model', 'analysis/cooling', 'analysis/ways', 'data/sun', 'platform/storage/idb', 'data/rulesets', 'data/ruleset-choice', 'data/country'],
+  D.define('analysis/building-analysis', ['data/datasets', 'data/model', 'data/photo-camera', 'engines/ifc-said', 'analysis/areas', 'analysis/area-measure', 'analysis/design-checks', 'analysis/energy', 'analysis/energy-number', 'analysis/building-model', 'analysis/cooling', 'analysis/ways', 'data/sun', 'platform/storage/idb', 'data/rulesets', 'data/ruleset-choice', 'data/country'],
     (datasets, model, camera, ifc, areas, areaMeasure, design, energy, number, shared, cooling, ways, sunAt, idb, rulesets, choice, country) => {
     const KINDS = ['daylight', 'escape', 'air', 'reverberation', 'heat', 'cooling', 'solar', 'sun'];
     const { SOLIDS, WINDOWS, AIR, clock, sunsOf, compute, stated, glassOf } = shared;

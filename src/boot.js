@@ -705,7 +705,7 @@
       'src/engines/ifc/csg-solids.js',
       'src/engines/ifc/clearances.js',
       'src/engines/ifc/profile-reach.js',
-      'src/engines/ifc/ifc-engine.js',
+      'src/engines/ifc/ifc-engine.js', 'src/engines/ifc/ifc-said.js',
       'src/analysis/change-clashes.js',
       'src/viz/model-rays.js',
       'src/viz/model-looks.js',
@@ -1966,7 +1966,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.7-20261231-2017';
+  const BUILD = 'dataspatium-0.8.7-20261231-2018';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

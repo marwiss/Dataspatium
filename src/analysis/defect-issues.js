@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/defect-issues', ['data/datasets', 'data/model', 'data/bcf-xml', 'engines/ifc', 'analysis/defects', 'analysis/findings', 'ui/i18n'], (datasets, model, bcfXml, ifc, defects, findings, i18n) => {
+  D.define('analysis/defect-issues', ['data/datasets', 'data/model', 'data/bcf-xml', 'engines/ifc-said', 'analysis/defects', 'analysis/findings', 'ui/i18n'], (datasets, model, bcfXml, ifc, defects, findings, i18n) => {
     const { t } = i18n;
     /** The most elements a viewpoint has, and those the description names. */
     const MOST = 500; const LINES = 10;

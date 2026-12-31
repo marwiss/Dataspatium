@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places', 'analysis/clash-wholes', 'data/approval-words'],
+  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc-said', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places', 'analysis/clash-wholes', 'data/approval-words'],
     (datasets, model, links, approvals, clash, remedy, schedule, ifc, ifcStep, bcfXml, core, workerParts, places, wholes, approvalWords) => {
       const SETS = ['Pset_ProvisionForVoid', 'Pset_BuildingElementProxyProvisionForVoid'];
       const CLASSES = ['IfcVirtualElement', 'IfcBuildingElementProxy'];
