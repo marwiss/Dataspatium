@@ -162,6 +162,24 @@
           try { const d = await ownName(dashboards, await dashboards.importJson(await file.text())); shell.log(t('dash.imported', { name: d.name }), 'ok'); await openDashboard(d); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         }
 
+        /**
+         * The charts that fit a dataset, a heading and a grid of them as real pictures, for the dialog and the empty gallery; null when none does.
+         * The pictures are drawn one at a time while the grid is shown. @param {any} ds @param {(chart: any) => void} pick @returns {Promise<HTMLElement[]|null>}
+         */
+        async function suggestionsOf(ds, pick) {
+          const suggest = D.require('viz/suggest'); const found = await suggest.forDataset(ds); if (!found.length) return null;
+          const pictures = found.map(() => h('div', { class: 'dm-suggest-picture' }));
+          const grid = h('div', { class: 'dm-suggest-grid' }, found.map((item, i) => h('button', { type: 'button', class: 'dm-suggest', onclick: () => pick(item.chart) }, pictures[i], h('span', { class: 'dm-small', text: t(item.key, item.params) }))));
+          (async () => {
+            for (const [i, item] of found.entries()) {
+              const text = await suggest.preview(item.chart).catch((err) => { D.log('suggest', err); return null; });
+              if (!grid.isConnected) return;
+              pictures[i].appendChild(text ? D.require('ui/kinds/sketches').imageOfSvg(text, t(item.key, item.params)) : ui.icon(D.require('data/kinds').of(ds).icon, 32));
+            }
+          })().catch((err) => D.log('suggest', err));
+          return [h('h4', { text: t('viz.suggest.title') }), grid];
+        }
+
         async function newChart() {
           const ds = selectedDataset();
           if (!ds) { shell.needDataset(); return; }
@@ -181,20 +199,9 @@
           // What fits this dataset comes first, as real pictures, drawn one at a time while the dialog is open.
           let suggested = null;
           let closeDialog = null;
-          const suggestions = h('div', { class: 'dm-suggest-grid' });
-          const suggestHead = h('h4', { text: t('viz.suggest.title'), hidden: '' });
-          const suggest = D.require('viz/suggest');
-          suggest.forDataset(ds).then(async (list) => {
-            if (list.length) suggestHead.hidden = false;
-            for (const item of list) {
-              const picture = h('div', { class: 'dm-suggest-picture' });
-              suggestions.appendChild(h('button', { type: 'button', class: 'dm-suggest', onclick: () => { suggested = item.chart; if (closeDialog) closeDialog(false); } }, picture, h('span', { class: 'dm-small', text: t(item.key, item.params) })));
-              const text = await suggest.preview(item.chart).catch((err) => { D.log('suggest', err); return null; });
-              if (text) picture.appendChild(D.require('ui/kinds/sketches').imageOfSvg(text, t(item.key, item.params)));
-              else picture.appendChild(ui.icon(D.require('data/kinds').of(ds).icon, 32));
-            }
-          }).catch((err) => D.log('suggest', err));
-          const body = (finish) => { closeDialog = finish; return h('div', { class: 'dm-stack' }, suggestHead, suggestions, h('h4', { text: t('viz.suggest.own') }), kindTiles); };
+          const suggestions = h('div', { class: 'dm-stack' });
+          suggestionsOf(ds, (item) => { suggested = item; if (closeDialog) closeDialog(false); }).then((found) => { if (found) replace(suggestions, ...found); }).catch((err) => D.log('suggest', err));
+          const body = (finish) => { closeDialog = finish; return h('div', { class: 'dm-stack' }, suggestions, h('h4', { text: t('viz.suggest.own') }), kindTiles); };
           const kindTiles = h('div', { class: 'dm-stack-sm' }, order.map((k) => h('button', { type: 'button', class: 'dm-op-tile', 'data-kind': k, disabled: stands(k) ? '' : null, onclick: () => { kind = k; if (closeDialog) closeDialog(false); } },
             h('strong', { text: t('viz.kind.' + k) }), h('span', { class: 'dm-help', text: stands(k) ? t('viz.kind.need.' + k) : t('viz.kind.' + k + '.help') }))));
           await ui.dialog.open({ title: t('viz.new.title'), help: 'visualisera', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }] });
@@ -258,9 +265,9 @@
           }
           if (view === 'gallery') {
             if (gallery) gallery.destroy();
-            gallery = galleryMod.create({ charts: list, chosen: selectedDataset, onOpen: (c) => openChart(c), onExport: (c) => exportDialog.exportChart(c), onDelete: (c) => removeChart(c),
+            gallery = galleryMod.create({ charts: list, chosen: selectedDataset, suggestions: (ds) => suggestionsOf(ds, (made) => { openChart(made, true).catch((err) => D.require('ui/overlays').failed(shell, err)); }), onOpen: (c) => openChart(c), onExport: (c) => exportDialog.exportChart(c), onDelete: (c) => removeChart(c),
               // Ritningar for the chosen model (P-868), as Bearbeta's 2D has it.
-              action: () => (modelOf() ? ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', title: t('viz.drawings.tip', { name: modelOf().name }), 'data-viz-drawings': '', onClick: () => store.set({ openModelDrawings: { datasetId: modelOf().id } }) }) : null), first: () => (store.get().datasets.length ? ui.button({ title: t('tip.chart.new'), label: t('viz.new'), icon: 'plus', variant: 'primary', onClick: newChart }) : ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => shell.activate('inhamta') })) });
+              action: () => (modelOf() ? ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', title: t('viz.drawings.tip', { name: modelOf().name }), 'data-viz-drawings': '', onClick: () => store.set({ openModelDrawings: { datasetId: modelOf().id } }) }) : null), first: (after) => (store.get().datasets.length ? ui.button({ title: t('tip.chart.new'), label: t('viz.new'), icon: 'plus', variant: after ? 'default' : 'primary', onClick: newChart }) : ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => shell.activate('inhamta') })) });
             replace(slots.center, gallery.el);
             return;
           }

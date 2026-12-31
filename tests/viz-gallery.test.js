@@ -17,7 +17,7 @@
       await waitFor(() => store.get().datasets.some((/** @type {any} */ d) => d.id === id), 8000, 'the dataset listed');
       assert.equal((await D.require('viz/charts').list()).length, 0, 'no saved charts');
       store.set({ selectedId: id }); p.shell.activate('visualisera');
-      const text = () => { const el = p.root.querySelector('.dm-center [data-viz-gallery] dm-empty-state'); return el ? String(el.textContent) : ''; };
+      const text = () => { const el = p.root.querySelector('.dm-center [data-viz-gallery] .dm-view-body'); return el ? String(el.textContent) : ''; };
       await waitFor(() => text(), 15000, 'the empty gallery');
       assert.ok(!text().includes(t('viz.gallery.empty')), 'does not ask for the dataset that is chosen: ' + text());
       assert.ok(text().includes(t('viz.gallery.empty.chosen', { name: 'Rum i kvarnen' })) && text().includes(t('viz.new')), text());
@@ -26,6 +26,20 @@
     } finally { await p.leave(); if (id) await D.require('data/datasets').remove(id).catch(() => {}); }
     return 'ok';
   }, 60000);
+
+  test('viz gallery: the empty gallery shows the charts that fit the chosen dataset, and one press opens one (X1, F868 a)', async (assert) => {
+    const p = await D.require('tests/person').start(); const datasets = D.require('data/datasets'); const made = /** @type {any[]} */ ([]);
+    try {
+      for (const [name, tal] of [['Rum ett', 'yta'], ['Rum två', 'pris']]) made.push(await datasets.create({ name, columns: [{ name: 'rum', type: 'text' }, { name: tal, type: 'number' }], rows: [['Kök', 12], ['Sal', 30]] }));
+      await p.shell.reloadDatasets(); const store = p.shell.store; store.set({ selectedId: made[0].id }); p.shell.activate('visualisera');
+      const offered = (/** @type {string} */ value) => Array.from(p.root.querySelectorAll('.dm-center .dm-suggest')).find((x) => String(x.textContent).includes(t('viz.suggest.each', { value, by: 'rum' })));
+      const first = /** @type {any} */ (await waitFor(() => offered('yta'), 15000, 'the suggestions')); await waitFor(() => first.querySelector('img'), 20000, 'its picture'); assert.ok(!document.querySelector('dialog[open]'), 'no dialog');
+      assert.equal(p.root.querySelectorAll('.dm-center [variant="primary"]').length, 0, 'the suggestions are what is next'); assert.ok(String(p.root.querySelector('.dm-center .dm-view-body')?.textContent).includes(t('viz.new')), 'the other kinds are still there');
+      store.set({ selectedId: made[1].id }); await waitFor(() => offered('pris') && !offered('yta'), 15000, 'those of the other dataset'); store.set({ selectedId: null }); await waitFor(() => !p.root.querySelector('.dm-center .dm-suggest'), 5000, 'none with nothing chosen');
+      store.set({ selectedId: made[0].id }); /** @type {any} */ (await waitFor(() => offered('yta'), 15000, 'the suggestions again')).click(); await waitFor(() => p.root.querySelector('.dm-center [data-chart-frame="vega"] .dm-chart-preview canvas'), 20000, 'the chart');
+    } finally { await p.leave(); for (const d of made) await datasets.remove(d.id).catch(() => {}); }
+    return 'ok';
+  }, 90000);
 
   const dialog = () => /** @type {any} */ (document.querySelector('dialog[open]')); const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
   test('viz gallery: a chart that is in a dashboard says so before it is removed, and a filter that leaves no row says that and no count (P-3223)', async (assert) => {

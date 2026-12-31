@@ -562,6 +562,15 @@
         await shot('byggd', { before: async () => { box.scrollTop = 0; await wait(200); said('byggd'); } });
         await shot('svar', { before: async () => { box.scrollTop = 0; await qt.run(); await wait(600); said('svar'); } });
       } },
+      // Visualisera with no chart saved: what an empty gallery offers, and how long until it stands there.
+      { name: 'forslag-direkt', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const cost = D.require('tests/task-cost'); await D.shell.activate('hantera'); await wait(500);
+        const said = (what) => { const b = q('.dm-center [data-viz-gallery] .dm-view-body') || q('.dm-center'); console.error(`T1 | forslag ${what} | ${innerWidth} | windows ${(b.scrollHeight / b.clientHeight).toFixed(2)} | suggestions ${b.querySelectorAll('.dm-suggest').length} | words ${cost.wordsIn(b.innerText).length}`); };
+        const t0 = performance.now(); D.shell.store.set({ selectedId: ds.id }); await D.shell.activate('visualisera'); const open = performance.now() - t0; await wait(0); const all4 = () => { const x = all('.dm-center .dm-suggest'); return x.length && x.every((e) => e.querySelector('.dm-suggest-picture > *')); }; let done = 0; for (let i = 0; i < 100 && !done; i++) { if (all4()) done = performance.now() - t0; else await wait(50); }
+        console.error(`T1 | forslag tid | open ${Math.round(open)} ms | the pictures ${done ? Math.round(done) + ' ms' : 'never here'}`);
+        await wait(1500); await shot('tabell', { before: async () => said('tabell') }); await s.mode('visualisera', model); await wait(4000); await shot('modell', { before: async () => said('modell') });
+        q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); await shot('rutan', { before: async () => { const b = q('dialog[open] .dm-dialog-body') || q('dialog[open]'); console.error(`T1 | forslag rutan | ${innerWidth} | windows ${(b.scrollHeight / b.clientHeight).toFixed(2)} | words ${cost.wordsIn(b.innerText).length} | ${all('dialog[open] .dm-op-tile strong').map((e) => e.textContent).join(', ')}`); } });
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };
