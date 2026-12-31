@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments', 'data/type-library', 'data/guid-moves', 'data/change-time', 'data/model-size', 'data/rules-later'], (ops, datasets, model, comments, typeLibrary, guidMoves, changeTime, sizes, rulesLater) => {
+  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments', 'data/type-library', 'data/guid-moves', 'data/change-time', 'data/model-size', 'data/rules-later', 'data/model-sum'], (ops, datasets, model, comments, typeLibrary, guidMoves, changeTime, sizes, rulesLater, modelSum) => {
     /** The Python bridge, loaded with the group 'engines' (src/boot.js) by the first step that needs it. */
     const bridge = () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
     /** The model as Python is given it (data/model). @param {any} engine */
@@ -51,7 +51,7 @@
       if (!job) throw new Error(D.t('op.err.step.noresult'));
       const facts = await model.replaceOriginal(ctx, job.bytes, job.fileName, job.part).catch((/** @type {any} */ err) => { if (err && err.code === 'part') ctx._ifc = Object.assign({}, job, { part: null }); throw err; });
       // The file that stands there now is the very one that was summed as Python gave it: written whole, or found alike byte by byte (data/model-part).
-      if (job.sum) keepSum(ctx.engine, ctx.engine.filed, job.bytes.byteLength, Promise.resolve(job.sum));
+      if (job.sum) modelSum.keep(ctx.engine, ctx.engine.filed, job.bytes.byteLength, Promise.resolve(job.sum));
       return { rows: Number(facts.elements || facts.rows) || 0, entities: Number(facts.entities) || 0, changed: Number(job.info && job.info.changed) || 0 };
     }
 
@@ -148,21 +148,8 @@
     let tried = null;
     /** From how many instances a preview is asked for what an approval needs: nearly the number from which the approval takes the preview's result (the wheel's EXPRESS_MAX_ENTITIES). */
     const PARTED = 250000;
-    /**
-     * The SHA-256 of each open model's file, counted once for as long as nothing may have altered it (the engine's `filed`): of a large one it takes longer than the change (P-3167).
-     * An approved file's is known when it has been written (take). @type {WeakMap<object, {at: number, size: number, sum: Promise<string>}>}
-     */
-    const sums = new WeakMap();
-    /** @param {any} engine @param {number} at the engine's `filed` when the file was asked for @param {number} size @param {Promise<string>} sum @returns {Promise<string>} */
-    function keepSum(engine, at, size, sum) {
-      const x = { at, size, sum }; const drop = () => { if (sums.get(engine) === x) sums.delete(engine); }; sums.set(engine, x); sum.then((got) => { if (!got) drop(); }, drop); return sum;
-    }
-    /** The sum that is known of the file as it is, null when none is. @param {any} engine @param {number} at @param {number} size @returns {Promise<string>|null} */
-    function knownSum(engine, at, size) { const had = sums.get(engine); return had && had.at === at && engine.filed === at && had.size === size ? had.sum : null; }
-    /** @param {any} engine @param {any} bytes its file @param {number} at the engine's `filed`, asked for before the file was read: an alteration in between then gives a sum that nobody asks for again */
-    function sumOf(engine, bytes, at) { return knownSum(engine, at, bytes.byteLength) || keepSum(engine, at, bytes.byteLength, D.require('platform/digest').sha256Hex(bytes)); }
     /** The model for Python, and what it is told of the file so that it need not count its sum. @param {any} engine @returns {Promise<[any, {sum?: string}]>} */
-    async function wholeKnown(engine) { const at = engine.filed; const given = await whole(engine); return [given, given && given.ifc ? { sum: await sumOf(engine, given.ifc, at) } : {}]; }
+    async function wholeKnown(engine) { const at = engine.filed; const given = await whole(engine); return [given, given && given.ifc ? { sum: await modelSum.of(engine, given.ifc, at) } : {}]; }
     /** Bytes: below it a model is opened in a moment anyway. */ const AHEAD = 10e6;
     /**
      * The model is opened in Python while the person draws, so that the first change of a large one does not wait for it (P-3166). Only when Python runs already and has
@@ -209,8 +196,8 @@
     async function keyOf(meta, changes, id) {
       if (!id || changes.some((op) => op && op.library)) return ''; const handle = await datasets.ensureOpen(meta.id); const { engine } = handle; const at = engine.filed; const facts = handle.meta.model;
       // The sum of this very version is most often known already, and then a large file is not read out of the dataset for it.
-      let sum = await knownSum(engine, at, (await model.fileOf(engine)).size) || '';
-      if (!sum) { const file = await model.original(meta.id); if (!file) return ''; sum = await sumOf(engine, file.bytes, at); } return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
+      let sum = await modelSum.known(engine, at, (await model.fileOf(engine)).size) || '';
+      if (!sum) { const file = await model.original(meta.id); if (!file) return ''; sum = await modelSum.of(engine, file.bytes, at); } return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
     }
     /** After an approval that waited for the rules near the change alone: the whole file's are tried when nobody waits (data/rules-later). @param {any} ctx @param {any} info */
     async function wholeLater(ctx, info) {
@@ -355,7 +342,7 @@
       const steps = parseChanges(changes);
       const state = await datasets.version(datasetId); const marker = datasets.contentMarker(datasetId); const { filed } = handle.engine; const { file: given, libraries } = await parts(handle.engine, steps);
       const split = options.near === 'later' && !!options.changesetId;
-      const how = Object.assign({ name: meta.name, libraries, keep: true, shape: true, topology: !!options.topology, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, given && given.ifc ? { sum: await sumOf(handle.engine, given.ifc, filed) } : {}, options.ids ? { ids: options.ids } : {}, options.changesetId ? { changesetId: options.changesetId } : {}, options.ask === false ? { ask: false } : {});
+      const how = Object.assign({ name: meta.name, libraries, keep: true, shape: true, topology: !!options.topology, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, given && given.ifc ? { sum: await modelSum.of(handle.engine, given.ifc, filed) } : {}, options.ids ? { ids: options.ids } : {}, options.changesetId ? { changesetId: options.changesetId } : {}, options.ask === false ? { ask: false } : {});
       const res = await (await bridge()).runIfcChangeset(steps, given, split ? Object.assign({ first: true }, how) : how);
       if (res.sums && !options.aside && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, (res.info || {}).shape);
       /** What the wheel says once all is tried: kept with its word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone. @param {any} info @param {Uint8Array} bytes @param {any} sum the file's SHA-256, or its promise */
