@@ -199,8 +199,10 @@
     /** The datasets that are being opened ahead. @type {Set<string>} */ const ahead = new Set();
     /** What a preview holds for: the model's file as it is, the highest STEP id kept for it, the steps and the change set's id; '' when it never does. @param {any} meta @param {any[]} changes @param {string|null|undefined} id */
     async function keyOf(meta, changes, id) {
-      const state = await datasets.version(meta.id); const file = id && !changes.some((op) => op && op.library) ? await model.original(meta.id) : null; if (!file) return ''; const facts = (await datasets.ensureOpen(meta.id)).meta.model;
-      const sum = await sumOf(meta.id, file.bytes, state); return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
+      if (!id || changes.some((op) => op && op.library)) return ''; const state = await datasets.version(meta.id); const handle = await datasets.ensureOpen(meta.id); const facts = handle.meta.model;
+      // The sum of this very version is most often known already, and then a large file is not read out of the dataset for it.
+      const had = sums.get(meta.id); let sum = had && had.of === `${state}|${(await model.fileOf(handle.engine)).size}` ? await had.sum : '';
+      if (!sum) { const file = await model.original(meta.id); if (!file) return ''; sum = await sumOf(meta.id, file.bytes, state); } return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
     }
     /** After an approval that waited for the rules near the change alone: the whole file's are tried when nobody waits (data/rules-later). @param {any} ctx @param {any} info */
     async function wholeLater(ctx, info) {
