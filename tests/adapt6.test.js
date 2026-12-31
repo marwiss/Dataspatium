@@ -96,6 +96,28 @@
     return 'ok';
   }, 90000);
 
+  test('suggestions: a chart that would be empty is not offered, and the amounts of a model are drawn when it has them (X1, F868 a)', async (assert) => {
+    const of = async (m) => suggest.forDataset(await datasets.get(m.id));
+    const bars = (/** @type {string} */ svg) => (svg.match(/<path[^>]*aria-roledescription="bar"[^>]*>/g) || []).length;
+    const model = async (text, name) => track(await importer.run(new File([text], 'hus.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, name));
+    // The example house has no IfcElementQuantity at all: the table of quantities stands there, without a row.
+    const without = await model(D.require('tests/house-fixture').house().text, 'Förslag utan mängder');
+    assert.equal(Number((await (await datasets.ensureOpen(without.id)).engine.exec('select count(*) from _quantities'))[0].values[0][0]), 0, 'no quantities in the example house');
+    assert.deepEqual(keysOf(await of(without)), ['viz.suggest.model', 'viz.suggest.types']);
+    const file = D.require('tests/fixtures/ifc').ifcText({ walls: 3 });
+    const zeros = await model(file.replace(/(IFCQUANTITY(?:LENGTH|AREA|VOLUME)\('[^']*',\$,\$,)[\d.]+/g, '$10.'), 'Förslag med nollor');
+    assert.ok(!keysOf(await of(zeros)).includes('viz.suggest.quantities'), 'nothing but zeros is nothing to show');
+    const amounts = (await of(await model(file, 'Förslag med mängder'))).find((x) => x.key === 'viz.suggest.quantities');
+    assert.ok(amounts, 'a model with quantities is offered them');
+    const svg = String(await suggest.preview(amounts.chart));
+    for (const name of ['Length', 'NetSideArea', 'NetVolume']) assert.ok(svg.includes(name), `${name} is on the axis`);
+    assert.equal(bars(svg), 3, 'a bar for each');
+    // The same for a graph where nothing is joined.
+    const loose = track(await graph.createGraphDataset({ name: 'Förslag lösa noder', graph: { directed: true, nodes: NET().nodes, edges: [] } }));
+    assert.deepEqual(keysOf(await of(loose)), ['viz.suggest.graph']);
+    return 'ok';
+  }, 60000);
+
   test('suggestions: shown as pictures in the dialog, and a click opens the chart', async (assert) => {
     const groups = await make('Dialoggrupper', [['region', 'text'], ['tal', 'number']], [['A', 1], ['B', 2]]);
     await withApp(async (shell, root) => {
