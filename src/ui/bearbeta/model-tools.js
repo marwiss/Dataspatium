@@ -4454,7 +4454,7 @@
         return s.tool === 'recess' && String(recessAt.at).trim() !== '' ? 'model.edit.recess.pick.at' : hint;
       }
       /** The tool's line in the pane again, over the row, when it does not share it. */
-      function lineApart() { if (mounted && near.el.parentElement && promptEl.nextElementSibling !== near.el) near.el.before(promptEl); }
+      function lineApart() { if (mounted && near.el.parentElement && promptEl.nextElementSibling !== near.el) stillView(() => near.el.before(promptEl)); }
       /** What changes the view's height leaves the plan where it is under the finger. @param {() => void} change */
       function stillView(change) { const view = options.handle(); if (view && view.holdStill) view.holdStill(change); else change(); }
       /**
