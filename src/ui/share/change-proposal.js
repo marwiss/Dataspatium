@@ -224,7 +224,8 @@
       async function approve(options = {}) {
         const mine = s.proposed;
         const cde = s.cde;
-        if (!mine || !cde || !mine.approveUrl || !mine.trial || mine.trial.state !== 'clean' || mine.approved || s.approvingServer || busy()) return;
+        // Nor when the server has said that this person may not: who may stands in the button's place, and nothing is asked in vain.
+        if (!mine || !cde || !mine.approveUrl || !mine.trial || mine.trial.state !== 'clean' || mine.mayApprove === false || mine.approved || s.approvingServer || busy()) return;
         const connector = await connectors.get(cde.connectorId);
         if (!connector) return;
         if (!mine.trial.id) { await readAnew(connector, mine); return; }

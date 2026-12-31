@@ -364,9 +364,11 @@
   test('cde propose: who approves is the server\'s own word when it says it, a team without a user name, and as before when it does not (P-2358)', async (assert) => {
     const life = D.require('ui/share/change-proposal'); const was = { trials: world.trials, clean: world.clean, actions: world.actions }; world.clean = true;
     const tried = async (says) => {
-      world.says = says; world.trials = 5; const mine = { guid: 't-1', title: 'x', trial: { state: 'queued' }, approveUrl: BASE + '/approve', picks: [] }; const state = { cde: { projectId: 'p-1' }, proposed: mine };
-      const one = life.create({ state, log() {}, fail() {}, render() {} }); await one.trial(connector, BASE + '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal', mine);
+      world.says = says; world.trials = 5; const mine = /** @type {any} */ ({ guid: 't-1', title: 'x', trial: { state: 'queued' }, approveUrl: BASE + '/approve', picks: [] }); const state = { cde: { projectId: 'p-1', connectorId: connector.id }, proposed: mine }; let asked = 0;
+      const one = life.create({ state, log() {}, fail() { asked++; }, render() {} }); await one.trial(connector, BASE + '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal', mine);
       const el = document.createElement('div'); el.append(...one.view().filter(Boolean)); const who = el.querySelector('[data-ai-approve-who]');
+      // Where the server has said no, nothing is asked of it.
+      if (says.may_approve === false) { mine.trial.id = 'try-1'; await one.approve({ confirmed: true }); assert.deepEqual([asked, !!mine.approved], [0, false], 'not asked in vain'); }
       return { button: !!el.querySelector('[data-ai-approve-server]'), who: who ? who.textContent : '', kept: one.kept() };
     };
     try {
