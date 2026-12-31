@@ -4453,6 +4453,8 @@
         // Urtag at a position typed says that the position counts, not the click.
         return s.tool === 'recess' && String(recessAt.at).trim() !== '' ? 'model.edit.recess.pick.at' : hint;
       }
+      /** The tool's line in the pane again, over the row, when it does not share it. */
+      function lineApart() { if (mounted && near.el.parentElement && promptEl.nextElementSibling !== near.el) near.el.before(promptEl); }
       /** What changes the view's height leaves the plan where it is under the finger. @param {() => void} change */
       function stillView(change) { const view = options.handle(); if (view && view.holdStill) view.holdStill(change); else change(); }
       /**
@@ -4460,15 +4462,18 @@
        * @param {{only: any, sh: any, in3d: boolean, inHand: boolean, ownGroup: HTMLElement|null, groupOf: any, done: any}} o
        */
       function showNear(o) {
+        if (!o.inHand) lineApart();
         const out = (/** @type {string} */ label, /** @type {string} */ tip, /** @type {() => void} */ onClick, more = {}) => basic.button(Object.assign({ label, icon: 'x', size: 'sm', variant: 'ghost', title: tip, 'data-near-out': '', onClick }, more));
         if (o.sh || o.in3d) {
           const parts = /** @type {any[]} */ (Array.from(/** @type {HTMLElement} */ (o.ownGroup).children));
           near.show({ label: t('model.edit.tool.shape'), mark: 'shape', own: 'shape', tools: parts.slice(0, -1), last: parts.slice(-1) }, stillView); return;
         }
         if (o.inHand) {
+          // Beside a plan the row takes its height from the drawing: with room enough the tool's line of what to do stands in it, and the two are one.
+          const pane = near.el.parentElement; const note = pane && pane.clientWidth >= 600 && getComputedStyle(near.el).position !== 'absolute' ? promptEl : null;
           const from = s.ctx;
           near.show({ label: t('model.edit.tool.' + s.tool), mark: 'tool', first: [from !== null ? out(t('common.cancel'), t('model.near.cancel.tip'), () => back(from, true)) : out(t('model.near.leave'), t('model.near.leave.tip'), () => use(''), ['measure', 'walldims'].includes(s.tool) ? {} : { 'data-model-tool': s.tool })],
-            tools: [snapRow()], last: [from === null ? o.done : null] }, stillView); return;
+            note, tools: [snapRow()], last: [from === null ? o.done : null] }, stillView); if (!note) lineApart(); return;
         }
         const g = o.only ? null : o.groupOf; if (!g || !g.order.first.length) { near.show(null, stillView); return; }
         const letAll = () => { const bar = /** @type {any} */ (strip.closest('dm-view-bar')); if (!(bar && bar.run('deselect')) && options.setMarked) options.setMarked([]); };
@@ -4524,7 +4529,7 @@
           : groupOf && !apart ? toolOrder.group(groupOf) : null;
         const only = options.only ? options.only() : null;
         const done = waiting ? basic.button({ label: t('model.edit.finish'), icon: 'check', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', 'data-bar-overflow': '', onClick: () => { if (s.ctx !== null) back(s.ctx, true); else if (onPath() && onPath().proposed()) { beamLine(); drawSketch(); render(); } else if (outlineHeld()) closeOutline(); else finish(); } }) : null;
-        if (apart) showNear({ only, sh, in3d, inHand, ownGroup, groupOf, done }); else near.show(null, stillView);
+        if (apart) showNear({ only, sh, in3d, inHand, ownGroup, groupOf, done }); else { lineApart(); near.show(null, stillView); }
         replace(strip, only || apart ? null : ownGroup, !apart && (sh || in3d) ? null :
           h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.tools') },
             ...(only ? only.map(toolButton) : MENUS.flatMap(([group, sections]) => (sections.length > 1 ? [groupButton(group, sections)] : sections[0][1].map(toolButton)))),

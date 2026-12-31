@@ -42,7 +42,7 @@
       const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null; if (sizes) sizes.observe(el);
       /**
        * Shows what is given, or nothing with null. `still` does the change of the row's own coming and going, so that the plan stays under the finger.
-       * @param {{label: string, mark: string, own?: string, first?: any[], tools: any[], last?: any[], rest?: () => any[]}|null} what first: the way out; tools: folded as needed;
+       * @param {{label: string, mark: string, own?: string, first?: any[], note?: HTMLElement|null, tools: any[], last?: any[], rest?: () => any[]}|null} what first: the way out; note: a line of text that shares the row; tools: folded as needed;
        *   last: at the end, always with its word; rest: the items that always stand in Fler alternativ @param {(change: () => void) => void} [still]
        */
       function show(what, still = (change) => change()) {
@@ -50,7 +50,7 @@
         now = what ? { first: list(what.first), tools: list(what.tools), last: list(what.last), rest: what.rest || (() => []) } : { first: [], tools: [], last: [], rest: () => [] };
         const draw = () => {
           el.hidden = !what; el.setAttribute('data-near-row', what ? what.mark : ''); if (what && what.own) el.setAttribute('data-model-tools-own', what.own); else el.removeAttribute('data-model-tools-own'); if (what) { el.setAttribute('aria-label', what.label); more.setAttribute('title', what.label); }
-          replace(el, now.first, now.tools, what ? more : null, now.last.length ? h('span', { class: 'dm-near-last' }, now.last) : null);
+          replace(el, now.first, what && what.note ? what.note : null, now.tools, what ? more : null, now.last.length ? h('span', { class: 'dm-near-last' }, now.last) : null);
         };
         if (el.hidden === !!what) still(draw); else draw();
         fit();

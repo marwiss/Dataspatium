@@ -465,7 +465,7 @@
     function keepClear(line) {
       const seen = /** @type {Set<HTMLElement>} */ (new Set());
       const measure = () => {
-        const pane = line.parentElement; const text = /** @type {HTMLElement|null} */ (line.firstElementChild);
+        const own = line.parentElement; const pane = own && own.closest('.dm-near-row') ? own.parentElement : own; const text = /** @type {HTMLElement|null} */ (line.firstElementChild);
         if (!pane) return;
         const dock = /** @type {HTMLElement|null} */ (pane.querySelector(':scope > .dm-model-tool-dock'));
         const near = /** @type {HTMLElement|null} */ (pane.querySelector(':scope > .dm-near-row'));

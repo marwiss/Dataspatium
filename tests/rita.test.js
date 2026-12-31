@@ -115,7 +115,7 @@
     // Also from a mode where the model does not show.
     shell.activate('hantera'); await waitFor(() => mode() === 'hantera', 5000, 'Hantera'); await tool('column');
     // A door is placed in plan: from the palette the view opens there, with the tool still in hand, as from Lägg till (P-3186).
-    const paper = () => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m.getClientRects().length && m._dmStorey; }; const inHand = () => q('[data-model-tool="door"][pressed="true"]');
+    const paper = () => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m.getClientRects().length && m._dmStorey; }; const inHand = () => q('[data-model-tool="door"]:is([pressed="true"], [data-near-out])');
     const to = async (id) => { q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id } })); await waitFor(() => (id === 'model:3d' ? !paper() : paper()), 60000, id); };
     const stands = async (from) => { await waitFor(() => paper() && paper().tool && paper().tool() && inHand(), 60000, 'the plan with Dörr in hand, from ' + from); await new Promise((r) => setTimeout(r, 1200)); assert.ok(paper() && inHand(), 'it stays in hand, from ' + from); };
     await waitFor(() => q('[data-view-tabs]'), 20000, 'the tabs'); await to('model:3d');

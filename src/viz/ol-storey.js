@@ -809,13 +809,12 @@
       // the release go to it as a handle's do; elsewhere the map pans.
       // A second finger put down while one drags: the person zooms or moves the plan, so what was dragged is where it was (F878 a).
       /** @type {{moved: boolean, tool?: boolean, pointer?: number}|null} */ let drag = null;
+      // Heard on the whole page: the second finger may come down beside the plan, on the tools or a panel.
+      const giveUp = () => { const own = drag && drag.tool; drag = null; pressed = false; if (own) { if (tool && tool.drop) tool.drop(); } else if (options.onDrop) options.onDrop(); };
+      const onOther = (/** @type {PointerEvent} */ ev) => { if (drag && ev.pointerType === 'touch' && ev.pointerId !== drag.pointer) giveUp(); };
+      el.ownerDocument.addEventListener('pointerdown', onOther, true); gone.push(() => el.ownerDocument.removeEventListener('pointerdown', onOther, true));
       map.on('pointerdown', (e) => {
         if (e.originalEvent && e.originalEvent.button === 2) return true; // the menu's
-        if (drag && olMod.byTouch(e) && e.originalEvent.pointerId !== drag.pointer) {
-          const own = drag.tool; drag = null; pressed = false;
-          if (own) { if (tool && tool.drop) tool.drop(); } else if (options.onDrop) options.onDrop();
-          return true;
-        }
         const pointer = e.originalEvent ? e.originalEvent.pointerId : undefined;
         if (tool && tool.press) {
           if (!tool.press(e.pixel[0], e.pixel[1], e.originalEvent)) return true;
