@@ -59,13 +59,24 @@
 
     async function remove(id) { await idb.deleteList(id); notify('deleted', { id }); }
 
+    /**
+     * How many rows a saved question finds, all that are kept and not only those shown, noted on it where it is still there.
+     * @param {any} rec @param {number} hits
+     */
+    async function counted(rec, hits) {
+      Object.assign(rec, { hits, lastRunAt: new Date().toISOString() });
+      const kept = await get(rec.id);
+      if (!kept) return;
+      await idb.putList(Object.assign(kept, { hits, sql: rec.sql, lastRunAt: rec.lastRunAt }));
+      notify('run', kept);
+    }
+
     /** Run a list again: the current hits in its dataset (the stored hit count follows). */
     async function run(rec, options = {}) {
       if (rec.kind === 'query') {
         const out = await querybuilder.run(rec.spec, options);
-        rec.hits = out.values.length; rec.sql = out.sql; rec.lastRunAt = new Date().toISOString();
-        await idb.putList(rec);
-        notify('run', rec);
+        rec.sql = out.sql;
+        await counted(rec, out.truncated ? await querybuilder.count(rec.spec) : out.values.length);
         return out;
       }
       const chosen = rec.kind === 'rows' ? { rowids: rec.rowids, facets: false } : rec.place ? { rowids: await rowsAt(rec.datasetId, rec.place) } : {};
@@ -96,7 +107,7 @@
 
     /** The hits as a new dataset (same columns and types as the source). */
     async function toDataset(rec, name) {
-      if (rec.kind === 'query') return querybuilder.toDataset(rec.spec, name || rec.name);
+      if (rec.kind === 'query') { const made = await querybuilder.toDataset(rec.spec, name || rec.name); await counted(rec, made.rowCount || 0); return made; }
       if (rec.kind === 'rows') return datasets.createFromQuery(rec.datasetId, `select * from data where rowid in (${rec.rowids.join(',')})`, { name: name || rec.name, source: { list: { id: rec.id, name: rec.name } } });
       const cols = await datasets.columns(rec.datasetId);
       const meta = await datasets.get(rec.datasetId);
@@ -134,6 +145,6 @@
       return parts.join(' · ');
     }
 
-    return { list, get, save, remove, run, toDataset, describe, whereOf, conditionOf, placeOf, datasetsOf, exportJson, importJson, subscribe };
+    return { list, get, save, remove, run, counted, toDataset, describe, whereOf, conditionOf, placeOf, datasetsOf, exportJson, importJson, subscribe };
   });
 })();
