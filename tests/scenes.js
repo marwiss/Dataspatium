@@ -380,12 +380,12 @@
         } finally { [bridge.runIfcChangeset, bridge.state] = keep; }
       } },
       // Three walls drawn one after another: before the checks are done, and with the second at fault (B-437).
-      { name: 'kontroll-ko', async run() {
+      { name: 'kontroll-ko', widths: [390], async run() {
         const m = D.require('tests/fixtures/small-ifc').start({ name: 'Kvarnen.ifc' }); const wall = (n, x, y, w, d) => m.add(`IFCWALL('${m.G()}',$,'${n}',$,$,#${m.place(x, y)},#${m.box(w, d, 2.5)},$,$)`);
         m.contain(m.storeys[0], [wall('Vägg A', 0, 0, 9, 0.2), wall('Vägg B', 0, 0, 0.2, 5), wall('Vägg C', 8.8, 0, 0.2, 5)]); await s.app(); await D.ensure(['flows', 'ai', 'engines', 'draw', 'bearbeta'], () => null); const ds = await s.model(await m.file().text(), 'Kvarnen A-modell');
         const names = ['Vägg D', 'Vägg E', 'Vägg F']; const made = names.map((n, i) => wall(n, 2 + i * 2.2, 0, 0.1, 5)); m.contain(m.storeys[0], made); const candidate = new Uint8Array(await m.file().arrayBuffer()); const { bridge } = D.require('data/python-bridge'); const keep = [bridge.runIfcChangeset, bridge.state]; let checked = () => {};
         bridge.runIfcChangeset = async (changes, _file, o) => {
-          const bad = changes.some((c) => c.name === 'Vägg E'); const created = changes.map((c) => ({ id: made[names.indexOf(c.name)], ifc_class: 'IfcWall', name: c.name })); const info = { elements: 6, entities: 1, file: 'Kvarnen.ifc', operations: changes.length, created, changed: [], deleted: [] };
+          const bad = changes.some((c) => c.name === 'Vägg E'); const created = changes.map((c) => ({ id: made[names.indexOf(c.name)], ifc_class: 'IfcWall', name: c.name })); const info = { elements: 6, entities: 1, file: 'Kvarnen.ifc', operations: changes.length, created, changed: [], deleted: [], steps: created.map((c, i) => ({ step: i + 1, tool: 'create_wall', made: [], resources: [], more: 0, instances: 0, created: [c.id], changed: [], deleted: [] })) };
           const whole = Object.assign({}, info, { findings: bad ? [{ level: 'error', message: 'Väggen har ingen höjd', ifc_class: 'IfcWall', id: made[1] }] : [], errors: bad ? 1 : 0 });
           return o && o.first ? { bytes: candidate.slice(), info: Object.assign({ begun: 'x' }, info), log: [], rest: async () => { await new Promise((r) => { checked = () => r(0); }); return whole; } } : { bytes: candidate.slice(), info: whole, log: [] };
         };
@@ -393,6 +393,7 @@
           bridge.state = 'ready'; await s.draw(ds); const step = (name, i) => ({ tool: 'create_wall', args: { storey: null, start: [2 + i * 2.2, 0], end: [2 + i * 2.2, 5], thickness: 0.1, height: 2.5, type: null, load_bearing: null, status: null, name, base: null, partition: false } });
           D.shell.store.set({ openModelAi: { datasetId: ds.id, mode: 'change', steps: names.map(step) } }); await until(() => q('[data-ai-preview]'), 'the steps'); press('[data-ai-preview]'); await until(() => q('[data-model-waits-said="checking"]'), 'drawn and not checked', 60000); await wait(1500); await shot('fore-kontrollen');
           checked(); await until(() => q('[data-model-waits-drop]') && q('[data-step-check="failed"]'), 'the step at fault', 30000); await wait(800); await shot('underkand');
+          q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } })); await until(() => q('[data-plan-faults="1"]'), 'the mark in the plan', 30000); await wait(800); await shot('underkand-2d');
         } finally { checked(); [bridge.runIfcChangeset, bridge.state] = keep; }
       } },
       { name: 'ai-chatten', async run() {

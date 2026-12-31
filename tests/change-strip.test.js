@@ -28,7 +28,7 @@
     try {
       const ds = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Remsan'); id = ds.id;
       const bytes = (await model.original(id)).bytes; wall = Number((await model.rowsOf(id, "select id from data where typ like 'IfcWall%' order by id"))[0].id);
-      ifcOps.previewChangeset = async () => { tried++; if (wrong) throw new Error(wrong); return { bytes: bytes.slice(), report: { created: [], changed: [{ id: wall }], deleted: [], errors, findings: errors ? [{ level: 'error', message: 'fel', ifc_class: 'IfcWall', id: wall }] : [] } }; };
+      ifcOps.previewChangeset = async () => { tried++; if (wrong) throw new Error(wrong); return { bytes: bytes.slice(), report: { steps: [{ step: 1, tool: 'transform_elements', made: [], resources: [], more: 0, instances: 0, created: [], changed: [wall], deleted: [] }], created: [], changed: [{ id: wall }], deleted: [], errors, findings: errors ? [{ level: 'error', message: 'fel', ifc_class: 'IfcWall', id: wall }] : [] } }; };
       recipes.apply = async (/** @type {string} */ to, /** @type {string} */ op) => { applied.push([to, op]); return { report: {} }; };
       await waitFor(() => store.get().datasets.some((/** @type {any} */ d) => d.id === id), 5000, 'listed');
       store.set({ selectedId: id }); await p.shell.activate('rita');
@@ -48,6 +48,8 @@
       wrong = 'Väggen får inte plats'; await press('approve'); await waitFor(() => strip() && q('[data-model-waits-said="error"]') && strip().textContent.includes(wrong), 20000, 'the refusal'); assert.equal(applied.length, 0);
       // An error in the result stops it too.
       wrong = ''; errors = 1; await press('approve'); await waitFor(() => strip() && strip().textContent.includes(t('ai.change.findings', { n: 1 })), 20000, 'the finding'); assert.equal(applied.length, 0); assert.ok(!!(q('[data-model-waits-approve]') && q('[data-model-waits-approve]').hasAttribute('disabled')));
+      // What it was found in is marked in the drawing, and not by its colour alone.
+      await waitFor(() => q('.dm-model-host [data-model-faults="1"]'), 10000, 'the mark in the view');
       // Away with it, once asked.
       await press('remove'); const yes = await waitFor(() => /** @type {any} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="danger"] button')), 5000, 'the question'); assert.equal(yes.textContent.trim(), t('rita.strip.remove')); yes.click();
       await waitFor(() => !strip(), 10000, 'the strip gone with the change');

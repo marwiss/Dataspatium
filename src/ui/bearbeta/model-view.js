@@ -495,7 +495,17 @@
        * @type {HTMLElement|null}
        */
       let stripEl = null; let stripSaid = '';
+      /** What a check of the previewed change found a fault in, in the colour of faults with a sign of its own, in 3D and in 2D, instead of as new or changed (B-437). */
+      function syncFaults() {
+        const p = s.preview; if (!p || !p.refs || !p.colors || !ai) return;
+        const ids = ai.faultIds(); if (ids.join() === (p.faults || []).join()) return;
+        const plain = p.plain || p.colors; const bad = new Set(ids); const color = getComputedStyle(document.documentElement).getPropertyValue('--dm-error').trim();
+        Object.assign(p, { plain, faults: ids, colors: plain.map((/** @type {any} */ g) => Object.assign({}, g, { ids: g.ids.filter((/** @type {number} */ id) => !bad.has(id)) })).concat(ids.length ? [{ kind: 'fault', color, ids, fault: true }] : []).filter((/** @type {any} */ g) => g.ids.length) });
+        if (handle && !dayState) handle.setColors(p.colors);
+        if (plan && plan.setFaults) plan.setFaults(ids);
+      }
       function syncStrip() {
+        syncFaults();
         const st = ds && slots && !looking() && !isDxf() && s.view !== 'step' && s.view !== 'graph' && ai ? ai.state : null; const n = st ? st.changeset.ops.length : 0;
         const pane = n ? slots.center.querySelector('[data-model-pane]') : null;
         if (!n || !pane || !st) { if (stripEl) { stripEl.hidden = true; replace(stripEl); } stripSaid = ''; return; }
@@ -1433,6 +1443,7 @@
         const view = plan; const key = s.plan;
         if (!view || !view.setDiff) return;
         const p = s.preview;
+        view.setFaults((p && p.faults) || []);
         if (!p || !p.diff) { view.setDiff(null); return; }
         const groups = ((p.overlay && p.overlay.groups) || []).filter((g) => g.ids.length);
         let added = [];
@@ -3033,7 +3044,7 @@
           if (s.selected) plan.select(s.picked.length ? s.picked : [s.selected]);
           if (s.flowMode && s.flowMode !== 'hidden') showPlanFlow();
           ways.attach();
-          if (s.preview && s.preview.diff) applyPlanDiff().catch((err) => D.log('model-view', 'plan diff', err));
+          if (s.preview && (s.preview.diff || s.preview.faults)) applyPlanDiff().catch((err) => D.log('model-view', 'plan diff', err));
           drawDraft();
           drawLinkedPlan().catch((err) => D.log('model-view', 'linked plan', err));
           drawUnderlay(candidate, underEl, () => stale() || s.plan !== key);
@@ -4623,7 +4634,7 @@
           // A candidate holds elements the table does not know yet, so a filter cannot narrow it.
           if (where && !candidate) { const res = await (await datasets.ensureOpen(ds.id)).engine.exec(`select id from data${where}`); visible = res[0] ? res[0].values.map((r) => Number(r[0])) : []; }
           // What the preview adds is seen beside what is shown alone (P-2884).
-          if (s.isolated) visible = candidate ? [...new Set(s.isolated.concat(...(s.preview.colors || []).filter((g) => g.kind === 'added').map((g) => g.ids)))] : s.isolated;
+          if (s.isolated) visible = candidate ? [...new Set(s.isolated.concat(...(s.preview.plain || s.preview.colors || []).filter((g) => g.kind === 'added').map((g) => g.ids)))] : s.isolated;
           // Kept until the view is drawn: a drawing that gives way to the next one leaves it the camera.
           const kept = s.lastView || null;
           // The linked models drawn as part of the model (federation, B-199).
@@ -4678,7 +4689,7 @@
           if (s.flowMode && s.flowMode !== 'hidden') showFlow(hd);
           showShells(hd, candidate);
           if (s.planRead || details || analysing) drawGrids3d();
-          if (s.preview && s.preview.ai) hd.setColors(s.preview.colors);
+          if (s.preview && (s.preview.ai || s.preview.faults)) hd.setColors(s.preview.colors);
           hd.onView(() => { if (handle === hd && s.preview && s.preview.ai && !hd.through()) { clearTimeout(lookTimer); lookTimer = window.setTimeout(lookThrough, 300); } });
           if (s.preview && s.preview.overlay) applyOverlay().catch((err) => D.log('model-view', 'overlay', err));
           if (modelTools) { modelTools.attach(); takeUpStep(); }
@@ -6269,7 +6280,7 @@
         const own = edited.length ? [{ kind: 'changed', ids: edited }] : [];
         if (!p) return own;
         const kindOf = changeKinds();
-        const groups = (p.colors || []).concat(p.overlay && !p.overlay.bytes ? p.overlay.groups || [] : []);
+        const groups = (p.plain || p.colors || []).concat(p.overlay && !p.overlay.bytes ? p.overlay.groups || [] : []);
         return groups.map((g) => ({ kind: kindOf(g), ids: (g.ids || []).map(Number) })).filter((g) => g.kind && g.ids.length).concat(own);
       }
       /** A colour group's change kind: given by Jämför versioner and Ändringar, or else known by its colour (`--dm-change-*`). */

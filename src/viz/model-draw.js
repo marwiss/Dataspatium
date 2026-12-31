@@ -18,6 +18,8 @@
     /** @type {{key: string, state: string, stop: AbortController, asking: number, meshes: Promise<any>}|null} */ let cache = null;
     /** The width of a drawn point in CSS pixels (a point cloud, io/importers/las). */
     const POINT_SIZE = 2;
+    /** The sign of a fault over an element, across, in CSS pixels. */
+    const FAULT_SIGN = 26;
     /** Mät i 3D (F622 a): how near the pointer, in pixels, a corner or an edge of the element draws the point. */
     const SNAP_3D_PX = 10;
 
@@ -787,6 +789,9 @@
       // Colour groups: elements drawn again in a colour of their own (an issue's status, a class), under the highlight.
       const colored = new THREE.Group();
       scene.add(colored);
+      /** What a check found a fault in, over its colour: its edges and a sign at its middle, both seen through what stands before them. */
+      const faultLayer = new THREE.Group();
+      scene.add(faultLayer);
       /** @type {Map<string, any>} */
       const colorMaterials = new Map();
       const highlight = new THREE.Group();
@@ -818,7 +823,7 @@
       const offTheme = D.require('ui/theme').onChange(() => {
         const now = theme.tokens(); scene.background.set(now.background); tintDraft(now); looks.repaint();
         for (const [material, key] of /** @type {any[]} */ ([[gridLine, 'muted'], [wholeLine, 'accent'], [otherLine, 'muted'], [dimLine, 'text'], [dimChosen, 'accent'], [sketchLine, 'accent'], [sketchDash, 'accent'], [sketchPoint, 'accent'], [draftLine, 'accent'], [draftPoint, 'accent']])) material.color.set(now[key]);
-        siteLayer.traverse((x) => { const key = x.material && x.material.userData.token; if (key) x.material.color.set(now[key]); }); sunPath.repaint();
+        siteLayer.traverse((x) => { const key = x.material && x.material.userData.token; if (key) x.material.color.set(now[key]); }); sunPath.repaint(); drawFaults();
         schedule();
       });
       controls.addEventListener('change', schedule);
@@ -839,7 +844,7 @@
       const explode = modelExplode.create({ THREE, meshes, parts, cull: cullU, focusOf: focusBox, moved: () => {
         solid = rays.create(meshes); featureEdges.clear(); looks.changed(); sunlight.changed();
         for (const g of [colored, highlight, ghosts, faints]) for (const m of g.children) m.geometry.boundingSphere = parts[m.userData.batch || 0].geometry.boundingSphere;
-        for (const layer of [roomLayer, sketchLayer, draftLayer, draftParts, markLayer, gridLayer, dimLayer, siteLayer, linkLayer, overlayLayer, flow.group, shells.group, ground.group, strip.group, sunPath.group, chosenFaces.group]) layer.visible = !explode.apart();
+        for (const layer of [roomLayer, faultLayer, sketchLayer, draftLayer, draftParts, markLayer, gridLayer, dimLayer, siteLayer, linkLayer, overlayLayer, flow.group, shells.group, ground.group, strip.group, sunPath.group, chosenFaces.group]) layer.visible = !explode.apart();
         container.toggleAttribute('data-model-apart', explode.apart());
         sides.changed(); schedule();
       } });
@@ -1129,6 +1134,7 @@
         for (const m of colorMaterials.values()) m.clippingPlanes = planes;
         ghostMaterial.clippingPlanes = planes; ghostPoints.clippingPlanes = planes;
         for (const m of linkMaterials) m.clippingPlanes = planes;
+        for (const c of faultLayer.children) if (!c.material.map) c.material.clippingPlanes = planes;
         for (const x of splats) x.clip(planes);
         for (const m of overlayMaterials) m.clippingPlanes = planes;
         if (shells) shells.clip(planes);
@@ -1183,7 +1189,7 @@
       /** @type {Map<number, string>} */ let roomColors = new Map();
       /** The ids last chosen and the colours last given, kept so that rooms read later take them (setRooms). */
       /** @type {number[]} */ let chosenIds = [];
-      /** @type {Array<{color: string, ids: number[]}>} */ let colorGroups = [];
+      /** @type {Array<{color: string, ids: number[], fault?: boolean}>} */ let colorGroups = [];
       /** @type {number[]} */
       let marked = [];
       /** The elements that keep their own colours while just they, or `self` among them, are marked: the object that Objekt shows (P-2638). @type {Set<number>|null} */ let ownColours = null; let ownSelf = /** @type {number|null} */ (null);
@@ -1206,16 +1212,41 @@
         if (opts.fit && (list.length || roomsMarked.size)) fit(list.concat(Array.from(roomsMarked))); else schedule();
         return list.length + roomsMarked.size;
       }
+      const clearFaults = () => { while (faultLayer.children.length) { const c = faultLayer.children.pop(); c.geometry.dispose(); if (c.material.map) c.material.map.dispose(); c.material.dispose(); } };
+      /** The sign of a fault: an exclamation mark on a disc with a ring, in the theme's own colours. */
+      function faultSign() {
+        const now = theme.tokens(); const c = document.createElement('canvas'); c.width = c.height = 64; const g = /** @type {any} */ (c.getContext('2d'));
+        g.beginPath(); g.arc(32, 32, 27, 0, 2 * Math.PI); g.fillStyle = now.error; g.fill(); g.lineWidth = 6; g.strokeStyle = now.background; g.stroke();
+        g.fillStyle = now.background; g.fillRect(28, 15, 8, 21); g.fillRect(28, 41, 8, 8); return new THREE.CanvasTexture(c);
+      }
+      /** The faults among the colour groups, marked so that they are found without the colour too. */
+      function drawFaults() {
+        clearFaults(); const at = /** @type {any[]} */ ([]);
+        for (const id of colorGroups.filter((g) => g.fault).flatMap((g) => g.ids)) {
+          const ends = edgesOf(id); if (!ends.length) continue;
+          const lo = [Infinity, Infinity, Infinity]; const hi = [-Infinity, -Infinity, -Infinity];
+          for (let i = 0; i < ends.length; i++) { lo[i % 3] = Math.min(lo[i % 3], ends[i]); hi[i % 3] = Math.max(hi[i % 3], ends[i]); }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from(ends, (v, i) => v - lo[i % 3]), 3));
+          const edges = placed(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: new THREE.Color(theme.tokens().text), transparent: true, depthTest: false, clippingPlanes: clipPlanes.length ? clipPlanes : null })), lo);
+          edges.renderOrder = 10; faultLayer.add(edges); at.push(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2));
+        }
+        if (at.length) {
+          const signs = new THREE.Points(new THREE.BufferGeometry().setFromPoints(at), new THREE.PointsMaterial({ map: faultSign(), size: FAULT_SIGN, sizeAttenuation: false, transparent: true, depthTest: false }));
+          signs.renderOrder = 11; faultLayer.add(signs);
+        }
+        canvas.setAttribute('data-model-faults', String(at.length));
+      }
       /**
        * Colours groups of elements: [{color: '#rrggbb', ids: [...]}]. An empty list takes the colours away. Returns the
-       * number of meshes drawn in colour.
-       * @param {Array<{color: string, ids: number[]}>} groups
+       * number of meshes drawn in colour. A group with `fault` is marked with its edges and a sign as well.
+       * @param {Array<{color: string, ids: number[], fault?: boolean}>} groups
        */
       function setColors(groups) {
         while (colored.children.length) dropPart(colored.children.pop());
         sides.changed();
         const hadRoomColors = roomColors.size;
-        colorGroups = groups || [];
+        const marked = colorGroups.some((g) => g.fault); colorGroups = groups || [];
+        if (marked || colorGroups.some((g) => g.fault)) drawFaults();
         roomColors = new Map();
         for (const g of groups || []) for (const id of g.ids || []) if (g.color && rooms.has(id)) roomColors.set(id, g.color);
         if (roomColors.size || hadRoomColors) drawRooms();
@@ -2641,6 +2672,7 @@
           delete /** @type {any} */ (container)._dmModel;
           for (const m of colorMaterials.values()) m.dispose();
           while (colored.children.length) dropPart(colored.children.pop());
+          clearFaults();
           if (observer) observer.disconnect();
           canvas.removeEventListener('pointerdown', onBoxDown);
           canvas.removeEventListener('pointermove', onBoxMove);
