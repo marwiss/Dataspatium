@@ -4257,7 +4257,7 @@
        * pixels whatever the zoom.
        */
       function snapRow() {
-        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off', 'data-bar-overflow': '' }));
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off', 'data-bar-overflow': '', 'data-bar-last': '' }));
         btn.items = snapItems;
         return btn;
       }
@@ -4504,7 +4504,7 @@
         const bareType = typed ? typesOf(s.tool).find((x) => x.ref === typed && x.bare) : null; const bare = !!bareType;
         // The size its shape is drawn with, once for each choice of it, to be changed where another is wanted (P-1414).
         if (!bareType) drawnFor[s.tool] = ''; else if (bareType.drawn && drawnFor[s.tool] !== typed) { drawnFor[s.tool] = typed; Object.assign(s.openings[s.tool], { width: bareType.drawn.width, height: bareType.drawn.height }); }
-        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', onClick: () => inHand(name) });
+        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', 'data-bar-part': ['measure', 'walldims'].includes(name) ? 'measure' : null, onClick: () => inHand(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); if (options.onTool) options.onTool(s.tool); }) });
         // The tools in the view bar (F585 d, the third round): Bygg and Ändra as menus in named sections, Mät, the tool chosen,
         // Fästning, Klar while a chain or a choice waits, Ångra and Gör om, and the storey; all as symbols with their names in the tips.
