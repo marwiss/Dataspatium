@@ -44,8 +44,8 @@
         field.value = formatNumber(1.5 - own); field.dispatchEvent(new Event('change', { bubbles: true })); await waitFor(() => steps() === 1, 20000, 'the step'); await approve(); await drawnAs(second, [4, 5, 0.9, 2.4]); assert.deepEqual(box(first), was, way + ': the other of the type stands');
 
         // Ändra objektet, the editor of measures, on the model as it is now.
-        press(await waitFor(() => q('.dm-right [data-model-edit-element]'), 30000, 'Ändra')); const high = await waitFor(() => q('.dm-right [data-element-edit-measure="height"]'), 120000, 'the height in the editor'); assert.equal(Number(String(high.value).replace(',', '.')), Math.round((1.5 - own) * 1000) / 1000, 'the size the window says');
-        high.value = formatNumber(1.3 - own); high.dispatchEvent(new Event('change')); press(q('.dm-right [data-element-edit-add]')); await waitFor(() => steps() === 1, 60000, 'the step of the editor'); await approve(); await drawnAs(second, [4, 5, 0.9, 2.2]); assert.deepEqual(box(first), was);
+        press(await waitFor(() => q('.dm-right [data-model-edit-element]'), 30000, 'Ändra')); const high = await waitFor(() => q('.dm-right [data-element-edit-field="height"]'), 120000, 'the height in the editor'); assert.equal(Number(String(high.value).replace(',', '.')), Math.round((1.5 - own) * 1000) / 1000, 'the size the window says');
+        high.value = formatNumber(1.3 - own); high.dispatchEvent(new Event('input')); press(q('.dm-right [data-element-edit-add]')); await waitFor(() => steps() === 1, 60000, 'the step of the editor'); await approve(); await drawnAs(second, [4, 5, 0.9, 2.2]); assert.deepEqual(box(first), was);
 
         // The file says the same, and what the core tells of it is in the app's words.
         const f = await step.shape(`drawn:${id}`, async () => (await model.original(id)).bytes, second); assert.deepEqual([f.opening.height, f.overall.height, f.typeName === 'Fast 10x12'], [1.3, Math.round((1.3 - own) * 1000) / 1000, false], 'the hole, the window and a type of its own');

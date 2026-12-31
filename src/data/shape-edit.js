@@ -222,7 +222,7 @@
           if (s.kind === 'prism') { if (!reshaped(s, op)) return none('pending'); continue; }
           if (op.shape || op.arcs || (op.outline && op.outline.some((q) => q.length === 4))) return none('pending');
           if (typeof op.base === 'number' && s.kind === 'wall') s.z = op.base;
-          for (const key of ['height', 'thickness', 'offset', 'width', 'sill']) if (typeof op[key] === 'number' && s[key] !== undefined) s[key] = op[key] + ((s.slack || {})[key] || 0);
+          for (const key of ['height', 'thickness', 'offset', 'width', 'sill']) if (typeof op[key] === 'number' && s[key] !== undefined) s[key] = tidy(op[key] + ((s.slack || {})[key] || 0));
           if (op.outline && s.outline) s.outline = op.outline.map((q) => q.slice(0, 2));
           for (const key of ['start', 'end']) if (op[key] && s[key]) s[key] = op[key].slice(0, 2);
         } else if (op.tool === 'set_entity_attributes' && s.kind === 'prism') {

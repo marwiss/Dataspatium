@@ -1658,7 +1658,7 @@
       { re: /^type (.+?): (.+?) is not a PredefinedType of (\S+) in (\S+), so it is NOTDEFINED$/, key: 'core.note.type.notdefined', names: ['type', 'value', 'cls', 'schema'] },
       { re: /^type (.+?): (.+?) \S+ no layer set usage of its layers, so \S+ kept \S+ body as it was$/, key: 'core.note.type.nousage', names: ['type', 'elements'] },
       { re: /^type (.+?) has no geometry to map, so the (\S+) is drawn as a plain panel$/, key: 'core.note.type.shape', names: ['type'] },
-      { re: /^type (.+?) gives no lining depth /, key: 'core.note.lining.none', names: ['type'] },
+      { re: /^type (.+?) gives no lining depth (?!.*its shape says)/, key: 'core.note.lining.none', names: ['type'] },
       { re: /^slab (.+?) was split: it keeps ([\d.]+) m² and the new slab (.+?) has ([\d.]+) m²/, key: 'core.note.split', names: ['slab', 'kept', '_', 'area'] },
       { re: /^each part of slab (.+?) falls to its own drains now/, key: 'core.note.split.falls', names: ['slab'] },
       { re: /^the casing of type (.+?) lies inside wall (.+?) \(([\d.e+-]+) m\) on one side, since the type's doors stand in walls of different thicknesses, the thinnest ([\d.e+-]+) m/, key: 'core.note.casing', names: ['type', 'wall', 'thickness', 'least'] },
