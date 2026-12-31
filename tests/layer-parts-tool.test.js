@@ -70,6 +70,17 @@
     const plan = await step.plan(bytes); assert.equal(plan.storeys.flatMap((/** @type {any} */ y) => y.axes || []).find((/** @type {any} */ a) => a.type === 'IfcWall').fixed, true, 'no ends to drag');
   }, 30000);
 
+  test('layer-parts-tool: a curved wall is as long as its arc, also as IFC2X3 writes it (P-2775)', async (assert) => {
+    await ai(); const text = files().whole; const arc = [`#90001=IFCCARTESIANPOINT((1.,1.));`, `#90002=IFCAXIS2PLACEMENT2D(#90001,$);`, `#90003=IFCCIRCLE(#90002,2.);`, `#90004=IFCCARTESIANPOINT((3.,1.));`, `#90005=IFCCARTESIANPOINT((1.,3.));`];
+    const trim = (/** @type {string} */ a, /** @type {string} */ b, /** @type {string} */ way) => `#90006=IFCTRIMMEDCURVE(#90003,(${a}),(${b}),.${way}.,.CARTESIAN.);`;
+    const ways = { along: [[...arc, trim('#90004', '#90005', 'T')], '#90006', Math.PI], back: [[...arc, trim('#90005', '#90004', 'F')], '#90006', Math.PI], 'the long way': [[...arc, trim('#90004', '#90005', 'F')], '#90006', 3 * Math.PI],
+      joined: [[...arc, trim('#90004', '#90005', 'T'), `#90007=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#90006);`, `#90008=IFCCOMPOSITECURVE((#90007),.F.);`], '#90008', Math.PI], 'by a parameter': [[...arc, trim('IFCPARAMETERVALUE(0.)', 'IFCPARAMETERVALUE(90.)', 'T')], '#90006', undefined] };
+    for (const [name, [lines, item, long]] of /** @type {Array<[string, any]>} */ (Object.entries(ways))) {
+      const own = text.replace(/(IFCSHAPEREPRESENTATION\(#\d+,'Axis','Curve2D',\()#\d+/, '$1' + item).replace(/ENDSEC;\s*END-ISO/, lines.join('\n') + '\nENDSEC;\nEND-ISO'); assert.ok(own !== text && own.includes('#90006='), name);
+      const f = await D.require('data/ifc-step').shape('arc-' + name, () => Promise.resolve(new TextEncoder().encode(own)), idOf(own)); const got = f.axis.long; assert.ok(long === undefined ? got === undefined : Math.abs(got - long) < 1e-5, `${name}: ${got}`);
+      if (long) assert.equal(D.require('ui/bearbeta/layer-parts-tool').wallOf(1, f).length, got, name);
+    }
+  });
   test('layer-parts-tool: a floor gets joists, with their direction, and is not marked with walls', async (assert) => {
     await ai();
     const { t } = D.require('ui/base'); const whole = await facts('whole'); const square = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ d) => ({ kind: 'extrusion', profile: { ring: [[x, y], [x + w, y], [x + w, y + d], [x, y + d]] } });
