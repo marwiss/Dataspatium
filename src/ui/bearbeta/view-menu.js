@@ -21,7 +21,8 @@
 
     /**
      * Listens on a view's element. @param {HTMLElement} el
-     * @param {{surface: () => Element|null, busy: () => boolean, open: (at: {x: number, y: number, clientX: number, clientY: number, keys: boolean}) => void}} o
+     * @param {{surface: () => Element|null, busy: () => boolean, open: (at: {x: number, y: number, clientX: number, clientY: number, keys: boolean}) => void, held?: boolean}} o
+     *   held: only a finger or a pen held still opens it (the plan map, where the mouse and the keys are as they were);
      *   surface: the drawing itself, from whose corner x and y are measured; keys: opened from the keyboard
      * @returns {{off: () => void, took: () => boolean, at: () => {x: number, y: number}|null}} at: where the pointer is over the drawing, or its middle when it is elsewhere; took: whether the press that has just ended was the menu's, so that the view neither chooses nor gives a point with it
      */
@@ -33,7 +34,7 @@
       const onDown = (/** @type {PointerEvent} */ ev) => {
         if (ev.isPrimary) fingers.clear(); fingers.add(ev.pointerId); taken = false;
         const mouse = ev.pointerType === 'mouse' || !ev.pointerType; const right = ev.button === 2;
-        down = fingers.size === 1 && (right || (!mouse && ev.button === 0)) && on(ev.target) && !o.busy() ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY, right, mouse, since: performance.now() } : null;
+        down = fingers.size === 1 && ((right && !o.held) || (!mouse && ev.button === 0)) && on(ev.target) && !o.busy() ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY, right, mouse, since: performance.now() } : null;
       };
       const far = (/** @type {PointerEvent} */ ev) => !down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > (down.mouse ? STILL : ROLL);
       const onLeave = () => { over = null; };
@@ -49,7 +50,7 @@
       // The click that follows a lifted finger would otherwise land on the menu that has just come up under it.
       const onLift = (/** @type {Event} */ ev) => { if (taken && ev.cancelable) ev.preventDefault(); };
       const onKey = (/** @type {KeyboardEvent} */ ev) => {
-        if (!(ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey)) || ev.ctrlKey || ev.altKey || ev.metaKey || ev.defaultPrevented) return;
+        if (!(ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey)) || ev.ctrlKey || ev.altKey || ev.metaKey || ev.defaultPrevented || o.held) return;
         const at = /** @type {any} */ (ev.target); if (at !== el && !on(at)) return;
         ev.preventDefault(); ev.stopPropagation(); const s = o.surface(); if (!s || o.busy()) return;
         const r = s.getBoundingClientRect(); openAt(r.left + r.width / 2, r.top + r.height / 2, true);

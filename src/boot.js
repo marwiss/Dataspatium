@@ -304,6 +304,7 @@
     'src/ui/components/code-editor.js',
     'src/ui/components/tooltip.js',
     'src/ui/components/finger.js',
+    'src/viz/sight.js',
     'src/ui/components/viewcube.js',
     'src/ui/components/find-words.js',
     'src/ui/components/find-field.js',
@@ -1965,7 +1966,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.5-20261231-1447';
+  const BUILD = 'dataspatium-0.8.5-20261231-1501';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

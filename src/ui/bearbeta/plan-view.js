@@ -372,7 +372,7 @@
         if (editor.editing || s.slag !== 'detaljplan') s.view = 'map';
         await fillLeft(dataset, target);
         if (my !== seq || !slots) return;
-        mapEl = h('div', { class: 'dm-map-view dm-plan-view', 'aria-label': t('plan.view') });
+        mapEl = h('div', { class: 'dm-map-view dm-plan-view', 'aria-label': t('plan.view') }); attachMenu(mapEl);
         // The map alone, or beside the plan description and Filer of a delivered plan (ui/bearbeta/plan-sections).
         let body = await sections.mount(dataset, mapEl);
         if (scanner && (dataset.id !== scanner.id || s.view === '3d')) endScan();
@@ -687,7 +687,7 @@
           const hd = await olPlan.create(mapEl, {
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
             basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, home: (s.info || {}).land === 'DE' ? [10.3, 51.2] : null, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, codes: s.codes, labelText,
-            onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add, listed) => { setBoxMode(false); boxPick(rows, add, listed); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
+            onPick: (rows, opts) => mapPick(rows, opts), menuTook: () => !!mapMenu && mapMenu.took(), onBox: (rows, add, listed) => { setBoxMode(false); boxPick(rows, add, listed); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
             // While the plan is edited a click on a boundary chooses the area, as the editing tools expect.
             onPickBoundary: (b) => { if (editor.editing) return false; pickBoundary(b); return true; },
             // The buildings checked against this plan in Kontrollera, as their outlines (P4).
@@ -757,7 +757,7 @@
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await plan3d.create(mapEl, {
             rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, tileFactory: options.tileFactory,
-            box: s.viewBox, from: s.from3d, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), groundKey: ds.id,
+            box: s.viewBox, from: s.from3d, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), menuTook: () => !!mapMenu && mapMenu.took(), groundKey: ds.id,
             onBox: (rows, add) => { setBoxMode(false); boxPick(rows, add); }, boxMode: () => s.boxMode,
             // The other datasets shown over the plan map lie on the ground, drawn again when what is shown changes.
             groundLayers: options.overlays && options.overlays.shown.length ? (ol, proj) => options.overlays.groundLayers(ol, proj) : undefined, buildings: checkedBuildings(),
@@ -951,11 +951,11 @@
       const categoryHidden = (r) => s.slag === 'oversiktsplan' && s.hiddenCats.has(opSymbols.symbolOf(r).key);
       /**
        * A choice made on the map: a tap or click chooses the area alone and a tap on the area that is chosen alone lets it go;
-       * with Markera flera on (the view bar, for fingers), a long press, Shift or Ctrl it is added or taken away instead.
-       * @param {any[]} rows @param {{toggle?: boolean, tap?: boolean}} [opts]
+       * with Markera flera on (the view bar, for fingers), Shift or Ctrl, and from the menu of a finger held still, it is added or taken away instead.
+       * @param {any[]} rows @param {{toggle?: boolean, tap?: boolean, alone?: boolean}} [opts] alone: it is chosen alone also with Markera flera on
        */
       function mapPick(rows, opts = {}) {
-        const toggle = !!opts.toggle || s.many;
+        const toggle = !!opts.toggle || (s.many && !opts.alone);
         // Everything under the point, the one on top first, listed in the inspector to choose among (with Markera flera, added to
         // the list); a click without it (the 3D view) lets the list go.
         if (Array.isArray(opts.stack)) {
@@ -988,6 +988,21 @@
         s.boundary = b; s.reveal = true;
         highlightPicked();
         renderInspector();
+      }
+      /** The map's menu for a finger or a pen held still (ui/bearbeta/view-menu; F879 a, G2). @type {any} */ let mapMenu = null;
+      /** Listens on the map's element; never while something is drawn or measured, or a rectangle is. @param {HTMLElement} el */
+      function attachMenu(el) {
+        mapMenu = D.require('ui/bearbeta/view-menu').attach(el, { held: true, surface: () => (h3 ? h3.renderer.domElement : handle ? handle.map.getViewport() : null),
+          busy: () => s.boxMode || measuring() || editor.busy || (!!handle && !h3 && !handle.interactive), open: openMapMenu });
+      }
+      /** What the finger held is over: marked, added to the marked or taken away, and shown whole; and what the whole map takes. @param {{x: number, y: number, clientX: number, clientY: number}} at */
+      function openMapMenu(at) {
+        const row = h3 ? h3.rowAt(at.x, at.y) : handle.rowAt([at.x, at.y]); const stack = row && !h3 ? handle.itemsAt(handle.map.getCoordinateFromPixel([at.x, at.y])) : undefined; const has = !!row && s.picked.includes(row); const own = /** @type {any[]} */ ([]);
+        if (row && !(has && s.picked.length === 1)) own.push({ id: 'only', label: t(s.picked.length ? 'plan.menu.only' : 'plan.menu.mark'), icon: 'mouse-pointer-2', onSelect: () => mapPick([row], { alone: true, stack }) });
+        if (row && s.picked.length) own.unshift({ id: 'add', label: t(has ? 'plan.menu.remove' : 'plan.menu.add'), icon: has ? 'minus' : 'plus', onSelect: () => mapPick([row], { toggle: true, stack }) });
+        if (row && !h3) own.push({ id: 'zoom', label: t('plan.menu.zoom'), icon: 'search', onSelect: () => { if (handle) handle.zoomTo([row]); } });
+        const rest = [{ id: 'many', label: t('viewbar.selectMany'), icon: 'list-checks', checked: s.many, onSelect: selectMany }, s.picked.length ? { id: 'none', label: t('viewbar.deselect'), icon: 'x', onSelect: () => pick([]) } : null, { id: 'fit', label: t('viewbar.fit'), icon: 'scan-line', onSelect: fit }];
+        D.require('ui/bearbeta/view-menu').show(at, { label: (row && labelText(row)) || t('plan.view'), groups: [own, rest] });
       }
       /** Markera flera on or off (the view bar): every tap on an area then adds it or takes it away. */
       function selectMany() {

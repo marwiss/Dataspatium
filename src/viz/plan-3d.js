@@ -366,7 +366,7 @@
       const still = (ev) => !!downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) <= (ev.pointerType === 'touch' ? 10 : 4);
       const onUp = (ev) => {
         fingers.delete(ev.pointerId);
-        if (!still(ev)) { downAt = null; return; }
+        if (!still(ev) || (o.menuTook && o.menuTook())) { downAt = null; return; }
         downAt = null;
         const r = canvas.getBoundingClientRect();
         if (measuring) { const pt = pointAt(ev.clientX - r.left, ev.clientY - r.top, { snap: !ev.altKey }); if (pt) measuring(pt, ev); return; }

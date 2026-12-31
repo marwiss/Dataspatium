@@ -9,7 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/unsaved', ['ui/base', 'ui/overlays'], (base, overlays) => {
-    /** @typedef {{datasetId: string, key: string, name?: string, el: HTMLElement|null, read: () => any, write: (draft: any, anyway?: boolean) => any, restored?: boolean}} Holder */
+    /** @typedef {{datasetId: string, key: string, name?: string, el: HTMLElement|null, read: () => any, write: (draft: any, anyway?: boolean) => any, restored?: boolean, still?: boolean}} Holder still: only what it held, its view gone */
     /** What was typed, by dataset and panel, until the panel is drawn again. @type {Map<string, any>} */
     const drafts = new Map();
     /** The panels drawn last, by the same key. @type {Map<string, Holder>} */
@@ -54,6 +54,17 @@
         if (held !== null) drafts.set(key, held);
       }
     }
+    /**
+     * A view has been taken down: what its panels hold is still known, but not the panels, which know of the view and of all that was read
+     * for it (P-3177). A panel still on the page is left as it is. @param {string} datasetId
+     */
+    function rest(datasetId) {
+      for (const [key, f] of [...live]) {
+        if (f.datasetId !== datasetId || (f.el && f.el.isConnected)) continue;
+        const held = holds(f);
+        if (held === null) live.delete(key); else live.set(key, { datasetId, key: f.key, name: f.name, el: null, restored: f.restored, read: () => held, write: () => true, still: true });
+      }
+    }
 
     /**
      * A form of fields that a button saves.
@@ -82,6 +93,6 @@
           return true;
         } });
     }
-    return { attach, form, kept, changed, waits, drop, collect };
+    return { attach, form, kept, changed, waits, drop, collect, rest, /** The panels known that a view may hang on, by key: for the tests. @param {string} datasetId */ knows: (datasetId) => [...live.values()].filter((f) => f.datasetId === datasetId && !f.still).map((f) => f.key) };
   });
 })();

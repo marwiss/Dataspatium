@@ -118,7 +118,11 @@
       console.log(`DATASPATIUM-LOG: RAD | ${innerWidth} px, Vägg i handen | knappar framme ${boxes(near()).length} + ${boxes(bar()).length}, planen ${Math.round(planEl().getBoundingClientRect().height)} px`);
       const line = [[2, 1.4], [2, 3.1]]; const first = at(line[0]); await tap(first); await wait(200); assert.ok(near().querySelector('[data-model-tools-finish] button'), 'Klar'); const said = near().querySelector('.dm-model-hint'); if (said) assert.ok(said.offsetHeight <= near().offsetHeight + 1, `the line stays in its row: ${said.offsetHeight} of ${near().offsetHeight} px`); assert.ok(spread(at(line[0]), first) < 1.5, 'the plan stands at the first point');
       const m = planEl().getBoundingClientRect(); const y = m.top + m.height / 2; await pinch([m.left + m.width / 2 - 40, y], [m.left + m.width / 2 + 40, y], 10); await swipe([m.left + m.width / 2, y], [m.left + m.width / 2 + 30, y + 15]); assert.equal(steps(), 0, 'neither a pinch nor a swipe gives a point');
-      await tap(at(line[1])); await waitFor(() => steps() === 1, 8000, 'the wall between the two taps'); await press(undo()); await waitFor(() => steps() === 0, 5000, 'taken back with one press');
+      await tap(at(line[1])); await waitFor(() => steps() === 1, 8000, 'the wall between the two taps'); await wait(300);
+      // What waits for Godkänn lies over the plan's corner, not over the middle of it, where the next point is pressed.
+      const strip = q('[data-model-waits]').getBoundingClientRect(); const over = document.elementFromPoint(at(line[1])[0], at(line[1])[1]); assert.ok(over && planEl().contains(over), `${innerWidth} px: under the finger lies ${over ? over.tagName + ' "' + String(over.textContent).trim().slice(0, 40) + '"' : 'nothing'}, the strip ${Math.round(strip.width)}×${Math.round(strip.height)} px of the plan's ${planEl().clientWidth}×${planEl().clientHeight}`);
+      const low = Math.round(strip.bottom - planEl().getBoundingClientRect().top); if (innerWidth < 760) assert.ok(low <= planEl().clientHeight * 0.4, `${innerWidth} px: the strip ends ${low} px down in a plan ${planEl().clientHeight} px high`);
+      await press(undo()); await waitFor(() => steps() === 0, 5000, 'taken back with one press');
       await press(out()); await waitFor(() => !near() || near().getAttribute('data-near-row') !== 'tool', 5000, 'the tool put down');
 
       // A tool from the wall's own: Avbryt goes back to the wall.

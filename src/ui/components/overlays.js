@@ -315,6 +315,8 @@
       if (!feetSizes && typeof ResizeObserver === 'function') feetSizes = new ResizeObserver(placeToasts);
       if (feetSizes) feetSizes.observe(el);
     }
+    /** The elements given to `above` in a view that is taken down are let go of: each knows of its view, and through it of all that was drawn there (P-3177). @param {Element} view */
+    function past(view) { for (const old of feet) if (!old.isConnected || view.contains(old)) { feet.delete(old); if (feetSizes) feetSizes.unobserve(old); } }
     /** Whether an element stands in sight: in the window and in every box it is scrolled in. @param {Element|null|undefined} el */
     function inSight(el) {
       if (!el || !el.isConnected || !el.getClientRects().length) return false;
@@ -445,6 +447,6 @@
       if (!container || !Array.from(container.querySelectorAll('.dm-toast-text')).some((el) => el.textContent === said || el.textContent === text)) show(said, { kind: 'error' });
     }
 
-    return { dialog: { open, confirm, prompt, passphrase, waiting }, toast: { show, above, placeAnew, clearReminders, clearPassing, keptBy }, floating, failed };
+    return { dialog: { open, confirm, prompt, passphrase, waiting }, toast: { show, above, past, over: () => Array.from(feet), placeAnew, clearReminders, clearPassing, keptBy }, floating, failed };
   });
 })();

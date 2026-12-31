@@ -48,9 +48,10 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
     # [perf-app=memory] one of them.
     if has("perf-app"):
         model += [("perf-app", b, part) for b in BOTH for part in ("start", "modes", "memory")]
-    one_part = re.search(r"\[perf-app=(start|modes|memory)\]", message)
+    one_part = re.search(r"\[perf-app=(start|modes|memory|heap)\]", message)
     if one_part:
-        model += [("perf-app", b, one_part[1]) for b in BOTH]
+        # What holds the memory is read over Edge's debugging port (tools/heap_held.py): no other browser gives a heap snapshot that way.
+        model += [("perf-app", b, one_part[1]) for b in (BOTH if one_part[1] != "heap" else ("edge",))]
     # [perf-large] measures every size, [perf-large=change-300,mb-400] only these; +trace after a size ([perf-large=linked-150+trace])
     # follows the opening of the linked models and says what held the page. [perf-large=linked=150] is read too.
     # work-100, compare-350, upgrade-40, house-10 and block-10 are tests/perf-work.js, direct-10 tests/perf-direct.js. change-400+jobs, +rest, +checks, +schema, +dense and +text choose the changes and the file (tests/perf-large.js).
@@ -85,7 +86,7 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
     if whole or has("touch"):
         parts += [(p, b, "journey-touch,journey-mobile") for p in ("touch", "touch-600") for b in BOTH]
         # The row for the finger at a phone's, a tablet's and a wide tablet's width.
-        parts += [(p, b, "finger-row") for p in ("touch-390", "touch-768", "touch-1200") for b in BOTH]
+        parts += [(p, b, "finger-row,finger-ways") for p in ("touch-390", "touch-768", "touch-1200") for b in BOTH]
         # A wide window with a touch screen: the targets that grow for the finger and not for the width.
         parts += [("touch-wide", "edge", "pane-heads")]
     if has("ocr") and not gate:
@@ -153,6 +154,7 @@ def examples() -> list[str]:
         ("Measure [perf-road] [files=a]", {}, "files/edge" + " perf-road/edge" * 2, 0),
         ("Measure [perf-app] [files=a]", {}, "files/edge" + " perf-app/edge" * 3 + " perf-app/firefox" * 3, 0),
         ("Measure [perf-app=memory] [files=a]", {}, "files/edge perf-app/edge perf-app/firefox", 0),
+        ("Measure [perf-app=heap] [files=a]", {}, "files/edge perf-app/edge", 0),
         ("Measure [perf-large] [files=a]", {}, "files/edge" + " perf-large/edge" * 9, 0),
         ("Measure [perf-large=change-300,mb-400] [files=a]", {}, "files/edge" + " perf-large/edge" * 2, 0),
         ("Measure [perf-large=change-300+jobs,change-400+checks+dense] [files=a]", {}, "files/edge perf-large/edge perf-large/edge", 0),
