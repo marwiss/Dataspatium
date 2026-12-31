@@ -9,7 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test, restores } = D.require('tests/harness');
-  restores('ai.lastProvider', 'ai.section');
+  restores('ai.lastProvider', 'ai.section', 'kontrollera.every', 'kontrollera.checks');
   const { start, waitFor, wait } = D.require('tests/person');
   const a11y = D.require('tests/a11y');
   const i18n = D.require('ui/i18n');
@@ -138,6 +138,8 @@
     await p.mode('kontrollera');
     // As the guide says: Alla kontroller is opened first, unless it was left open.
     if (!(await waitFor(() => p.see('[data-checks-every]'), 30000, 'the checks')).open) await press(t('kontrollera.checks.back'), '', 30000);
+    // The groups start folded (P-3195), unless the person has opened them before.
+    if (!named(t('kontrollera.classes'))) await press(t('checks.group.names'), '', 30000);
     await press(t('kontrollera.classes'), '', 30000);
     await press(t('kontrollera.classes.run'), '', 30000);
     await waitFor(() => p.see('[data-classes-summary], [data-classes-error]'), 400000, 'the report');
