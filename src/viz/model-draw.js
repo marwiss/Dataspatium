@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed', 'viz/sight', 'engines/ifc-said'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded, sights, { failed, nameOf }) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'viz/model-handed', 'viz/sight', 'engines/ifc-said', 'data/model-sum'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, modelHanded, sights, { failed, nameOf }, modelSum) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
@@ -84,7 +84,9 @@
           if (!meta || !some.length || cache && cache.key === keyOf(id, meta.updatedAt, engine, options.left) && cache.state === state) { approved = null; return null; }
           let is = some.find((x) => /** @type {Quick} */ (x).state === state) || null; approved = null;
           if (!is) {
-            const file = await model.original(id); const sum = file ? await digest.sha256Hex(file.bytes) : null; if (!sum || await datasets.version(id) !== state) return null;
+            // Of a file that was just approved the sum is known, and it is not read for it.
+            const db = (await datasets.ensureOpen(id)).engine; const at = db.filed; const of = await model.fileOf(db).catch(() => null); let sum = of && await modelSum.known(db, at, of.size);
+            if (!sum) { const file = await model.original(id); sum = file ? await modelSum.of(db, file.bytes, at) : null; } if (!sum || await datasets.version(id) !== state) return null;
             for (const x of some) if (await /** @type {Quick} */ (x).sum === sum) is = x;
           }
           if (!is) return null;
