@@ -22,10 +22,12 @@
     const part = (/** @type {string} */ css, /** @type {string} */ text) => { const el = document.createElement('div'); el.style.cssText = css; el.textContent = text; box.append(el); return el; };
     document.body.append(box);
     try {
+      // A message left by an earlier test lies in the top layer, over the box: its words are not of this page.
+      const over = cost.seen();
       part('', 'ett två – tre'); part('display:none', 'dolt'); part('visibility:hidden', 'dolt'); part('opacity:0', 'dolt'); part('height:20px; overflow:hidden; line-height:20px; width:60px', 'syns\nborta borta borta borta'.replace('\n', ' '));
       part('position:absolute; top:-100px', 'utanför'); part('position:absolute; top:200px', 'under'); part('position:absolute; top:190px; left:0; width:300px; height:60px; background:#fff', '');
       const field = document.createElement('input'); field.value = 'fyra fem'; box.append(field); const table = document.createElement('table'); table.innerHTML = '<thead><tr><th>rubrik</th></tr></thead><tbody><tr><td>cell cell</td></tr></tbody>'; box.append(table);
-      assert.deepEqual(cost.seen(), { words: 3 + 1 + 2 + 1, data: 2 });
+      const all = cost.seen(); assert.deepEqual({ words: all.words - over.words, data: all.data - over.data }, { words: 3 + 1 + 2 + 1, data: 2 });
     } finally { box.remove(); }
     return 'ok';
   });
