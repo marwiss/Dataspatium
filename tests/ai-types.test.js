@@ -387,7 +387,7 @@
     created.push(again.id);
     const cs2 = writeTools.create(again.id);
     assert.ok(wall(cs2, 'Mitt', [6, 0], [6, 8], partition.guid).ok, 'the type by its GlobalId');
-    const second = await ifcOps.previewChangeset(again.id, writeTools.toWheel(cs2));
+    const second = await ifcOps.previewChangeset(again.id, writeTools.toWheel(cs2), { topology: true });
     assert.equal(second.report.errors, 0, 'no errors the second time: ' + JSON.stringify(second.report.findings));
     assert.deepEqual((second.report.changed || []).filter((e) => e.ifc_class === 'IfcWall'), [], 'the through walls are not changed');
     const both = await factsOf(second.bytes, JOINS);

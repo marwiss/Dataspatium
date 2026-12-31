@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'ui/icons', 'data/terrain-source', 'platform/storage/idb', 'ai/write-tools', 'viz/plan-snap', 'viz/plan-track', 'ui/bearbeta/grid-drag', 'ui/bearbeta/build-tools', 'ui/bearbeta/form-tools', 'ui/bearbeta/help-lines', 'ui/bearbeta/wall-gap', 'ui/bearbeta/wall-moves', 'ui/bearbeta/roof-gables', 'ui/bearbeta/ready-sizes', 'data/steel-sections', 'ui/bearbeta/stair-parts', 'data/measure-text', 'ui/bearbeta/measure-input', 'ui/view-bar', 'ui/bearbeta/gap-marks', 'ui/bearbeta/beam-level', 'ui/bearbeta/tool-order', 'ui/bearbeta/roof-ridge', 'ui/bearbeta/edge-round', 'ui/bearbeta/setback-tool', 'data/roof-faces', 'ui/bearbeta/wall-rail', 'data/plan-lines', 'data/run-line', 'data/arc-outline', 'data/draw-status', 'ui/bearbeta/rebuild-holes', 'data/arc-slide', 'ui/bearbeta/type-place'], (base, basic, icons, terrainSource, idb, writeTools, planSnap, planTrack, gridDrags, buildTools, formTools, helpTools, wallGap, wallMoves, roofGables, readySizes, steel, stairParts, measureText, measureInput, viewBar, gapMarks, beamLevel, toolOrder, roofRidge, edgeRound, setbackTool, roofShapes, wallRail, planLines, runLine, arcs, drawStatus, rebuildHoles, arcSlide, typePlace) => {
+  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'ui/icons', 'data/terrain-source', 'platform/storage/idb', 'ai/write-tools', 'viz/plan-snap', 'viz/plan-track', 'ui/bearbeta/grid-drag', 'ui/bearbeta/build-tools', 'ui/bearbeta/form-tools', 'ui/bearbeta/help-lines', 'ui/bearbeta/wall-gap', 'ui/bearbeta/wall-moves', 'ui/bearbeta/roof-gables', 'ui/bearbeta/ready-sizes', 'data/steel-sections', 'ui/bearbeta/stair-parts', 'data/measure-text', 'ui/bearbeta/measure-input', 'ui/view-bar', 'ui/bearbeta/gap-marks', 'ui/bearbeta/near-row', 'ui/bearbeta/beam-level', 'ui/bearbeta/tool-order', 'ui/bearbeta/roof-ridge', 'ui/bearbeta/edge-round', 'ui/bearbeta/setback-tool', 'data/roof-faces', 'ui/bearbeta/wall-rail', 'data/plan-lines', 'data/run-line', 'data/arc-outline', 'data/draw-status', 'ui/bearbeta/rebuild-holes', 'data/arc-slide', 'ui/bearbeta/type-place'], (base, basic, icons, terrainSource, idb, writeTools, planSnap, planTrack, gridDrags, buildTools, formTools, helpTools, wallGap, wallMoves, roofGables, readySizes, steel, stairParts, measureText, measureInput, viewBar, gapMarks, nearRow, beamLevel, toolOrder, roofRidge, edgeRound, setbackTool, roofShapes, wallRail, planLines, runLine, arcs, drawStatus, rebuildHoles, arcSlide, typePlace) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons (Redigera form, `shape`, is no tool of the menus: only a slab chosen offers it, F604 a). */
     const TOOLS = ['wall', 'slab', 'roof', 'stair', 'railing', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'grid', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline', 'measure', ...Object.keys(buildTools.TOOLS), ...formTools.TOOLS, ...helpTools.TOOLS];
@@ -429,12 +429,14 @@
       const optionsEl = h('div', { class: 'dm-model-tool-options dm-stack-sm', 'data-model-tools-options': '' });
       const promptEl = viewBar.keepClear(h('div', { class: 'dm-model-hint-line', 'data-model-tools-prompt': '' }));
       const libraryEl = h('div', { class: 'dm-stack-sm', 'data-model-tools-library': '' });
+      /** The row of what is chosen or in hand, at the view's foot, where a finger points or the window is narrow (F878 a). */
+      const near = nearRow.create({ changed: () => { if (mounted) render(); } });
       /** Whether the line is in the view's pane (mount) and the strip in the view bar, or all is in `el`. */
       let mounted = false;
       /** The steps Ångra took back that Gör om can make again, each a group made together ({name, args}), the last taken first. */
       const redone = /** @type {Array<Array<{name: string, args: any, apart?: boolean, app?: any}>>} */ ([]);
       /** The first element of the tools that matches, wherever it is drawn. @param {string} sel @returns {any} */
-      const find = (sel) => el.querySelector(sel) || (mounted ? strip.querySelector(sel) || optionsEl.querySelector(sel) || promptEl.querySelector(sel) || libraryEl.querySelector(sel) : null);
+      const find = (sel) => el.querySelector(sel) || (mounted ? strip.querySelector(sel) || near.el.querySelector(sel) || optionsEl.querySelector(sel) || promptEl.querySelector(sel) || libraryEl.querySelector(sel) : null);
       /** Fästning: on or off (F3) and the kinds that count, kept between sessions. */
       const snapping = snapPrefs();
       /**
@@ -1559,6 +1561,8 @@
         press(x, y) { return s.tool === 'shape' ? shapePress(x, y) : s.tool === 'grid' && s.gridDraw.way === 'edit' && !s.base && overGrid(x, y) ? gridDrag.press(x, y) : false; },
         /** The press taken let go, after a drag (`moved`) or where it was. @param {number} x @param {number} y @param {any} ev @param {boolean} moved */
         release(x, y, ev, moved) { if (s.tool === 'shape') shapeRelease(x, y, ev, moved); else gridDrag.release(x, y, ev, moved); },
+        /** The press taken is given up: a second finger came down, which moves the view. */
+        drop() { if (s.tool === 'shape') shapeBack(); else gridDrag.cancel(); },
         /** Esc ends the chain of walls or lets go of the element to move, and leaves the tool when nothing is begun; Ctrl+Z takes the last step back. @param {KeyboardEvent} ev */
         key(ev) {
           if (s.tool === 'shape') { shapeKey(ev); return; }
@@ -2809,6 +2813,8 @@
         render();
         if (options.onTool) options.onTool(s.tool);
       }
+      /** A tool the person takes in hand with a press of their own, told to the view (`onHand`); one taken up again when the model is opened is not. @param {string} name */
+      function inHand(name) { use(name); if (name && s.tool === name && !['measure', 'walldims'].includes(name) && options.onHand) options.onHand(name); }
       /**
        * A handle grabbed at an end of a wall in plan (G7): Ändpunkter with that wall and that end taken, so that the next point given,
        * snapped, typed or clicked, is the end's new place, as in Revit's and CadCraft's handles.
@@ -2875,7 +2881,7 @@
         }
         if (name === 'slabhole' && /^IfcStair/i.test(one.type)) Object.assign(flights.state.hole, { by: 'stair', stair: String(one.id) });
         if (!takes(name) || (name === 'slabhole' && /^IfcStair/i.test(one.type))) { coverFor([one.type]); const item = menuItem(name); if (item.onSelect) item.onSelect(); return; }
-        use(name);
+        inHand(name);
         if (s.tool !== name) return;
         s.ctx = one.id; s.error = '';
         if (actsOn([one.id])) { drawSketch(); render(); return; }
@@ -2919,7 +2925,7 @@
         if (many.storey) setStorey(many.storey);
         if (name === 'delete') { void removeMany(many.ids).catch((err) => { s.error = String((err && err.message) || err); render(); }); return; }
         if (!['extend', 'clip', 'turn', 'footing', 'refit', 'insulate', 'layerparts', ...TRANSFORMS].includes(name)) { coverFor(many.types); const item = menuItem(name); if (item.onSelect) item.onSelect(); else if (item.disabled) { s.error = item.hint; render(); } return; }
-        use(name);
+        inHand(name);
         if (s.tool !== name) return;
         // Those marked on another storey were left behind (keepToStorey).
         const ids = options.marked ? markedHere() : many.ids;
@@ -3021,6 +3027,12 @@
       }
       /** A tool of Bygg or Ändra as the menu gives it: one that takes elements starts from those marked, as from the strip. @param {string} name @returns {any} */
       function listItem(name) {
+        const item = listed(name); const keys = item.keys ? ` (${item.keys})` : '';
+        // Where only the names stand, the letters that choose the tool are told by its tip, also when the element chosen has words of its own (F876 a).
+        return keys && !String(item.hint || '').endsWith(keys) ? Object.assign(item, { hint: (item.hint || item.label) + keys }) : item;
+      }
+      /** @param {string} name @returns {any} */
+      function listed(name) {
         if (s.tool || ![...TRANSFORMS, 'ends', 'split', 'extend', 'clip'].includes(name)) return menuItem(name);
         const many = chosenMany(); if (many) return ['ends', 'split'].includes(name) ? menuItem(name) : manyItem(name, many);
         const one = chosenOne(); const order = one ? orderOf(one) : null;
@@ -3225,6 +3237,13 @@
       }
       const offsetFields = () => [num(t('model.edit.shape.offset'), s.offset, { title: t('model.edit.shape.offset.tip'), 'data-model-shape-offset': '' }, (v) => { s.offset = v; }, 'signed'),
         basic.button({ label: t('model.edit.shape.offset.go'), icon: 'check', size: 'sm', title: t('model.edit.shape.offset.go.tip'), 'data-model-shape-offset-go': '', onClick: offsetSides })];
+      /** The last change of the outline taken back; a corner being dragged is where it was (Ctrl+Z, Ångra, and a second finger put down while one drags). */
+      function shapeBack() {
+        const sh = s.shape; if (!sh) return;
+        const was = sh.past.pop(); sh.drag = null; hideMark(); s.guide = null;
+        if (was) { sh.rings[was.on].ring = was.ring; ringOn(sh, was.on); sh.pitches = was.pitches; sh.sel = -1; }
+        drawSketch(); render();
+      }
       /**
        * The keys of Redigera form: Delete or Backspace takes the corner chosen away, Ctrl+Z takes the last change of the outline back,
        * F3 turns snapping off and on, and Esc or Enter leaves. @param {KeyboardEvent} ev
@@ -3236,10 +3255,7 @@
         if ((k === 'Delete' || k === 'Backspace') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { stop(ev); removeCorner(); }
         else if (k === 'Escape' || k === 'Enter') { stop(ev); back(sh.id, true); }
         else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && String(k).toLowerCase() === 'z') {
-          stop(ev);
-          const was = sh.past.pop();
-          if (was) { sh.rings[was.on].ring = was.ring; ringOn(sh, was.on); sh.pitches = was.pitches; sh.sel = -1; }
-          drawSketch(); render();
+          stop(ev); shapeBack();
         } else if (k === 'F3') { ev.preventDefault(); toggleSnapping(); } else if (k === 'F8') { ev.preventDefault(); toggleOrtho(); }
       }
       /** Gives the 3D view the tool again after it was drawn anew (a preview, a filter); Redigera form asked for in 3D starts in plan. */
@@ -4382,7 +4398,7 @@
        */
       function menuItem(name) {
         const item = Object.assign(plainItem(name), { words: D.require('ui/find-words').of('tool', name) });
-        return D.has('ui/bearbeta/model-keys') ? Object.assign(item, { hint: D.require('ui/bearbeta/model-keys').withKeys(name, item.hint) }) : item;
+        return D.has('ui/bearbeta/model-keys') ? Object.assign(item, { hint: D.require('ui/bearbeta/model-keys').withKeys(name, item.hint), keys: D.require('ui/bearbeta/model-keys').KEYS[name] }) : item;
       }
       function plainItem(name) {
         const acts = options.actions || {};
@@ -4413,7 +4429,7 @@
         const elsewhere = awaitsPlan(name);
         if (planFor(name).opens) options.actions.plan(keyOf(/** @type {any} */ (storey())));
         // In hand already, and brought to 3D: the plan is what was missing, and choosing it again would put it down (P-3186).
-        if (!elsewhere || s.tool !== name) use(name);
+        if (!elsewhere || s.tool !== name) inHand(name);
       }
       /** Whether the storey's plan opens for a tool and is not what is shown. @param {string} name */
       function awaitsPlan(name) { return inPlan() === false && planFor(name).opens; }
@@ -4439,6 +4455,33 @@
         // Urtag at a position typed says that the position counts, not the click.
         return s.tool === 'recess' && String(recessAt.at).trim() !== '' ? 'model.edit.recess.pick.at' : hint;
       }
+      /** The tool's line in the pane again, over the row, when it does not share it. */
+      function lineApart() { if (mounted && near.el.parentElement && promptEl.nextElementSibling !== near.el) near.el.before(promptEl); }
+      /** What changes the view's height leaves the plan where it is under the finger. @param {() => void} change */
+      function stillView(change) { const view = options.handle(); if (view && view.holdStill) view.holdStill(change); else change(); }
+      /**
+       * The row of what is chosen or in hand (F878 a), with a button for what Esc does: a finger has no Esc.
+       * @param {{only: any, sh: any, in3d: boolean, inHand: boolean, ownGroup: HTMLElement|null, groupOf: any, done: any}} o
+       */
+      function showNear(o) {
+        if (!o.inHand) lineApart();
+        const out = (/** @type {string} */ label, /** @type {string} */ tip, /** @type {() => void} */ onClick, more = {}) => basic.button(Object.assign({ label, icon: 'x', size: 'sm', variant: 'ghost', title: tip, 'data-near-out': '', onClick }, more));
+        if (o.sh || o.in3d) {
+          const parts = /** @type {any[]} */ (Array.from(/** @type {HTMLElement} */ (o.ownGroup).children));
+          near.show({ label: t('model.edit.tool.shape'), mark: 'shape', own: 'shape', tools: parts.slice(0, -1), last: parts.slice(-1) }, stillView); return;
+        }
+        if (o.inHand) {
+          // Beside a plan the row takes its height from the drawing: with room enough the tool's line of what to do stands in it, and the two are one.
+          // The long word of what was let go of needs the width: in a narrow pane it would fold into many rows, over the foot of the tool's card.
+          const pane = near.el.parentElement; const note = pane && pane.clientWidth >= (dropped > 0 ? 600 : 340) && getComputedStyle(near.el).position !== 'absolute' ? promptEl : null;
+          const from = s.ctx;
+          near.show({ label: t('model.edit.tool.' + s.tool), mark: 'tool', first: [from !== null ? out(t('common.cancel'), t('model.near.cancel.tip'), () => back(from, true)) : out(t('model.near.leave'), t('model.near.leave.tip'), () => use(''), ['measure', 'walldims'].includes(s.tool) ? {} : { 'data-model-tool': s.tool })],
+            note, tools: [snapRow()], last: [from === null ? o.done : null] }, stillView); if (!note) lineApart(); return;
+        }
+        const g = o.only ? null : o.groupOf; if (!g || !g.order.first.length) { near.show(null, stillView); return; }
+        const letAll = () => { const bar = /** @type {any} */ (strip.closest('dm-view-bar')); if (!(bar && bar.run('deselect')) && options.setMarked) options.setMarked([]); };
+        near.show({ label: g.label, mark: 'chosen', own: g.mark, first: [out(t('viewbar.deselect'), t('viewbar.deselect'), letAll)], tools: g.order.first.map(g.button).concat(g.after || []), rest: () => g.order.rest.map(g.item) }, stillView);
+      }
       function render() {
         void recallTypes();
         const list = storeys();
@@ -4457,14 +4500,14 @@
         const bareType = typed ? typesOf(s.tool).find((x) => x.ref === typed && x.bare) : null; const bare = !!bareType;
         // The size its shape is drawn with, once for each choice of it, to be changed where another is wanted (P-1414).
         if (!bareType) drawnFor[s.tool] = ''; else if (bareType.drawn && drawnFor[s.tool] !== typed) { drawnFor[s.tool] = typed; Object.assign(s.openings[s.tool], { width: bareType.drawn.width, height: bareType.drawn.height }); }
-        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', onClick: () => use(name) });
+        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', onClick: () => inHand(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); if (options.onTool) options.onTool(s.tool); }) });
         // The tools in the view bar (F585 d, the third round): Bygg and Ändra as menus in named sections, Mät, the tool chosen,
         // Fästning, Klar while a chain or a choice waits, Ångra and Gör om, and the storey; all as symbols with their names in the tips.
         const groupButton = (group, sections) => {
           const names = sections.flatMap(([, list]) => list);
-          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
-          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map(listItem)));
+          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': sections.length > 1 ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
+          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n)))));
           return btn;
         };
         const waiting = s.ctx !== null || s.chain.length || s.picked !== null || s.measure.length || s.outline.length || ((s.tool === 'beam' || s.tool === 'stair' || s.tool === 'grid' || extra.is(s.tool)) && s.base) || (s.tool === 'grid' && s.gridDraw.way === 'axes' && s.gridDraw.axes.length) || s.aim;
@@ -4476,23 +4519,28 @@
         // Redigera form in 3D (P-72): the way out stands where the way in was, as in plan.
         const in3d = !!one && !s.tool && !!one.formOn && !isRoof(String(one.type || ''));
         const leave = () => { if (s.shape) back(s.shape.id, true); };
+        // Where a finger points or the window is narrow, what is chosen or in hand has a row of its own at the view's foot, and Ångra never folds (F878 a).
+        const apart = mounted && near.on(); const inHand = !!s.tool && !sh;
+        const groupOf = many ? { order: toolOrder.forMany(many.types), label: t('model.edit.own.many', { n: many.ids.length }), mark: 'many', button: (n) => manyButton(n, many), item: (n) => manyItem(n, many) }
+          : one ? { order: orderOf(one), label: t('model.edit.own', { name: String(one.type || '') }), mark: String(one.type || ''), button: (n) => ownButton(n, one), item: (n) => ownItem(n, one), after: [
+            ...(one && !s.tool && options.planOf && !(options.byItself && options.byItself()) ? wallGap.fields({ one, plan: wallMover.standing(options.planOf(one.storey || (storey() ? keyOf(storey()) : ''))), ops: [], view: options.handle(), num: measureText.metres, redraw: drawSketch,
+              world: (q) => fromStorey(frameFor(one.storey), q, 0.01), move: (args) => { const ok = wallMover.move(args.ids, [args.dx, args.dy]); render(); return ok; } }) : []), one && !s.tool && ((isHost(one.type) && one.axis) || runLine.isFlow(one.type)) ? wallMover.button() : null, /^IfcAnnotation$/i.test(String(one.type || '')) ? dimensionName(one) : null] } : null;
         const ownGroup = sh ? toolOrder.inside({ name: 'shape', icon: ICONS.shape, tip: t('model.edit.shape.leave.tip'), done: t('model.edit.shape.done.tip'), leave, doneAttrs: { 'data-model-shape-done': '' }, buttons: [
           basic.button({ label: t('model.edit.shape.remove'), icon: 'minus', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.shape.remove.tip'), disabled: sh.sel >= 0 && sh.ring.length > 3 ? null : '', 'data-model-shape-remove': '', onClick: removeCorner }),
           snapRow()] })
           : in3d ? toolOrder.inside({ name: 'shape', icon: ICONS.shape, tip: t('model.shape.leave.tip'), done: t('model.shape.leave.tip'), leave: () => (options.actions || {}).form(), buttons: [snapRow()] })
-          : many ? toolOrder.group({ order: toolOrder.forMany(many.types), label: t('model.edit.own.many', { n: many.ids.length }), mark: 'many', button: (n) => manyButton(n, many), item: (n) => manyItem(n, many) })
-          : one ? toolOrder.group({ order: orderOf(one), label: t('model.edit.own', { name: String(one.type || '') }), mark: String(one.type || ''), button: (n) => ownButton(n, one), item: (n) => ownItem(n, one), after: [
-            ...(one && !s.tool && options.planOf && !(options.byItself && options.byItself()) ? wallGap.fields({ one, plan: wallMover.standing(options.planOf(one.storey || (storey() ? keyOf(storey()) : ''))), ops: [], view: options.handle(), num: measureText.metres, redraw: drawSketch,
-              world: (q) => fromStorey(frameFor(one.storey), q, 0.01), move: (args) => { const ok = wallMover.move(args.ids, [args.dx, args.dy]); render(); return ok; } }) : []), one && !s.tool && ((isHost(one.type) && one.axis) || runLine.isFlow(one.type)) ? wallMover.button() : null, /^IfcAnnotation$/i.test(String(one.type || '')) ? dimensionName(one) : null] }) : null;
+          : groupOf && !apart ? toolOrder.group(groupOf) : null;
         const only = options.only ? options.only() : null;
-        replace(strip, only ? null : ownGroup, sh || in3d ? null :
+        const done = waiting ? basic.button({ label: t('model.edit.finish'), icon: 'check', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', 'data-bar-overflow': '', onClick: () => { if (s.ctx !== null) back(s.ctx, true); else if (onPath() && onPath().proposed()) { beamLine(); drawSketch(); render(); } else if (outlineHeld()) closeOutline(); else finish(); } }) : null;
+        if (apart) showNear({ only, sh, in3d, inHand, ownGroup, groupOf, done }); else { lineApart(); near.show(null, stillView); }
+        replace(strip, only || apart ? null : ownGroup, !apart && (sh || in3d) ? null :
           h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.tools') },
             ...(only ? only.map(toolButton) : MENUS.flatMap(([group, sections]) => (sections.length > 1 ? [groupButton(group, sections)] : sections[0][1].map(toolButton)))),
-            s.tool && !['measure', 'walldims'].includes(s.tool) && s.ctx === null ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], 'icon-only': true, size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, 'data-bar-overflow': '', onClick: () => use(s.tool) }) : null,
-            snapRow(),
-            waiting ? basic.button({ label: t('model.edit.finish'), icon: 'check', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', 'data-bar-overflow': '', onClick: () => { if (s.ctx !== null) back(s.ctx, true); else if (onPath() && onPath().proposed()) { beamLine(); drawSketch(); render(); } else if (outlineHeld()) closeOutline(); else finish(); } }) : null),
-          sh ? null : h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.history') },
-            basic.button({ label: t('model.edit.undo'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', 'data-bar-overflow': '', onClick: () => { if (!dropLastPoint()) undo(); } }),
+            apart ? null : s.tool && !['measure', 'walldims'].includes(s.tool) && s.ctx === null ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], 'icon-only': true, size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, 'data-bar-overflow': '', onClick: () => use(s.tool) }) : null,
+            apart && (inHand || sh || in3d) ? null : snapRow(),
+            apart ? null : done),
+          sh && !apart ? null : h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.history') },
+            basic.button({ label: t('model.edit.undo'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', 'data-bar-overflow': apart ? null : '', onClick: () => { if (s.tool === 'shape') shapeBack(); else if (!dropLastPoint()) undo(); } }),
             basic.button({ label: t('model.edit.redo'), icon: 'redo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.redo.tip'), disabled: redone.length || (options.past && options.past('redo', true)) ? null : '', 'data-model-tools-redo': '', 'data-bar-overflow': '', onClick: redo }),
             storeyMenu(), statusMenu()));
         // The bar measures at once: another choice may be as wide as the one before, and its Fler alternativ holds these tools now.
@@ -4644,7 +4692,7 @@
         if (!pane) return;
         mounted = true;
         // Just above the view's bar while it lies in the pane; at the pane's foot when the bar went to the shell's tool row.
-        pane.insertBefore(promptEl, pane.querySelector(':scope > dm-view-bar'));
+        for (const x of [promptEl, near.el]) pane.insertBefore(x, pane.querySelector(':scope > dm-view-bar'));
         render();
       }
       /**
@@ -4670,7 +4718,7 @@
       function destroy(stay = false) {
         const off = (/** @type {any} */ e) => { if (e.type === 'keydown' && !['Enter', ' ', 'ArrowDown'].includes(e.key)) return; e.stopImmediatePropagation(); e.preventDefault(); };
         if (stay) for (const type of ['click', 'keydown']) strip.addEventListener(type, off, true);
-        const view = options.handle(); if (view && view.setTool) view.setTool(null); gapsInView.destroy(); unModel(); document.removeEventListener('keydown', anyField); mark.remove(); if (markSize) markSize.disconnect(); if (mounted) { promptEl.remove(); if (!stay) strip.remove(); }
+        const view = options.handle(); if (view && view.setTool) view.setTool(null); gapsInView.destroy(); unModel(); document.removeEventListener('keydown', anyField); mark.remove(); if (markSize) markSize.disconnect(); near.destroy(); if (mounted) { promptEl.remove(); if (!stay) strip.remove(); }
       }
       /** Where a storey named as the steps name it, also building/storey when its name is the only one (G277), lies (none, or none so named: the first), and whether a step is half made. */
       const frameFor = (name) => { const list = storeys(); const one = (options.sitesRead ? options.sitesRead() : []).find((x) => x.guid === name) || facilities().find((x) => x.guid === name) || list.find((x) => keyOf(x) === name) || list.find((x) => x.name === name || (x.building && `${x.building}/${x.name}` === name)); return frameOf(one || list[0] || facilities()[0] || null); };
@@ -4739,7 +4787,7 @@
         begin();
         return () => { had.forEach((m, i) => Object.assign(m, before[i])); s.made = had; begin(); };
       }
-      return { take, awaitsPlan, newStorey() { if (!s.storeyOpen) toggleStoreyForm(); }, rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
+      return { take, awaitsPlan, newStorey() { if (!s.storeyOpen) toggleStoreyForm(); }, rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, near: near.el, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
         /** Whether the tools have something for the inspector's top: a tool chosen, or Ny våning's form. */
         active: () => !!s.tool || s.storeyOpen };
     }

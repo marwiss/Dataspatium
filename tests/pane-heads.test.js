@@ -290,6 +290,7 @@
             for (const b of nav.children) b.querySelector('span').textContent = i18n.tIn(code, 'mode.' + b.getAttribute('data-mode'));
             shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} }); const steps = Array.from(bar.classList).filter((c) => /^dm-fit-\d/.test(c)).length; const r = glass.getBoundingClientRect();
             out.push(`${width} ${code}: ${steps} steps, the glass ${seen(glass) ? 'seen' : 'away'}, the assistant ${seen(ai) ? 'seen' : 'away'}`);
+            for (const x of ['language', 'settings']) { const el = bar.querySelector('[data-topbar-' + x + ']'); const q = el.getBoundingClientRect(); assert.ok(seen(el) && q.left >= 0 && q.right <= width, x + ', ' + out.at(-1)); }
             assert.ok(seen(glass) && r.left >= 0 && r.right <= width, out.at(-1)); if (width === 1400 || width === 768) assert.ok(seen(ai), out.at(-1));
           }
         });
@@ -502,6 +503,16 @@
         await check('hantera', () => right.querySelector('[data-pane-section="facts"]'));
         assert.deepEqual(Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((el) => el.getAttribute('data-pane-section')), ['meta', 'facts'], 'Hantera: Metadata and Uppgifter');
         assert.ok(right.querySelector('[data-pane-section="meta"] [data-sensitivity]'), 'the sensitivity under Metadata');
+        assert.ok(!right.querySelector('[data-sensitivity-offer]'), 'no mark is offered without a marked source');
+        // Made of an internal one before the mark was passed on: it is offered, and given when the person says so (P-3190).
+        const kept = D.require('data/datasets'); const src = await kept.create({ name: 'Internt underlag', columns: [{ name: 'ort', type: 'text' }], rows: [['Lund']] }); const one = await kept.createFromQuery(src.id, 'select ort from data', { name: 'Gammalt urval' });
+        try {
+          await kept.updateMeta(src.id, { sensitivity: 'internal' }); const has = () => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === src.id && d.sensitivity === 'internal');
+          for (let i = 0; i < 100 && !has(); i++) await wait(30); shell.store.set({ selectedId: one.id }); const offer = () => right.querySelector('[data-sensitivity-offer="internal"]');
+          for (let i = 0; i < 100 && !offer(); i++) await wait(30); assert.ok(offer() && offer().textContent.includes('Internt underlag'), 'the mark is offered'); assert.equal((await kept.get(one.id)).sensitivity || '', '', 'and not given');
+          offer().querySelector('dm-button').click(); for (let i = 0; i < 100 && (offer() || !(await kept.get(one.id)).sensitivity); i++) await wait(30);
+          assert.equal((await kept.get(one.id)).sensitivity, 'internal'); assert.ok(!offer(), 'answered');
+        } finally { shell.store.set({ selectedId: meta.id }); await kept.remove(one.id); await kept.remove(src.id); }
         // Exportera: the dataset's facts alone, without a heading; the templates' syntax as sections.
         await shell.activate('exportera');
         await check('exportera data', () => right.querySelector('dm-kv'));
@@ -536,7 +547,7 @@
         await check('bearbeta table');
         table.dispatchEvent(new CustomEvent('dm-column', { detail: { column: { key: 'kommun' } } }));
         await check('bearbeta column', () => right.querySelector('[data-pane-section="comments"]'));
-        assert.deepEqual(Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((el) => el.getAttribute('data-pane-section')), ['rows', 'column', 'quick', 'top', 'comments'], 'the filter and the column\'s sections');
+        assert.deepEqual(Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((el) => el.getAttribute('data-pane-section')), ['column', 'quick', 'top', 'comments', 'rows'], 'the column\'s sections, then the filter (P-3257)');
         // Kontrollera's table: the finding alone.
         await shell.activate('kontrollera');
         await check('kontrollera', () => right.querySelector('[data-kontrollera-finding]') || right.querySelector('[data-pane-hint]'));

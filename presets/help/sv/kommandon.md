@@ -886,7 +886,7 @@ Argument:
 - `operation` (text): åtgärdens id ur list_operations.
 - `params` (text): parametrarna som ett JSON-objekt, till exempel {"column": "a", "name": "b"}.
 
-Svar: `done`, `rows`, `columns`, `changed`.
+Svar: `done`, `rows`, `columns`, `changed`, `note`.
 
 Exempel:
 

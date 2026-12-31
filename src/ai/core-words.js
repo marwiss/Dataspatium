@@ -1614,6 +1614,7 @@
       { re: /^(.+?): (\d+) bars? ([\d.e+-]+) mm, ([\d.e+-]+) m each along the axis$/, key: 'core.note.bar', names: ['element', 'n', 'diameter', 'length'] },
       { re: /^(.+?) had material layers, which the constituents of .+ replace$/, key: 'core.note.layers.replaced', names: ['element'] },
       { re: /^(.+?) has no constituent named ['"](.*?)['"] \(it has /, key: 'core.note.aspect.none', names: ['element', 'name'] },
+      { re: /^the file says (\S+), which IFC 4\.3 was called before it was approved as (\S+); the changed file says that$/, key: 'core.note.schema.named', names: ['was', 'now'] },
       { re: /^GRF003: the model has (?:an? .+? but )?no coordinate reference system/, key: 'core.note.crs', names: [] },
       { re: /^grid ['"](.*?)['"] has (\d+) U axes \((\S+) to (\S+)\) and (\d+) V axes \((\S+) to (\S+)\), in (?:site|building|storey) ['"](.*?)['"]$/, key: 'core.note.grid', names: ['name', 'n', 'a', 'b', 'm', 'c', 'd', 'place'] },
       { re: /^grid ['"](.*?)['"] has (\d+) U axes \((\S+) to (\S+)\) and (\d+) V axes \((\S+) to (\S+)\), in (?:site|building|storey) ['"](.*?)['"]; it applies to (.+) as well$/, key: 'core.note.grid.also', names: ['name', 'n', 'a', 'b', 'm', 'c', 'd', 'place', 'storeys'] },

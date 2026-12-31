@@ -1010,7 +1010,7 @@
       await waitFor(() => { const right = root.querySelector('.dm-right'); return right && !right.querySelector('[data-model-picked]') && right.textContent.includes('Vägg 1.2'); }, 8000, 'the wall chosen alone in the inspector')
         .catch((err) => { throw new Error(`${err.message}: the map ${view.map.getSize()}, still the same view ${mapEl._dmStorey === view}; ${(root.querySelector('.dm-right') || {}).textContent.slice(0, 300)}`); });
       // The strip follows the choice (F604 a): the wall's own tools first in the bar, before Bygg.
-      const ownGroup = await waitFor(() => root.querySelector('dm-view-bar [data-model-tools-own]'), 5000, 'the wall\'s own tools in the bar')
+      const ownGroup = await waitFor(() => root.querySelector('dm-view-bar [data-model-tools-own], .dm-near-row[data-model-tools-own]:not([hidden])'), 5000, 'the wall\'s own tools in the bar')
         .catch((err) => { const bar = root.querySelector('dm-view-bar'); throw new Error(`${err.message}: the wall ${wall} at ${at}, the map ${view.map.getSize()}, still the same view ${mapEl._dmStorey === view}, tools ${Array.from(bar ? bar.querySelectorAll('[data-model-tool], [data-model-tools-group]') : []).map((x) => (x.getAttribute('data-model-tool') || x.getAttribute('data-model-tools-group')) + ':' + x.getAttribute('pressed')).join(' ')}`); });
       assert.ok(/^IfcWall/.test(ownGroup.getAttribute('data-model-tools-own')), 'for its class: ' + ownGroup.getAttribute('data-model-tools-own'));
       assert.deepEqual(Array.from(ownGroup.querySelectorAll('[data-model-own-tool]')).map((b) => b.getAttribute('data-model-own-tool')), ['ends', 'split', 'flip', 'extend', 'move', 'copy', 'delete'], 'Ändpunkter, Dela, Vänd, Förläng, Flytta, Kopiera, Ta bort');
@@ -1024,7 +1024,7 @@
       assert.ok(clear && !clear.disabled, 'Avmarkera answers for the wall chosen in plan');
       (clear.querySelector('button') || clear).click();
       await waitFor(() => !root.querySelector('[data-model-requirements]'), 5000, 'the wall let go');
-      assert.ok(!root.querySelector('dm-view-bar [data-model-tools-own]'), 'Avmarkera: the plain strip again');
+      assert.ok(!root.querySelector('dm-view-bar [data-model-tools-own], .dm-near-row[data-model-tools-own]:not([hidden])'), 'Avmarkera: the plain strip again');
       assert.ok(clear.disabled, 'and Avmarkera rests');
       // The tools work in the plan, always in the view bar (F585 d, no Modellera): two clicks are a wall on Plan 1, in the storey's
       // plane on the grid.

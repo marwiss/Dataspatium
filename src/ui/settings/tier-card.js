@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/settings/tier', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'platform/tier'], (base, basic, overlays, icons, tier) => {
+  D.define('ui/settings/tier', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'platform/tier', 'ui/settings/rows'], (base, basic, overlays, icons, tier, rows) => {
     const { h, t } = base;
     /** @param {number} n @returns {string} the tier's name, e.g. "BIM och GIS" */
     const nameOf = (n) => t('tier.' + tier.keyOf(n));
@@ -28,7 +28,7 @@
     }
 
     /**
-     * The card Nivå.
+     * The setting Nivå.
      * @param {any} ctx @returns {HTMLElement}
      */
     function tierCard(ctx) {
@@ -45,8 +45,7 @@
           h('span', { text: t('tier.number', { n: x.n }) + ' · ' + nameOf(x.n) + (tier.choice() === null && x.n === now ? ' (' + t('tier.default') + ')' : '') }),
           h('span', { class: 'dm-list-sub', text: t('tier.' + x.key + '.desc') })));
       });
-      return h('div', { class: 'dm-card dm-stack', 'data-settings': 'tier', 'data-tier-current': tier.keyOf(now) },
-        h('h3', null, icons.icon('layers', 18), ' ', t('tier.title')),
+      return rows.row({ name: 'tier', title: t('tier.title'), value: nameOf(now), attrs: { 'data-tier-current': tier.keyOf(now) } },
         h('p', { class: 'dm-help', text: t('tier.hint') }),
         h('div', { class: 'dm-list', role: 'radiogroup', 'aria-label': t('tier.title') }, items),
         top < tier.TIERS.length ? h('p', { class: 'dm-help dm-small', 'data-tier-capped': 'deployment', text: t('tier.capped.deployment', { tier: nameOf(top) }) }) : null,

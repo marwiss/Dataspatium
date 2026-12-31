@@ -101,6 +101,15 @@
      * @typedef {{level: number, title: string, names: string[], marks: string[], blocks: Block[]}} Part
      */
     /**
+     * The text of the copy that may be published. A picture that lies on the web is cleaned away, and `skipped` still counts it, so that the
+     * person is told that the page lacks it. @param {Uint8Array} bytes @param {any} cleaner docgen/word-clean @returns {ReturnType<typeof read>}
+     */
+    async function readClean(bytes, cleaner) {
+      const got = await cleaner.clean(bytes); const doc = await read(got.bytes || bytes);
+      if (got.removed.linked) doc.skipped = Math.max(doc.skipped, (await read(bytes)).skipped);
+      return doc;
+    }
+    /**
      * A Word file's text. @param {Uint8Array} bytes
      * @returns {Promise<{parts: Part[], notes: Map<string, Block[]>, pictures: Map<string, {bytes: Uint8Array, type: string, ending: string, used: number, bare: number}>, skipped: number}>}
      */
@@ -423,6 +432,6 @@
       return { level: 2, title, names: [s.avsnitt], marks: [], blocks: [/** @type {Block} */ ({ kind: 'heading', level: 2, nodes: [{ t: 'text', text: title }] })].concat(lines.map((x) => ({ kind: 'p', nodes: [{ t: 'text', text: x }] }))) };
     }
 
-    return { read, plain, blocksHtml, notesIn, textsOf, change, wordsOf, address };
+    return { read, readClean, plain, blocksHtml, notesIn, textsOf, change, wordsOf, address };
   });
 })();

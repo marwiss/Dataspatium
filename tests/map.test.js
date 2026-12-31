@@ -738,7 +738,7 @@
       await waitFor(() => right.querySelector('[data-pane-section="selected"] dm-kv'), 3000, 'the place in the inspector');
       assert.ok(right.textContent.includes(LABEL) && !right.querySelector('dm-kv b'), 'its values as text');
       bar.actions.deselect();
-      // Let go, Fråga AI (P-537), the layer's facts, Mät (P-418) and the ground (P-438) are what the inspector has.
+      // Let go, the layer's facts, Mät (P-418), the ground (P-438) and Fråga AI (P-537) are what the inspector has.
       await waitFor(() => !view.state.selected && !right.querySelector('[data-pane-section="selected"]') && right.querySelector('[data-pane-section="layer"] dm-kv') && right.querySelector('[data-map-ai-toggle]') && right.querySelector('[data-pane-section="measure"] [data-measure-mode="line"]') && right.querySelector('[data-pane-section="ground"] [data-ground-none]'), 3000, 'let go');
       // An arrow pressed before the map has drawn a frame, when it has no pixels to reckon from, moves it too (P-726).
       const pixels = hd.map.getCoordinateFromPixel; const c0 = hd.map.getView().getCenter()[0];

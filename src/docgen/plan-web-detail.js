@@ -86,7 +86,7 @@
             }
           }
         }
-        const doc = await word.read(await D.require('docgen/word-clean').readable(bytes)); const there = new Set(doc.parts.flatMap((p) => p.names));
+        const doc = await word.readClean(bytes, D.require('docgen/word-clean')); const there = new Set(doc.parts.flatMap((p) => p.names));
         model.docs = [{ name: file.name, role: 'textdokument', doc }]; model.files = [{ role: 'textdokument', name: file.name, bytes: file.bytes }]; model.link = link;
         model.sections = sections.filter((s) => there.has(s.avsnitt)); model.missing = sections.filter((s) => !there.has(s.avsnitt)).map((s) => s.rubrik || s.avsnitt);
         return { linked: link, motives: model.sections.filter((s) => s.motive && s.objekt.length).length, other };

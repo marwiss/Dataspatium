@@ -5,12 +5,13 @@
  * made of an older version of the model (data/ifc-validation), a box for the checks that run on their own, and *Kör de valda*, which
  * runs them one after another. The check chosen shows its card in the inspector; a card that needs the width, such as the control
  * plan's table, takes the work area with a way back to the list. The IDS files tried, or in the workspace, have a row each (P-1255).
+ * The groups start folded but for those with findings, and a field finds a check by the words a person uses (P-3195).
  * The mode (ui/modes/kontrollera) gives the entries; which cards a model has, and how they are made, is its to say.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/model-checks', ['ui/base', 'ui/tree', 'data/ifc-validation', 'docgen/model-quality', 'ui/kinds/check-memory', 'data/ruleset-choice'], (base, tree, validation, quality, _memory, choice) => {
+  D.define('ui/modes/model-checks', ['ui/base', 'ui/tree', 'ui/find-words', 'ui/find-field', 'data/ifc-validation', 'docgen/model-quality', 'ui/kinds/check-memory', 'data/ruleset-choice'], (base, tree, words, findField, validation, quality, _memory, choice) => {
     const { h, t, i18n, replace } = base;
     const KIND = { ok: 'ok', info: null, warn: 'warn', unknown: 'warn', untried: 'warn', partly: null, empty: null, none: null, measured: null, exempt: 'accent' };
     /** The states from the one a row tells of first. */
@@ -84,28 +85,55 @@
         return { state, at: got.map((x) => x.at).sort().pop() || '', old: got.some((x) => x.old), rules: got[0].rules, other: got.some((x) => x.rules && choice.changed(x.rules).length), text: got.map((x) => (got.length > 1 ? t('modelquality.check.' + x.name) + ': ' : '') + x.text.replace(/\.$/, '')).join(' · ') };
       }
       const tried = (x) => t('checks.tried', { date: i18n.formatDateTime(x.at) }) + (x.old ? ' · ' + t('checks.old') : '') + (x.other ? ' · ' + t('checks.rules.old') : '');
+      /** Whether a check has something to tell of: a finding, or that it could not run. @param {string} id */
+      const finds = (id) => s.failed.has(id) || (stateOf(id) || { state: '' }).state === 'warn';
+      /** The checks that answer what is written, null while nothing is. @type {Map<string, {score: number, by: string[]}>|null} */
+      let found = null;
+      function seek(/** @type {string} */ query) {
+        const list = entries(); const got = findField.hits(query, list.map((e) => ({ name: e.title, words: words.of('cmd', 'check.' + e.id.split(':')[0]).concat(words.of('check', e.id)), more: t('checks.group.' + e.group) })));
+        found = query ? new Map(list.map((e, i) => [e.id, got[i]]).filter((x) => x[1].score)) : null;
+      }
+      /**
+       * Which groups stand open: those the person has opened, and those with findings that the person has not folded. What the person did is
+       * remembered (`g:<group>` folded, as before, and `open:g:<group>` opened); a group opened by a finding or for a check asked for stands so as long as the list does.
+       */
+      const kept = tree.memory('kontrollera.checks', (id) => !id.startsWith('open:')); const shown = /** @type {Set<string>} */ (new Set()); let asks = false;
+      const folds = {
+        views: kept.views,
+        isOpen: (/** @type {string} */ id) => shown.has(id) || (kept.isOpen(id) && kept.isOpen('open:' + id)),
+        setOpen: (/** @type {string} */ id, /** @type {boolean} */ open) => {
+          if (asks) { if (open) shown.add(id); return; }
+          if (found) return; // every group with a hit stands open while something is written
+          shown.delete(id); kept.setOpen(id, open); kept.setOpen('open:' + id, open);
+        },
+      };
+      /** A group with a finding opens when the finding comes, unless the person has folded it. */
+      const openFound = () => { for (const e of entries()) { const g = 'g:' + e.group; if (kept.isOpen(g) && finds(e.id)) shown.add(g); } };
       function nodes() {
         const list = entries();
         return GROUPS.map((g) => ({
-          id: 'g:' + g, label: t('checks.group.' + g), icon: false, checkable: list.some((e) => e.group === g && e.run) ? undefined : false,
+          id: 'g:' + g, label: t('checks.group.' + g), icon: false, checkable: list.some((e) => e.group === g && e.run && (!found || found.has(e.id))) ? undefined : false, rowAttrs: { 'data-check-group': g },
           children: list.filter((e) => e.group === g).map((e) => {
-            const x = stateOf(e.id); const fault = s.failed.get(e.id);
+            const x = stateOf(e.id); const fault = s.failed.get(e.id); const why = found && found.has(e.id) ? words.why(/** @type {any} */ (found.get(e.id)).by) : '';
             return {
               id: e.id, icon: false, label: e.title, checkable: e.run ? undefined : false,
-              sub: fault ? fault : x ? [x.text, tried(x)].join(' · ') : e.run || e.untried ? t('modelquality.state.none') : undefined,
+              sub: [why, fault ? fault : x ? [x.text, tried(x)].join(' · ') : e.run || e.untried ? t('modelquality.state.none') : ''].filter(Boolean).join(' · ') || undefined,
               badges: fault ? [{ kind: 'error', text: t('checks.failed') }] : x ? [{ kind: KIND[x.state], text: t('modelquality.state.' + x.state) }] : [],
               rowAttrs: { 'data-check-row': e.id, 'data-check-state': fault ? 'failed' : x ? x.state : '', 'data-check-old': x && x.old ? '1' : null }, mainAttrs: { 'data-check-open': e.id }, data: e,
             };
           }),
         })).filter((g) => g.children.length);
       }
-      const view = tree.create({ label: t('checks.list'), nodes: nodes(), memory: 'kontrollera.checks', guides: true, wrap: true, checkable: true, checked: Array.from(keep.checked), activeId: keep.open || null,
+      const view = tree.create({ label: t('checks.list'), nodes: nodes(), expansion: folds, match: (n) => !!found && found.has(n.id), guides: true, wrap: true, checkable: true, checked: Array.from(keep.checked), activeId: keep.open || null,
         onCheckedChange: (ids) => { keep.checked = new Set(ids); drawBar(); },
         onActivate: (node) => { if (!node.data) return false; open(node.id, true); return true; } });
-      function refresh() { if (gone) return; view.update({ nodes: nodes() }); drawLine(); drawAsk(); }
+      const find = findField.create({ label: t('checks.find'),
+        onFind: (query) => { seek(query); view.update({ nodes: nodes(), filter: query }); return found ? found.size : 0; },
+        onEnter: () => { const only = found && found.size === 1 ? Array.from(found.keys())[0] : ''; if (only) open(only, true); } });
+      function refresh() { if (gone) return; openFound(); if (found) { seek(find.query()); find.tell(/** @type {any} */ (found).size); } view.update({ nodes: nodes() }); drawLine(); drawAsk(); }
       /** The results kept, read anew. */
       async function load() {
-        const [all, sum] = await Promise.all([validation.results(ds.id), s.sum || validation.fileSum(ds.id)]);
+        const [all, sum] = await Promise.all([validation.results(ds.id), s.sum || validation.fileSum(ds.id), kept.ready]);
         s.all = all; s.sum = sum; read = true; refresh(); if (asked && !gone) { const id = asked; asked = ''; if (keep.open === id && !el.hidden) show(id); }
       }
       /** The questions, each with what its check said last; pressed, one is answered: the check is run where it has no answer of this version. */
@@ -230,21 +258,22 @@
       }
       /** The row of a check asked for from elsewhere comes into view, its group open; again once the results are read, as they make rows higher. */
       let asked = '';
+      function bring(id) { every.reveal(); if (found && !found.has(id)) find.clear(); asks = true; try { view.reveal(id); } finally { asks = false; } }
       function show(id) {
-        every.reveal(); view.reveal(id); const row = el.querySelector(`[data-check-row="${CSS.escape(id)}"]`); if (row) row.scrollIntoView({ block: 'center' });
+        bring(id); const row = el.querySelector(`[data-check-row="${CSS.escape(id)}"]`); if (row) row.scrollIntoView({ block: 'center' });
       }
       function reveal(id) { asked = read ? '' : id; show(id); }
       /** A card without an answer shows the one another card has kept meanwhile (native IFC tried from Brister). @param {string} id */
       function look(id) { const c = cards.get(id); const check = c && c.el && c.el.check; if (check && check.look) check.look(); }
       /** From a wide card back to the list, at its row. */
       function close() { const was = keep.open; keep.open = ''; replace(wide); wide.hidden = true; el.hidden = false; view.update({ activeId: null }); o.right(null, '');
-        every.reveal(); const row = /** @type {any} */ (el.querySelector(`[data-check-open="${CSS.escape(was)}"]`)); if (row) row.focus();
+        bring(was); const row = /** @type {any} */ (el.querySelector(`[data-check-open="${CSS.escape(was)}"]`)); if (row) row.focus();
       }
 
       const stop = validation.subscribe((id) => { if (id === ds.id && !gone) load().then(() => { look(keep.open); const c = cards.get(keep.open); if (c && c.draw && keep.open.startsWith('ids:')) c.draw(); }).catch((err) => D.log('checks', err)); });
       drawBar(); drawAsk();
       /** Every check, folded under the questions (P-3165): opened by its heading, which is remembered, and when a row in it is asked for or left. */
-      const every = /** @type {any} */ (h('dm-collapsible', { heading: t('kontrollera.checks.back'), memory: 'kontrollera.every', fold: 'all', closed: '', 'data-checks-every': '' }, h('div', { class: 'dm-stack-sm' }, bar, view.el)));
+      const every = /** @type {any} */ (h('dm-collapsible', { heading: t('kontrollera.checks.back'), memory: 'kontrollera.every', fold: 'all', closed: '', 'data-checks-every': '' }, h('div', { class: 'dm-stack-sm' }, bar, find.el, view.el)));
       el.append(ask, every); if (o.notice) el.append(o.notice);
       load().catch((err) => D.log('checks', err));
       return { el: [o.head, el, wide], open, reveal, close, load, runChosen, refresh, has: (id) => entries().some((e) => e.id === id), card: (id) => cards.get(id) || null, destroy: () => { gone = true; stop(); for (const c of cards.values()) if (c && c.el && c.el.release) c.el.release(); if (view.destroy) view.destroy(); } };

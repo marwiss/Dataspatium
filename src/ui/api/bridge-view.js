@@ -19,6 +19,7 @@
       mysql: ['preferred', 'required', 'verify_identity', 'verify_ca', 'disabled'],
       postgres: ['prefer', 'require', 'verify-full', 'verify-ca', 'disable'],
       oracle: ['disabled', 'verify_identity'],
+      sqlserver: ['auto', 'trust'],
     };
     /** The label of a mode (bridge.tls.<key>). */
     const TLS_LABEL = { preferred: 'prefer', prefer: 'prefer', required: 'require', require: 'require', verify_identity: 'verify', 'verify-full': 'verify', verify_ca: 'verifyca', 'verify-ca': 'verifyca', disabled: 'off', disable: 'off' };
@@ -28,7 +29,7 @@
       access: [['path', 'bridge.field.path', 'C:\\Data\\register.accdb'], ['password', 'bridge.field.password', '']],
       excel: [['path', 'bridge.field.path', 'C:\\Data\\tabell.xlsx']],
       sqlite: [['path', 'bridge.field.path', '/Users/namn/data.sqlite']],
-      sqlserver: [['server', 'bridge.field.server', 'localhost\\SQLEXPRESS'], ['database', 'bridge.field.database', ''], ['user', 'bridge.field.user', ''], ['password', 'bridge.field.password', '']],
+      sqlserver: [['server', 'bridge.field.server', 'localhost\\SQLEXPRESS'], ['database', 'bridge.field.database', ''], ['user', 'bridge.field.user', ''], ['password', 'bridge.field.password', ''], ['tls', 'bridge.field.tls', '', TLS.sqlserver]],
       dsn: [['dsn', 'bridge.field.dsn', ''], ['user', 'bridge.field.user', ''], ['password', 'bridge.field.password', '']],
       odbc: [['connectionString', 'bridge.field.connection', 'Driver={...};Server=...;Database=...;Uid=...;Pwd=...;']],
       oledb: [['connectionString', 'bridge.field.connection', 'Provider=...;Data Source=...;']],
@@ -43,6 +44,10 @@
     const QUERY = { mongodb: { language: 'json', title: 'bridge.mongo.title', hint: 'bridge.mongo.hint', placeholder: 'bridge.mongo.placeholder' } };
     const SQL_QUERY = { language: 'sql', title: 'bridge.sql.title', hint: 'bridge.sql.hint', placeholder: '' };
     const SECRET = new Set(['password', 'connectionString']);
+    /** Kinds that are a file: they have no account whose rights could be the protection. */
+    const FILE_KINDS = new Set(['access', 'excel', 'sqlite']);
+    /** Whether the bridge is older than a version. @param {any} info @param {number} major @param {number} minor */
+    const older = (info, major, minor) => { const [a, b] = String((info && info.version) || '0.0').split('.').map(Number); return a < major || (a === major && b < minor); };
     /** A new source of a kind, with the first choice of each choice field. */
     const blank = (kind) => { const src = { kind }; for (const [name, , , options] of FIELDS[kind] || []) if (options) src[name] = options[0]; return src; };
 
@@ -151,7 +156,9 @@
           return meta;
         } catch (err) { fail(err); return null; }
       }
-      /** Own SQL against the source: SELECT shows the first rows; other statements are approved first. */
+      /** The person's yes to a statement that may change something. @param {string} sql */
+      const agrees = async (sql) => (await askSql(bridge.sourceLabel(state.source), sql)) === true;
+      /** Own SQL against the source: SELECT shows the first rows; what may change something is approved first. */
       async function runSql(sql) {
         again = () => runSql(sql);
         state.sql = sql; state.sqlResult = null; state.error = ''; state.busy = 'sql'; render();
@@ -160,8 +167,7 @@
         } catch (err) {
           if (!err || err.status !== 428) { fail(err); return; }
           state.busy = ''; render();
-          const ok = await askSql(bridge.sourceLabel(state.source), sql);
-          if (ok !== true) { state.sqlResult = { cancelled: true }; render(); return; }
+          if (!(await agrees(sql))) { state.sqlResult = { cancelled: true }; render(); return; }
           state.busy = 'sql'; render();
           try { state.sqlResult = await bridge.query(state.source, sql, { approved: true }); } catch (err2) { fail(err2); return; }
         }
@@ -176,7 +182,11 @@
         again = () => importSql(name);
         state.busy = 'import'; render();
         try {
-          const meta = await bridge.importTable(state.source, { sql: state.sql, name: (name || t('bridge.fetched.name')).trim() });
+          const what = { sql: state.sql, name: (name || t('bridge.fetched.name')).trim() };
+          const meta = await bridge.importTable(state.source, what).catch(async (err) => {
+            if (!err || err.status !== 428 || !(await agrees(what.sql))) throw err;
+            return bridge.importTable(state.source, { ...what, approved: true });
+          });
           state.busy = ''; render(); announce(meta);
           return meta;
         } catch (err) { fail(err); return null; }
@@ -186,7 +196,7 @@
       function field(obj, name, labelKey, placeholder, options) {
         if (options) {
           const sel = /** @type {any} */ (h('dm-select', { label: t(labelKey), 'data-bridge-field': name }));
-          sel.options = options.map((v) => ({ value: v, label: `${t('bridge.tls.' + TLS_LABEL[v])} (${v})` }));
+          sel.options = options.map((v) => ({ value: v, label: TLS_LABEL[v] ? `${t('bridge.tls.' + TLS_LABEL[v])} (${v})` : t('bridge.tls.' + v) }));
           if (!obj[name]) obj[name] = options[0];
           sel.value = obj[name];
           sel.addEventListener('change', () => { obj[name] = sel.value; });
@@ -266,6 +276,9 @@
           h('div', { class: 'dm-form-grid' }, kindSel, inputs),
           driverNote(src.kind),
           src.kind === 'sqlserver' && state.info && state.info.platform === 'windows' ? h('p', { class: 'dm-help', text: t('bridge.field.user.hint') }) : null,
+          // A bridge from before 2.17 pays no heed to the choice.
+          src.kind === 'sqlserver' ? h('p', { class: older(state.info, 2, 17) ? 'dm-warn' : 'dm-help', 'data-bridge-tls': '', text: t(older(state.info, 2, 17) ? 'bridge.tls.old' : 'bridge.tls.sqlserver') }) : null,
+          FILE_KINDS.has(src.kind) ? null : h('p', { class: 'dm-help', 'data-bridge-account': '', text: t('bridge.account') }),
           src.kind === 'dsn' && !state.sources ? h('div', null, basic.button({ title: t('tip.bridge.sources'), label: t('bridge.load.sources'), icon: 'list', size: 'sm', loading: state.busy === 'sources', onClick: loadSources })) : null,
           h('div', { class: 'dm-row-wrap' },
             basic.button({ title: t('tip.bridge.tables'), label: t('bridge.tables.load'), icon: 'table', variant: state.preview ? 'default' : 'primary', loading: state.busy === 'tables', onClick: loadTables })));

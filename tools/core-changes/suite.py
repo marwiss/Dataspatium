@@ -82,7 +82,7 @@ def end():
     log.close()
 
 
-def rows_of(path):
+def rows_of(path, known=False):
     asked.stdin.write(json.dumps({"path": path}) + "\n")
     asked.stdin.flush()
     return int(asked.stdout.readline())

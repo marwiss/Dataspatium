@@ -52,6 +52,8 @@
           if (write && !srv.allowWrite) return json(403, { error: 'Bryggan är skrivskyddad; starta med -AllowWrite för att tillåta ändringar' });
           if (write && !body.approved) return json(428, { error: 'Skrivning kräver användarens godkännande (approved: true)', sql });
           if (write) return json(200, { affected: srv.rows.length });
+          // A read that could change something outside its transaction is asked about, and then answers with its rows (P-3203).
+          if (/\bopenquery\b/i.test(sql) && !body.approved) return json(428, { error: 'Skrivning kräver användarens godkännande (approved: true)', sql });
           return json(200, { columns: columns.slice(0, 2), rows: srv.rows.map((r) => r.slice(0, 2)), truncated: false });
         }
         default: return json(404, { error: 'Okänd sökväg ' + u.pathname });
@@ -284,9 +286,62 @@
     ]) { const s = of(given); assert.equal(s.connectionString, kept); assert.ok(s.hasSecrets); }
     const plain = 'Server=s;Persist Security Info=False;Trusted_Connection=yes'; assert.deepEqual([of(plain).connectionString, of(plain).hasSecrets], [plain, undefined]);
     assert.equal(bridge.sanitize({ kind: 'mongodb', uri: 'mongodb://h/db?tls=true&tlsCertificateKeyFilePassword=hemligt1&x=1' }).uri, 'mongodb://h/db?tls=true&tlsCertificateKeyFilePassword=***&x=1');
+    for (const uri of ['mongodb://h/?tlsCertificateKeyFilePassword=hemligt%201', 'mongodb://h/?authMechanismProperties=A:b,AWS_SESSION_TOKEN:hemligt%201']) assert.ok(!/hemligt/.test(bridge.scrub('failed with hemligt 1 and hemligt%201', { uri })), uri);
     for (const connectionString of ['Pwd={abcd;hemligt1};', 'Password="abcd;hemligt1"', 'Access Token=hemligt1']) assert.ok(!/hemligt1/.test(bridge.scrub('login abcd;hemligt1 failed', { connectionString })), connectionString);
     return 'ok';
   });
+
+  test('bridge: a source with an account is advised to have one that can only read, and a read that the bridge asks about is imported after a yes', async (assert) => {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    history.replaceState(null, '', location.pathname + location.search);
+    const shell = await D.require('app').start(root);
+    const srv = /** @type {any} */ (fakeBridge());
+    bridge.setTransport(srv.transport);
+    const labels = []; let made = null;
+    try {
+      await bridge.disconnect();
+      shell.activate('inhamta');
+      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-pane-body .dm-list-item')).find((b) => b.textContent.includes(t('bridge.title'))), 5000, 'bridge source in the list');
+      /** @type {HTMLElement} */ (item).click();
+      const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
+      await view.connect('http://127.0.0.1:8731', 'hemlig-token');
+      const advice = () => root.querySelector('.dm-center [data-bridge-account]');
+      view.state.source = { kind: 'access', path: 'C:\\Data\\skydd.accdb' }; view.render();
+      assert.ok(!advice(), 'a file has no account');
+      view.state.source = { kind: 'sqlserver', server: 'localhost', database: 'kommun' }; view.render();
+      assert.equal(advice().textContent, t('bridge.account'));
+      // Encryption to SQL Server: checked unless something else is chosen, in plain words, and an older bridge that cannot is named.
+      const tls = root.querySelector('.dm-center [data-bridge-field="tls"]');
+      assert.deepEqual([view.state.source.tls, tls.options.map((o) => o.value), tls.options[1].label], ['auto', ['auto', 'trust'], t('bridge.tls.trust')], 'the choice');
+      const note = () => { const el = root.querySelector('.dm-center [data-bridge-tls]'); return [el.className, el.textContent]; };
+      assert.deepEqual(note(), ['dm-warn', t('bridge.tls.old')], 'a bridge from before the choice');
+      const was = view.state.info; view.state.info = { ...was, version: '2.17.0' }; view.render(); assert.deepEqual(note(), ['dm-help', t('bridge.tls.sqlserver')]); view.state.info = was; view.render();
+      labels.push(bridge.sourceLabel(view.state.source));
+      const answer = async (key) => {
+        const b = await waitFor(() => Array.from(document.querySelectorAll('dialog[open] dm-button, dialog[open] button')).find((x) => x.textContent.trim() === t(key)), 5000, key);
+        /** @type {HTMLElement} */ (b.querySelector('button') || b).click();
+      };
+      view.state.sql = "SELECT * FROM OPENQUERY(annan, 'SELECT 1')";
+      let going = view.importSql('Nekad'); await answer('common.cancel');
+      assert.equal(await going, null, 'nothing without a yes');
+      assert.equal(view.state.error, t('bridge.err.approval'));
+      going = view.importSql('Godkänd'); await answer('bridge.approve.ok');
+      made = await going;
+      assert.equal(made && made.rowCount, srv.rows.length, 'the rows of an approved read');
+      return 'ok';
+    } finally {
+      bridge.setTransport(null);
+      await bridge.disconnect();
+      for (const label of labels) await bridge.forget(label);
+      shell.activate('hantera');
+      if (made) await datasets.remove(made.id);
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      history.replaceState(null, '', location.pathname + location.search);
+      root.remove();
+    }
+  }, 60000);
 
   test('bridge: a database with neither read-only sessions nor transactions is told of beside the query, and only for that database', async (assert) => {
     const root = document.createElement('div');

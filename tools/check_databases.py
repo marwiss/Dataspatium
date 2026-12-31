@@ -31,6 +31,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -186,7 +187,12 @@ CREATE TABLE serie AS SELECT g AS id, 'rad ' || g AS text FROM generate_series(1
 CREATE VIEW vy AS SELECT id, namn FROM "mätvärden"; CREATE MATERIALIZED VIEW matvy AS SELECT id, geom FROM "mätvärden";
 CREATE SCHEMA plan; CREATE TABLE plan."områden" AS SELECT 1 AS id, ST_Buffer(ST_GeomFromText('POINT(18 59)', 4326), 0.01) AS geom;
 CREATE FUNCTION skriv() RETURNS int LANGUAGE plpgsql VOLATILE AS $$ BEGIN INSERT INTO serie VALUES (999999, 'skrev'); RETURN 1; END $$;
-CREATE ROLE lasare LOGIN PASSWORD :'reader'; GRANT USAGE ON SCHEMA plan TO lasare;
+CREATE FUNCTION skriv_om() RETURNS int LANGUAGE plpgsql VOLATILE AS $$ BEGIN PERFORM set_config('transaction_read_only', 'off', false); INSERT INTO serie VALUES (999998, 'skrev'); RETURN 1; END $$;
+CREATE EXTENSION dblink;
+CREATE FUNCTION skriv_eget(vart text) RETURNS text LANGUAGE sql VOLATILE AS $$ SELECT dblink_exec(vart, 'INSERT INTO serie VALUES (999997, ''eget'')') $$;
+REVOKE EXECUTE ON FUNCTION skriv_eget(text) FROM PUBLIC;
+CREATE ROLE bara_las LOGIN PASSWORD :'only'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO bara_las;
+CREATE ROLE lasare LOGIN PASSWORD :'reader'; GRANT EXECUTE ON FUNCTION skriv_eget(text) TO lasare; GRANT USAGE ON SCHEMA plan TO lasare;
 GRANT ALL ON ALL TABLES IN SCHEMA public, plan TO lasare;
 CREATE SCHEMA graf; CREATE TABLE graf.kommuner (id int PRIMARY KEY, namn text, stort bigint, dag date, andel numeric(10,4), tomt text);
 INSERT INTO graf.kommuner VALUES (1, 'NAME', 9007199254740993, '2024-02-29', 0.0940, NULL), (2, '日本', 7, '1999-12-31', -12.5, NULL);
@@ -208,8 +214,10 @@ INSERT INTO serie SELECT id + 900, concat('rad ', id + 900) FROM serie; INSERT I
 CREATE VIEW vy AS SELECT id, namn FROM `mätvärden`;
 DELIMITER //
 CREATE FUNCTION skriv() RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO serie VALUES (999999, 'skrev'); RETURN 1; END//
+CREATE FUNCTION skriv_om() RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN SET SESSION transaction_read_only = 0; INSERT INTO serie VALUES (999998, 'skrev'); RETURN 1; END//
 DELIMITER ;
 CREATE USER 'lasare'@'%' IDENTIFIED BY '@READER@'; GRANT ALL ON kommun.* TO 'lasare'@'%';
+CREATE USER 'bara_las'@'%' IDENTIFIED BY '@ONLY@'; GRANT SELECT ON kommun.* TO 'bara_las'@'%';
 """.replace("NAME", NAME)
 
 
@@ -255,6 +263,10 @@ public class serieController : ODataController {
 """.replace("NAME", NAME)}
 
 
+# The password of `bara_las` in each database: an account that may only read, and call no function that writes.
+ONLY: dict = {}
+
+
 class Databases:
     """The containers of a run, what they hold and how the bridge and the app reach them."""
 
@@ -290,25 +302,26 @@ class Databases:
             psql = ("exec", "-i", "dm-postgres", "psql", "-U", "postgres", "-d", "kommun", "-q", "-v", "ON_ERROR_STOP=1")
             # During its first start the server listens on its socket only.
             wait("postgres", lambda: docker("exec", "dm-postgres", "pg_isready", "-h", "127.0.0.1", "-d", "kommun", ok=False)[0] == 0)
-            docker(*psql, stdin="\\set reader '%s'\n\\set web '%s'\n%s" % (reader, self.web, POSTGRES))
+            ONLY["postgres"] = secret()
+            docker(*psql, stdin="\\set reader '%s'\n\\set web '%s'\n\\set only '%s'\n%s" % (reader, self.web, ONLY["postgres"], POSTGRES))
             self.sources["postgres"] = {"kind": "postgres", "host": "127.0.0.1", "port": str(IMAGES["postgres"][2]), "database": "kommun", "user": "lasare", "password": reader}
         finally:
             self.ready.set()
 
-    def _mysql(self, name, client, var, xy):
-        root, reader = secret(), secret(";}")
+    def _mysql(self, name, client, var, xy, more=""):
+        root, reader, ONLY[name] = secret(), secret(";}"), secret()
         start(name, {var: root, "MYSQL_DATABASE": "kommun"})
         run = ("exec", "-i", "-e", "MYSQL_PWD", "dm-" + name, client, "-uroot", "--default-character-set=utf8mb4")
         env = {"MYSQL_PWD": root}
         wait(name, lambda: docker(*run, "-h127.0.0.1", "--protocol=tcp", "-e", "SELECT 1", env=env, ok=False)[0] == 0)
-        docker(*run, "kommun", env=env, stdin=MYSQL.replace("@XY@", xy).replace("@READER@", reader))
+        docker(*run, "kommun", env=env, stdin=MYSQL.replace("@XY@", xy).replace("@READER@", reader).replace("@ONLY@", ONLY[name]) + more)
         self.sources[name] = {"kind": name, "host": "127.0.0.1", "port": str(IMAGES[name][2]), "database": "kommun", "user": "lasare", "password": reader}
 
     def up_mysql(self):
         self._mysql("mysql", "mysql", "MYSQL_ROOT_PASSWORD", "59.33 18.07")  # MySQL reads EPSG:4326 as latitude, longitude
 
     def up_mariadb(self):
-        self._mysql("mariadb", "mariadb", "MARIADB_ROOT_PASSWORD", "18.07 59.33")
+        self._mysql("mariadb", "mariadb", "MARIADB_ROOT_PASSWORD", "18.07 59.33", "CREATE SEQUENCE nummer;\n")
 
     def up_mongodb(self):
         import datetime
@@ -570,6 +583,49 @@ def check_sql(bridge, writer, kind, source):
         assert "read" in out["error"].lower(), out["error"][:300]
         equal(count(), n, "rows after what was refused")
 
+    # What a read may call that its own read-only transaction does not cover, one kind at a time (P-3203).
+    where = "host=dm-postgres port=5432 dbname=kommun user=%s password=''%s''"
+
+    def session():
+        n = count()
+        for b in (bridge, writer):
+            status, out = b.call("/query", {"source": source, "sql": "SELECT skriv_om() AS n"})
+            equal([status, count()], [500, n], "a function that asks for a session that may write (%s)" % str(out)[:300])
+
+    def outside():
+        n = count()
+        ask_for = {"source": source, "sql": "SELECT dblink_exec('%s', 'INSERT INTO serie VALUES (999996, ''x'')')" % (where % (source["user"], source["password"]))}
+        named = dict(ask_for, sql=ask_for["sql"].replace("dblink_exec", '"dblink_exec"'))
+        got = [bridge.call("/query", dict(q, approved=True))[0] for q in (ask_for, named)] + [writer.call("/query", q)[0] for q in (ask_for, named)]
+        equal([got, count()], [[403, 403, 428, 428], n], "a query with a connection of its own")
+        # Approved, it reads as before, rows and all.
+        rows = {"source": source, "approved": True, "sql": "SELECT * FROM dblink('%s', 'SELECT id FROM serie WHERE id = 7') AS t(id int)" % (where % (source["user"], source["password"]))}
+        equal(writer.ok("/query", rows)["rows"], [[7]], "an approved read from another database")
+
+    def account():
+        # The limit of what a bridge can see: a function of the database's own that opens a connection. An account that may only read holds.
+        n = count()
+        only = dict(source, user="bara_las", password=ONLY[kind])
+        equal(int(bridge.ok("/query", {"source": only, "sql": "SELECT count(*) AS n FROM serie"})["rows"][0][0]), n, "the account reads")
+        tries = ["SELECT skriv() AS n", "SELECT skriv_om() AS n"]
+        if pg:
+            own = "SELECT skriv_eget('%s') AS n"
+            tries += [own % (where % (source["user"], source["password"]))]
+        for b in (bridge, writer):
+            for sql in tries:
+                equal([b.call("/query", {"source": only, "sql": sql})[0], count()], [500, n], "an account that may only read")
+        equal(writer.call("/query", {"source": only, "sql": "UPDATE serie SET text = 'x' WHERE id = 3", "approved": True})[0], 500, "a write that is approved")
+        if pg:
+            bridge.ok("/query", {"source": source, "sql": tries[-1]})
+            equal(count(), n + 1, "what an account that may write lets such a function do")
+            writer.ok("/query", {"source": source, "sql": "DELETE FROM serie WHERE id = 999997", "approved": True})
+
+    def sequence():
+        at = lambda: bridge.ok("/query", {"source": source, "sql": "SELECT next_not_cached_value AS n FROM nummer"})["rows"]  # noqa: E731
+        before = at()
+        got = [bridge.call("/query", {"source": source, "sql": "SELECT NEXTVAL(nummer) AS n"})[0] for _ in range(2)]
+        equal([got, at()], [[403, 403], before], "a sequence, whose steps are never taken back")
+
     def write():
         body = {"source": source, "sql": "UPDATE serie SET text = 'ändrad' WHERE id = 1"}
         equal(writer.call("/query", body)[0], 428, "without approval")
@@ -614,6 +670,12 @@ def check_sql(bridge, writer, kind, source):
     check(name + "a percent sign in own SQL", percent)
     check(name + "wrong password, table and token", wrong)
     check(name + "write protection", readonly)
+    check(name + "a function that turns the read-only session off", session)
+    if pg:
+        check(name + "a query with a connection of its own", outside)
+    if kind == "mariadb":
+        check(name + "a sequence", sequence)
+    check(name + "an account that may only read", account)
     check(name + "an approved write", write)
     check(name + "encryption", encryption)
     if not ps:
@@ -805,7 +867,7 @@ SQLSERVER = ["CREATE DATABASE kommun", """CREATE TABLE [mätvärden] (id int PRI
   geography::STGeomFromText('POINT(18.07 59.33)', 4326), '/1/2/', '7d444840-9dc0-11d1-b245-5ffdce74fad2', 0x0102), (2, N'日本 – "€"', -1, 7, -12.5, '1700-01-01', '1999-12-31T23:59:59', '23:59:59', 0, NULL, NULL, NULL, NULL, NULL, NULL)""" % (NAME, BIG),
              "CREATE TABLE [konstigt.namn; ]]x] (a int)", "INSERT INTO [konstigt.namn; ]]x] VALUES (5)", "CREATE SCHEMA [plan]", "CREATE TABLE [plan].[områden] (id int)", "INSERT INTO [plan].[områden] VALUES (1)",
              "CREATE TABLE serie (id int PRIMARY KEY, text varchar(20))", "INSERT INTO serie SELECT TOP 2500 row_number() OVER (ORDER BY (SELECT NULL)), 'rad' FROM sys.all_columns a CROSS JOIN sys.all_columns b",
-             "CREATE VIEW vy AS SELECT id, namn FROM [mätvärden]"]
+             "CREATE VIEW vy AS SELECT id, namn FROM [mätvärden]", "CREATE SEQUENCE nummer AS int START WITH 1"]
 
 
 def check_sqlserver(bridge, writer, how, source):
@@ -843,9 +905,147 @@ def check_sqlserver(bridge, writer, how, source):
         equal(writer.ok("/query", dict(body, approved=True)), {"affected": 1}, "with approval")
         equal(bridge.ok("/query", {"source": source, "sql": "SELECT text, 7 % 4 AS rest FROM serie WHERE id = 1"})["rows"], [["ändrad", 3]], "read again")
 
+    # What the transaction that is rolled back does not cover (P-3203).
+    def ended():
+        denied = lambda: bridge.ok("/query", {"source": source, "sql": "SELECT count(*) AS n FROM sys.database_permissions WHERE state = 'D'"})["rows"]  # noqa: E731
+        before = denied()
+        tries = ("SELECT 1 AS n COMMIT DENY SELECT ON vy TO public", "SELECT 1 AS n COMMIT", "SELECT 1 AS n ROLLBACK", "SELECT 1 AS n DBCC USEROPTIONS")
+        got = [bridge.call("/query", {"source": source, "sql": sql, "approved": True})[0] for sql in tries] + [writer.call("/query", {"source": source, "sql": tries[0]})[0]]
+        equal([got, denied()], [[403] * 4 + [428], before], "a query that ends its transaction")
+
+    def sequence():
+        at = lambda: bridge.ok("/query", {"source": source, "sql": "SELECT CAST(current_value AS int) AS n FROM sys.sequences WHERE name = 'nummer'"})["rows"]  # noqa: E731
+        before = at()
+        got = [bridge.call("/query", {"source": source, "sql": sql, "approved": True})[0] for sql in ("SELECT NEXT VALUE FOR nummer AS n", "SELECT NEXT /* x */ VALUE FOR nummer AS n")]
+        equal([got, at()], [[403, 403], before], "a sequence, whose steps are never taken back")
+        equal(len(writer.ok("/query", {"source": source, "sql": "SELECT NEXT VALUE FOR nummer AS n", "approved": True})["rows"]), 1, "an approved step gives its number")
+
+    def outside():
+        tries = ("SELECT * FROM OPENQUERY(annan, 'SELECT 1 AS n')", "SELECT * FROM OPENROWSET('MSOLEDBSQL', 'Server=annan;', 'SELECT 1 AS n') AS t", "SELECT * FROM OPENDATASOURCE('MSOLEDBSQL', 'Server=annan;').kommun.dbo.serie")
+        equal([bridge.call("/query", {"source": source, "sql": sql, "approved": True})[0] for sql in tries] + [writer.call("/query", {"source": source, "sql": sql})[0] for sql in tries], [403] * 3 + [428] * 3, "a query with a connection of its own")
+
+    check(label + "a query that ends its transaction", ended)
+    check(label + "a sequence", sequence)
+    check(label + "a query with a connection of its own", outside)
     check(label + "tables, schemas and a limit", read)
     check(label + "values, geometry and columns", values)
     check(label + "write protection and an approved write", writes)
+
+
+class Doorway:
+    """The first steps of SQL Server's protocol (MS-TDS: PRELOGIN and TLS) at an address of the network, with a certificate that nobody has
+    signed, up to the login: LocalDB answers this computer only. `seen` holds how each login came, "plain" or "encrypted"."""
+
+    def __init__(self, folder):
+        cert, key = pathlib.Path(folder, "cert.pem"), pathlib.Path(folder, "key.pem")
+        tool = shutil.which("openssl") or str(pathlib.Path(os.environ.get("ProgramFiles", "C:/Program Files"), "Git/usr/bin/openssl.exe"))
+        subprocess.run([tool, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=prov.example", "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True, timeout=120)
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.maximum_version = ssl.TLSVersion.TLSv1_2
+        self.context.load_cert_chain(cert, key)
+        self.seen, self.sock = [], socket.socket()
+        host = socket.gethostbyname(socket.gethostname())
+        self.sock.bind((host, 0))
+        self.sock.listen(8)
+        self.server = "tcp:%s,%d" % (host, self.sock.getsockname()[1])
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                client = self.sock.accept()[0]
+            except OSError:
+                return
+            threading.Thread(target=self.meet, args=(client,), daemon=True).start()
+
+    @staticmethod
+    def message(stream):
+        """A message of one or more packets: (type, content)."""
+        kind, content = 0, b""
+        while True:
+            head = stream.read(8)
+            if len(head) < 8:
+                raise ConnectionError("closed")
+            kind = head[0]
+            content += stream.read(int.from_bytes(head[2:4], "big") - 8)
+            if head[1] & 1:
+                return kind, content
+
+    @staticmethod
+    def packets(kind, content):
+        parts = [content[i:i + 4000] for i in range(0, len(content), 4000)]
+        return b"".join(bytes([kind, 1 if n == len(parts) - 1 else 0]) + (len(part) + 8).to_bytes(2, "big") + bytes([0, 0, n + 1, 0]) + part for n, part in enumerate(parts))
+
+    def meet(self, client):
+        try:
+            with client, client.makefile("rb") as stream:
+                client.settimeout(30)
+                _, asked = self.message(stream)
+                options, at = {}, 0
+                while asked[at] != 255:
+                    start, size = int.from_bytes(asked[at + 1:at + 3], "big"), int.from_bytes(asked[at + 3:at + 5], "big")
+                    options[asked[at]] = asked[start:start + size]
+                    at += 5
+                wants = options.get(1, b"\x02")[0] in (1, 3)  # ENCRYPT_ON or ENCRYPT_REQ
+                parts = [(0, bytes([15, 0, 8, 0, 0, 0])), (1, b"\x01" if wants else b"\x02"), (2, b"\0"), (3, b""), (4, b"\0")]
+                head, body, start = b"", b"", 5 * len(parts) + 1
+                for token, value in parts:
+                    head += bytes([token]) + (start + len(body)).to_bytes(2, "big") + len(value).to_bytes(2, "big")
+                    body += value
+                client.sendall(self.packets(4, head + b"\xff" + body))
+                if not wants:
+                    if self.message(stream)[0] == 16:
+                        self.seen.append("plain")
+                    return
+                come, go = ssl.MemoryBIO(), ssl.MemoryBIO()
+                tls = self.context.wrap_bio(come, go, server_side=True)
+                while True:
+                    try:
+                        tls.do_handshake()
+                        done = True
+                    except ssl.SSLWantReadError:
+                        done = False
+                    if go.pending:
+                        client.sendall(self.packets(18, go.read()))
+                    if done:
+                        break
+                    come.write(self.message(stream)[1])
+                # From here the packets lie within TLS, and not the other way round.
+                while True:
+                    try:
+                        first = tls.read(1)
+                        break
+                    except ssl.SSLWantReadError:
+                        more = stream.read1(65536)
+                        if not more:
+                            return
+                        come.write(more)
+                if first == b"\x10":
+                    self.seen.append("encrypted")
+        except (OSError, ConnectionError, IndexError):
+            pass  # the bridge went away, as it does from a certificate it cannot check
+
+    def stop(self):
+        self.sock.close()
+
+
+def check_encryption(bridge, how, door, other, trusting):
+    """`other`: a server on another computer as the form or a string of one's own gives it; `trusting`: with the choice to trust its certificate."""
+    label = "%s, sqlserver %s: " % (bridge.name, how)
+
+    def refused():
+        del door.seen[:]
+        status, out = bridge.call("/tables", {"source": other})
+        equal([status, door.seen, bool(re.search("certifikat kunde inte", str(out.get("error"))))], [500, [], True], "a certificate that nobody has signed, on another computer: %s" % str(out)[:600])
+        return out["error"][-250:]
+
+    def trusted():
+        del door.seen[:]
+        status, out = bridge.call("/tables", {"source": trusting})
+        equal([status, sorted(set(door.seen))], [500, ["encrypted"]], "the login comes encrypted when the certificate is trusted by choice: %s" % str(out)[:600])
+
+    check(label + "a certificate that cannot be checked is refused before the login", refused)
+    check(label + "the choice to trust it still encrypts", trusted)
 
 
 def sqlserver():
@@ -881,7 +1081,15 @@ def sqlserver():
             equal(status, 500, "a wrong password")
             assert bad not in json.dumps(out) + powershell[0].printed() and "lasare" in out["error"], out["error"][:300]
 
+        def scrubbed():
+            # The server repeats the user's name: a name that is also a secret of the source's address shows what the bridge cuts out (P-3205).
+            key, pw = secret(), secret()
+            for uri in ("mongodb://a.example/kommun?tls=true&tlsCertificateKeyFilePassword=" + key, "mongodb://lasare:%s@a.example/kommun" % key, "mongodb://a.example/?authMechanismProperties=AWS_SESSION_TOKEN:" + key):
+                status, out = powershell[0].call("/tables", {"source": dict(source, user=key, password=pw, uri=uri)})
+                equal([status, key in json.dumps(out) + powershell[0].printed(), "***" in out["error"]], [500, False, True], uri.split("?")[0])
+
         check("powershell, sqlserver through SqlClient: a wrong password", wrong)
+        check("powershell: the secrets of an address are cut out", scrubbed)
         try:
             import pyodbc  # type: ignore
             drivers = sorted(d for d in pyodbc.drivers() if d.startswith("ODBC Driver"))
@@ -891,6 +1099,14 @@ def sqlserver():
             say("  skipped: no ODBC driver for SQL Server that knows LocalDB, or no pyodbc")
         for reader, writer in bridges if drivers else ():
             check_sqlserver(reader, writer, "through " + drivers[-1], {"kind": "odbc", "connectionString": "Driver={%s};Server=%s;Database=kommun;Trusted_Connection=yes;" % (drivers[-1], server)})
+        with tempfile.TemporaryDirectory() as folder:
+            door = Doorway(folder)
+            at = {"kind": "sqlserver", "server": door.server, "database": "kommun", "user": "lasare", "password": secret()}
+            check_encryption(powershell[0], "through SqlClient", door, at, dict(at, tls="trust"))
+            for reader, _ in bridges if drivers else ():
+                text = "Driver={%s};Server=%s;Database=kommun;Uid=lasare;Pwd=%s;" % (drivers[-1], door.server, secret())
+                check_encryption(reader, "through " + drivers[-1], door, {"kind": "odbc", "connectionString": text}, {"kind": "odbc", "connectionString": text + "TrustServerCertificate=yes;"})
+            door.stop()
     finally:
         for pair in bridges:
             for b in pair:

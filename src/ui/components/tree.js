@@ -240,6 +240,8 @@
           .then((kids) => { loaded.set(node.id, Array.isArray(kids) ? kids : []); }, (err) => { D.log('tree', err); loaded.set(node.id, []); })
           .finally(() => { loading.delete(node.id); if (alive) redraw(); });
       }
+      /** Whether the filter hides a node: a folder's box is then about the rows seen, never about those that are not. */
+      const sifted = (n) => !!needle && kept.get(n.id) === false;
       /** Whether all, some or none of what a node holds is checked. @returns {'all'|'some'|'none'} */
       function checkStateOf(node) {
         if (o.checkState) return o.checkState(node);
@@ -250,7 +252,7 @@
         else {
           let any = false; let all = true; let some = false;
           for (const k of kids) {
-            if (k.checkable === false) continue;
+            if (k.checkable === false || sifted(k)) continue;
             any = true;
             const ks = checkStateOf(k);
             if (ks !== 'all') all = false;
@@ -265,7 +267,7 @@
       function leavesOf(node, out) {
         const kids = isDetailed(node) ? null : childrenOf(node);
         if (!kids || !kids.length) { if (node.checkable !== false) out.push(node.id); return out; }
-        for (const k of kids) leavesOf(k, out);
+        for (const k of kids) if (!sifted(k)) leavesOf(k, out);
         return out;
       }
       const checkableRow = (r) => !!r && !r.placeholder && o.checkable_ && r.node.checkable !== false;

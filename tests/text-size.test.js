@@ -39,16 +39,12 @@
     return 'ok';
   });
 
-  test('text size: it is chosen beside the theme, or in Fler alternativ when the bar is short', async (assert) => {
+  test('text size: it is chosen in the settings, under Utseende, and in the command palette (B-464)', async (assert) => {
     await withApp(async (shell) => {
-      const inBar = seen(shell.textBtn);
-      const owner = inBar ? shell.textBtn : shell.moreBtn;
-      owner.querySelector('button').click();
-      const items = () => Array.from(document.querySelectorAll('.dm-menu [data-menu-item^="text-"]'));
-      assert.deepEqual(items().map((x) => x.querySelector('.dm-menu-label').textContent), ['normal', 'large', 'largest'].map((s) => t('shell.textsize.' + s)));
-      assert.equal(items().filter((x) => x.getAttribute('aria-checked') === 'true').length, 1, 'the one in use is ticked');
-      /** @type {HTMLElement} */ (items()[2]).click();
-      assert.equal(theme.textSize(), 'largest');
+      shell.openSettings(); const pick = () => /** @type {any} */ (document.querySelector('dialog[open] [data-settings-text]')); const t0 = Date.now(); while (!pick() && Date.now() - t0 < 5000) await wait(30);
+      try {
+        pick().value = 'largest'; pick().dispatchEvent(new Event('change')); assert.equal(theme.textSize(), 'largest');
+      } finally { await shell.closeSettings(); }
       const commands = shell.builtinCommands().filter((/** @type {any} */ c) => c.id.startsWith('text:'));
       assert.equal(commands.length, 3, 'and in the command palette');
     });

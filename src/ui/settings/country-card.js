@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/settings/country', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'data/country'], (base, basic, overlays, icons, country) => {
+  D.define('ui/settings/country', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'data/country', 'ui/settings/rows'], (base, basic, overlays, icons, country, rows) => {
     const { h, t, i18n } = base;
 
     /** Tell the outcome of a choice in the log and a toast. @param {any} ctx @param {string} text @param {() => void} [after] */
@@ -80,8 +80,7 @@
         language = basic.select(t('country.language'), langs.map((l) => ({ value: l, label: t('country.language.' + l) })), country.termLanguage() || langs[0],
           (v) => chooseLanguage(ctx, v, rerender), { 'data-country-language': '', title: t('country.language.hint') });
       }
-      return h('div', { class: 'dm-card dm-stack', 'data-settings': 'country', 'data-country-current': now },
-        h('h3', null, icons.icon('globe', 18), ' ', t('country.title')),
+      return rows.row({ name: 'country', title: t('country.title'), value: country.nameOf(t), attrs: { 'data-country-current': now } },
         h('p', { class: 'dm-help', text: t('country.hint') }),
         h('div', { class: 'dm-list', role: 'radiogroup', 'aria-label': t('country.title') }, items),
         country.states().length ? basic.select(t('country.state'), [{ value: '', label: t('country.state.nochoice') }].concat(country.states().map((s) => ({ value: s.code, label: s.law.length ? s.name : t('country.state.without', { state: s.name }) }))), country.state() ? country.state().code : '',

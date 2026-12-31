@@ -527,6 +527,16 @@
       const plainStyle = (ft) => (chosen.has(ft.get('dmId')) || chosenPart(ft) ? styles.chosen
         : within && !within.ids.has(ft.get('dmId')) ? outsideStyle(ft)
         : paint.has(ft.get('dmId')) ? paintStyle(paint.get(ft.get('dmId')), ft.get('dmKind')) : styles[ft.get('dmKind')] || styles.outline);
+      /** What a check found a fault in (setFaults): a thick broken line and a sign over its own drawing, so that it is found without the colour too. */
+      const faults = new ol.source.Vector(); let faultIds = new Set(); const faultStyles = { of: -1, line: /** @type {any} */ (null), sign: /** @type {any} */ (null) };
+      const faultStyle = (/** @type {any} */ ft) => {
+        if (faultStyles.of !== toned) {
+          Object.assign(faultStyles, { of: toned, line: new ol.style.Style({ stroke: stroke(tk.error, 4, [10, 6]), fill: new ol.style.Fill({ color: olMod.rgba(tk.error, 0.35) }) }),
+            sign: new ol.style.Style({ geometry: (/** @type {any} */ f) => { const g = f.getGeometry(); return g.getInteriorPoint ? new ol.geom.Point(g.getInteriorPoint().getCoordinates().slice(0, 2)) : new ol.geom.Point(g.getCoordinateAt(0.5)); },
+              image: new ol.style.Circle({ radius: 10, fill: new ol.style.Fill({ color: tk.error }), stroke: stroke(tk.background, 2) }), text: new ol.style.Text({ text: '!', font: `700 15px ${tk.font}`, fill: new ol.style.Fill({ color: tk.background }), overflow: true }) }) });
+        }
+        return ft.get('dmSign') ? [faultStyles.line, faultStyles.sign] : faultStyles.line;
+      };
       /** Another version's elements drawn in (what it added), in their colour; neither picked nor snapped to. */
       const added = new ol.source.Vector();
       /** A room of the change set: a dot at its point with its number or name beside it. */
@@ -576,6 +586,7 @@
         new ol.layer.Vector({ source: underlay, style: (ft) => under[ft.get('dmUnder')] || under.overview, zIndex: -1 }),
         new ol.layer.Vector({ source: below, style: under.overview, zIndex: -1 }),
         new ol.layer.Vector({ source: added, style: (ft) => paintStyle(ft.get('dmColor'), ft.get('dmKind')), zIndex: 4 }),
+        new ol.layer.Vector({ source: faults, style: faultStyle, zIndex: 5 }),
         new ol.layer.Vector({ source: handles, style: styles.handle, zIndex: 5 }),
         new ol.layer.Vector({ source: helpLines, style: styles.guide, zIndex: 0 }),
         new ol.layer.Vector({ source: routes, style: (ft) => (ft.get('dmChosen') ? styles.route : styles.routeOther), zIndex: 3 }),
@@ -807,19 +818,25 @@
       // answer false, so its interactions never see the press). A press let go where it was leaves the end grabbed, as a click does.
       // A tool that takes presses itself (Redigera form's corners, F604 a): the press is the tool's when it says so, and the drag and
       // the release go to it as a handle's do; elsewhere the map pans.
-      /** @type {{moved: boolean, tool?: boolean}|null} */ let drag = null;
+      // A second finger put down while one drags: the person zooms or moves the plan, so what was dragged is where it was (F878 a).
+      /** @type {{moved: boolean, tool?: boolean, pointer?: number}|null} */ let drag = null;
+      // Heard on the whole page: the second finger may come down beside the plan, on the tools or a panel.
+      const giveUp = () => { const own = drag && drag.tool; drag = null; pressed = false; if (own) { if (tool && tool.drop) tool.drop(); } else if (options.onDrop) options.onDrop(); };
+      const onOther = (/** @type {PointerEvent} */ ev) => { if (drag && ev.pointerType === 'touch' && ev.pointerId !== drag.pointer) giveUp(); };
+      el.ownerDocument.addEventListener('pointerdown', onOther, true); gone.push(() => el.ownerDocument.removeEventListener('pointerdown', onOther, true));
       map.on('pointerdown', (e) => {
         if (e.originalEvent && e.originalEvent.button === 2) return true; // the menu's
+        const pointer = e.originalEvent ? e.originalEvent.pointerId : undefined;
         if (tool && tool.press) {
           if (!tool.press(e.pixel[0], e.pixel[1], e.originalEvent)) return true;
-          drag = { moved: false, tool: true };
+          drag = { moved: false, tool: true, pointer };
           el.focus({ preventScroll: true });
           return false;
         }
         const grabbed = options.onHandle && !tool ? handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e)) : null;
         if (!grabbed) return true;
         options.onHandle(grabbed.id, grabbed.end);
-        drag = { moved: false };
+        drag = { moved: false, pointer };
         return false;
       });
       map.on('pointerdrag', (e) => {
@@ -1446,6 +1463,20 @@
         map.renderSync();
         return { colored, added: ids.size };
       }
+      /** Marks what a check found a fault in, by its outline and else by its axis, with one sign each. @param {number[]} ids none takes the marks away @returns {number} how many are marked */
+      function setFaults(ids) {
+        if (!ids.length && !faultIds.size) return 0;
+        faultIds = new Set(ids); faults.clear(); const signed = new Set();
+        for (const source of [outlines, axes]) {
+          const had = new Set(signed);
+          for (const ft of source.getFeatures()) {
+            const whole = ft.get('dmWhole'); const id = faultIds.has(ft.get('dmId')) ? ft.get('dmId') : whole !== undefined && faultIds.has(whole) ? whole : null;
+            if (id === null || had.has(id)) continue;
+            const mark = new ol.Feature({ geometry: ft.getGeometry().clone() }); mark.set('dmSign', !signed.has(id)); signed.add(id); faults.addFeature(mark);
+          }
+        }
+        el.setAttribute('data-plan-faults', String(signed.size)); return signed.size;
+      }
       function destroy() {
         for (const fn of gone.splice(0)) { try { fn(); } catch (err) { D.log('ol-storey', err); } }
         el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey;
@@ -1469,7 +1500,7 @@
         }
         return c;
       }
-      const api = { map, frame, still, name: storey.name, setOwnTurn, setHidden, setShaped, setLeaving, leavingIds: () => [...leaving], showGrid, drawnIds: () => Array.from(drawn()), setDiff, setLinked, showLinked, linkedDrawn, setPale, holdStill, standAs, left, whole: () => !!fitted && fitted === stands(), fittedAt: () => fittedWidth,
+      const api = { map, frame, still, name: storey.name, setOwnTurn, setHidden, setShaped, setLeaving, leavingIds: () => [...leaving], showGrid, drawnIds: () => Array.from(drawn()), setDiff, setFaults, setLinked, showLinked, linkedDrawn, setPale, holdStill, standAs, left, whole: () => !!fitted && fitted === stands(), fittedAt: () => fittedWidth,
         // Turned while the whole plan is in view, it is fitted into it anew.
         setNorth: (/** @type {any} */ north, /** @type {boolean} */ up) => { const whole = !!fitted && fitted === stands(); setNorth(north, up); if (whole) fit(); }, north: () => ({ turn: northTurn, up: northUp }), recolour, rayIfc, marked: () => [...chosen], middleOf, pickAt, hitsAt, spaceAt, wholeOf, topOf, cornerNear, snapNear, lineNear, setHelpLines, setRoutes, fitRoute, routesDrawn: () => routes.getFeatures().length, setSketch, setFigures, sketchLabels, setDraft, draftSeen, drafted, draftedSlabs, draftedKinds, draftedSite, draftAt, draftOn, axisOf, fixedOf, homeOf, outlineOf, typeOf, dim, setWithin, focus: () => el.focus({ preventScroll: true }), gridNear, setUnderlay, underlaid, setDrawing, drawingStyle, dropDrawing, drawingsShown, belowShown: () => below.getFeatures().length, dimensionsShown: () => annotated.getFeatures().length, gridAt, gridsOf: () => [...gridInfo.values()], gridTags, bubblesShown: () => grids.getFeatures().filter((ft) => ft.get('dmGrid')).reduce((n, ft) => { const c = ft.getGeometry().getCoordinates(); const a = c[0]; const b = c[c.length - 1]; return n + (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9 ? 1 : 2); }, 0), onDestroy, getCenter: () => view.getCenter(), setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.

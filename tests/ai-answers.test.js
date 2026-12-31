@@ -94,7 +94,7 @@
     // The core's part, as far as it matters here: the elements named go, and nothing else.
     const real = { run: bridge.runIfcChangeset, state: bridge.state };
     bridge.runIfcChangeset = async (/** @type {any[]} */ changes, /** @type {any} */ file) => {
-      given.push(JSON.parse(JSON.stringify(changes))); const ids = changes.flatMap((c) => c.ids); const text = new TextDecoder().decode(file).split('\n').filter((line) => !ids.some((/** @type {string} */ x) => line.includes(`'${x}'`))).join('\n');
+      given.push(JSON.parse(JSON.stringify(changes))); const ids = changes.flatMap((c) => c.ids); const text = new TextDecoder().decode(file.ifc).split('\n').filter((line) => !ids.some((/** @type {string} */ x) => line.includes(`'${x}'`))).join('\n');
       return { bytes: new TextEncoder().encode(text), info: { elements: 2, entities: 1, file: 'sparat.ifc', operations: changes.length, created: [], changed: [], deleted: ids.map((/** @type {string} */ x) => ({ id: 1, guid: x })), findings: [], errors: 0 }, log: [], sums: { was: '', now: '' } };
     };
     const old = { changes: JSON.stringify([{ tool: 'delete_elements', ids: [guid.Dorr], confirm: true }]), provenance: JSON.stringify({ source: 'bridge', note: '', at: '2026-12-01T10:00:00.000Z' }), changeset_id: '0f8fad5b-d9cb-469f-a165-70867728950e' };

@@ -336,7 +336,7 @@
       ['edit_element', { id: guid['IfcSlab Bjälklag'], outline: [[0, 0], [12, 0], [12, 10], [0, 10]] }],
       ['edit_element', { id: guid['IfcRoof Tak'], pitch: 45, overhang: 0.5, name: 'Huvudtak' }]];
     for (const [name, args] of steps) { const out = name === 'edit_element' ? edit(cs, args) : writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
-    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs), { topology: true });
     assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
     assert.deepEqual((res.report.notes || []).filter((n) => !String(n).startsWith('GRF003')), [], 'nothing left out (the note that the model has no CRS yet, GRF003, aside)');
     assert.deepEqual((res.report.created || []).map((e) => [e.ref, e.ifc_class, e.name]), [['new-1', 'IfcWallType', 'YV2']], 'only the new type is created');
@@ -429,7 +429,7 @@
   async function preview(id, steps) {
     const cs = writeTools.create(id);
     for (const [name, args] of steps) { const out = name === 'edit_element' ? edit(cs, args) : writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out)); }
-    return ifcOps.previewChangeset(id, writeTools.toWheel(cs));
+    return ifcOps.previewChangeset(id, writeTools.toWheel(cs), { topology: true });
   }
   async function imported(bytes, name) {
     const meta = await importer.run(new File([bytes], name + '.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, name);

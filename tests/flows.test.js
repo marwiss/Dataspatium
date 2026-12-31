@@ -71,6 +71,12 @@
   }
   const toolbar = (root, label) => Array.from(root.querySelectorAll('dm-button')).find((b) => b.getAttribute('label') === label);
   const press = (el) => /** @type {HTMLElement} */ (el.querySelector('button') || el).click();
+  /** An action among Åtgärder: its group is opened, and there it is. */
+  function choose(id) {
+    const tile = /** @type {HTMLElement} */ (document.querySelector(`dialog .dm-op-tile[data-op="${id}"]`)); const group = tile.closest('[data-op-group]');
+    if (tile.checkVisibility()) throw new Error(id + ' stands open before its group is opened');
+    /** @type {HTMLElement} */ (group.querySelector('summary')).click(); if (!tile.checkVisibility()) throw new Error(id + ' is not seen in its open group'); tile.click();
+  }
 
   test('flows: every action in the Bearbeta palette opens, passes the accessibility checks and closes', async (assert) => {
     const { root, shell, meta, other } = await startApp();
@@ -87,7 +93,7 @@
       for (const id of GROUPS.filter((g) => !g.kinds).flatMap((g) => g.ops)) {
         press(toolbar(root, t('bearbeta.actions')));
         await waitFor(() => document.querySelector(`dialog .dm-op-tile[data-op="${id}"]`), 3000, 'palette for ' + id);
-        /** @type {HTMLElement} */ (document.querySelector(`dialog .dm-op-tile[data-op="${id}"]`)).click();
+        choose(id);
         const dlg = await waitFor(() => openDialogs().find((d) => !d.querySelector('.dm-op-tile')), 5000, 'dialog of ' + id);
         opened++;
         // Past the preview's debounce (300 ms) and until it has settled, so the check is the same in every run.
@@ -106,7 +112,7 @@
         for (const id of GROUPS.filter((g) => g.kinds && g.kinds.includes('model')).flatMap((g) => g.ops)) {
           press(/** @type {HTMLElement} */ (root.querySelector('[data-model-actions]')));
           await waitFor(() => document.querySelector(`dialog .dm-op-tile[data-op="${id}"]`), 3000, 'palette for ' + id);
-          /** @type {HTMLElement} */ (document.querySelector(`dialog .dm-op-tile[data-op="${id}"]`)).click();
+          choose(id);
           const dlg = await waitFor(() => openDialogs().find((d) => !d.querySelector('.dm-op-tile')), 5000, 'dialog of ' + id);
           opened++;
           await wait(400);

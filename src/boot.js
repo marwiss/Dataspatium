@@ -165,6 +165,7 @@
     'src/ui/components/tooltip.js',
     'src/ui/components/viewcube.js',
     'src/ui/components/find-words.js',
+    'src/ui/components/find-field.js',
     'src/ui/components/menu.js',
     'src/ui/components/tree.js',
     'src/ui/components/collapsible.js',
@@ -302,8 +303,10 @@
     'src/ui/components/table.js',
     'src/ui/components/code-editor.js',
     'src/ui/components/tooltip.js',
+    'src/ui/components/finger.js',
     'src/ui/components/viewcube.js',
     'src/ui/components/find-words.js',
+    'src/ui/components/find-field.js',
     'src/ui/components/menu.js',
     'src/ui/components/tree.js',
     'src/ui/components/collapsible.js',
@@ -349,10 +352,12 @@
     'src/ui/datasets/file-drop.js',
     'src/ui/datasets/batch-actions.js',
     'src/api/place-choice.js',
+    'src/ui/settings/rows.js',
     'src/ui/settings/network-card.js',
     'src/ui/settings/tier-card.js',
     'src/ui/settings/country-card.js',
     'src/ui/settings/rulesets-card.js',
+    'src/ui/settings/page.js',
     'src/ui/import/source-forms.js',
     'src/ui/import/sample-models.js',
     'src/ui/datasets/new-dataset.js',
@@ -669,7 +674,7 @@
       'src/ai/person-only.js',
       'src/ai/write-tools.js',
       // The steps in words with their elements' names, also for the question before a program's steps are done (P-3051).
-      'src/data/element-names.js', 'src/ui/bearbeta/change-steps.js',
+      'src/data/element-names.js', 'src/ui/bearbeta/change-steps.js', 'src/ui/bearbeta/step-checks.js',
       'src/ui/bearbeta/party.js',
       'src/data/ifc-start.js',
       'src/data/ifc-new.js',
@@ -714,7 +719,7 @@
       'src/viz/model-faces.js',
       'src/viz/model-splats.js',
       'src/viz/model-xr.js',
-      'src/viz/model-upload.js', 'src/viz/model-joined.js',
+      'src/viz/model-upload.js', 'src/viz/model-joined.js', 'src/viz/model-handed.js',
       'src/viz/model-draw.js',
       'src/io/dxf-write.js',
       'src/analysis/model.js',
@@ -1379,6 +1384,7 @@
       'src/data/steel-sections.js',
       'src/ui/bearbeta/ready-sizes.js',
       'src/ui/bearbeta/tool-order.js',
+      'src/ui/bearbeta/near-row.js',
       'src/ui/bearbeta/rebuild-holes.js',
       'src/ui/bearbeta/model-tools.js',
       // Form (P-75): how the chosen element's body is made, its measures and their steps.
@@ -1959,7 +1965,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.5-20261227-0939';
+  const BUILD = 'dataspatium-0.8.5-20261231-1241';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

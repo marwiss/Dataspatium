@@ -25,9 +25,11 @@
       const modeShown = (id) => (id === 'rita' && !tier.shows('mode:rita') ? 'bearbeta' : id);
       /** Inhämta's old links to what is no source (ui/modes/inhamta TO_HANTERA): the forms of Ny datamängd and the saved fetches. */
       const INHAMTA_TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable', 'saved'];
+      /** The address of the settings, which are no mode: #/installningar, and #/installningar/<setting>. */
+      const SETTINGS = 'installningar';
       const MODE_ICONS = { inhamta: 'download', hantera: 'database', soka: 'text-search', rita: 'pen-tool', bearbeta: 'wand-sparkles', kontrollera: 'list-checks', analysera: 'terminal', visualisera: 'chart-column', exportera: 'file-output', dela: 'share-2' };
       /** The steps the top bar is fitted by (fitTopbar). */
-      const FIT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      const FIT_LEVELS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
       const THEME_ICON = { auto: 'sun', light: 'sun', dark: 'moon' };
       const ENGINE_STATES = { idle: 'shell.engine.state.idle', starting: 'shell.engine.state.starting', ready: 'shell.engine.state.ready', busy: 'shell.engine.state.busy', error: 'shell.engine.state.error' };
       /** How long a page is held after what it waited for ended without a page, in ms. */
@@ -109,10 +111,7 @@
           this.modeFrame = h('div', { class: 'dm-modes-frame' }, h('span', { class: 'dm-modes-more', 'data-side': 'start', 'aria-hidden': 'true' }, icons.icon('chevron-left', 16)), this.modeNav, h('span', { class: 'dm-modes-more', 'data-side': 'end', 'aria-hidden': 'true' }, icons.icon('chevron-right', 16)));
           this.modeNav.addEventListener('scroll', () => this.markMore(), { passive: true });
           this.drawModes();
-          this.themeBtn = basic.button({ label: t('shell.theme'), icon: THEME_ICON[theme.get()], 'icon-only': true, variant: 'ghost', onClick: () => this.toggleTheme() });
-          this.textBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'text-size', label: t('shell.textsize'), 'icon-only': '', variant: 'ghost', 'data-text-size': '' }));
-          this.textBtn.items = () => this.textItems();
-          this.langBtn = basic.button({ label: t('lang.title'), icon: 'languages', 'icon-only': true, variant: 'ghost', onClick: () => this.chooseLanguage() });
+          this.langBtn = basic.button({ label: t('lang.title') + ': ' + (i18n.LANGUAGES.find((l) => l.code === i18n.language()) || { label: '' }).label, icon: 'languages', 'icon-only': true, variant: 'ghost', 'data-topbar-language': '', onClick: () => this.chooseLanguage() });
           this.logList = h('ul', { class: 'dm-log', 'aria-live': 'polite', 'data-empty': t('shell.log.empty') });
           overlays.toast.keptBy((/** @type {string} */ text, /** @type {string} */ kind) => this.logOnce(text, kind));
           this.slots.center.setAttribute('tabindex', '-1');
@@ -140,7 +139,10 @@
           this.flowEl = row({ class: 'dm-pop-row dm-tb-flow', hidden: true, 'aria-label': t('shell.flow.hint'), title: t('shell.flow.hint'), onclick: () => { this.activityPop.close(false); this.openFlows('flows'); } }, icons.icon('play', 16), h('span'));
           // Stoppa: the flow stops before its next step or round (decision F33 b).
           this.flowStopEl = row({ class: 'dm-pop-row dm-tb-flow dm-tb-flow-stop', hidden: true, title: t('flows.cancel.hint'), onclick: () => D.ensure(['flows'], () => D.require('data/flows').cancel()) }, icons.icon('octagon-x', 16), h('span', { text: t('flows.cancel') }));
-          this.activityPanel = h('div', { class: 'dm-tb-panel' }, this.netEl, this.engineEls.r, this.engineEls.python, this.loadingEl, this.flowEl, this.flowStopEl,
+          const went = (id, icon, label, run) => row({ hidden: true, 'data-topbar-away': id, title: label, onclick: () => { this.activityPop.close(false); run(); } }, icons.icon(icon, 16), h('span', { text: label }));
+          this.paletteRow = went('palette', 'search', t('palette.open'), () => this.palette.open());
+          this.assistantRow = went('assistant', 'sparkles', t('assistant.open'), () => this.openAssistant());
+          this.activityPanel = h('div', { class: 'dm-tb-panel' }, this.paletteRow, this.assistantRow, this.netEl, this.engineEls.r, this.engineEls.python, this.loadingEl, this.flowEl, this.flowStopEl,
             h('div', { class: 'dm-pop-sep', role: 'separator' }),
             row({ 'data-shell-log': '', title: t('shell.toggle.drawer'), onclick: () => { this.activityPop.close(false); this.toggle('drawer'); } }, icons.icon('panel-bottom', 16), h('span', { text: t('shell.log') })));
           this.activityPop = menu.popover(this.activityBtn, this.activityPanel, { label: t('shell.activity') });
@@ -157,7 +159,7 @@
           // A new version or an answer on a server the person has asked to be told about (data/server-watch); opens the page Servrar.
           this.serverEl = row({ class: 'dm-pop-row dm-tb-server', hidden: true, title: t('shell.server.hint'), onclick: () => { this.noticePop.close(false); this.activate('hantera'); this.store.set({ selectedId: '__servers' }); } }, icons.icon('network', 16), h('span'));
           // Styrning utifrån (F30 a): shown while programs on the computer may run commands through the bridge; opens the settings.
-          this.remoteEl = row({ class: 'dm-pop-row dm-tb-remote', hidden: true, title: t('remote.sb.hint'), onclick: () => { this.noticePop.close(false); this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } }, icons.icon('terminal', 16), h('span', { text: t('shell.remote') }));
+          this.remoteEl = row({ class: 'dm-pop-row dm-tb-remote', hidden: true, title: t('remote.sb.hint'), onclick: () => { this.noticePop.close(false); this.openSetting('network'); } }, icons.icon('terminal', 16), h('span', { text: t('shell.remote') }));
           this.noticePanel = h('div', { class: 'dm-tb-panel' }, this.commentsEl, this.watchEl, this.dueEl, this.logDueEl, this.serverEl, this.remoteEl);
           this.noticePop = menu.popover(this.noticeBtn, this.noticePanel, { label: t('shell.notices') });
           // AI-assistent (F35 a): the AI that works with the app's commands, in a floating panel in every mode.
@@ -167,19 +169,11 @@
             left: basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'left', onClick: () => this.toggle('left') }),
             right: basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'right', onClick: () => this.toggle('right') }),
           };
-          // When the top bar is short of room (fitTopbar), the language, the text size and the theme, and last of all the palette, go into one
-          // menu, so that the modes keep their room; under 1 100 px the first three are there. The help stays in sight at every width (F692 a).
+          // The language and the settings stand at the end at every width (B-464), and so does the help (F692 a). When the bar is short of room (fitTopbar) the
+          // assistant and last of all the palette go into the activity's panel, where their rows are shown only then.
           this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', class: 'dm-tb-palette', onClick: () => this.palette.open() });
           this.helpBtn = basic.button({ label: t('shell.help'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', onClick: () => this.showHelp() });
-          this.moreBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'more-horizontal', label: t('common.more'), 'icon-only': '', variant: 'ghost', class: 'dm-tb-narrow', 'data-topbar-more': '' }));
-          const away = (el) => !el.getClientRects().length;
-          this.moreBtn.items = () => [
-            away(this.paletteBtn) ? { id: 'palette', label: t('palette.open'), icon: 'search', onSelect: () => this.palette.open() } : null,
-            away(this.langBtn) ? { id: 'lang', label: t('lang.title'), icon: 'languages', onSelect: () => this.chooseLanguage() } : null,
-            away(this.themeBtn) ? { id: 'theme', label: t('shell.theme'), hint: t('shell.theme.' + theme.get()), icon: THEME_ICON[theme.get()], onSelect: () => this.toggleTheme() } : null,
-            away(this.assistantEl) && !this.assistantEl.hidden ? { id: 'assistant', label: t('assistant.open'), icon: 'sparkles', onSelect: () => this.openAssistant() } : null,
-            ...(away(this.textBtn) ? [{ separator: true, label: t('shell.textsize') }, ...this.textItems()] : []),
-          ];
+          this.settingsBtn = basic.button({ label: t('shell.settings'), icon: 'settings', 'icon-only': true, variant: 'ghost', 'data-topbar-settings': '', onClick: () => this.openSettings() });
           // Urval: in a slim foot under the object panel, shown only while there is a selection.
           this.selectionEl = h('button', { type: 'button', class: 'dm-pane-selection', hidden: true, 'aria-label': t('selection.status.hint'), title: t('selection.status.hint'), onclick: () => this.selectionMenu() }, icons.icon('list-checks', 14), h('span'));
           this.selectionFoot = h('div', { class: 'dm-pane-foot', hidden: true, 'data-pane-foot': 'left' }, this.selectionEl);
@@ -191,8 +185,6 @@
           this.setEngine('python', 'idle');
           // The tool row at the bottom, in the window's full width (F588 a): the active view's bar, docked or floating (B-149).
           this.toolRow = toolRowMod.create({ key: 'dataspatium.toolrow', watch: this.slots.center });
-          // The buttons that give way first (fit level 1), see fitTopbar.
-          const wide = (el) => { el.classList.add('dm-tb-wide', 'dm-tb-fit1'); return el; };
           this.el = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'open', 'data-drawer': 'closed' },
             h('a', { class: 'dm-skip', href: '#dm-center', text: t('shell.skip'), onclick: (e) => { e.preventDefault(); this.slots.center.focus(); } }),
             (this.topbar = h('header', { class: 'dm-topbar' },
@@ -208,11 +200,9 @@
                 this.panelToggles.right,
                 h('span', { class: 'dm-tb-sep', 'aria-hidden': 'true' }),
                 this.paletteBtn,
-                wide(this.langBtn),
-                wide(this.textBtn),
-                wide(this.themeBtn),
                 this.helpBtn,
-                this.moreBtn))),
+                this.langBtn,
+                this.settingsBtn))),
             (this.leftAside = h('aside', { class: 'dm-left', 'aria-label': t('shell.datasets') }, sheetClose('left'), this.slots.left, this.selectionFoot, h('dm-splitter', { for: 'left' }))),
             this.slots.center,
             (this.rightAside = h('aside', { class: 'dm-right', 'aria-label': t('shell.inspector') }, h('dm-splitter', { for: 'right' }), sheetClose('right'), this.slots.right)),
@@ -274,12 +264,12 @@
           this.fitTopbar();
         }
         /**
-         * Fit the top bar to its width (F587 a), a step at a time until the modes have their room: 1 the language, the text size and the theme
-         * go into Fler alternativ, 2 the app's name gives way to its symbol, 3 the lines between the buttons go, 4 the modes
+         * Fit the top bar to its width (F587 a), a step at a time until the modes have their room:
+         * 2 the app's name gives way to its symbol, 3 the lines between the buttons go, 4 the modes
          * stand closer, 5 they show their names only, so that a window of 1 280 px still names them all (P-1505), 6 the modes show
          * their icons only, with the text on the active one, 7 the active one its name only, 8 the AI assistant
-         * goes into the menu too, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
-         * under it, 10 the symbol goes, and last the palette, the way to everything for who does not know Ctrl+K (B-439), goes into the menu. The version stays at every width, so that a picture of the app always tells it.
+         * goes into the activity's panel, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
+         * under it, 10 the symbol goes, and last the palette, the way to everything for who does not know Ctrl+K (B-439), goes there too. The version stays at every width, so that a picture of the app always tells it.
          * Whatever still does not fit scrolls, and the row's edges say so. Under 1 100 px every mode has its name under its icon, on a row of
          * their own under the buttons (P-2401): there the steps are for the buttons alone, when they lack room beside the version. When the modes' own row is too long for its names
          * (a large text, a long language, a wide typeface) the names stand closer (dm-fit-modes-1) and then a little smaller (-2), if that shows
@@ -307,6 +297,7 @@
             const nr = nav.getBoundingClientRect(); const cr = cur.getBoundingClientRect(); const edge = parseFloat(getComputedStyle(nav).scrollPaddingLeft) || 0;
             if (cr.left < nr.left + edge || cr.right > nr.right - edge) nav.scrollLeft += (cr.left + cr.right - nr.left - nr.right) / 2;
           }
+          for (const [btn, line] of [[this.paletteBtn, this.paletteRow], [this.assistantEl, this.assistantRow]]) if (line) line.hidden = btn.hidden || btn.getClientRects().length > 0;
           this.markMore();
         }
         /** The edges of the modes' row beyond which there are more modes. */
@@ -356,16 +347,53 @@
           this.updateActivity();
         }
 
-        /** A card of the workspace's page (`data-settings`: tier, network, components, country, rulesets), in view once the page has drawn it. */
-        openSetting(name) {
+        /** The workspace's page in Hantera. '__workspace' is its id in the dataset list (WORKSPACE in ui/modes/hantera). */
+        async openWorkspace() {
+          await this.closeSettings();
           this.activate('hantera');
           this.store.set({ selectedId: '__workspace' });
+          this.slots.center.focus({ preventScroll: true });
+        }
+        /**
+         * Inställningar (ui/settings/page, P-3270) over the active mode, which stands as it was when they are closed. They are an entry in the
+         * browser's history, so that Back closes them; a page loaded again there (another language) has them open again.
+         */
+        openSettings() {
+          if (!this.settings) this.settings = this.showSettings().catch((err) => this.partFailed(err)).finally(() => { this.settings = null; this.settingsEl = null; });
+          return this.settings;
+        }
+        async showSettings() {
+          const page = await D.require('ui/settings/page').create(this.ctx);
+          if (this.leftPage()) { page.stop(); return; }
+          this.closeSheets(); this.settingsEl = page.el; this.markSettings();
+          const closed = overlays.dialog.open({ title: t('shell.settings'), body: page.el, size: 'lg', still: true, actions: [{ label: t('common.close'), value: true }] });
+          // With fingers the field does not take the focus: the keyboard on the screen would lie over the rows.
+          if (matchMedia('(pointer: coarse)').matches) /** @type {HTMLElement} */ (page.el.closest('dialog').querySelector('.dm-dialog-close button')).focus();
+          await closed;
+          page.stop(); this.settingsEl = null;
+          if (this.onSettings()) await new Promise((resolve) => { window.addEventListener('popstate', resolve, { once: true }); setTimeout(resolve, 1000); history.back(); });
+          // Another country or other rules: the mode under them shows what holds now.
+          if (page.changed()) this.redrawMode();
+        }
+        /** Whether the browser's entry in front is the one of the settings. */
+        onSettings() { return !!(history.state && history.state.dmSettings); }
+        markSettings() { try { if (!this.onSettings()) { history.pushState({ dmSettings: 1 }, ''); this.onGuard = false; } } catch (err) { D.log('shell', 'history', err); } }
+        /** Close the settings, when they are open. @returns {Promise<any>} once the address is that of the mode again */
+        closeSettings() {
+          const dlg = this.settingsEl && this.settingsEl.closest('dialog'); if (!dlg) return Promise.resolve();
+          dlg.dispatchEvent(new Event('cancel', { cancelable: true })); return this.settings || Promise.resolve();
+        }
+        /** A setting (`data-settings`, ui/settings/rows) folded out and in view, where it stands: among the settings or on the workspace's page. */
+        openSetting(name) {
+          const own = !D.require('ui/settings/page').ofWorkspace(name);
+          if (own) this.openSettings(); else this.openWorkspace();
+          const page = () => (own ? this.settingsEl : this.settingsEl ? null : this.slots.center);
           let frames = 0; let shown = /** @type {HTMLElement|null} */ (null); let acted = false;
           const stop = () => { acted = true; }; const EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart']; for (const x of EVENTS) addEventListener(x, stop, { capture: true, passive: true });
           // The page may be drawn again once the storage is counted, and what stands over the card may grow: it is followed for a second, until the person acts.
           const find = () => {
-            const card = /** @type {HTMLElement|null} */ (this.slots.center.querySelector(`[data-settings="${name}"]`));
-            if (card && card !== shown) { shown = card; frames = Math.max(frames, 240); card.scrollIntoView({ block: 'start' }); card.tabIndex = -1; card.focus({ preventScroll: true }); at = card.getBoundingClientRect().top; } else if (card && Math.abs(card.getBoundingClientRect().top - at) > 1) { card.scrollIntoView({ block: 'start' }); at = card.getBoundingClientRect().top; }
+            const card = /** @type {any} */ (page()?.querySelector(`[data-settings="${name}"]`));
+            if (card && card !== shown) { shown = card; if (card.reveal) card.reveal(); frames = Math.max(frames, 240); card.scrollIntoView({ block: 'start' }); card.tabIndex = -1; card.focus({ preventScroll: true }); at = card.getBoundingClientRect().top; } else if (card && Math.abs(card.getBoundingClientRect().top - at) > 1) { card.scrollIntoView({ block: 'start' }); at = card.getBoundingClientRect().top; }
             if (!acted && frames++ < 300) requestAnimationFrame(find); else for (const x of EVENTS) removeEventListener(x, stop, { capture: true });
           };
           let at = 0; requestAnimationFrame(find);
@@ -391,8 +419,7 @@
         }
         /**
          * The tier changed (platform/tier): the top bar's items follow it, an open assistant closes when the tier no longer holds
-         * it, and the active mode is drawn again, so that its entry points show what the tier now holds; the page keeps its place,
-         * and focus goes back to the card Nivå (or to the page) once it is drawn. A mode still loading draws with the new tier when
+         * it, and the active mode is drawn again, so that its entry points show what the tier now holds. A mode still loading draws with the new tier when
          * it opens. Nothing is loaded, no dataset changes, and the address stays as it is unless the mode went with the tier. A shell no longer on the page does nothing.
          */
         applyTier() {
@@ -401,6 +428,10 @@
           this.drawModes();
           this.fitTopbar();
           if (!tier.shows('assistant') && D.has('ui/assistant')) { const open = D.require('ui/assistant').current(); if (open) open.panel.close(); }
+          this.redrawMode();
+        }
+        /** The active mode drawn again, with its place and the focus kept. */
+        redrawMode() {
           if (this.pending) return;
           const id = this.store.get().mode;
           if (!id || !this.modes.has(id)) return;
@@ -409,7 +440,6 @@
           const scroller = () => /** @type {HTMLElement} */ (center.querySelector(':scope > .dm-view-frame > .dm-view-body') || center);
           const top = scroller().scrollTop;
           const focused = /** @type {any} */ (document.activeElement);
-          const inCard = !!(focused && focused.closest && focused.closest('[data-settings="tier"]'));
           const inCenter = !!(focused && center.contains(focused));
           this.activate(id, { redraw: true });
           if (!top && !inCenter) return;
@@ -417,12 +447,9 @@
           let frames = 0;
           const settle = () => {
             if (this.store.get().mode !== id) return;
-            const card = center.querySelector('[data-settings="tier"]');
-            if ((inCard ? !card : !center.childElementCount) && frames++ < 120) { requestAnimationFrame(settle); return; }
+            if (!center.childElementCount && frames++ < 120) { requestAnimationFrame(settle); return; }
             scroller().scrollTop = top;
-            const target = inCard && card ? card.querySelector('[aria-checked="true"]') : null;
-            if (target) /** @type {HTMLElement} */ (target).focus({ preventScroll: true });
-            else if (inCenter && (!document.activeElement || document.activeElement === document.body)) center.focus({ preventScroll: true });
+            if (inCenter && (!document.activeElement || document.activeElement === document.body)) center.focus({ preventScroll: true });
           };
           requestAnimationFrame(settle);
         }
@@ -752,6 +779,13 @@
           if (this.leftPage()) return;
           const was = this.onGuard;
           this.onGuard = !!(e.state && e.state.dmSheet);
+          // The settings: Back closes a dialog over them, else the settings, and Forward opens them again.
+          if (this.settingsEl && !this.onSettings()) {
+            const over = /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('dialog[open]')).pop());
+            if (over === this.settingsEl.closest('dialog')) this.closeSettings(); else { over.dispatchEvent(new Event('cancel', { cancelable: true })); this.markSettings(); }
+            return;
+          }
+          if (this.onSettings()) { this.openSettings(); return; }
           // Only the entry under the guard is Back from it; a link followed has an entry of its own.
           if (!was || !(e.state && e.state.dmUnder)) return;
           // The mode may have changed since the sheet opened: the address stays that of what is shown.
@@ -865,14 +899,18 @@
           this.reopen();
           const route = this.parseRoute();
           const landing = this.store.get().datasets.length ? 'hantera' : 'inhamta';
+          const reopened = this.onSettings();
           const shown = this.activate(shownModes().includes(route.mode) ? route.mode : landing);
-          if (route.object) shown.then(() => this.openRoute(route)).catch((err) => D.log('shell', 'route', err));
+          if (route.mode === SETTINGS) this.openSetting(route.object); else if (reopened) this.openSettings();
+          if (route.object && route.mode !== SETTINGS) shown.then(() => this.openRoute(route)).catch((err) => D.log('shell', 'route', err));
           window.addEventListener('hashchange', (e) => {
             // A shell that has left the page no longer follows the address (LD-165): each one would switch mode and search again.
             // Nor one that Back has already given back (popped).
             if (this.leftPage() || (e.newURL && e.newURL !== location.href)) return;
-            this.address = location.hash;
             const r = this.parseRoute();
+            // #/installningar[/<setting>] opens the settings over the mode shown, whose address stands again.
+            if (r.mode === SETTINGS) { const old = this.address || '#/' + this.store.get().mode; history.replaceState(D.require('ui/settings/page').ofWorkspace(r.object) ? null : { dmSettings: 1 }, '', old); this.openSetting(r.object); return; }
+            this.address = location.hash;
             if (!shownModes().includes(r.mode)) return;
             const there = r.mode !== this.store.get().mode ? this.activate(r.mode) : Promise.resolve();
             if (r.object) there.then(() => this.openRoute(r)).catch((err) => D.log('shell', 'route', err));
@@ -1081,6 +1119,8 @@
          * @returns {Promise<void>} resolved when the mode is active, or when the workspace says that it could not be loaded
          */
         activate(id, options = {}) {
+          // Another mode asked for from the settings (the palette): they close first.
+          if (this.settingsEl && !options.redraw) return this.closeSettings().then(() => this.activate(id, options));
           // A mode the tier no longer holds (Rita) gives way to another, and the address with it.
           if (modeShown(id) !== id) { id = modeShown(id); options = {}; }
           this.wanted = id;
@@ -1376,15 +1416,10 @@
 
         toggleTheme() {
           const next = theme.cycle();
-          this.themeBtn.setAttribute('icon', THEME_ICON[next]);
           this.toast(t('shell.theme.' + next));
         }
 
         /** The text sizes as a menu's ticked items. */
-        textItems() {
-          return theme.TEXT_SIZES.map((size) => ({ id: 'text-' + size, label: t('shell.textsize.' + size), checked: theme.textSize() === size, onSelect: () => { theme.setTextSize(size); this.fitTopbar(); } }));
-        }
-
         /**
          * Language chooser: the choice is saved and the page reloads, after pending saves are flushed.
          * With `required` (the first start) the dialog cannot be dismissed; the detected language is
@@ -1395,10 +1430,7 @@
         async chooseLanguage(options = {}) {
           const required = !!options.required;
           let done = (_code) => {};
-          const list = h('div', { class: 'dm-list', role: 'radiogroup', 'aria-label': t('lang.title') }, i18n.LANGUAGES.map((l) => h('button', {
-            type: 'button', class: 'dm-list-item', role: 'radio', lang: l.locale.split('-')[0], 'aria-checked': l.code === i18n.language() ? 'true' : 'false', 'aria-current': l.code === i18n.language() ? 'true' : null,
-            onclick: () => done(l.code),
-          }, icons.icon('languages', 14), h('span', { class: 'dm-list-main' }, h('span', { text: l.label }), h('span', { class: 'dm-list-sub', text: l.locale })))));
+          const list = this.languageList((code) => done(code));
           const currentLabel = (i18n.LANGUAGES.find((l) => l.code === i18n.language()) || i18n.LANGUAGES.find((l) => l.code === 'sv')).label;
           const intro = required
             ? h('p', { class: 'dm-help' }, i18n.LANGUAGES.map((l, i) => h('span', { lang: l.locale.split('-')[0], text: i18n.tIn(l.code, 'lang.first.hint') + (i < i18n.LANGUAGES.length - 1 ? ' · ' : '') })))
@@ -1411,11 +1443,22 @@
           });
           if (chosen === 'keep' || (required && !chosen)) chosen = i18n.language();
           if (!chosen) return null;
-          if (chosen === i18n.language()) { i18n.setLanguage(chosen); return chosen; }
-          try { await datasets.flushSaves(); } catch (_err) { /* best effort before the reload */ }
-          i18n.setLanguage(chosen);
-          this.reload();
+          await this.applyLanguage(chosen);
           return chosen;
+        }
+        /** The languages as a list to choose from, in the dialog and in the settings. @param {(code: string) => void} choose @returns {HTMLElement} */
+        languageList(choose) {
+          return h('div', { class: 'dm-list', role: 'radiogroup', 'aria-label': t('lang.title') }, i18n.LANGUAGES.map((l) => h('button', {
+            type: 'button', class: 'dm-list-item', role: 'radio', lang: l.locale.split('-')[0], 'aria-checked': l.code === i18n.language() ? 'true' : 'false', 'aria-current': l.code === i18n.language() ? 'true' : null,
+            onclick: () => choose(l.code),
+          }, icons.icon('languages', 14), h('span', { class: 'dm-list-main' }, h('span', { text: l.label }), h('span', { class: 'dm-list-sub', text: l.locale })))));
+        }
+        /** Keep a language, and reload the page in it when it is another than now. @param {string} code */
+        async applyLanguage(code) {
+          if (code === i18n.language()) { i18n.setLanguage(code); return; }
+          try { await datasets.flushSaves(); } catch (_err) { /* best effort before the reload */ }
+          i18n.setLanguage(code);
+          this.reload();
         }
 
         /** Reload the page; a new language applies everywhere after a reload. Tests replace this method. */
@@ -1436,8 +1479,8 @@
               run: () => { this.store.set({ selectedId: d.id }); if (!this.store.get().mode || this.store.get().mode === 'inhamta') this.activate('bearbeta'); },
             });
           }
-          // '__workspace' is the workspace entry's id in the Hantera dataset list (WORKSPACE in ui/modes/hantera).
-          cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('datasets.backup'), group: t('palette.group.actions'), icon: 'hard-drive', run: () => { this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } });
+          cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('datasets.backup'), group: t('palette.group.actions'), icon: 'hard-drive', run: () => this.openWorkspace() });
+          cmds.push({ id: 'settings', label: t('shell.settings'), hint: t('settings.app.tip'), group: t('palette.group.actions'), icon: 'settings', run: () => this.openSettings() });
           cmds.push({ id: 'theme', label: t('shell.theme'), group: t('palette.group.actions'), icon: THEME_ICON[theme.get()], run: () => this.toggleTheme() });
           for (const size of theme.TEXT_SIZES) cmds.push({ id: 'text:' + size, label: t('shell.textsize') + ': ' + D.inline(t('shell.textsize.' + size)), group: t('palette.group.actions'), icon: 'text-size', keywords: [t('shell.textsize.words')], run: () => { theme.setTextSize(size); this.fitTopbar(); } });
           // A deep link to the current mode and dataset (#/<mode>/<short name>), for notes, QR codes and e-mails.
@@ -1462,7 +1505,8 @@
             cmds.push({ id: 'setting:' + name, label: t(title), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], words, run: () => this.openSetting(name) });
           }
           // The rest of the workspace's page (Hantera).
-          for (const [name, icon] of [['backup', 'download'], ['restore', 'package']]) cmds.push({ id: 'setting:' + name, label: t('datasets.' + name), hint: t('shell.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
+          // The theme and the text sizes are commands of their own and answer to those words; Utseende answers to its name.
+          for (const [name, icon, title] of [['backup', 'download', 'datasets.backup'], ['restore', 'package', 'datasets.restore'], ['folder', 'folder', 'folder.title'], ['storage', 'hard-drive', 'datasets.storage.place'], ['look', 'sun', 'settings.look']]) cmds.push({ id: 'setting:' + name, label: t(title), words: name === 'look' ? [] : D.require('ui/find-words').of('setting', name), hint: t(name === 'look' ? 'shell.setting.hint' : 'datasets.setting.hint'), group: t('palette.group.actions'), icon, keywords: [t('shell.settings')], run: () => this.openSetting(name) });
           cmds.push({ id: 'log', label: t('shell.log'), hint: t('shell.toggle.drawer'), group: t('palette.group.actions'), icon: 'panel-bottom', run: () => this.toggle('drawer') });
           cmds.push({ id: 'ai-log', label: t('ailog.title'), hint: t('ailog.tab.tip'), group: t('palette.group.actions'), icon: 'sparkles', run: () => this.showAiLog() });
           cmds.push({ id: 'help', label: t('shell.help'), hint: t('app.version', { version: D.version }), group: t('palette.group.actions'), icon: 'circle-help', run: () => this.showHelp() });

@@ -377,7 +377,7 @@
     return 'ok';
   }, 60000);
 
-  test('ol plan: a click on a designation or a boundary chooses what it stands for, and Planbestämmelser shows it marked, opened and in view', async (assert) => {
+  test('ol plan: a click on a designation or a boundary chooses what it stands for, and Planbestämmelser shows it marked and opened', async (assert) => {
     const ds = await detailed('OL klick på beteckning');
     const symbols = D.require('viz/plan-symbols');
     await withShell(async (shell) => {

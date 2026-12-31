@@ -147,7 +147,7 @@
       for (const [name, start, end] of WALLS) if (name !== skip) assert.ok(writeTools.call(cs, 'create_wall', { storey: 'Plan 3', start, end, thickness: 0.2, height: 3, name }).ok);
       return writeTools.toWheel(cs);
     };
-    const first = await ifcOps.previewChangeset(meta.id, build(null));
+    const first = await ifcOps.previewChangeset(meta.id, build(null), { topology: true });
     assert.equal(first.report.errors, 0, 'no errors: ' + JSON.stringify(first.report.findings));
     const topology = first.report.topology;
     assert.ok(Array.isArray(topology) && topology.length === 1 && topology[0].storey === 'Plan 3', 'one storey, the one the walls are on: ' + JSON.stringify(topology));
@@ -161,7 +161,7 @@
     for (const e of s.external) facing[e.name] = e.facing;
     assert.deepEqual(facing, { Norr: 'N', 'Öst': 'E', Syd: 'S', 'Väst': 'W' }, 'four external walls, in compass order: ' + JSON.stringify(s.external));
     assert.ok(new TextDecoder().decode(first.bytes).includes("'Axis','Curve2D'"), 'the walls carry their Axis');
-    const open = (await ifcOps.previewChangeset(meta.id, build('Väst'))).report.topology[0];
+    const open = (await ifcOps.previewChangeset(meta.id, build('Väst'), { topology: true })).report.topology[0];
     assert.equal(open.closed, false);
     assert.deepEqual(open.dangles, [[0, 0], [0, 8]], 'two open ends where the west wall is missing');
     // The walls with those ends by GlobalId, as Dataregium's copy of the core gives them: the south and the north wall.
@@ -186,7 +186,7 @@
     assert.ok(writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 2', elevation: 3 }], grid: null }).ok);
     for (const [start, end] of [[[0, 0], [6, 0]], [[6, 0], [6, 4]], [[6, 4], [0, 4]], [[0, 4], [0, 0]]]) assert.ok(writeTools.call(cs, 'create_wall', { storey: 'Plan 2', start, end, thickness: 0.2, height: 2.7, name: null }).ok);
     assert.ok(writeTools.call(cs, 'create_wall', { storey: null, start: [10, 0], end: [12, 0], thickness: 0.2, height: 2.7, name: 'Nederst' }).ok);
-    const run = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const run = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs), { topology: true });
     assert.equal(run.report.errors, 0, 'no errors: ' + JSON.stringify(run.report.findings));
     const upper = (run.report.topology || []).find((x) => x.storey === 'Plan 2');
     assert.ok(upper, 'the storey with walls is in the topology: ' + JSON.stringify(run.report.topology));

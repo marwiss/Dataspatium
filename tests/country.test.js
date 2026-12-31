@@ -272,11 +272,10 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === model.id), 5000, 'model in store');
       shell.store.set({ selectedId: model.id });
       shell.activate('kontrollera');
-      await waitFor(() => root.querySelector('.dm-center [data-check-open="plan-check"]'), 8000, 'the Swedish cards in Sweden');
+      await waitFor(() => D.require('tests/open-check').row(root, 'plan-check'), 8000, 'the Swedish cards in Sweden'); D.require('tests/open-check').groups(root);
       assert.ok(root.querySelector('.dm-center [data-check-open="permit"]') && root.querySelector('.dm-center [data-check-open="rules"]') && !root.querySelector('[data-country-notice]'), 'all of them, and no notice');
-      await shell.activate('hantera');
-      shell.store.set({ selectedId: '__workspace' });
-      const card = await waitFor(() => root.querySelector('[data-settings="country"]'), 8000, 'the card Land för modelleringen');
+      shell.openSettings(); const set = () => document.querySelector('dialog[open] [data-page="settings"]');
+      const card = await waitFor(() => set() && set().querySelector('[data-settings="country"]'), 8000, 'the card Land för modelleringen');
       assert.equal(card.getAttribute('data-country-current'), 'SE');
       assert.ok(card.textContent.includes(t('country.title')) && card.textContent.includes('SS 21054:2020') && card.textContent.includes('NS 3940:2012'), 'each package with what it governs');
       assert.deepEqual(Array.from(card.querySelectorAll('[data-country]')).map((b) => b.getAttribute('data-country')), country.PACKAGES.map((c) => c.code), 'Internationellt and every package');
@@ -284,17 +283,19 @@
       assert.ok(!card.querySelector('[data-country-language]'), 'Swedish has one term language');
       /** @type {HTMLElement} */ (card.querySelector('[data-country="NO"]')).click();
       await waitFor(() => country.current() === 'NO', 3000, 'Norway chosen');
-      await waitFor(() => { const c = root.querySelector('[data-settings="country"]'); return c && c.getAttribute('data-country-current') === 'NO'; }, 3000, 'the card redrawn');
+      await waitFor(() => { const c = set().querySelector('[data-settings="country"]'); return c && c.getAttribute('data-country-current') === 'NO'; }, 3000, 'the card redrawn');
+      // Closed over Kontrollera they leave the mode where it was, drawn for the country chosen (P-3270).
+      await shell.closeSettings(); assert.equal(shell.store.get().mode, 'kontrollera');
       shell.store.set({ selectedId: model.id });
       await shell.activate('kontrollera');
-      const notice = await waitFor(() => root.querySelector('.dm-center [data-country-notice="SE"]'), 8000, 'the notice');
+      const notice = await waitFor(() => root.querySelector('.dm-center [data-country-notice="SE"]'), 8000, 'the notice'); D.require('tests/open-check').groups(root);
       assert.ok(!root.querySelector('.dm-center [data-check-open="plan-check"]') && !root.querySelector('.dm-center [data-check-open="permit"]') && root.querySelector('.dm-center [data-check-open="rules"]'), 'no Swedish card in Norway, but the one that measures without its rules');
       assert.ok(notice.textContent.includes(t('plancheck.title')) && notice.textContent.includes(t('asbuilt.title')) && !notice.textContent.includes(t('controlplan.title')) && notice.textContent.includes(t('country.NO')), 'the notice names them and the package: ' + notice.textContent);
       assert.ok(!root.querySelector('.dm-center [data-check-open="as-built"]') && root.querySelector('.dm-center [data-check-open="control-plan"]') && !root.querySelector('.dm-center [data-check-open="basics"]'), 'Byggt enligt lovet and Grunduppgifter are Swedish too, the control plan is anyone\'s (P-1642)');
       assert.ok(root.querySelector('.dm-center [data-check-open="designations"]'), 'the other checks stay');
       // The notice has the way to where the country is chosen (P-2412).
       /** @type {HTMLElement} */ (notice.querySelector('[data-country-change] button')).click();
-      await waitFor(() => { const c = root.querySelector('.dm-center [data-settings="country"]'); return c && document.activeElement === c; }, 8000, 'the card in view');
+      await waitFor(() => { const c = set() && set().querySelector('[data-settings="country"]'); return c && document.activeElement === c; }, 8000, 'the card in view'); await shell.closeSettings();
       shell.store.set({ selectedId: model.id }); await shell.activate('kontrollera'); await waitFor(() => root.querySelector('.dm-center [data-country-notice="SE"]'), 8000, 'Kontrollera again');
       const norway = await D.require('tests/open-check').open(root, 'norway-check');
       assert.ok(norway && norway.textContent.includes(t('norway.title')), 'the Norwegian card in Norway');
@@ -309,7 +310,7 @@
       await country.set('INT');
       shell.store.set({ selectedId: null });
       shell.store.set({ selectedId: model.id });
-      await waitFor(() => root.querySelector('.dm-center [data-country-notice="SE"]') && !root.querySelector('.dm-center [data-check-open="norway-check"]'), 8000, 'the notice without the Norwegian card');
+      await waitFor(() => root.querySelector('.dm-center [data-country-notice="SE"]') && !root.querySelector('.dm-center [data-check-open="norway-check"]'), 8000, 'the notice without the Norwegian card'); D.require('tests/open-check').groups(root); assert.ok(!root.querySelector('.dm-center [data-check-open="norway-check"]'), 'nor when every group is open');
       assert.ok(!root.querySelector('.dm-center [data-check-open="plan-check"]') && root.querySelector('.dm-center [data-check-open="designations"]'), 'no card of a law, the international checks stay');
       return 'ok';
     } finally { if (model) await datasets.remove(model.id); history.replaceState(null, '', location.pathname + location.search); root.remove(); }

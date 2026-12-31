@@ -886,7 +886,7 @@ Arguments:
 - `operation` (text): operation id from list_operations.
 - `params` (text): the parameters as a JSON object, e.g. {"column": "a", "name": "b"}.
 
-Answer: `done`, `rows`, `columns`, `changed`.
+Answer: `done`, `rows`, `columns`, `changed`, `note`.
 
 Example:
 

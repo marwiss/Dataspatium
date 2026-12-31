@@ -15,7 +15,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /* loaded only: data/graph-ops */
-  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'analysis/graph', 'ui/view-bar', 'data/kinds', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts, measures, viewBar, kinds) => {
+  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'analysis/graph', 'ui/view-bar', 'data/kinds', 'ui/bearbeta/inspector-sections', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts, measures, viewBar, kinds, inspector) => {
     const { h, t, i18n, replace } = base;
 
     /**
@@ -25,7 +25,9 @@
       const { ui, shell, store } = ctx;
       /** The most nodes that a new one is drawn together with, out of the overview. */
       const WITH_ALL = 200;
-      const s = { id: null, def: null, selected: null, search: '', hits: [], info: null, busy: '', error: '', count: { nodes: 0, edges: 0 }, picked: [], chosen: [], fixed: false, layers: [], against: [], versions: [], from: 1, listed: 0, moving: null, arranging: false, inherited: null, me: '', view: 'graph' };
+      /** The hits of a search shown at first, so that what is chosen among them is seen under them, and the most that are read. */
+      const FIRST_HITS = 8; const MOST_HITS = 50;
+      const s = { id: null, def: null, selected: null, search: '', hits: [], /** What was chosen while one goes through the hits; null when one does not. @type {string|null} */ finding: null, /** All hits are shown. */ allHits: false, /** There are more hits than were read. */ moreHits: false, info: null, busy: '', error: '', count: { nodes: 0, edges: 0 }, picked: [], chosen: [], fixed: false, layers: [], against: [], versions: [], from: 1, listed: 0, moving: null, arranging: false, inherited: null, me: '', view: 'graph' };
       /** The button of the layer list that was pressed, which has the focus again when the list is drawn anew. */
       let pressed = '';
       /** The shapes last worked out, kept while the dataset is as it was. @type {{key: string, elements: any[], byPath: Map<string, number>, glb: ArrayBuffer|null}|null} */
@@ -42,7 +44,7 @@
       let tools = {}; /** The tools of an IFC5 model, which is changed in its layers (P-805). @type {any} */ let layered = null; const hint = viewBar.hintLine({ 'data-graph-hint': '' });
 
       async function load(dataset) {
-        if (s.id !== dataset.id) { s.id = dataset.id; s.def = draw.defaultDef(dataset); s.selected = null; s.search = ''; s.hits = []; s.picked = []; s.error = ''; s.view = 'graph'; }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.def = draw.defaultDef(dataset); s.selected = null; s.search = ''; s.hits = []; s.finding = null; s.picked = []; s.error = ''; s.view = 'graph'; }
         const asked = options.subView ? options.subView() : null;
         if (asked) s.view = asked;
         if (!hasShapes(dataset)) s.view = 'graph';
@@ -141,7 +143,7 @@
           const made = in3d() ? await draw3d(my) : await draw.render(canvasEl, s.def, {
             onSelect: (sel) => { s.selected = sel; renderInspector(); if (barEl) barEl.sync(); },
             onChoose: (ids) => {
-              const many = s.chosen.length > 1 || ids.length > 1; s.chosen = ids;
+              const many = s.chosen.length > 1 || ids.length > 1; s.chosen = ids; if (ids.length > 1) s.finding = null;
               // The node of the inspector, which Ändra and Ta bort work on, is always one that is marked in the drawing.
               if (s.selected && s.selected.kind === 'node' && ids.length && !ids.map(String).includes(String(s.selected.id))) { s.selected = null; renderInspector(); } else if (many) renderInspector();
               if (barEl) barEl.sync();
@@ -343,7 +345,7 @@
       const nameOf = (id) => { const n = handle && handle.cy ? handle.cy.getElementById(String(id)) : null; return String((n && n.nonempty() && n.data('namn')) || id); };
       /** A node found: marked and brought to the middle where the overview shows it, else alone in focus. @param {any} n */
       function showHit(n) {
-        s.selected = selectionOf(n);
+        s.selected = selectionOf(n); s.finding = pointed();
         const at = s.def.mode === 'overview' && !in3d() && handle && handle.cy ? handle.cy.getElementById(String(n.id)) : null;
         if (!at || at.empty()) { s.def.focus = [n.id]; s.def.mode = 'focus'; redraw(); return; }
         handle.cy.elements(':selected').unselect(); at.select(); handle.cy.center(at); renderInspector(); if (barEl) barEl.sync();
@@ -468,31 +470,42 @@
       }
 
       // ---- inspector ------------------------------------------------------------------------------------------------
+      const sight = inspector.sight();
+      /** The one node or edge shown, for `s.finding`: '' when there is none. */
+      const pointed = () => (s.selected ? `${s.selected.kind}|${s.selected.id}` : '');
+      /** What is chosen, as `sight` compares it. @returns {string[]} */
+      const chosenNow = () => (s.chosen.length > 1 ? s.chosen.map(String).sort() : []).concat(s.selected ? [s.selected.kind, String(s.selected.id)] : []);
       /**
-       * The inspector as sections (ui/pane-sections, B-154): finding nodes (with the work under way and how the drawing is used in
-       * the heading's tip), the node or edge chosen, its comments, and the labels and types.
+       * The inspector as sections (ui/pane-sections, B-154): the nodes marked, the node or edge chosen and its comments, then what the
+       * graph has (P-3257): finding nodes (with the work under way and how the drawing is used in the heading's tip), how it is drawn,
+       * its layers, and the labels and types. While one goes through the hits of a search (`s.finding`, what was chosen from them) the search
+       * stands first, so that the next hit is where it was; something chosen elsewhere takes the first place again.
        */
       function renderInspector() {
         if (!slots) return;
         syncTools();
         const items = [];
-        const sections = [];
-        if (s.busy) items.push(h('dm-progress', { indeterminate: true, label: s.busy }));
-        if (s.error) items.push(h('p', { class: 'dm-error dm-small', text: s.error }));
+        const sections = []; const ofChosen = /** @type {any[]} */ ([]);
+        const what = chosenNow(); if (s.finding !== null && s.finding !== pointed()) s.finding = null; const finding = s.finding !== null;
+        const at0 = /** @type {any} */ (document.activeElement); const onHit = at0 && slots.right.contains(at0) ? at0.getAttribute('data-graph-hit') : null;
+        const state = [s.busy ? h('dm-progress', { indeterminate: true, label: s.busy }) : null, s.error ? h('p', { class: 'dm-error dm-small', text: s.error }) : null].filter(Boolean);
+        if (!finding) items.push(...state);
         const search = /** @type {any} */ (h('dm-input', { label: t('graph.search'), placeholder: t('graph.search.placeholder') }));
         search.value = s.search;
         search.addEventListener('input', () => { s.search = search.value; });
         search.addEventListener('keydown', (e) => { if (/** @type {KeyboardEvent} */ (e).key === 'Enter') doSearch(); });
         items.push(h('div', { class: 'dm-row' }, search, ui.button({ title: t('tip.graph.search'), label: t('common.search'), icon: 'search', size: 'sm', onClick: doSearch })));
         const colorOf = (label) => (handle && handle.colors ? handle.colors.of(label) : '#999');
-        if (s.hits.length) items.push(h('div', { class: 'dm-list dm-graph-hits' }, s.hits.slice(0, 50).map((n) => h('button', { type: 'button', class: 'dm-list-item', onclick: () => showHit(n) }, h('span', { class: 'dm-graph-swatch', style: { background: colorOf(n.label) } }), h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: n.name || n.id }), h('span', { class: 'dm-list-sub dm-truncate', text: n.label || t('graph.nolabel') }))))));
+        if (s.hits.length) items.push(h('div', { class: 'dm-list dm-graph-hits' }, s.hits.slice(0, s.allHits ? MOST_HITS : FIRST_HITS).map((n) => h('button', { type: 'button', class: 'dm-list-item', 'data-graph-hit': String(n.id), onclick: () => showHit(n) }, h('span', { class: 'dm-graph-swatch', style: { background: colorOf(n.label) } }), h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: n.name || n.id }), h('span', { class: 'dm-list-sub dm-truncate', text: n.label || t('graph.nolabel') }))))));
+        if (s.hits.length > FIRST_HITS && !s.allHits) items.push(h('div', null, ui.button({ label: s.moreHits ? t('api.pxweb.more') : t('xplan.schema.all', { n: i18n.formatNumber(s.hits.length) }), title: t('tip.more'), size: 'sm', variant: 'ghost', 'data-graph-hits-all': '', onClick: showAllHits })));
+        if (finding) items.push(...state); // under the hits, which stay where they are while the graph is drawn anew
         if (s.def.mode === 'focus' && !in3d()) items.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('graph.focus.expand'), icon: 'plus', size: 'sm', disabled: !(s.def.focus || []).length, title: t('graph.focus.expand.hint'), onClick: () => expandNeighbours(s.selected && s.selected.kind === 'node' ? [s.selected.id] : (s.def.focus || []).slice(0, 50)) }), ui.button({ label: t('graph.focus.clear'), title: t('tip.graph.unfocus'), icon: 'x', size: 'sm', onClick: () => { s.def.focus = []; s.def.mode = 'overview'; redraw(); } }), h('span', { class: 'dm-help dm-xs', text: t('graph.focus.n', { n: i18n.formatNumber(handle && handle.cy ? handle.cy.nodes().filter((/** @type {any} */ n) => n.data('kind') === 'node').length : (s.def.focus || []).length) }) })));
         sections.push({ id: 'search', title: t('graph.search'), tip: in3d() ? t('ifcxgraph.shapes.tip') : t(s.def.mode === 'whole' ? 'graph.help.whole' : s.def.mode === 'focus' ? 'graph.help.focus' : 'graph.help.overview'), content: items });
         if (modeSel) {
           modeSel.value = s.def.mode;
           sections.push({ id: 'drawing', title: t('graph.mode'), content: [modeSel, layoutSel] });
         }
-        if (s.chosen.length > 1) sections.push({ id: 'chosen', title: t('graph.selected.many', { n: i18n.formatNumber(s.chosen.length) }), content: h('p', { class: 'dm-small', 'data-graph-chosen': String(s.chosen.length), text: s.chosen.slice(0, 50).map(nameOf).join(', ') + (s.chosen.length > 50 ? ' …' : '') }) });
+        if (s.chosen.length > 1) ofChosen.push({ id: 'chosen', title: t('graph.selected.many', { n: i18n.formatNumber(s.chosen.length) }), content: h('p', { class: 'dm-small', 'data-graph-chosen': String(s.chosen.length), text: s.chosen.slice(0, 50).map(nameOf).join(', ') + (s.chosen.length > 50 ? ' …' : '') }) });
         if (s.selected) {
           const d = s.selected.data;
           const kv = /** @type {any} */ (h('dm-kv'));
@@ -503,15 +516,15 @@
             // A file often keeps the name as a property too: it is said once.
             .concat(Object.entries(props).filter(([k, v]) => !(['namn', 'name'].includes(k.toLowerCase()) && String(v) === String(d.namn))).filter(([k, v]) => !(s.layers.length && k === 'bsi::ifc::prop::Name' && String(v) === String(d.namn))).map(([k, v]) => said(k, v, Object.keys(props))));
           const node = s.selected.kind === 'node';
-          sections.push({ id: 'selected', title: t(node ? 'graph.selected.node' : 'graph.selected.edge'), content: [kv,
+          ofChosen.push({ id: 'selected', title: t(node ? 'graph.selected.node' : 'graph.selected.edge'), content: [kv,
             node ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('graph.focus.here'), title: t('tip.graph.focus'), icon: 'circle-dot', size: 'sm', onClick: () => { s.def.focus = [s.selected.id]; s.def.mode = 'focus'; if (in3d()) { setView('graph'); if (options.onParts) options.onParts(); return; } redraw().then(() => expandNeighbours([s.selected.id])); } })) : null] });
           if (node && s.layers.length) {
-            if (!s.inherited || s.inherited.path !== s.selected.id) readInherited(s.selected.id); else sections.push(D.require('ui/bearbeta/ifcx-panel').wordsSection({ layers: s.layers, opinions: s.inherited.words }), ...inheritedSections());
+            if (!s.inherited || s.inherited.path !== s.selected.id) readInherited(s.selected.id); else ofChosen.push(D.require('ui/bearbeta/ifcx-panel').wordsSection({ layers: s.layers, opinions: s.inherited.words }), ...inheritedSections());
           }
           if (node) {
             const block = D.require('ui/kinds/comment-block');
             const fields = { id: d.id, etikett: d.etikett, namn: d.namn, egenskaper: d.egenskaper };
-            sections.push({ id: 'comments', title: t('comments.title'), content: block.create(ctx, ds, block.targetOf(ds, `node:${d.id}`, d.namn || d.id, (c) => fields[c]), { heading: false }) });
+            ofChosen.push({ id: 'comments', title: t('comments.title'), content: block.create(ctx, ds, block.targetOf(ds, `node:${d.id}`, d.namn || d.id, (c) => fields[c]), { heading: false }) });
           }
         }
         if (s.layers.length) {
@@ -528,7 +541,9 @@
           sections.push({ id: 'labels', title: t('graph.labels'), content: h('ul', { class: 'dm-map-legend-list dm-graph-legend' }, s.info.labels.slice(0, 40).map((l) => h('li', null, h('span', { class: 'dm-graph-swatch', style: { background: colorOf(l.name) } }), h('button', { type: 'button', class: 'dm-link', text: `${l.name || t('graph.nolabel')} · ${i18n.formatNumber(l.count)}`, onclick: async () => { const nodes = await graph.nodes(s.id, { label: l.name, limit: draw.FOCUS_LIMIT }); s.def.focus = nodes.map((n) => n.id); s.def.mode = 'focus'; redraw(); } })))) });
           if (s.info.types && s.info.types.length) sections.push({ id: 'types', title: t('graph.types'), content: h('ul', { class: 'dm-map-legend-list dm-graph-legend' }, s.info.types.slice(0, 40).map((l) => h('li', null, h('span', { class: 'dm-truncate', text: `${l.name || t('graph.notype')} · ${i18n.formatNumber(l.count)}` })))) });
         }
-        D.require('ui/pane-sections').render(slots.right, 'pane.right.bearbeta', sections.filter(Boolean));
+        const order = finding ? [sections[0], ...ofChosen, ...sections.slice(1)] : [...ofChosen, ...sections];
+        sight(slots.right, what.length ? [s.id, ...what] : [], () => D.require('ui/pane-sections').render(slots.right, 'pane.right.bearbeta', order.filter(Boolean)), finding ? '.dm-graph-hits' : undefined);
+        if (onHit !== null && base.nowhere()) { const hit = Array.from(slots.right.querySelectorAll('[data-graph-hit]')).find((x) => x.getAttribute('data-graph-hit') === onHit); if (hit) /** @type {HTMLElement} */ (hit).focus({ preventScroll: true }); }
         // The button pressed in the layer list keeps the focus, until the person goes elsewhere.
         if (pressed) {
           const at = document.activeElement;
@@ -536,12 +551,19 @@
           else { const one = slots.right.querySelector(`[data-ifcx-key="${pressed}"]:not([disabled])`) || slots.right.querySelector(`[data-ifcx-key="eye-${pressed.split('-')[1]}"]`); if (one) one.focus(); }
         }
       }
+      /** The rest of the hits under the first, with the focus on the first of them. */
+      function showAllHits() {
+        s.allHits = true; renderInspector();
+        const next = slots && slots.right.querySelectorAll('[data-graph-hit]')[FIRST_HITS]; if (next) /** @type {HTMLElement} */ (next).focus({ preventScroll: true });
+      }
       async function doSearch() {
         const text = s.search.trim();
-        if (!text) { s.hits = []; renderInspector(); return; }
-        s.hits = await graph.nodes(s.id, { search: text, limit: 50 });
+        if (!text) { s.hits = []; s.finding = null; renderInspector(); return; }
+        const found = await graph.nodes(s.id, { search: text, limit: MOST_HITS + 1 }); s.hits = found.slice(0, MOST_HITS); s.moreHits = found.length > MOST_HITS; s.allHits = false;
         if (!s.hits.length) ui.toast.show(t('graph.search.none'), { kind: 'info' });
-        renderInspector();
+        // The search comes first with its hits, over what is chosen, and is what is seen.
+        const moves = s.hits.length > 0 && s.finding === null && chosenNow().length > 0; s.finding = s.hits.length ? pointed() : null;
+        renderInspector(); if (moves && slots) slots.right.scrollTop = 0;
       }
 
       return { render, destroy, setView, state: s, ensureCytoscape: draw.ensureCytoscape, ensureSigma: draw.ensureSigma, applyOp };

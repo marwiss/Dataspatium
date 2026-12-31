@@ -422,6 +422,21 @@ def check_drivers():
     bridge_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge_mod)
     check_values(bridge_mod)
+    # SQL Server on another computer is reached encrypted when one's own connection string says nothing of it.
+    mine, there = "Driver={ODBC Driver 17 for SQL Server};Server=%s;Pwd={a;Encrypt=no};", "Encrypt=yes;Driver={ODBC Driver 17 for SQL Server};Server=%s;Pwd={a;Encrypt=no};"
+    for at in ("db.example", "tcp:db.example,1433", "10.0.0.7\\SQL", "np:\\\\db.example\\pipe\\sql\\query", "localhost.example", "127.0.0.1.example"):
+        assert bridge_mod.encrypted_odbc(mine % at) == there % at, at
+    for at in ("localhost\\SQLEXPRESS", ".", "(local)", "(localdb)\\prov", "tcp:127.0.0.1,1433", "lpc:x", socket.gethostname()):
+        assert bridge_mod.encrypted_odbc(mine % at) == mine % at, at
+    for text in ("Driver={ODBC Driver 17 for SQL Server};Server=db.example;encrypt = no;", "Driver={psqlODBC};Server=db.example;", "DSN=x;Server=db.example;"):
+        assert bridge_mod.encrypted_odbc(text) == text, text
+    # A secret that begins with a dash cannot be written after --token: the program reads it as another option.
+    made, real = iter(["-abc", "-", "a-bc"]), bridge_mod.secrets.token_urlsafe
+    bridge_mod.secrets.token_urlsafe = lambda size: next(made)
+    try:
+        assert bridge_mod.new_secret(18) == "a-bc"
+    finally:
+        bridge_mod.secrets.token_urlsafe = real
     error = type("Error", (Exception,), {})
     pg, my = FakeServer(tls=False), FakeServer(tls=False)
     bridge_mod.DRIVER_OF["postgres"].mod, bridge_mod.DRIVER_OF["postgres"].tried = fake_driver(pg, "pg8000.dbapi", error), True
@@ -539,6 +554,17 @@ def check_drivers():
         assert bridge_mod.scrub("Pwd={a;b}}c} failed", {"connectionString": "Driver={X};Pwd={a;b}}c};"}) == "Pwd=*** failed"
         for cs in ("Provider=X;Jet OLEDB:Database Password=abcd;Access Token=hemligt1", 'Password="abcd;hemligt1"', "Pwd={abcd;hemligt1}"):
             assert "hemligt1" not in bridge_mod.scrub("login failed: abcd;hemligt1", {"connectionString": cs}), cs
+        # So are the secrets among the options of an address (P-3205).
+        for uri in ("mongodb://a.example/k?tls=true&tlsCertificateKeyFilePassword=hemligt%201", "mongodb://a.example/?authMechanismProperties=AWS_SESSION_TOKEN:hemligt%201", "mongodb://u:hemligt%201@a.example/k"):
+            told = bridge_mod.scrub("failed: %s (hemligt 1)" % uri, {"uri": uri})
+            assert "hemligt" not in told, told
+        # A read that could change something its own transaction does not cover is asked about, however its name is written (P-3203).
+        for sql in ("SELECT dblink_exec('x', 'y')", 'SELECT "dblink_exec"(\'x\', \'y\')', "SELECT * FROM OPENQUERY(a, 'x')", "SELECT NEXT VALUE FOR n", "SELECT NEXT/**/VALUE FOR n", "SELECT s.nextval FROM dual", "SELECT lo_export(1, 'x')", "SELECT U&\"dblin\\006b\"('x')"):
+            assert bridge_mod.read_only(sql) is False or bridge_mod.calls_out(sql), sql
+        for sql in ("SELECT 1 COMMIT", "SELECT 1 ROLLBACK", "SELECT 1 DBCC USEROPTIONS"):
+            assert bridge_mod.read_only(sql) is False, sql
+        for sql in ('SELECT "commit" FROM t', "SELECT next, value FROM t", "SELECT committed FROM t", "SELECT 'nästa' AS value"):
+            assert bridge_mod.read_only(sql) and not bridge_mod.calls_out(sql), sql
         mongo_calls = check_mongo(bridge_mod, bridge, call)
         print("check_bridge drivers: ok (%d statements against PostgreSQL, %d against MySQL, %d calls to MongoDB)" % (len(pg.executed), len(my.executed), mongo_calls))
         return 0
@@ -1510,6 +1536,7 @@ def check_chat(kind):
         status, chat, _ = send("GET", "/chat", key=token, Origin="null")
         assert status == 200 and chat["url"] == root + "/mcp" and chat["clients"] == [] and chat["key"] != token, chat
         key = chat["key"]
+        assert not any(x.startswith("-") for x in (token, code, key)), "a secret can stand after an option"
         # The key opens /mcp and nothing else; the token does not open /mcp, and no page does, whatever it holds.
         for path in ("/", "/chat", "/log", "/commands/catalog", "/commands/next", "/sources"):
             assert send("GET", path, key=key)[0] == 401, path
@@ -1766,7 +1793,7 @@ def main():
         check_chat("ps")
         # Without -AllowEdit the PowerShell bridge refuses /edit, as the Python bridge does in check_edits.
         bare = free_port()
-        plain = subprocess.Popen(ps + ["-Port", str(bare)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        plain = subprocess.Popen(ps + ["-Port", str(bare), "-AllowHosts", "198.18.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(150):
                 try:
@@ -1775,8 +1802,14 @@ def main():
                 except Exception:  # noqa: BLE001 - not up yet
                     time.sleep(0.2)
             assert status == 403 and "-AllowEdit" in out["error"], (status, out)
+            # A path is read as a path only: it can name no other provider of the connection. The same for a network of tests, which is no host on the internet.
+            for kind in ("access", "excel"):
+                status, out = call_at("http://127.0.0.1:%d" % bare, "POST", "/tables", {"source": {"kind": kind, "path": "C:\\finns-inte.accdb;Provider=Finns.Inte.1"}})
+                assert status == 500 and "'Finns.Inte.1'" not in out["error"], (status, out)
+            status, out = call_at("http://127.0.0.1:%d" % bare, "POST", "/fetch", {"url": "https://198.18.0.1/"})
+            assert status == 403, (status, out)
             _, info = call_at("http://127.0.0.1:%d" % bare, "GET", "/")
-            assert info["edit"] is False and info["version"] == "2.16.0", info
+            assert info["edit"] is False and info["version"] == "2.17.0", info
         finally:
             try:
                 call_at("http://127.0.0.1:%d" % bare, "POST", "/stop", {})

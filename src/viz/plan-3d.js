@@ -385,13 +385,15 @@
         Object.assign(drag.el.style, { left: Math.min(x0, x1) + 'px', top: Math.min(y0, y1) + 'px', width: Math.abs(x1 - x0) + 'px', height: Math.abs(y1 - y0) + 'px' });
       };
       const onBoxDown = (ev) => {
+        // Two fingers never mark: the second one gives the rectangle up (F878 a).
+        if (drag && ev.pointerType === 'touch' && ev.pointerId !== drag.pointer) { drag.el.remove(); drag = null; controls.enabled = true; downAt = null; ev.stopPropagation(); return; }
         if (!o.boxMode || !o.boxMode() || ev.button !== 0 || ev.target !== canvas) return;
         controls.enabled = false;
         const box = document.createElement('div');
         box.className = 'dm-plan-3d-dragbox';
         box.setAttribute('data-plan-3d-box', '');
         el.appendChild(box);
-        drag = { from: local(ev), to: local(ev), el: box, add: !!(ev.shiftKey || ev.ctrlKey || ev.metaKey) };
+        drag = { pointer: ev.pointerId, from: local(ev), to: local(ev), el: box, add: !!(ev.shiftKey || ev.ctrlKey || ev.metaKey) };
         placeBox();
         downAt = null;
         ev.stopPropagation();

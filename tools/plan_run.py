@@ -84,6 +84,8 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
     # The journeys with a finger, a tablet's and a phone's: a coarse pointer, which the other parts do not have.
     if whole or has("touch"):
         parts += [(p, b, "journey-touch,journey-mobile") for p in ("touch", "touch-600") for b in BOTH]
+        # The row for the finger at a phone's, a tablet's and a wide tablet's width.
+        parts += [(p, b, "finger-row") for p in ("touch-390", "touch-768", "touch-1200") for b in BOTH]
         # A wide window with a touch screen: the targets that grow for the finger and not for the width.
         parts += [("touch-wide", "edge", "pane-heads")]
     if has("ocr") and not gate:
@@ -137,7 +139,7 @@ def rows(out: dict) -> str:
 def examples() -> list[str]:
     """What is wrong in the examples; none when all is well."""
     edge = "1400/edge 1400/edge 1400/edge lazy/edge"
-    touch = "touch/edge touch/firefox touch-600/edge touch-600/firefox touch-wide/edge"
+    touch = "touch/edge touch/firefox touch-600/edge touch-600/firefox touch-390/edge touch-390/firefox touch-768/edge touch-768/firefox touch-1200/edge touch-1200/firefox touch-wide/edge"
     safari = " ".join(f"safari:shard={i}/6" for i in range(1, 7))
     zipped = "zip/edge " * 4 + "zip/firefox " * 3 + "zip/firefox"
     wrong = []
@@ -183,9 +185,9 @@ def examples() -> list[str]:
         if rows(out) != want or len(out["told"]) != told:
             wrong.append(f"{message}: {rows(out)} and {len(out['told'])} told, not {want} and {told}")
     whole = plan("Merge [webkit] [files=a]", ref="prov/samlad", left=["1/6"])
-    if len(whole["parts"]) != 26 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
+    if len(whole["parts"]) != 32 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
         wrong.append(f"prov/samlad: {len(whole['parts'])} parts, {rows(whole)}")
-    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 34:
+    if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 40:
         wrong.append("prov/samlad with [zip] does not run every part and the ZIP")
     return wrong
 

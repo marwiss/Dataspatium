@@ -191,9 +191,8 @@
     await reset();
     const { root, shell } = await startShell();
     try {
-      shell.activate('hantera');
-      shell.store.set({ selectedId: '__workspace' });
-      const card = await waitFor(() => root.querySelector('[data-settings="tier"]'), 5000, 'the card Nivå');
+      shell.openSettings(); const set = () => document.querySelector('dialog[open] [data-page="settings"]');
+      const card = await waitFor(() => set()?.querySelector('[data-settings="tier"]'), 5000, 'the card Nivå');
       assert.equal(card.getAttribute('data-tier-current'), 'bim-gis');
       const items = Array.from(card.querySelectorAll('[role="radio"]'));
       assert.deepEqual(items.map((b) => b.getAttribute('data-tier')), ['documents', 'bim-gis', 'experimental']);
@@ -201,27 +200,29 @@
       assert.ok(card.querySelector('[data-tier="bim-gis"]').textContent.includes(t('tier.default')), 'the default is marked');
       assert.ok(items.every((b) => b.getAttribute('title')), 'each choice has a tip');
       assert.ok(card.textContent.includes(t('tier.documents.desc')), 'each tier is explained');
+      // The row says what holds, and is folded until it is asked for (P-3217).
+      const summary = /** @type {HTMLElement} */ (card.querySelector('summary')); assert.ok(summary.textContent.includes(t('tier.title')) && summary.textContent.includes(t('tier.bim-gis')) && !(/** @type {any} */ (card).open), 'one row: ' + summary.textContent); summary.click();
       const documentsButton = /** @type {HTMLElement} */ (card.querySelector('[data-tier="documents"]'));
       documentsButton.focus();
       documentsButton.click();
       await waitFor(() => tier.current() === 1, 3000, 'the tier chosen');
-      const again = await waitFor(() => root.querySelector('[data-settings="tier"][data-tier-current="documents"]'), 5000, 'the card redrawn');
+      const again = await waitFor(() => set()?.querySelector('[data-settings="tier"][data-tier-current="documents"]'), 5000, 'the card redrawn');
       await waitFor(() => document.activeElement && document.activeElement.getAttribute('data-tier') === 'documents' && again.contains(document.activeElement), 5000, 'the focus back on the chosen tier');
       assert.ok(!again.querySelector('[data-tier="bim-gis"]').textContent.includes(t('tier.default')), 'a choice is made now');
       // A ceiling: the tiers above it cannot be chosen, and the card says why.
       tier.useConfig({ tier: 'bim-gis' });
       shell.applyTier();
-      const capped = await waitFor(() => { const c = root.querySelector('[data-settings="tier"]'); return c && c.querySelector('[data-tier-capped="deployment"]') ? c : null; }, 5000, 'the capped card');
+      const capped = await waitFor(() => { const c = set()?.querySelector('[data-settings="tier"]'); return c && c.querySelector('[data-tier-capped="deployment"]') ? c : null; }, 5000, 'the capped card');
       assert.ok(/** @type {HTMLButtonElement} */ (capped.querySelector('[data-tier="experimental"]')).disabled, 'Experimentell cannot be chosen');
       assert.ok(!(/** @type {HTMLButtonElement} */ (capped.querySelector('[data-tier="bim-gis"]')).disabled));
       // With no choice and a ceiling of Dokument, the default is the tier that then holds.
       await tier.set(null);
       tier.useConfig({ tier: 'documents' });
       shell.applyTier();
-      const low = await waitFor(() => root.querySelector('[data-settings="tier"][data-tier-current="documents"]'), 5000, 'the card under the ceiling');
+      const low = await waitFor(() => { const c = set()?.querySelector('[data-settings="tier"][data-tier-current="documents"]'); return c && c.querySelector('[data-tier="documents"]').textContent.includes(t('tier.default')) ? c : null; }, 5000, 'the card under the ceiling');
       assert.ok(low.querySelector('[data-tier="documents"]').textContent.includes(t('tier.default')) && !low.querySelector('[data-tier="bim-gis"]').textContent.includes(t('tier.default')), 'the default marked where it holds');
       return 'ok';
-    } finally { stop(root); await restore(); }
+    } finally { await shell.closeSettings(); stop(root); await restore(); }
   }, 30000);
 
   test('tier: the modes of the tier chosen are there from the start, and the palette goes to a setting', async (assert) => {
@@ -239,9 +240,9 @@
       assert.ok(root.querySelector('.dm-mode-btn[data-mode="rita"]'), 'Rita is among the modes');
       const cmds = await shell.palette.collect();
       await cmds.find((c) => c.id === 'setting:network').run();
-      const card = await waitFor(() => root.querySelector('[data-settings="network"]'), 5000, 'the card Internetåtkomst');
+      const card = await waitFor(() => document.querySelector('dialog[open] [data-settings="network"]'), 5000, 'the card Internetåtkomst');
       await waitFor(() => document.activeElement === card, 5000, 'the focus on the card');
-      const a = card.getBoundingClientRect(); const b = root.querySelector('.dm-center').getBoundingClientRect();
+      const a = card.getBoundingClientRect(); const b = card.closest('.dm-dialog-body').getBoundingClientRect(); await shell.closeSettings();
       assert.ok(a.top >= b.top - 2 && a.top < b.bottom, 'the card is in view');
       return 'ok';
     } finally { held.tier = from; if (started) stop(started.root); await restore(); }

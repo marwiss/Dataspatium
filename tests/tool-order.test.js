@@ -25,7 +25,7 @@
     const [build, modify] = tools.MENUS;
     assert.deepEqual(build[1].map(([key]) => key), ['walls', 'slabs', 'rooms', 'stairs', 'finishes', 'frame', 'guides', 'services', 'whole', 'site', 'rebar', 'lines', 'any']);
     assert.deepEqual([build[1][0][1].slice(0, 3), build[1][1][1].slice(0, 2)], [['wall', 'door', 'window'], ['slab', 'roof']], 'the commonest first');
-    assert.deepEqual(modify[1].map(([key]) => key), ['transform', 'walls', 'openings', 'info', 'phases', 'delete']);
+    assert.deepEqual(modify[1].map(([key]) => key), ['transform', 'walls', 'openings', 'info', 'phases']);
     const names = tools.MENUS.flatMap(([, list]) => list.flatMap(([, own]) => own));
     assert.equal(new Set(names).size, names.length, 'each tool in one place');
     const x = strip(tools);

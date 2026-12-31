@@ -272,7 +272,7 @@
       const forget = () => { const stack = undoStacks.get(id); if (stack && undoEntry && stack[stack.length - 1] === undoEntry) stack.pop(); };
       // After the snapshot (export reopens the connection): operations that need other datasets attach them here.
       if (op.prepare) { try { await op.prepare(ctx, params); } catch (err) { forget(); throw err; } }
-      let result; let tied = false; let told = /** @type {any} */ (null); const facts = JSON.stringify(handle.meta.model === undefined ? null : handle.meta.model);
+      let result; let tied = false; let told = /** @type {any} */ (null); const facts = JSON.stringify(handle.meta.model === undefined ? null : handle.meta.model); const moves = handle.meta.guidMoves;
       // A step that knows its rows changes them alone, and is taken back by them (P-3179); else, or when that does not hold, the whole file is kept first.
       let rows = op.byRows && op.byRows(ctx) ? await datasets.follow(handle) : null;
       if (op.byRows && !rows) { await proved(); await hold(); }
@@ -288,7 +288,7 @@
             handle.engine.epoch++;
             try { await handle.engine.run('rollback to dm_op'); await handle.engine.run('release dm_op'); } catch (_e) { /* ignore */ }
             if (!rows || !err || /** @type {any} */ (err).code !== 'part' || op.byRows(ctx)) { forget(); throw err; }
-            rows.done(); rows = null; if (facts !== 'null') handle.meta.model = JSON.parse(facts);
+            rows.done(); rows = null; if (facts !== 'null') handle.meta.model = JSON.parse(facts); if (moves) handle.meta.guidMoves = moves; else delete handle.meta.guidMoves;
             await proved(); await hold();
           }
         }

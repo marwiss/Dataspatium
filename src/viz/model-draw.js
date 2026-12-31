@@ -11,13 +11,15 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
     /** @type {{key: string, state: string, stop: AbortController, asking: number, meshes: Promise<any>}|null} */ let cache = null;
     /** The width of a drawn point in CSS pixels (a point cloud, io/importers/las). */
     const POINT_SIZE = 2;
+    /** The sign of a fault over an element, across, in CSS pixels. */
+    const FAULT_SIGN = 26;
     /** Mät i 3D (F622 a): how near the pointer, in pixels, a corner or an edge of the element draws the point. */
     const SNAP_3D_PX = 10;
 
@@ -607,8 +609,9 @@
       await turns.next();
       // The view's own shallow copy: the storeys drawn apart (setApart) have other positions than the meshes read, which others share.
       const meshes = Object.assign({}, read, { batches: read.batches.map((b) => Object.assign({}, b)) });
-      let renderer;
-      try {
+      // The drawing before of the same model hands over what the graphics card has of it (viz/model-handed).
+      const handed = options.from ? options.from.take(!!options.preserve) : null; let renderer = handed && handed.renderer;
+      if (!renderer) try {
         renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, preserveDrawingBuffer: !!options.preserve });
       } catch (_err) { throw new Error(D.t('model.err.webgl')); }
       const tk = theme.tokens();
@@ -721,15 +724,20 @@
       }
       /** A drawn thing set at its batch's origin, from which its corners are counted (P-1892). */
       const placed = (thing, origin) => { if (origin) thing.position.fromArray(origin); return thing; };
-      /** @type {Float32Array[]} */ const corners = []; for (const b of meshes.batches) corners.push(await modelExplode.nearInTurns(b.positions, b.origin, pace));
+      /** @type {Float32Array[]} */ const corners = []; const before = meshes.batches.map((b) => (handed ? handed.find(b) : null)); for (const [no, b] of meshes.batches.entries()) corners.push(before[no] ? before[no].corners : await modelExplode.nearInTurns(b.positions, b.origin, pace));
       const parts = meshes.batches.map((b, no) => {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(corners[no], 3));
-        if (cullU && !b.points) geometry.setAttribute('elemIndex', new THREE.BufferAttribute(b.elems, 1));
-        if (!b.points) geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3));
+        const geometry = new THREE.BufferGeometry(); const old = before[no] && before[no].geometry;
+        if (old) {
+          for (const name of ['position', 'normal', 'pickColor'].concat(cullU ? ['elemIndex'] : [])) if (old.getAttribute(name)) geometry.setAttribute(name, old.getAttribute(name));
+          if (old.index && old.index.array === b.index) geometry.setIndex(old.index);
+          handed.keep(Object.values(geometry.attributes).concat(geometry.index || []));
+        }
+        if (!geometry.getAttribute('position')) geometry.setAttribute('position', new THREE.BufferAttribute(corners[no], 3));
+        if (cullU && !b.points && !geometry.getAttribute('elemIndex')) geometry.setAttribute('elemIndex', new THREE.BufferAttribute(b.elems, 1));
+        if (!b.points) { if (!geometry.getAttribute('normal')) geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3)); }
         else geometry.setAttribute('color', new THREE.BufferAttribute(b.colors, 3, true));
-        geometry.setAttribute('pickColor', new THREE.BufferAttribute(b.ids, 3, true));
-        geometry.setIndex(new THREE.BufferAttribute(b.index, 1));
+        if (!geometry.getAttribute('pickColor')) geometry.setAttribute('pickColor', new THREE.BufferAttribute(b.ids, 3, true));
+        if (!geometry.index) geometry.setIndex(new THREE.BufferAttribute(b.index, 1));
         if (b.points) {
           const material = new THREE.PointsMaterial({ vertexColors: true, size: POINT_SIZE, sizeAttenuation: false });
           const mesh = new THREE.Points(geometry, material);
@@ -781,6 +789,9 @@
       // Colour groups: elements drawn again in a colour of their own (an issue's status, a class), under the highlight.
       const colored = new THREE.Group();
       scene.add(colored);
+      /** What a check found a fault in, over its colour: its edges and a sign at its middle, both seen through what stands before them. */
+      const faultLayer = new THREE.Group();
+      scene.add(faultLayer);
       /** @type {Map<string, any>} */
       const colorMaterials = new Map();
       const highlight = new THREE.Group();
@@ -812,7 +823,7 @@
       const offTheme = D.require('ui/theme').onChange(() => {
         const now = theme.tokens(); scene.background.set(now.background); tintDraft(now); looks.repaint();
         for (const [material, key] of /** @type {any[]} */ ([[gridLine, 'muted'], [wholeLine, 'accent'], [otherLine, 'muted'], [dimLine, 'text'], [dimChosen, 'accent'], [sketchLine, 'accent'], [sketchDash, 'accent'], [sketchPoint, 'accent'], [draftLine, 'accent'], [draftPoint, 'accent']])) material.color.set(now[key]);
-        siteLayer.traverse((x) => { const key = x.material && x.material.userData.token; if (key) x.material.color.set(now[key]); }); sunPath.repaint();
+        siteLayer.traverse((x) => { const key = x.material && x.material.userData.token; if (key) x.material.color.set(now[key]); }); sunPath.repaint(); drawFaults();
         schedule();
       });
       controls.addEventListener('change', schedule);
@@ -833,7 +844,7 @@
       const explode = modelExplode.create({ THREE, meshes, parts, cull: cullU, focusOf: focusBox, moved: () => {
         solid = rays.create(meshes); featureEdges.clear(); looks.changed(); sunlight.changed();
         for (const g of [colored, highlight, ghosts, faints]) for (const m of g.children) m.geometry.boundingSphere = parts[m.userData.batch || 0].geometry.boundingSphere;
-        for (const layer of [roomLayer, sketchLayer, draftLayer, draftParts, markLayer, gridLayer, dimLayer, siteLayer, linkLayer, overlayLayer, flow.group, shells.group, ground.group, strip.group, sunPath.group, chosenFaces.group]) layer.visible = !explode.apart();
+        for (const layer of [roomLayer, faultLayer, sketchLayer, draftLayer, draftParts, markLayer, gridLayer, dimLayer, siteLayer, linkLayer, overlayLayer, flow.group, shells.group, ground.group, strip.group, sunPath.group, chosenFaces.group]) layer.visible = !explode.apart();
         container.toggleAttribute('data-model-apart', explode.apart());
         sides.changed(); schedule();
       } });
@@ -1123,6 +1134,7 @@
         for (const m of colorMaterials.values()) m.clippingPlanes = planes;
         ghostMaterial.clippingPlanes = planes; ghostPoints.clippingPlanes = planes;
         for (const m of linkMaterials) m.clippingPlanes = planes;
+        for (const c of faultLayer.children) if (!c.material.map) c.material.clippingPlanes = planes;
         for (const x of splats) x.clip(planes);
         for (const m of overlayMaterials) m.clippingPlanes = planes;
         if (shells) shells.clip(planes);
@@ -1177,7 +1189,7 @@
       /** @type {Map<number, string>} */ let roomColors = new Map();
       /** The ids last chosen and the colours last given, kept so that rooms read later take them (setRooms). */
       /** @type {number[]} */ let chosenIds = [];
-      /** @type {Array<{color: string, ids: number[]}>} */ let colorGroups = [];
+      /** @type {Array<{color: string, ids: number[], fault?: boolean}>} */ let colorGroups = [];
       /** @type {number[]} */
       let marked = [];
       /** The elements that keep their own colours while just they, or `self` among them, are marked: the object that Objekt shows (P-2638). @type {Set<number>|null} */ let ownColours = null; let ownSelf = /** @type {number|null} */ (null);
@@ -1200,16 +1212,41 @@
         if (opts.fit && (list.length || roomsMarked.size)) fit(list.concat(Array.from(roomsMarked))); else schedule();
         return list.length + roomsMarked.size;
       }
+      const clearFaults = () => { while (faultLayer.children.length) { const c = faultLayer.children.pop(); c.geometry.dispose(); if (c.material.map) c.material.map.dispose(); c.material.dispose(); } };
+      /** The sign of a fault: an exclamation mark on a disc with a ring, in the theme's own colours. */
+      function faultSign() {
+        const now = theme.tokens(); const c = document.createElement('canvas'); c.width = c.height = 64; const g = /** @type {any} */ (c.getContext('2d'));
+        g.beginPath(); g.arc(32, 32, 27, 0, 2 * Math.PI); g.fillStyle = now.error; g.fill(); g.lineWidth = 6; g.strokeStyle = now.background; g.stroke();
+        g.fillStyle = now.background; g.fillRect(28, 15, 8, 21); g.fillRect(28, 41, 8, 8); return new THREE.CanvasTexture(c);
+      }
+      /** The faults among the colour groups, marked so that they are found without the colour too. */
+      function drawFaults() {
+        clearFaults(); const at = /** @type {any[]} */ ([]);
+        for (const id of colorGroups.filter((g) => g.fault).flatMap((g) => g.ids)) {
+          const ends = edgesOf(id); if (!ends.length) continue;
+          const lo = [Infinity, Infinity, Infinity]; const hi = [-Infinity, -Infinity, -Infinity];
+          for (let i = 0; i < ends.length; i++) { lo[i % 3] = Math.min(lo[i % 3], ends[i]); hi[i % 3] = Math.max(hi[i % 3], ends[i]); }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from(ends, (v, i) => v - lo[i % 3]), 3));
+          const edges = placed(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: new THREE.Color(theme.tokens().text), transparent: true, depthTest: false, clippingPlanes: clipPlanes.length ? clipPlanes : null })), lo);
+          edges.renderOrder = 10; faultLayer.add(edges); at.push(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2));
+        }
+        if (at.length) {
+          const signs = new THREE.Points(new THREE.BufferGeometry().setFromPoints(at), new THREE.PointsMaterial({ map: faultSign(), size: FAULT_SIGN, sizeAttenuation: false, transparent: true, depthTest: false }));
+          signs.renderOrder = 11; faultLayer.add(signs);
+        }
+        canvas.setAttribute('data-model-faults', String(at.length));
+      }
       /**
        * Colours groups of elements: [{color: '#rrggbb', ids: [...]}]. An empty list takes the colours away. Returns the
-       * number of meshes drawn in colour.
-       * @param {Array<{color: string, ids: number[]}>} groups
+       * number of meshes drawn in colour. A group with `fault` is marked with its edges and a sign as well.
+       * @param {Array<{color: string, ids: number[], fault?: boolean}>} groups
        */
       function setColors(groups) {
         while (colored.children.length) dropPart(colored.children.pop());
         sides.changed();
         const hadRoomColors = roomColors.size;
-        colorGroups = groups || [];
+        const marked = colorGroups.some((g) => g.fault); colorGroups = groups || [];
+        if (marked || colorGroups.some((g) => g.fault)) drawFaults();
         roomColors = new Map();
         for (const g of groups || []) for (const id of g.ids || []) if (g.color && rooms.has(id)) roomColors.set(id, g.color);
         if (roomColors.size || hadRoomColors) drawRooms();
@@ -1455,13 +1492,15 @@
         if (!boxMode && dragBox) { dragBox.el.remove(); dragBox = null; }
       }
       const onBoxDown = (ev) => {
+        // Two fingers never mark: the second one gives the rectangle up (F878 a).
+        if (dragBox && ev.pointerType === 'touch' && ev.pointerId !== dragBox.pointer) { onBoxCancel(); return; }
         if (!boxMode || !ev.isPrimary || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
         const r = canvas.getBoundingClientRect();
         const el = document.createElement('div');
         el.className = 'dm-model-dragbox';
         el.setAttribute('data-model-dragbox', '');
         container.appendChild(el);
-        dragBox = { x: ev.clientX - r.left, y: ev.clientY - r.top, el, ox: canvas.offsetLeft, oy: canvas.offsetTop };
+        dragBox = { pointer: ev.pointerId, x: ev.clientX - r.left, y: ev.clientY - r.top, el, ox: canvas.offsetLeft, oy: canvas.offsetTop };
         try { canvas.setPointerCapture(ev.pointerId); } catch (_e) { /* a pointer made by a test cannot be captured */ }
         placeBox(dragBox.x, dragBox.y);
       };
@@ -1477,7 +1516,7 @@
         const b = dragBox; dragBox = null; b.el.remove();
         const x = ev.clientX - r.left; const y = ev.clientY - r.top;
         // A click without a drag chooses as a click does.
-        if (Math.hypot(x - b.x, y - b.y) <= 4 || !boxMode) return;
+        if (Math.hypot(x - b.x, y - b.y) <= (ev.pointerType === 'touch' ? 10 : 4) || !boxMode) return;
         boxDragged = true;
         boxMode([b.x, b.y, x, y], !!ev.shiftKey);
       };
@@ -2508,17 +2547,18 @@
       await renderer.compileAsync(scene, camera).catch((err) => D.log('model-draw', err));
       await turns.next();
       // A large model's corners go to the graphics card in turns (P-1906), not all in the first picture.
-      const pieces = await modelUpload.upload({ THREE, renderer, geometries: parts.map((p) => p.geometry), stopped: () => destroyed }).catch((err) => { D.log('model-draw', err); return 0; });
+      const pieces = await modelUpload.upload({ THREE, renderer, geometries: parts.map((p) => p.geometry), held: handed ? handed.used : null, stopped: () => destroyed }).catch((err) => { D.log('model-draw', err); return 0; });
       if (pieces) canvas.setAttribute('data-model-uploaded', String(pieces));
       starting = false;
       if (away()) stale = true;
       else {
         // A large model's first picture is made while the canvas does not show, and shown when it is done: a browser that reads the
         // picture back to lay it on the page would else hold the page until the last triangle (P-2042).
-        const apart = pieces > 0 && !options.preserve; if (apart) canvas.style.visibility = 'hidden';
+        const apart = (pieces > 0 || !!handed && meshes.triangles > 100000) && !options.preserve; if (apart) canvas.style.visibility = 'hidden';
         try { draw(); if (apart) await modelUpload.settled(renderer.getContext(), () => destroyed); } finally { if (apart) canvas.style.removeProperty('visibility'); }
         await turns.next();
       }
+      if (handed) { handed.rest(); canvas.setAttribute('data-model-handed', String(before.filter(Boolean).length)); }
 
       const api = {
         kind: 'model',
@@ -2619,13 +2659,22 @@
         png: () => { draw(true); return canvas.toDataURL('image/png'); },
         /** The current picture as a Blob of a type (PNG by default), encoded off the main thread where the browser can. */
         blob: (type, quality) => new Promise((resolve) => { draw(true); canvas.toBlob(resolve, type || 'image/png', quality); }),
-        destroy() {
-          if (destroyed) return;
+        destroy() { api.end(false); },
+        /**
+         * Lets go of the drawing for a new one of the same model, which is given the answer as `from`: what the graphics card has is used again there (viz/model-handed).
+         * Who gets it frees it when no drawing came. Null when there is nothing to hand over: pictures on surfaces, points, glasses.
+         * @returns {{take: (preserve: boolean) => any, free: () => void}|null}
+         */
+        handOver: () => api.end(!glasses && !splats.length && !painting.length && !parts.some((p) => p.points)),
+        /** @param {boolean} keep */
+        end(keep) {
+          if (destroyed) return null;
           destroyed = true; offTheme();
           if (glasses) glasses.end().catch(() => {});
           delete /** @type {any} */ (container)._dmModel;
           for (const m of colorMaterials.values()) m.dispose();
           while (colored.children.length) dropPart(colored.children.pop());
+          clearFaults();
           if (observer) observer.disconnect();
           canvas.removeEventListener('pointerdown', onBoxDown);
           canvas.removeEventListener('pointermove', onBoxMove);
@@ -2654,14 +2703,19 @@
           while (highlight.children.length) dropPart(highlight.children.pop());
           while (ghosts.children.length) dropPart(ghosts.children.pop());
           while (faints.children.length) dropPart(faints.children.pop());
-          for (const p of parts) { p.geometry.dispose(); p.material.dispose(); }
+          if (!keep) for (const p of parts) { p.geometry.dispose(); p.material.dispose(); }
           for (const x of splats) x.dispose();
           for (const m of maps) m.dispose();
           for (const p of pictures.values()) p.then((image) => image.close(), () => {});
           highlightMaterial.dispose(); highlightPoints.dispose(); pickMaterial.dispose(); pickPointMaterial.dispose(); pickTarget.dispose();
-          renderer.dispose();
-          canvas.remove();
           if (labelBox) labelBox.remove();
+          canvas.remove();
+          if (!keep) { renderer.dispose(); return null; }
+          // The graphics card's room lives on: what is left in the scenes is let go of piece by piece, and not with it.
+          const own = new Set(parts.flatMap((p) => [p.geometry, p.material])); const buffers = new Set(parts.flatMap((p) => Object.values(p.geometry.attributes)));
+          for (const all of [scene, pickScene]) all.traverse((/** @type {any} */ x) => { for (const y of [x.geometry].concat(x.material || [])) if (y && !own.has(y)) { own.add(y); for (const name of Object.keys(y.attributes || {})) if (buffers.has(y.attributes[name])) y.deleteAttribute(name); y.dispose(); } });
+          if (cullU) cullU.cullSpheres.value.dispose();
+          return modelHanded.hand({ renderer, preserve: !!options.preserve, batches: read.batches, parts, corners });
         },
       };
       // The handle stays on the canvas's container, for the tests and the GUI rounds (as the plan's _dmStorey).

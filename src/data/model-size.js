@@ -21,6 +21,8 @@
     const FULL = /string or blob too big|out of memory|exceeds the supported range|allocation failed|allocation size overflow|memory access out of bounds|cannot enlarge memory|invalid (typed )?array (buffer )?length|MemoryError|Unable to open file for reading/i;
     /** What the app's Python says of a file with the same STEP id on two rows, which IfcOpenShell refuses as it does one too large. */
     const TWICE = /The STEP id #(\d+) stands on more than one row/;
+    /** What IfcOpenShell says of a file in an edition of IFC that it has not. */
+    const UNKNOWN = /Unsupported schema: (\S+)/;
     const size = (/** @type {number} */ n) => i18n.formatBytes(n);
 
     /** The mark of a job too large for Python here, which the model's server may do (ui/share/server-run). @param {Error} err */
@@ -44,6 +46,8 @@
       const said = String((err && err.message) || err);
       const twice = TWICE.exec(said);
       if (twice) return Object.assign(new Error(D.t('model.err.twice', { id: '#' + twice[1] })), { cause: err });
+      const unknown = UNKNOWN.exec(said);
+      if (unknown) return Object.assign(new Error(D.t('model.err.schema', { name: unknown[1] })), { cause: err });
       if (!FULL.test(said)) return err;
       return Object.assign(large(new Error(bytes ? D.t('model.err.memory', { size: size(bytes) }) : D.t('model.err.memory.python'))), { cause: err });
     }
@@ -56,6 +60,14 @@
       const words = { size: size(bytes), need: i18n.formatNumber(Math.round(need)) };
       return memory ? D.t('model.import.heavy', Object.assign({ have: i18n.formatNumber(memory) }, words)) : D.t('model.import.heavy.unknown', words);
     }
-    return { LIMITS, needs, read, python, told, warning };
+    /**
+     * Whether Python and a model of that size may be started before anything asks for them: never on a phone or a tablet or with 4 GB or less. Where the browser does not tell (Firefox, Safari)
+     * a computer is taken to have 4 GB, as `warning` does, and the model must fit in that. @param {number} bytes @param {any} [nav] the browser's navigator
+     */
+    function roomAhead(bytes, nav = navigator) {
+      if (/iPhone|iPad|iPod|Android|Mobile/.test(nav.userAgent || '') || (/Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1)) return false;
+      return !(nav.deviceMemory <= 4) && needs(bytes) <= (nav.deviceMemory || 4);
+    }
+    return { LIMITS, needs, read, python, told, warning, roomAhead };
   });
 })();

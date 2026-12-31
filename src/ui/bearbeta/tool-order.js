@@ -35,12 +35,11 @@
     ];
     /** Ändra: what any element takes, what walls take, what doors and windows take, and the information. */
     const MODIFY = [
-      ['transform', ['move', 'copy', 'rotate', 'mirror', 'array']],
+      ['transform', ['move', 'copy', 'rotate', 'mirror', 'array', 'delete']],
       ['walls', ['ends', 'join', 'split', 'merge', 'extend', 'align', 'flip', 'clip', 'layerparts']],
       ['openings', ['reseat', 'turn', 'symbols']],
       ['info', ['batch', 'totype', 'assembly', 'refit', 'repair']],
       ['phases', ['phases']],
-      ['delete', ['delete']],
     ];
     /** Måttsätt vägg has its button beside Mät, so a wall's own tools leave it out: not twice in Fler alternativ when the bar folds. */
     const MEASURE = [['measure', ['measure', 'walldims']]];

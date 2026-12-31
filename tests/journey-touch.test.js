@@ -101,9 +101,10 @@
     });
     await press(el);
   }
+  /** The tool row, and the row of what is chosen or in hand over it. */ const ROWS = '.dm-toolrow, .dm-near-row';
   /** A tool of the tool row, or behind Fler alternativ when the row is short. */
   async function rowTool(name) {
-    if (find(name, '.dm-toolrow')) { await click(name, '.dm-toolrow'); return; }
+    if (find(name, ROWS)) { await click(name, ROWS); return; }
     log(`"${name}" is in Fler alternativ`); await click(t('common.more'), '.dm-toolrow'); await click(name, '.dm-menu', true);
   }
   async function menu(button, item) {
@@ -121,7 +122,7 @@
   /** What every view must keep: nothing sideways, the skeleton's targets for a finger; the rest is noted. */
   function look(where) {
     if (document.documentElement.scrollWidth > innerWidth + 1) note(`${where}: the page scrolls sideways (${document.documentElement.scrollWidth} px)`);
-    const few = small(j.root, '.dm-topbar-right button, .dm-toolrow button').concat(inside('nav.dm-modes button').filter((el) => seen(el) && Math.min(el.getBoundingClientRect().height, el.getBoundingClientRect().width) < 43.5).map(nameOf));
+    const few = small(j.root, '.dm-topbar-right button, .dm-toolrow button, .dm-near-row button').concat(inside('nav.dm-modes button').filter((el) => seen(el) && Math.min(el.getBoundingClientRect().height, el.getBoundingClientRect().width) < 43.5).map(nameOf));
     if (few.length) throw new Error(`under 44 px in ${where}: ${few.join(', ')}`);
     const hint = inside('.dm-model-hint, .dm-view-hint').filter(seen);
     for (const el of inside('.dm-ol .ol-scale-line, .dm-ol .ol-attribution').filter(seen)) if (hint.some((x) => crosses(x, el))) throw new Error(`the hint line covers the map's ${el.className} in ${where}`);

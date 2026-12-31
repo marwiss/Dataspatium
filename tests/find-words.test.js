@@ -29,18 +29,50 @@
       assert.equal(groups()[0], 'common'); assert.deepEqual(Array.from(dlg.querySelectorAll('[data-op-common]')).map((x) => x.getAttribute('data-op-common')), find.COMMON);
       assert.ok(find.COMMON.every((id) => dlg.querySelector(`[data-op="${id}"]`)), 'and in their own groups');
       const was = Array.from(dlg.querySelectorAll('[data-op]')).map((x) => x.getAttribute('data-op'));
+      const open = () => Array.from(dlg.querySelectorAll('dm-collapsible[data-op-group]')).filter((/** @type {any} */ x) => x.open).map((x) => x.getAttribute('data-op-group'));
+      assert.deepEqual(open(), [], 'every group is a folded row at first'); assert.ok(Array.from(dlg.querySelectorAll('.dm-op-tile')).every((x) => !x.querySelector('.dm-help')), 'no explanation in sight'); assert.equal(dlg.querySelector('[data-op="trim"]').getAttribute('data-tip'), t('op.trim.help'), 'it is the tip');
+      /** @type {HTMLElement} */ (dlg.querySelector('[data-op-group="rows"] summary')).click(); assert.deepEqual(open(), ['rows']);
       const field = /** @type {any} */ (dlg.querySelector('[data-op-find]')); const write = (/** @type {string} */ v) => { field.value = v; field.dispatchEvent(new Event('input')); };
-      const shown = () => /** @type {HTMLElement[]} */ (Array.from(dlg.querySelectorAll('.dm-op-tile'))).filter((x) => x.getClientRects().length);
+      const shown = () => /** @type {HTMLElement[]} */ (Array.from(dlg.querySelectorAll('.dm-op-tile'))).filter((x) => x.checkVisibility());
       for (const [word, id] of OPS()) {
         write(word); const first = shown()[0]; assert.equal(first && first.getAttribute('data-op'), id, `${word}: ${shown().map((x) => x.getAttribute('data-op')).join(', ')}`);
         const why = first.querySelector('.dm-find-why'); const read = first.textContent.toLowerCase();
-        assert.ok(word.split(' ').every((w) => read.includes(w) || String(first.closest('[data-op-group]').textContent).toLowerCase().includes(w)), word + ': seen why, ' + first.textContent);
+        assert.deepEqual(open(), groups(), word + ': the groups with something found are open, the others gone'); assert.ok(word.split(' ').every((w) => read.includes(w) || String(first.closest('[data-op-group]').textContent).toLowerCase().includes(w)), word + ': seen why, ' + first.textContent);
         if (word === 'vlookup') assert.ok(why && why.textContent.includes('vlookup'), 'said');
       }
-      write(''); assert.deepEqual(Array.from(dlg.querySelectorAll('[data-op]')).map((x) => x.getAttribute('data-op')), was, 'the order as it was'); assert.equal(dlg.querySelector('.dm-find-why'), null); assert.equal(groups()[0], 'common');
+      write(''); assert.deepEqual(Array.from(dlg.querySelectorAll('[data-op]')).map((x) => x.getAttribute('data-op')), was, 'the order as it was'); assert.equal(dlg.querySelector('.dm-find-why'), null); assert.deepEqual(open(), ['rows'], 'the groups stand as before the search'); assert.equal(groups()[0], 'common');
       /** @type {any} */ (dlg).close();
     } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); await Promise.race([done, new Promise((r) => setTimeout(r, 500))]); await datasets.remove(ds.id); }
     return OPS().length + ' words';
+  });
+
+  test('find words: with a column chosen the groups that suit it come first among Åtgärder (P-3210)', async (assert) => {
+    const ds = await datasets.create({ name: 'Kolumnerna', columns: [{ name: 'ort', type: 'text' }, { name: 'antal', type: 'integer' }, { name: 'dag', type: 'date' }], rows: [['Ale', 1, '2026-01-01'], ['Mora', 2, '2026-02-01']] }); const columns = await datasets.columns(ds.id); const said = [];
+    try {
+      for (const [name, want] of [[null, ['column', 'values']], ['ort', ['values', 'regex', 'structure', 'column']], ['antal', ['calc', 'values', 'column']], ['dag', ['timeseries', 'calc', 'column']]]) {
+        const done = D.require('ui/dialogs').palette({ datasetId: ds.id, kind: 'table', columns, column: columns.find((/** @type {any} */ c) => c.name === name) || null });
+        const dlg = /** @type {any} */ (await until(() => { const x = document.querySelector('dialog[open] [data-op-find]'); return x && x.closest('dialog'); }, 'the actions')); const got = Array.from(dlg.querySelectorAll('dm-collapsible[data-op-group]')).map((/** @type {any} */ x) => x.getAttribute('data-op-group'));
+        if (name) assert.deepEqual(got.slice(0, want.length), want, name); else said.push(got.length); assert.equal(got.length, said[0], 'no group is gone'); dlg.querySelector('.dm-dialog-actions button').click(); await done;
+      }
+    } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); await datasets.remove(ds.id); }
+    return said[0] + ' groups';
+  });
+
+  test('find words: the window of Åtgärder keeps its top edge when a group is opened and when a word is searched, and only grows downwards (P-3210)', async (assert) => {
+    const ds = await datasets.create({ name: 'Stilla', columns: [{ name: 'ort', type: 'text' }], rows: [['Ale'], ['Mora']] }); const said = /** @type {string[]} */ ([]);
+    try {
+      const done = D.require('ui/dialogs').palette({ datasetId: ds.id, kind: 'table', columns: await datasets.columns(ds.id), column: null });
+      const field = /** @type {any} */ (await until(() => document.querySelector('dialog[open] [data-op-find]'), 'the actions')); const dlg = field.closest('dialog');
+      const box = () => dlg.getBoundingClientRect(); const top = box().top; const low = box().height;
+      const still = (/** @type {string} */ when) => { const b = box(); said.push(when + ' ' + Math.round(b.top) + '+' + Math.round(b.height)); assert.ok(Math.abs(b.top - top) < 1, `${when}: the top went from ${top} to ${b.top}`); assert.ok(b.bottom <= window.innerHeight + 1, `${when}: the bottom ${b.bottom} of ${window.innerHeight}`); };
+      still('folded');
+      const folds = /** @type {any[]} */ (Array.from(dlg.querySelectorAll('[data-op-group] summary'))); assert.ok(folds.length > 3, folds.length + ' groups');
+      for (const s of folds) { s.click(); await new Promise((r) => setTimeout(r, 30)); still(String(s.closest('[data-op-group]').getAttribute('data-op-group'))); }
+      assert.ok(box().height >= low, 'it grows');
+      for (const word of ['qqqq', '']) { field.value = word; field.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 200)); still('searched ' + word); }
+      dlg.querySelector('.dm-dialog-actions button').click(); await done;
+    } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); await datasets.remove(ds.id); }
+    return said.join(', ');
   });
 
   test('find words: golv, altan and tjocklek find the tool in the menu of Rita and in the command palette, and say by what (P-2392)', async (assert) => {
@@ -75,17 +107,17 @@
       for (const w of (sv() ? ['land', 'byta land', 'nationellt paket'] : ['country', 'change country', 'national package']).concat(['SE', 'NO', 'FI'].map((c) => t('country.' + c)))) {
         const best = all.map((/** @type {any} */ c) => ({ c, s: score(c, w) })).sort((/** @type {any} */ a, /** @type {any} */ b) => b.s - a.s)[0]; assert.equal(best.c.id, 'setting:country', w);
       }
-      rules.run(); await until(() => { const c = p.root.querySelector('.dm-center [data-settings="rulesets"]'); return c && document.activeElement === c; }, 'the card Regler och standarder in view');
-      country.run(); const card = await until(() => { const c = p.root.querySelector('.dm-center [data-settings="country"]'); return c && document.activeElement === c && c; }, 'the card of the country in view');
-      assert.ok(card.querySelector('h3').textContent.toLowerCase().includes(sv() ? 'land' : 'country'), 'which says so in its heading');
+      rules.run(); await until(() => { const c = document.querySelector('dialog[open] [data-settings="rulesets"]'); return c && document.activeElement === c; }, 'the card Regler och standarder in view');
+      country.run(); const card = await until(() => { const c = document.querySelector('dialog[open] [data-settings="country"]'); return c && document.activeElement === c && c; }, 'the card of the country in view');
+      assert.ok(card.querySelector('summary').textContent.toLowerCase().includes(sv() ? 'land' : 'country'), 'which says so in its heading');
       // At the top of what is seen, at whatever width the app was opened in (the gate runs this in 1400 and in 768), and still there once the page has settled.
       await new Promise((r) => setTimeout(r, 1500));
-      const now = /** @type {HTMLElement} */ (p.root.querySelector('.dm-center [data-settings="country"]')); let box = /** @type {HTMLElement} */ (now.parentElement); while (box.parentElement && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      const now = /** @type {HTMLElement} */ (document.querySelector('dialog[open] [data-settings="country"]')); let box = /** @type {HTMLElement} */ (now.parentElement); while (box.parentElement && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
       const off = now.getBoundingClientRect().top - box.getBoundingClientRect().top; const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
       // What takes the focus keeps the height of a control over it (scroll-padding in shell.css), 44 px in 768 and with fingers.
       const pad = parseFloat(getComputedStyle(box).scrollPaddingTop) || 0;
       assert.ok(off > -2 && (off < Math.max(40, pad + 8) || (end && off < box.clientHeight)), `the card at the top of the page: ${Math.round(off)} px down in ${innerWidth}`); assert.equal(document.activeElement, now, 'with the focus');
-    } finally { await p.leave(); }
+    } finally { await p.shell.closeSettings(); await p.leave(); }
     return 'ok';
   }, 60000);
 

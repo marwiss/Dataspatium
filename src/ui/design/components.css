@@ -138,6 +138,8 @@ dialog.dm-dialog::backdrop { background: var(--dm-backdrop); }
 dialog.dm-dialog .dm-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: var(--dm-s-4) var(--dm-s-5) 0; }
 /* Placed, so that a hidden element far down in the body scrolls with it and not the whole dialog, its title with it. */
 dialog.dm-dialog .dm-dialog-body { position: relative; padding: var(--dm-s-3) var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-3); max-height: 70vh; overflow: auto; }
+/* The top where the dialog stands with its body at its tallest (70vh, and the head and the buttons as measured), so that it only grows downwards. */
+dialog.dm-dialog[data-still] { margin-top: max(var(--dm-s-4), calc((100dvh - 70vh - var(--dm-dialog-rest)) / 2)); }
 /* A photo of the building's diary (ui/bearbeta/log-timeline). */
 .dm-log-picture { align-self: center; max-width: 100%; height: auto; }
 dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-5) var(--dm-s-5); }
@@ -161,7 +163,7 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-co
 .dm-toasts[data-folded]:not(:hover, :focus-within) .dm-toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Tooltip: one floating element for the page (ui/tooltip), above sheets and inside dialogs */
-.dm-tooltip { position: fixed; z-index: var(--dm-z-tooltip); max-width: 280px; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-xs); line-height: 1.4; pointer-events: none; white-space: normal; }
+.dm-tooltip { position: fixed; z-index: var(--dm-z-tooltip); max-width: 280px; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-xs); line-height: 1.4; pointer-events: none; white-space: normal; overflow-wrap: anywhere; }
 .dm-tooltip[hidden] { display: none; }
 
 /* Floating panel: non-modal, docked bottom right above the tool row (the beginner's course) */
@@ -528,6 +530,23 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-label { flex-basis: 0; }
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-check { order: 1; }
 .dm-menu-item:has(.dm-menu-hint) .dm-menu-hint { order: 2; }
+/* Only the names (ui/menu names): lower rows, and the groups in two columns, none of them split, on a phone too (B-444, F876 a). */
+.dm-menu-keys { flex: 0 0 auto; color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
+.dm-menu-names .dm-menu-item { width: 100%; min-height: var(--dm-control-h-sm); }
+.dm-menu-names .dm-menu-heading { padding-block: var(--dm-s-1) 0; }
+.dm-menu-part { break-inside: avoid; }
+/* An item kept from the one over it, within its group (Ta bort under Upprepa): less than a row of room, and none while one searches. */
+.dm-menu-item.dm-menu-apart { position: relative; margin-top: calc(2 * var(--dm-s-1) + 1px); }
+.dm-menu-apart::before { content: ''; position: absolute; inset: calc(-1 * var(--dm-s-1) - 1px) 0 auto; height: 1px; background: var(--dm-border); }
+.dm-menu-columns[data-found] .dm-menu-apart { margin-top: 0; }
+.dm-menu-columns[data-found] .dm-menu-apart::before { content: none; }
+.dm-menu-part:not(:first-child) .dm-menu-heading { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
+.dm-menu-names { width: min(520px, calc(100vw - 2 * var(--dm-s-2))); max-width: none; }
+.dm-menu-names .dm-menu-label { hyphens: auto; }
+.dm-menu-columns { columns: 2; column-gap: var(--dm-s-2); }
+.dm-menu-columns[data-found] { columns: auto; }
+/* On a phone the names need the room of the letters, which the tip still tells (F876 a). */
+@media (max-width: 559px) { .dm-menu-columns:not([data-found]) .dm-menu-keys { display: none; } }
 .dm-menu-gap { display: inline-block; width: 16px; flex: 0 0 auto; }
 .dm-menu-check { display: inline-flex; width: 16px; flex: 0 0 auto; color: var(--dm-accent); }
 .dm-menu-find {
@@ -540,7 +559,7 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
 .dm-menu-heading { padding: var(--dm-s-2) var(--dm-s-2) var(--dm-s-1); color: var(--dm-text-muted); font-size: var(--dm-text-xs); font-weight: 600; }
 .dm-menu-heading:not(:first-child) { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
-@media (max-width: 1099px), (any-pointer: coarse) { .dm-menu-item { min-height: 44px; } }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-menu-item, .dm-menu-names .dm-menu-item { min-height: 44px; } }
 
 /* dm-collapsible (ui/collapsible): a section folded under its heading; level 1 a plan map's heading, 2 a category in italics. In a
    heading of several lines the chevron, the count and the buttons stand level with its first line. */
@@ -569,6 +588,26 @@ dm-collapsible[data-level="1"] > details > .dm-collapsible-body { padding-left: 
 dm-collapsible[data-level="2"] > details > .dm-collapsible-head { font-weight: var(--dm-weight-regular); font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .dm-collapsible-chevron { transition: none; } }
 @media (max-width: 1099px), (any-pointer: coarse) { .dm-collapsible-head { min-height: 44px; } dm-collapsible { --dm-collapsible-head-h: 44px; } dm-collapsible[data-level="0"] { --dm-collapsible-head-h: 44px; } }
+
+/* The settings (ui/settings/rows): a row each, its name in one column and what holds now in the next. */
+.dm-settings { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+dm-collapsible.dm-setting > details > .dm-collapsible-head { padding-right: 0; }
+.dm-setting > details > .dm-collapsible-head > .dm-collapsible-title { flex: 0 0 calc(100% / 3); }
+.dm-setting > details > .dm-collapsible-head > .dm-collapsible-count { flex: 1 1 0; max-width: none; min-width: 0; overflow-wrap: anywhere; }
+.dm-setting[data-warn] > details > .dm-collapsible-head > .dm-collapsible-count { color: var(--dm-warn); }
+.dm-setting > details > .dm-collapsible-body { padding: var(--dm-s-2) 0 var(--dm-s-4) var(--dm-s-5); }
+.dm-setting-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--dm-panel-w), 1fr)); gap: var(--dm-s-1) var(--dm-s-8); }
+.dm-setting-choices > dm-select > .dm-label { flex: 1 1 0; max-width: none; }
+.dm-setting-choices > dm-select > .dm-field { flex: 0 1 50%; width: auto; min-width: 0; }
+/* The button of a row takes its room from what holds now, so that the names and the values keep their columns. */
+.dm-setting[data-actions] > details > .dm-collapsible-head > .dm-collapsible-count { padding-right: calc(var(--dm-collapsible-actions-w, var(--dm-s-8)) + var(--dm-s-1)); }
+/* A line of its own for each purpose, close together, where the fields are made for fingers. */
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-setting-choices { row-gap: 0; } }
+@media (max-width: 759px) { .dm-setting > details > .dm-collapsible-head > .dm-collapsible-title { flex-basis: 45%; }
+  /* Beside a button there is no room for the value: it stands under the name. */
+  .dm-setting[data-actions] > details > .dm-collapsible-head { flex-wrap: wrap; }
+  .dm-setting[data-actions] > details > .dm-collapsible-head > .dm-collapsible-title { flex: 0 0 calc(100% - var(--dm-collapsible-actions-w, var(--dm-s-8)) - var(--dm-s-8)); }
+  .dm-setting[data-actions] > details > .dm-collapsible-head > .dm-collapsible-count { flex: 1 0 100%; padding: 0 0 0 var(--dm-s-5); } }
 
 /* dm-view-bar (ui/view-bar): the slim bar under a map, model or graph with navigation and choice, bordered as the panels. */
 dm-view-bar { display: flex; align-items: center; gap: var(--dm-s-1); flex-wrap: wrap; flex: 0 0 auto; padding: var(--dm-s-1) var(--dm-s-3); background: var(--dm-surface); border-top: 1px solid var(--dm-border); }
@@ -685,7 +724,20 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 }
 /* Over the 3D view it lies on the view's foot under the tool's line, which rises above it (--dm-dock-over, ui/view-bar), and takes no height (P-1237). */
 /* The clear picture over the colour: Chromium drew a scrolling box's plain colour a second time, at the top of the 3D view, and hid the model there. */
-.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; background: linear-gradient(transparent, transparent) scroll var(--dm-surface); }
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 var(--dm-near-over, 0px); z-index: 1; background: linear-gradient(transparent, transparent) scroll var(--dm-surface); }
+/* What is chosen or in hand, for the finger (F878 a): a row at the view's foot, whole across so that what is under it is not half seen. Over the 3D view it takes no height, as the line and the fields. */
+.dm-near-row { display: flex; align-items: center; gap: var(--dm-s-2); flex: none; padding: var(--dm-s-1) var(--dm-s-2); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
+.dm-near-row[hidden] { display: none; }
+.dm-near-row > * { flex: none; }
+.dm-near-row :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
+.dm-near-row > [data-model-wall-gap] .dm-field { width: var(--dm-tool-field-min-w); }
+.dm-near-last { margin-inline-start: auto; }
+/* The tool's line in the row: one height for both, so that the plan keeps the other's. */
+.dm-near-row:has(> .dm-model-hint-line) { padding-block: 0; }
+.dm-near-row > .dm-model-hint-line { flex: 1 1 0; border-top: 0; }
+/* On a phone the tool is known by its sign, and the step gets the words. */
+@media (max-width: 480px) { .dm-near-row > .dm-model-hint-line .dm-model-hint-tool > strong { display: none; } }
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-near-row { position: absolute; inset: auto 0 0; z-index: 1; }
 /* In the small panel the fields stand side by side in even columns, each with its label over it, so that a choice shows whole and the view keeps most of its height. */
 .dm-model-tool-dock .dm-model-tool-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dm-tool-select-min-w), 1fr)); align-items: end; column-gap: var(--dm-s-4); row-gap: var(--dm-s-1); }
 /* A field with an error is taller: the others keep to the row's top. */

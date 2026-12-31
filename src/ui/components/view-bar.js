@@ -458,22 +458,25 @@
     /**
      * Keeps `--dm-hint-over` on the pane of a hint line: how far a text longer than the line's two rows reaches up over the view, so
      * that what stands at the view's foot (a map's scale and attribution) rises above it while the view itself keeps still. The tool's
-     * fields in a dock that lies over the view as well (P-1237) count with it, and lift the line (`--dm-dock-over`).
+     * fields in a dock that lies over the view as well (P-1237) count with it, and lift the line (`--dm-dock-over`); the row of what is chosen
+     * (ui/bearbeta/near-row) lies under them both and lifts the dock (`--dm-near-over`).
      * @param {HTMLElement} line @returns {HTMLElement} the line
      */
     function keepClear(line) {
-      let seen = /** @type {HTMLElement|null} */ (null);
+      const seen = /** @type {Set<HTMLElement>} */ (new Set());
       const measure = () => {
-        const pane = line.parentElement; const text = /** @type {HTMLElement|null} */ (line.firstElementChild);
+        const own = line.parentElement; const pane = own && own.closest('.dm-near-row') ? own.parentElement : own; const text = /** @type {HTMLElement|null} */ (line.firstElementChild);
         if (!pane) return;
         const dock = /** @type {HTMLElement|null} */ (pane.querySelector(':scope > .dm-model-tool-dock'));
-        if (dock && dock !== seen) { seen = dock; requestAnimationFrame(() => { if (seen === dock) sizes.observe(dock); }); } // in the next frame: watched from here it would be told of too late in this one
-        const under = dock && dock.offsetHeight && getComputedStyle(dock).position === 'absolute' ? dock.offsetHeight : 0;
+        const near = /** @type {HTMLElement|null} */ (pane.querySelector(':scope > .dm-near-row'));
+        for (const el of [dock, near]) if (el && !seen.has(el)) { seen.add(el); requestAnimationFrame(() => { if (seen.has(el)) sizes.observe(el); }); } // in the next frame: watched from here it would be told of too late in this one
+        const laid = (/** @type {HTMLElement|null} */ el) => (el && el.offsetHeight && getComputedStyle(el).position === 'absolute' ? el.offsetHeight : 0);
+        const low = laid(near); const under = low + laid(dock);
         const say = (/** @type {string} */ name, /** @type {number} */ n) => { if ((pane.style.getPropertyValue(name) || '0px') !== n + 'px') pane.style.setProperty(name, n + 'px'); };
-        say('--dm-dock-over', under); say('--dm-hint-over', under + Math.max(0, text ? text.offsetHeight - line.offsetHeight : 0));
+        say('--dm-near-over', low); say('--dm-dock-over', under); say('--dm-hint-over', under + Math.max(0, text ? text.offsetHeight - line.offsetHeight : 0));
       };
       const sizes = new ResizeObserver(measure);
-      const watch = () => { sizes.disconnect(); seen = null; sizes.observe(line); if (line.firstElementChild) sizes.observe(line.firstElementChild); };
+      const watch = () => { sizes.disconnect(); seen.clear(); sizes.observe(line); if (line.firstElementChild) sizes.observe(line.firstElementChild); };
       new MutationObserver(watch).observe(line, { childList: true });
       watch();
       return line;

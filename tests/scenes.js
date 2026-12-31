@@ -174,6 +174,35 @@
     /** @type {any[]} */
     const SCENES = [
       modes('lagen-tomma'), modes('lagen-modell', () => s.house()), modes('lagen-tabell', () => s.table()), modes('lagen-plan', () => s.plan()),
+      // The inspector of a plan, a map and map layers, with nothing chosen and with what was clicked on the map (P-3194).
+      { name: 'lista-hoger', async run() {
+        const click = async (/** @type {string} */ sel, /** @type {number[]} */ at) => {
+          const el = q('.dm-center ' + sel); const map = el._dmMap || el._dmPlan.map; const ol = await D.require('viz/ol').ensure();
+          await D.require('tests/ol-helpers').clickAt({ handle: { map, toMap: (/** @type {number[]} */ p) => ol.proj.fromLonLat(p, map.getView().getProjection()) } }, at); await wait(800);
+        };
+        const both = async (/** @type {string} */ name, /** @type {any} */ ds, /** @type {string} */ sel, /** @type {number[]} */ at, /** @type {string} */ chosen) => {
+          await s.mode('bearbeta', ds); await until(() => { const el = q('.dm-center ' + sel); const map = el && (el._dmMap || (el._dmPlan && el._dmPlan.map)); return map && map.getSize() && q('.dm-right [data-ai-section]'); }, name); await wait(1500);
+          await shot(name + '-inget-valt'); await click(sel, at); await until(() => q('.dm-right ' + chosen), 'what was clicked'); await shot(name + '-valt');
+        };
+        const box = (x, y, d) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
+        await both('detaljplan', await s.plan(), '.dm-plan-view', [15.205, 59.283], '[data-plan-selected]');
+        const map = await D.require('data/datasets').create({ name: 'Lekplatser i Kvarnen', columns: ['namn', 'skick', 'geometri'].map((name) => ({ name, type: 'text' })), rows: [['Parken', 'gott', box(15.2, 59.27, 0.01)], ['Torget', 'slitet', box(15.22, 59.27, 0.01)]] });
+        await s.listed(map.id); await both('karta', map, '.dm-map-view', [15.205, 59.275], '[data-pane-section="selected"]');
+        const facts = JSON.stringify({ byggar: 1962, material: 'tegel', vaningar: 2 }); const columns = ['lager', 'fil', 'objektid', 'geometrityp', 'geometri', 'egenskaper', 'ordning'].map((name) => ({ name, type: name === 'ordning' ? 'integer' : 'text' }));
+        const layers = await D.require('data/dataset-files').createDataset({ name: 'Byggnader i Kvarnen', kind: 'layers', columns, rows: [['hus', 'hus.gpkg', '1', 'POLYGON', box(15.2, 59.27, 0.01), facts, 0], ['hus', 'hus.gpkg', '2', 'POLYGON', box(15.22, 59.27, 0.01), facts, 1]],
+          meta: { layers: { filer: ['hus.gpkg'], lager: [{ namn: 'hus', fil: 'hus.gpkg', geometrityp: 'POLYGON', antal: 2, crs: 'EPSG:3006' }] } } });
+        await s.listed(layers.id); await both('kartlager', layers, '.dm-layers-view', [15.205, 59.275], '[data-pane-section="selected"]');
+      } },
+      // The inspector of a table and of a document, with nothing chosen and with a column and a paragraph (P-3257).
+      { name: 'slag-hoger', async run() {
+        const table = await s.table(); await s.mode('bearbeta', table); await until(() => all('.dm-center dm-table .dm-th').length > 3, 'the table'); await shot('tabell-inget-valt');
+        all('.dm-center dm-table .dm-th').find((x) => x.textContent.includes('Area')).click(); await until(() => q('.dm-right [data-pane-section="quick"]'), 'the column'); await shot('tabell-valt');
+        const texts = ['Planens syfte är att pröva bostäder vid ån.', 'Ny bebyggelse ska anpassas till kvarnen och dess gårdsmiljö.', 'Dagvatten ska tas om hand inom kvarteret.', 'Gatan ska ha gångbana på båda sidor.'];
+        const doc = await D.require('data/datasets').create({ name: 'Handlingar för Kvarnen', kind: 'document', columns: [['dokument', 'text'], ['sida', 'integer'], ['stycke', 'integer'], ['typ', 'text'], ['text', 'text']].map(([name, type]) => ({ name, type })),
+          rows: [...texts.map((x, i) => ['planbeskrivning.pdf', 1, i + 1, 'text', x]), ['protokoll.txt', 1, 1, 'text', 'Mötet öppnades klockan nio.']] });
+        await s.listed(doc.id); await s.mode('bearbeta', doc); await until(() => all('.dm-center .dm-document-text p').length > 2, 'the document'); await shot('dokument-inget-valt');
+        all('.dm-center .dm-document-text p')[1].click(); await until(() => q('.dm-right [data-pane-section="paragraph"]'), 'the paragraph'); await shot('dokument-valt');
+      } },
       // The tasks measured by tests/task-cost.js, pictured before every step as a person meets it.
       ...['summa', 'dorr', 'hus', 'excel', 'tillbaka', 'diagram', 'mangd', 'krock', 'version', 'ritning', 'satt', 'vagg', 'ratta', 'medel', 'medel1', 'koppla', 'karta', 'tomt', 'sok', 'visa', 'klimat', 'arende'].map((id) => ({ name: 'matt-' + id, async run() { const cost = D.require('tests/task-cost'); let n = 0; await cost.measure(cost.TASKS.find((/** @type {any} */ x) => x.id === id), { before: (/** @type {string} */ label) => shot(`${++n}-${label.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-')}`) }); } })),
       // A detailed plan as a website: what holds at a place, what changed, and the dialogs that make it.
@@ -379,6 +408,23 @@
           const out = await going; if (!out.ok) throw new Error(out.error); await until(() => D.require('data/ai-marks').of(ds.id), 'the marks'); await wait(2500); await shot('markerad'); q('[data-ai-open]').click(); await until(() => q('[data-ai-entry="change_model"]'), 'the log'); await wait(500); await shot('loggen');
         } finally { [bridge.runIfcChangeset, bridge.state] = keep; }
       } },
+      // Three walls drawn one after another: before the checks are done, and with the second at fault (B-437).
+      { name: 'kontroll-ko', widths: [390], async run() {
+        const m = D.require('tests/fixtures/small-ifc').start({ name: 'Kvarnen.ifc' }); const wall = (n, x, y, w, d) => m.add(`IFCWALL('${m.G()}',$,'${n}',$,$,#${m.place(x, y)},#${m.box(w, d, 2.5)},$,$)`);
+        m.contain(m.storeys[0], [wall('Vägg A', 0, 0, 9, 0.2), wall('Vägg B', 0, 0, 0.2, 5), wall('Vägg C', 8.8, 0, 0.2, 5)]); await s.app(); await D.ensure(['flows', 'ai', 'engines', 'draw', 'bearbeta'], () => null); const ds = await s.model(await m.file().text(), 'Kvarnen A-modell');
+        const names = ['Vägg D', 'Vägg E', 'Vägg F']; const made = names.map((n, i) => wall(n, 2 + i * 2.2, 0, 0.1, 5)); m.contain(m.storeys[0], made); const candidate = new Uint8Array(await m.file().arrayBuffer()); const { bridge } = D.require('data/python-bridge'); const keep = [bridge.runIfcChangeset, bridge.state]; let checked = () => {};
+        bridge.runIfcChangeset = async (changes, _file, o) => {
+          const bad = changes.some((c) => c.name === 'Vägg E'); const created = changes.map((c) => ({ id: made[names.indexOf(c.name)], ifc_class: 'IfcWall', name: c.name })); const info = { elements: 6, entities: 1, file: 'Kvarnen.ifc', operations: changes.length, created, changed: [], deleted: [], steps: created.map((c, i) => ({ step: i + 1, tool: 'create_wall', made: [], resources: [], more: 0, instances: 0, created: [c.id], changed: [], deleted: [] })) };
+          const whole = Object.assign({}, info, { findings: bad ? [{ level: 'error', message: 'Väggen har ingen höjd', ifc_class: 'IfcWall', id: made[1] }] : [], errors: bad ? 1 : 0 });
+          return o && o.first ? { bytes: candidate.slice(), info: Object.assign({ begun: 'x' }, info), log: [], rest: async () => { await new Promise((r) => { checked = () => r(0); }); return whole; } } : { bytes: candidate.slice(), info: whole, log: [] };
+        };
+        try {
+          bridge.state = 'ready'; await s.draw(ds); const step = (name, i) => ({ tool: 'create_wall', args: { storey: null, start: [2 + i * 2.2, 0], end: [2 + i * 2.2, 5], thickness: 0.1, height: 2.5, type: null, load_bearing: null, status: null, name, base: null, partition: false } });
+          D.shell.store.set({ openModelAi: { datasetId: ds.id, mode: 'change', steps: names.map(step) } }); await until(() => q('[data-ai-preview]'), 'the steps'); press('[data-ai-preview]'); await until(() => q('[data-model-waits-said="checking"]'), 'drawn and not checked', 60000); await wait(1500); await shot('fore-kontrollen');
+          checked(); await until(() => q('[data-model-waits-drop]') && q('[data-step-check="failed"]'), 'the step at fault', 30000); await wait(800); await shot('underkand');
+          q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } })); await until(() => q('[data-plan-faults="1"]'), 'the mark in the plan', 30000); await wait(800); await shot('underkand-2d');
+        } finally { checked(); [bridge.runIfcChangeset, bridge.state] = keep; }
+      } },
       { name: 'ai-chatten', async run() {
         await s.app(); const bridge = D.require('api/bridge'); const store = D.shell.store; const json = (o) => ({ ok: true, status: 200, json: async () => o }); let polls = 0;
         bridge.setTransport(async (url) => { const at = new URL(url).pathname; if (at === '/pair') return json({ token: 'prov' }); if (at === '/chat') return json({ url: 'http://127.0.0.1:8765/mcp', key: 'prov' }); if (at === '/commands/next') { polls++; await wait(400); return json({ clients: polls > 2 ? ['Claude Code'] : [] }); } return json({ name: 'Brygga', version: '2.15.0', platform: 'windows', kinds: ['access'], commands: true }); });
@@ -400,7 +446,7 @@
       // The rule sets the workspace uses (P-1502): the card, a choice with own figures, a country without rules, and a result that says what it rests on.
       { name: 'regelverk', async run() {
         const ds = await s.house(); const store = D.shell.store; const country = D.require('data/country'); const choice = D.require('data/ruleset-choice');
-        const at = async () => { await D.shell.activate('kontrollera'); store.set({ selectedId: '__workspace' }); await D.shell.activate('hantera'); await until(() => q('[data-settings="rulesets"]'), 'the card'); };
+        const at = async () => { await D.shell.activate('kontrollera'); D.shell.openSetting('rulesets'); await until(() => q('[data-settings="rulesets"][data-open]'), 'the card'); };
         const open = (x) => { q(`[data-rulesets-subject="${x}"]`).open = true; };
         await country.set('SE'); await choice.restore({}); await at(); open('energy'); await shot('kortet', { show: '[data-settings="rulesets"]' });
         await choice.choose('energy', 'se-energy-bbr29'); await choice.setOwn('energy', { 'um.multi': 0.35 }, 'Beställarens krav 2026-11-02'); await at(); open('energy'); await shot('eget-val', { show: '[data-rulesets-subject="energy"]' });
@@ -441,13 +487,13 @@
         await country.set('FO'); await D.shell.activate('hantera'); store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'rules' } }); await D.shell.activate('kontrollera'); (await until(() => document.querySelector('[data-card="rules"] [data-rules-run]') && !document.querySelector('[data-rules-rule="no-door-width"]') && document.querySelector('[data-card="rules"] [data-rules-run]'), 'the Faroese card', 30000)).click();
         await until(() => document.querySelector('[data-rules-rule="fo-door-width"]'), 'the rules of BK17', 60000); await shot('regler-faroarna', { show: '[data-rules-rule="fo-door-width"]' });
         await country.set('GL'); await D.shell.activate('hantera'); store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'rules' } }); await D.shell.activate('kontrollera'); (await until(() => document.querySelector('[data-rules-coming]') && document.querySelector('[data-card="rules"] [data-rules-run]'), 'the card of Greenland', 30000)).click();
-        await until(() => document.querySelector('[data-rules-rule="gl-door-width"]'), 'the rules of BR06', 60000); await shot('regler-gronland', { show: '[data-card="rules"]' }); store.set({ selectedId: '__workspace' }); await D.shell.activate('hantera'); (await until(() => document.querySelector('[data-rulesets-subject="access"]'), 'the card of the rules', 30000)).open = true; await wait(600); await shot('valt-gronland', { show: '[data-rulesets-subject="access"]' }); await country.set('FO');
+        await until(() => document.querySelector('[data-rules-rule="gl-door-width"]'), 'the rules of BR06', 60000); await shot('regler-gronland', { show: '[data-card="rules"]' }); D.shell.openSetting('rulesets'); (await until(() => document.querySelector('[data-rulesets-subject="access"]'), 'the card of the rules', 30000)).open = true; await wait(600); await shot('valt-gronland', { show: '[data-rulesets-subject="access"]' }); await D.shell.closeSettings(); await country.set('FO');
         store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'floor-area-fo' } }); await D.shell.activate('hantera'); store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'floor-area-fo' } }); await D.shell.activate('kontrollera');
         const plot = await until(() => document.querySelector('[data-floor-code="FO"] [data-floor-field="plot"]'), 'the Faroese building right', 60000); await wait(400); plot.value = '400'; plot.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('[data-floor-code="FO"] [data-floor-run]').click(); await until(() => document.querySelector('[data-floor-right]'), 'the heights', 60000); await shot('byggratt-faroarna', { show: '[data-floor-code="FO"]' });
         await country.set('GL'); await D.shell.activate('hantera'); store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'floor-area-gl' } }); await D.shell.activate('kontrollera'); (await until(() => document.querySelector('[data-floor-code="GL"] [data-floor-run]'), 'the area of BR06', 60000)).click(); await until(() => document.querySelector('[data-floor-code="GL"] [data-floor-right]'), 'its height', 60000); await shot('etageareal-gronland', { show: '[data-floor-code="GL"]' });
         await country.set('SE'); await choice.chooseTogether('bbr'); await choice.choose('access', null); await D.shell.activate('hantera'); store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'rules' } }); await D.shell.activate('kontrollera'); (await until(() => document.querySelector('[data-card="rules"] [data-rules-ids]') && document.querySelector('[data-card="rules"] [data-rules-run]'), 'the Swedish card', 30000)).click();
         await until(() => document.querySelector('[data-rules-rule="bbr-door-height"]'), 'the rules of BBR', 60000); await shot('regler-bbr', { show: '[data-rules-rule="bbr-door-height"]' }); const cls = document.querySelector('[data-fireclass-field="occupancy"]'); cls.value = '2B'; cls.dispatchEvent(new Event('change')); await wait(300); await shot('klass-bbr', { show: '[data-fireclass]' }); ops.ruleMeasuresOf = real;
-        store.set({ selectedId: '__workspace' }); await D.shell.activate('hantera'); const more = await until(() => document.querySelector('[data-rulesets-more]'), 'the subjects', 30000); more.open = true; const fire = await until(() => document.querySelector('[data-rulesets-subject="fire"]'), 'the card of the rules', 30000); fire.open = true; await wait(600); await shot('valt-bbr', { show: '[data-rulesets-apart]' }); await choice.restore({});
+        D.shell.openSetting('rulesets'); const more = await until(() => document.querySelector('[data-rulesets-more]'), 'the subjects', 30000); more.open = true; const fire = await until(() => document.querySelector('[data-rulesets-subject="fire"]'), 'the card of the rules', 30000); fire.open = true; await wait(600); await shot('valt-bbr', { show: '[data-rulesets-apart]' }); await D.shell.closeSettings(); await choice.restore({});
         await country.set('SE'); await validation.record(ds.id, 'design', { checks: [] }); await choice.setOwn('guard', { guard: 1.1 }, 'Kommunens program'); await D.shell.activate('hantera'); store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'design' } }); await D.shell.activate('kontrollera');
         await until(() => document.querySelector('[data-check-rules-old]'), 'the check with other rules', 30000); await shot('andra-regler', { show: '[data-check-rules-old]' }); await choice.restore({}); await country.set(null);
       } },
@@ -540,7 +586,7 @@
         const ds = await s.table(); const model = await s.house(); const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
         await s.mode('kontrollera', ds); await until(() => q('[data-kontrollera-rules] .dm-tr'), 'the findings'); await shot('tabell'); q('[data-kontrollera-rules] .dm-tr').click(); await wait(300); await shot('kolumn', { before: right });
         await s.mode('kontrollera', model); await until(() => q('[data-check-asks]'), 'the questions'); await wait(900); await shot('modell'); q('[data-checks-every] summary').click(); await wait(500); await shot('alla'); press('[data-check-ask="file"]'); await until(() => q('[data-check-asked="file"][data-check-answer="ok"], [data-check-asked="file"][data-check-answer="warn"]'), 'the answer', 60000); await wait(900); await shot('svar', { before: right });
-        D.shell.closeSheets(); q('[data-check-open="compare"]').click(); await wait(900); await shot('jamfor'); const file = await s.file('krav.ids', '<?xml version="1.0"?><ids xmlns="http://standards.buildingsmart.org/IDS"><info><title>Krav</title></info><specifications><specification name="Väggar har namn" ifcVersion="IFC4"><applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>IFCWALL</simpleValue></name></entity></applicability><requirements><attribute cardinality="required"><name><simpleValue>Name</simpleValue></name></attribute></requirements></specification></specifications></ids>', 'Kraven'); await s.mode('kontrollera', file); await wait(900); await shot('ids');
+        D.shell.closeSheets(); D.require('tests/open-check').row(document, 'compare').querySelector('[data-check-open]').click(); await wait(900); await shot('jamfor'); const file = await s.file('krav.ids', '<?xml version="1.0"?><ids xmlns="http://standards.buildingsmart.org/IDS"><info><title>Krav</title></info><specifications><specification name="Väggar har namn" ifcVersion="IFC4"><applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>IFCWALL</simpleValue></name></entity></applicability><requirements><attribute cardinality="required"><name><simpleValue>Name</simpleValue></name></attribute></requirements></specification></specifications></ids>', 'Kraven'); await s.mode('kontrollera', file); await wait(900); await shot('ids');
       } },
       // B-433: Analysera as it is met with a table, a test's form, SQL with an answer, Regex, a notebook, a model's tools, a notebook that has been run, what Statistik answers, and a table with many columns.
       { name: 'gang-analysera', widths: [390], async run() {
@@ -960,7 +1006,7 @@
       { name: 'p2662-ids', take: ['loin-ids', 'the origin chosen in the form'], at: [['ursprunget', "part.querySelector('summary').click();", '', '[data-loin-need-rows]'], ['ids', "const pick = q('[data-loin-ids-need]');", '', '[data-loin-part="ids"]']] },
       { name: 'p740-versionskontroller', take: ['version-checks', 'version checks: the card'] },
       { name: 'p1231-kontrollista', async run() {
-        const ds = await s.house(); await s.mode('kontrollera', ds, 'health'); q('[data-checks-every]').reveal(); for (const id of ['health', 'design', 'rooms']) q(`[data-check-row="${id}"] [data-part="box"]`).click();
+        const ds = await s.house(); await s.mode('kontrollera', ds, 'health'); q('[data-checks-every]').reveal(); for (const id of ['health', 'design', 'rooms']) D.require('tests/open-check').row(document, id).querySelector('[data-part="box"]').click();
         press('[data-checks-run]'); await until(() => q('[data-checks-done]'), 'the checks chosen', 120000); await wait(800); await shot('listan'); await shot('kortet', { show: '.dm-right [data-card="health"]' });
         const plan = D.require('data/control-plan'); for (const [title, who] of [['Schaktbotten', 'EE'], ['Armering före gjutning', ''], ['Fuktsäkerhet i yttervägg', '']]) await plan.add(ds.id, { title, who, role: who ? 'contractor' : '', properties: [1], requirement: who ? 'Geoteknisk handling' : '', method: 'visual', documentation: 'self', stage: 'Grund', due: '2027-02-01' });
         await s.mode('hantera', ds); await s.mode('kontrollera', ds, 'control-plan'); await until(() => q('[data-control-point]'), 'the points'); const box = all('[data-control-mark]'); box[1].click(); await wait(200); all('[data-control-mark]')[2].click(); await wait(300);
@@ -2885,7 +2931,7 @@
       { name: 'hjalp-karta-toppraden', async run() {
         await s.app(); const theme = D.require('ui/theme'); await s.mode('inhamta'); await shot('vanlig');
         const big = async (v) => { theme.setTextSize(v); D.shell.fitTopbar(); await wait(400); };
-        try { await big('largest'); await shot('storst'); const own = q('[data-text-size]'); press(own && own.getClientRects().length ? '[data-text-size]' : '[data-topbar-more]'); await wait(400); await shot('valet'); const menu = D.require('ui/menu').current(); if (menu) menu.close(false); } finally { theme.setTextSize('normal'); }
+        try { await big('largest'); await shot('storst'); D.shell.openSetting('look'); await until(() => q('[data-settings-text]'), 'the row'); await wait(400); await shot('valet'); await D.shell.closeSettings(); } finally { theme.setTextSize('normal'); }
         D.shell.showHelp(); const f = await until(() => q('.dm-help-panel dm-input'), 'the search'); f.value = 'diagram'; f.dispatchEvent(new Event('input', { bubbles: true })); await wait(900); await shot('hjalpen-soker');
       } },
       // The modes' names under their icons on a tablet, a tablet on its side and a phone (P-2401), the last mode chosen, and at the largest text.
@@ -3226,7 +3272,7 @@
 
     // ---- what is measured in a picture ----
     return {
-      s, list: () => SCENES.map((x) => ({ name: x.name, widths: x.widths || [], covered: x.covered || null, file: x.take ? x.take[0] + '.test.js' : null })), SCENES, cut, run, ready, audit: () => D.require('tests/screen-audit').audit(),
+      s, list: () => SCENES.map((x) => ({ name: x.name, widths: x.widths || [], covered: x.covered || null, finger: !!x.finger, file: x.take ? x.take[0] + '.test.js' : null })), SCENES, cut, run, ready, audit: () => D.require('tests/screen-audit').audit(),
       page: () => state.picture && state.picture.page,
       state: () => ({ scene: state.scene, picture: state.picture && state.picture.label, page: !!(state.picture && state.picture.page), step: state.step, errors: state.errors, done: state.done }), next: () => go(),
     };
