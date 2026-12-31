@@ -10,5 +10,14 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'dela.publish.as': 'As',
+    'dela.publish.many': 'Several at once (the whole workspace)',
+    'dela.publish.page': 'Page with the dataset',
+    'dela.publish.page.table': 'Page with the table',
+    'dela.publish.page.document': 'Page with the documents',
+    'dela.publish.page.images': 'Page with the pictures',
+    'dela.publish.page.plan': 'Page with the plan',
+    'dela.publish.page.graph': 'Page with the graph',
+    'dela.publish.page.model': 'Page with the model',
   }));
 })();

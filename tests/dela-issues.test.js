@@ -23,10 +23,12 @@
       const plans = await D.ensure(['recipes'], () => D.require('data/plan-new')); for (const name of ['Centrumplanen', 'Centrumplanen', 'Parkplanen']) made.push(await plans.create({ name, kommunkod: '1880', boundary: false }));
       await shell.reloadDatasets(); shell.activate('dela'); await waitFor(() => tab(root, 'publish'), 5000, 'the tab Publicera'); tab(root, 'publish').click();
       const list = shell.store.get().datasets; const short = made.map((m) => list.find((/** @type {any} */ d) => d.id === m.id).shortName); assert.ok(short[0] && short[0] !== short[1], short.join());
-      for (const key of ['planweb', 'ngpsend']) {
-        const rows = await waitFor(() => { const got = made.map((m) => root.querySelector(`[data-${key}-open="${m.id}"]`)); return got.every(Boolean) ? got : null; }, 8000, 'the plans in ' + key);
-        const said = rows.map((/** @type {any} */ b) => b.closest('.dm-row').querySelector('.dm-truncate').textContent); assert.deepEqual(said, [`Centrumplanen · ${short[0]}`, `Centrumplanen · ${short[1]}`, 'Parkplanen'], key);
+      const names = [`Centrumplanen · ${short[0]}`, `Centrumplanen · ${short[1]}`, 'Parkplanen']; const { publishAs } = D.require('tests/person');
+      for (const [i, m] of made.entries()) {
+        shell.store.set({ selectedId: m.id });
+        for (const [id, key] of [['planweb', 'planweb'], ['ngp', 'ngpsend']]) assert.ok((await publishAs(root, id, names[i])).closest(`[data-${key}-open="${m.id}"]`), `${names[i]} as ${id}`);
       }
+      assert.ok(root.querySelector('[data-publish-many] [data-planweb-many]'), 'all the plans in one map are with the whole workspace');
     } finally { history.replaceState(null, '', location.pathname + location.search); shell.destroy && shell.destroy(); root.remove(); for (const m of made) await datasets.remove(m.id).catch(() => {}); }
     return 'ok';
   }, 60000);

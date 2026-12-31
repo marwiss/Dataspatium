@@ -127,11 +127,11 @@
       const got = [];
       shell.ctx.services.files.download = (blob, name) => { got.push({ blob, name }); };
       try {
+        shell.store.set({ selectedId: meta.id });
         shell.activate('dela');
         const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('dela.tabs.publish')), 3000, 'the tab');
         /** @type {HTMLElement} */ (tab).click();
-        const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-row')).find((r) => r.textContent.includes('Sidans namn')), 3000, 'the row');
-        /** @type {HTMLElement} */ (row.querySelector('dm-button button')).click();
+        (await D.require('tests/person').publishAs(root, 'page', 'Sidans namn')).click();
         // The review opens, since the column looks like personal numbers.
         const dialog = await waitFor(() => document.querySelector('dialog[open]'), 5000, 'the review');
         assert.ok(dialog.textContent.includes('pnr'), 'names the column');
@@ -191,7 +191,7 @@
           await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'the dataset');
           shell.store.set({ selectedId: meta.id, delaTab: 'publish' });
           shell.activate('dela');
-          const create = async () => { const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-row')).find((r) => r.textContent.includes('Mall med uppgifter')), 5000, 'the row'); /** @type {HTMLElement} */ (row.querySelector('dm-button button')).click(); };
+          const create = async () => (await D.require('tests/person').publishAs(root, doc.id)).click();
           await create();
           const first = await waitFor(() => document.querySelector('dialog[open]'), 5000, 'the warning');
           assert.ok(first.textContent.includes('pnr'), 'names the column');

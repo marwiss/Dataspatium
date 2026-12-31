@@ -28,23 +28,24 @@
     await g.mode('dela'); await wait(600); g.shell.store.set({ selectedId: null }); await wait(300); for (const x of TABS) { await tab(g, x); await wait(500); g.say(`${x}: ${g.read().slice(0, 900)} || ${g.names('.dm-center').join(' | ').slice(0, 500)} || right: ${g.read('.dm-right').slice(0, 200)}`); }
     for (const [who, to] of [['without', 'publish'], ['with', 'paket'], ['own', 'devices'], ['server', 'cde']]) { await g.press(t('dela.who.' + who)); await wait(400); const on = g.seen('.dm-center dm-tabs [role="tab"][aria-selected="true"]')[0]; assert.ok(on && on.textContent.includes(t('dela.tabs.' + to)), `${who} leads to ${to}`); } return 'ok';
   }, 120000);
-  step('Publicera: varje sida ur en tabell, en dashboard och mallarna', async (assert, g) => {
+  step('Publicera: allt en tabell kan bli, ett i taget, och en dashboard under hela arbetsytan', async (assert, g) => {
     const ds = await has(g, ORDINARY, 'orter.csv', 'Orterna'); const [store, builder, dash, documents] = await D.ensure(['draw', 'documents'], () => ['viz/charts', 'viz/vega-builder', 'viz/dashboards', 'docgen/documents'].map((x) => D.require(x)));
     const c = store.create('vega', ds, 'Antalen'); c.vega.state = builder.defaultState('bar', await D.require('data/datasets').columns(ds.id)); charts.push((await store.save(c)).id); const board = await dash.save(Object.assign(dash.create('Läget'), { items: [{ chartId: charts[0], span: 1 }] }));
     const mine = await documents.importJson(documents.exportJson({ name: 'Brevet', body: '# {{datamangd}}\n\nAntal: {{antalet}}.\n' })); docs.push(mine.id);
     try {
-      await open(g, ds, 'publish'); await g.says('Brevet', '.dm-center'); const rows = () => g.seen('.dm-center .dm-row').filter((/** @type {any} */ r) => r.querySelector('dm-button[data-text-key="dela.publish.html"]')); const names = rows().map((/** @type {any} */ r) => r.querySelector('span').textContent); g.say(`${names.length} rows: ${names.join(' | ')}`); const wrong = /** @type {string[]} */ ([]);
+      await open(g, ds, 'publish'); await g.says('Orterna', '.dm-center h3'); const as = () => g.seen('.dm-center [data-publish-as]')[0]; const ways = as().options.map((/** @type {any} */ o) => o.label); assert.deepEqual(ways, [t('dela.publish.page.table'), ...['rapport', 'kodbok', 'grupp'].map((x) => t(`doc.builtin.${x}.name`)), 'Brevet'], 'only what a table can become');
+      const names = [...ways, 'Läget']; const wrong = /** @type {string[]} */ ([]); const go = () => (g.seen('.dm-center [data-publish-make]')[0] || document).querySelector('button');
       for (let i = 0; i < names.length; i++) {
-        quiet(g); await wait(50); const n = g.saved.length; const why = await g.reach(() => rows()[i] && rows()[i].querySelector('button')); if (why) { wrong.push(`${names[i]}: ${why}`); continue; }
+        quiet(g); await wait(50); const n = g.saved.length; const last = i === ways.length; if (last) await g.press(t('dela.publish.many'), { inside: '.dm-center' }); else await g.choose(as(), names[i]); const why = await g.reach(() => (last ? g.seen('[data-publish-many] .dm-row dm-button[data-text-key="dela.publish.html"]')[0]?.querySelector('button') : go())); if (why) { wrong.push(`${names[i]}: ${why}`); continue; }
         const got = await outcome(g, n).catch((e) => ({ f: null, says: e.message, ms: 0 })); if (g.top()) { g.say(`${names[i]} asks: ${g.read()}`); g.top().close(); await wait(200); continue; } g.say(`${names[i]}: ${got.f ? got.f.name + ', ' + got.f.blob.size : 'NO FILE'} in ${got.ms} ms; ${got.says}`);
         if (names[i] === 'Brevet') assert.ok(got.f && g.read('.dm-toast').includes('{{antalet}}'), 'the empty place in the page is told of: ' + g.read('.dm-toast'));
-        else if (!got.f && !/IFC-modell|Välj en modell|leveransplan/.test(got.says)) wrong.push(`${names[i]}: ${got.says}`);
+        else if (!got.f) wrong.push(`${names[i]}: ${got.says}`);
       }
-      assert.deepEqual(wrong, []); return `${names.length} rows`;
+      assert.deepEqual(wrong, []); return names.join(' | ');
     } finally { await dash.remove(board.id); }
   }, 400000);
   step('Publicera: webbplatsen har kvar sin rubrik när granskningen avbryts', async (assert, g) => {
-    const ds = await has(g, PERSONAL, 'trad.csv', 'Träden'); await open(g, ds, 'publish'); await g.press(t('site.action')); await dialog(g); g.say('the dialog: ' + g.read()); await g.write(t('site.title'), 'Parkens träd'); await inDialog(g, t('site.create')); await waitFor(() => g.top() && !g.read().includes(t('site.help').slice(0, 30)), 20000, 'the review'); g.say('the review: ' + g.read()); await inDialog(g, t('common.cancel')); await wait(500);
+    const ds = await has(g, PERSONAL, 'trad.csv', 'Träden'); await open(g, ds, 'publish'); await g.press(t('dela.publish.many'), { inside: '.dm-center' }); await g.press(t('site.action')); await dialog(g); g.say('the dialog: ' + g.read()); await g.write(t('site.title'), 'Parkens träd'); await inDialog(g, t('site.create')); await waitFor(() => g.top() && !g.read().includes(t('site.help').slice(0, 30)), 20000, 'the review'); g.say('the review: ' + g.read()); await inDialog(g, t('common.cancel')); await wait(500);
     await g.press(t('site.action')); await dialog(g); const f = await g.field(t('site.title')); assert.equal(f.value, 'Parkens träd'); await inDialog(g, t('common.cancel')); await wait(300); await g.press(t('site.action')); await dialog(g); assert.equal((await g.field(t('site.title'))).value, t('site.default.title'), 'closed by the person: nothing is left'); await inDialog(g, t('common.cancel')); return 'ok';
   }, 120000);
   step('Paket: meddelandet finns kvar när granskningen avbryts, och paketet går att ta emot', async (assert, g) => {

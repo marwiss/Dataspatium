@@ -164,6 +164,16 @@
       });
       return { part, end };
     }
-    return { start, journey, waitFor, wait };
+    /**
+     * Choose what the chosen dataset is to become in Dela, Publicera, and get the button that makes it. @param {ParentNode} root @param {string} id
+     * @param {string} [name] the dataset's name, waited for @returns {Promise<HTMLElement>}
+     */
+    async function publishAs(root, id, name) {
+      const as = await waitFor(() => { const card = root.querySelector('.dm-center .dm-card:has([data-publish-as])'); const el = /** @type {any} */ (card && card.querySelector('[data-publish-as]')); return el && el.options.some((/** @type {any} */ o) => o.value === id) && (!name || card.querySelector('h3').textContent === name) ? el : null; }, 15000, 'the choice ' + id);
+      as.value = id; as.dispatchEvent(new Event('change', { bubbles: true }));
+      return waitFor(() => root.querySelector(`.dm-center [data-publish-make="${id}"] button`), 5000, 'the button for ' + id);
+    }
+
+    return { start, journey, waitFor, wait, publishAs };
   });
 })();
