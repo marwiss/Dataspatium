@@ -241,8 +241,6 @@
       return new TextDecoder().decode(new Uint8Array(await ensure(spec, options)));
     }
 
-    async function totalSize() { return (await list()).reduce((n, m) => n + (m.size || 0), 0); }
-
-    return { list, meta, cached, verified, ensure, together, text, remove, totalSize, subscribe, sha256Hex, md5Hex };
+    return { list, meta, cached, verified, ensure, together, text, remove, subscribe, sha256Hex, md5Hex };
   });
 })();

@@ -58,7 +58,6 @@
 
     async function persistedIds() { return (await idb.listSettings(PREFIX)).map((row) => row.key.slice(PREFIX.length)); }
     async function isPersisted(connectorId) { return (await idb.getSetting(PREFIX + connectorId, null)) !== null; }
-    async function hasPersisted() { return (await persistedIds()).length > 0; }
     function isUnlocked() { return unlocked; }
 
     /** Whether no passphrase is chosen yet, so that the one given at the next save becomes it (and is asked for twice). */
@@ -112,6 +111,6 @@
       return out;
     }
 
-    return { get, has, ready, set, forget, persist, unlock, lock, isPersisted, persistedIds, hasPersisted, isNew, isUnlocked, clearPersisted, mask, subscribe, encrypt, decrypt };
+    return { get, has, ready, set, forget, persist, unlock, lock, isPersisted, persistedIds, isNew, isUnlocked, clearPersisted, mask, subscribe, encrypt, decrypt };
   });
 })();

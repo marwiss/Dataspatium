@@ -10,7 +10,6 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('analysis/service-parts', ['data/datasets', 'data/run-line', 'analysis/schedule', 'analysis/network-checks', 'analysis/run-measures', 'platform/turns'], (datasets, runLine, schedule, network, measures, turns) => {
-    const TRADES = ['air', 'pipe', 'power'];
     const set = (words) => new Set(words.split(' ').map((x) => 'IFC' + x));
     const AIR = set('DUCTSEGMENT DUCTFITTING DUCTSILENCER DAMPER AIRTERMINAL AIRTERMINALBOX FAN AIRTOAIRHEATRECOVERY HUMIDIFIER COOLEDBEAM EVAPORATIVECOOLER UNITARYEQUIPMENT');
     const PIPE = set('PIPESEGMENT PIPEFITTING VALVE PUMP TANK SANITARYTERMINAL WASTETERMINAL STACKTERMINAL SPACEHEATER BOILER BURNER CHILLER COOLINGTOWER CONDENSER EVAPORATOR HEATEXCHANGER INTERCEPTOR FIRESUPPRESSIONTERMINAL LIQUIDTERMINAL TUBEBUNDLE');
@@ -23,7 +22,7 @@
 
     /** IFC2X3's classes for all that flows, whose type says what the part is. */
     const GENERAL = /^IFC(DISTRIBUTION(FLOW)?ELEMENT|FLOW(TERMINAL|SEGMENT|FITTING|CONTROLLER|MOVINGDEVICE|STORAGEDEVICE|TREATMENTDEVICE)|ENERGYCONVERSIONDEVICE)$/i;
-    /** @param {any} n a node of the network @param {string} kind its system's @param {string} [is] its class, or its type's when its own is a general one @returns {string} one of TRADES, '' when nothing says it */
+    /** @param {any} n a node of the network @param {string} kind its system's @param {string} [is] its class, or its type's when its own is a general one @returns {string} `air`, `pipe` or `power`, '' when nothing says it */
     function tradeOf(n, kind, is = n.typ) {
       const cls = is.toUpperCase(); if (AIR.has(cls)) return 'air'; if (PIPE.has(cls)) return 'pipe'; if (POWER.has(cls)) return 'power';
       return n.ports.map((p) => OF_PORT[p.kind]).find(Boolean) || OF_SYSTEM[kind] || (kind ? 'pipe' : '');
@@ -75,6 +74,6 @@
       const storeys = new Map((await rows('select id, vaning from data where vaning is not null')).map((r) => [Number(r[0]), String(r[1])]));
       return turns.through(partsIn(got, kinds, storeys, types));
     }
-    return { TRADES, tradeOf, partsOf, read };
+    return { tradeOf, partsOf, read };
   });
 })();
