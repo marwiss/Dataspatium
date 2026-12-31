@@ -223,13 +223,18 @@
       const w = Math.max(inspector ? inspector.getBoundingClientRect().width : 0, panel && !over ? innerWidth - panel.left : 0);
       container.style.right = w > 0 ? `calc(${Math.round(w)}px + var(--dm-s-4))` : '';
       container.style.maxWidth = '';
-      if (w > 0) container.style.maxWidth = `min(${getComputedStyle(container).maxWidth}, calc(${Math.round(innerWidth - w)}px - 2 * var(--dm-s-4)))`;
+      const used = w + besideLeft(w);
+      if (used > 0) container.style.maxWidth = `min(${getComputedStyle(container).maxWidth}, calc(${Math.round(innerWidth - used)}px - 2 * var(--dm-s-4)))`;
       offButtons();
     }
+    /** The object panel while it lies as a sheet over the view. @returns {Element|null} */
+    function leftSheet() { const el = document.querySelector('.dm-shell[data-left="sheet"] > .dm-left'); return el && getComputedStyle(el).position === 'absolute' ? el : null; }
+    /** How far from the left edge the messages begin: right of the object panel as a sheet, where they have room there. @param {number} taken what is taken at the right edge */
+    function besideLeft(taken) { const el = leftSheet(); const w = el ? el.getBoundingClientRect().width : 0; return innerWidth - w - taken < TOAST_ROOM ? 0 : w; }
     /** The receipts of what was sent, which stand in the page and are read there (P-3141). */ const RECEIPTS = '[data-cde-done], [data-github-propose-done]';
     /** How near a button a message may come, in pixels, and how far it is moved at a time to be off them. */ const CLEAR = 4; const RISE = 24;
     /**
-     * The messages lie over no button, field or receipt of the work area (P-2516: a page's button at its right edge took no press while one lay there):
+     * The messages lie over no button, field or receipt of the work area, and over no row of the object panel as a sheet (G1: an error stands until it is closed) (P-2516: a page's button at its right edge took no press while one lay there):
      * where they do they move to its left edge, else up along either edge to the first free place.
      * Over a dialog they lie over none of its buttons and fields either, beside it if need be.
      * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): every message is folded to its
@@ -242,13 +247,14 @@
       if (!container || !(dlg || container.parentNode === document.body) || !container.childElementCount || !center || container.matches(':hover') || container.contains(document.activeElement)) return;
       const kept = container.hasAttribute('data-over') ? container.style.translate : null; container.removeAttribute('data-over'); container.style.translate = kept === null ? container.style.translate : '';
       container.removeAttribute('data-folded');
-      const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); if (!now.width || !room.width) return;
-      const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary, ' + RECEIPTS)).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
+      const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); const sheet = dlg ? null : leftSheet(); const over = sheet && sheet.getBoundingClientRect(); if (!now.width || !room.width) return;
+      const PRESSED = 'button, a[href], input, select, textarea, summary, '; const boxes = (/** @type {Element} */ el, /** @type {string} */ which) => Array.from(el.querySelectorAll(which)).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect());
+      const shown = boxes(center, PRESSED + RECEIPTS).filter((b) => !over || b.right > over.right).concat(sheet ? boxes(sheet, PRESSED + '[data-part="main"]') : [])
         .filter((b) => b.width > 0 && b.height > 0 && b.bottom > room.top && b.top < room.bottom && b.right > room.left && b.left < room.right);
       const free = (/** @type {number} */ x, /** @type {number} */ y, size = now) => !shown.some((b) => x - CLEAR < b.right && b.left < x + size.width + CLEAR && y - CLEAR < b.bottom && b.top < y + size.height + CLEAR);
       if (free(now.left, now.top)) return;
       const settle = () => {
-        container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, room.left + gap].filter((x, i) => !i || x + home.width <= room.right);
+        container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, Math.max(room.left, dlg ? 0 : besideLeft(innerWidth - home.right)) + gap].filter((x, i) => !i || x + home.width <= room.right);
         for (let y = dlg ? Math.max(home.top, innerHeight - home.height - gap) : home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y, home)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return true; }
         return false;
       };
@@ -272,7 +278,7 @@
      * @param {{left: number, top: number, right: number, bottom: number}} room @param {DOMRect[]} shown the buttons and fields @param {string|null} kept where it stands already @returns {boolean} whether there was one
      */
     function stand(room, shown, kept) {
-      container.style.translate = ''; const home = container.getBoundingClientRect(); const lefts = [home.left, room.left + 16].filter((x, i) => !i || x + home.width <= room.right);
+      container.style.translate = ''; const home = container.getBoundingClientRect(); const lefts = [home.left, Math.max(room.left, besideLeft(innerWidth - home.right)) + 16].filter((x, i) => !i || x + home.width <= room.right);
       const at = (/** @type {number} */ x, /** @type {number} */ y) => ({ left: x, top: y, right: x + home.width, bottom: y + home.height });
       if (kept !== null) { container.style.translate = kept; if (!atHand(container.getBoundingClientRect())) { container.setAttribute('data-over', ''); return true; } container.style.translate = ''; }
       let best = null; let fewest = Infinity;
@@ -333,7 +339,7 @@
       if (container.parentNode !== home) home.appendChild(container);
       container.removeAttribute('data-foot');
       const shell = document.querySelector('.dm-shell');
-      if (shell && watched !== shell && typeof MutationObserver === 'function') { watched = shell; new MutationObserver(placeToasts).observe(shell, { attributes: true, attributeFilter: ['data-right'] }); }
+      if (shell && watched !== shell && typeof MutationObserver === 'function') { watched = shell; new MutationObserver(placeToasts).observe(shell, { attributes: true, attributeFilter: ['data-left', 'data-right'] }); shell.addEventListener('transitionend', (e) => { if (e.target === leftSheet()) placeToasts(); }); }
       const kind = opts.kind || 'info';
       const el = h('div', { class: 'dm-toast', 'data-kind': kind, 'data-reminder': opts.reminder ? '' : null, 'data-passing': kind === 'error' || opts.action ? null : '' },
         icons.icon(ICONS[kind] || 'info', 16),
