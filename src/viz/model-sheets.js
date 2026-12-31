@@ -1954,6 +1954,11 @@
       const pages = built.flatMap((b) => b.pages).map((p, i) => p.replace(/(id="|url\(#)ps(\d+)-/g, (_m, pre, n) => `${pre}ms${i + 1}-${n}-`));
       return planSheet.toSvg({ pages, sizes: sizesOf(built), width: built[0].width, height: built[0].height });
     }
+    /** The sheets for the printer (ui/viz/print-sheets), each with its paper in millimetres and ids of its own. @param {string} id @param {any} [options] pdfOf's @returns {Promise<Array<{svg: string, width: number, height: number}>>} */
+    async function pagesOf(id, options) {
+      const { built } = await builtOf(id, options);
+      return built.flatMap((b, i) => b.pages.map((p) => ({ svg: p.replace(/(id="|url\(#|href="#)ps(\d+)-/g, (_m, pre, n) => `${pre}print${i + 1}-${n}-`), width: b.width, height: b.height })));
+    }
     /** A model's drawings as one SVG (Exportera's format model-drawings-svg). @param {string} id @param {any} [options] pdfOf's @returns {Promise<Blob>} */
     async function svgOf(id, options) {
       const { built } = await builtOf(id, options);
@@ -1978,7 +1983,7 @@
       return D.require('platform/turns').blob(await D.require('platform/turns').bytes([got.text]), 'image/vnd.dxf');
     }
 
-    return { SCALES, MARGIN, HATCHES, LIST_COLUMNS, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, ringsOf, chainsOf, clearNames, styleOf, rankOf, shows, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, interiorsOf, listOf, partViewsOf, keptViewsOf, placeOf, svgOfBuilt, pdfOf, svgOf, dxfOf,
+    return { SCALES, MARGIN, HATCHES, LIST_COLUMNS, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, ringsOf, chainsOf, clearNames, styleOf, rankOf, shows, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, interiorsOf, listOf, partViewsOf, keptViewsOf, placeOf, svgOfBuilt, pagesOf, pdfOf, svgOf, dxfOf,
       planIfcOf, sectionIfcOf, elevationIfcOf, materialStyleOf, ifcStepsOf, fromModel };
   });
 })();

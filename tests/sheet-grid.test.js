@@ -195,20 +195,28 @@
         const turn = (on) => { const e = q('[data-drawing-grid]'); e.checked = on; e.dispatchEvent(new Event('change', { bubbles: true })); };
         turn(false); await waitFor(async () => (await kept()).includes(false), 30000, 'off, kept'); turn(true); await waitFor(async () => !(await kept()).includes(false), 30000, 'on again');
         assert.ok(about.isConnected);
-        // From the storey in plan: the head's one action in Rita (in Bearbeta that is the way to Rita), to that storey's own drawing.
+        // Skriv ut (X2): the sheet alone on paper of its own size, and taken away when the printing is over.
+        const printBtn = await waitFor(() => { const e = q('[data-drawing-print]'); return e && !e.hidden && e; }, 10000, 'Skriv ut with a drawing shown'); const real = window.print; let seen = /** @type {any} */ (null);
+        window.print = () => { const sheets = Array.from(document.querySelectorAll('.dm-print-sheet > svg')); seen = { n: sheets.length, wide: sheets.map((x) => parseFloat(x.getAttribute('width') || '')), page: Array.from(document.head.querySelectorAll('style'), (x) => x.textContent || '').find((x) => /@page/.test(x)), alone: document.documentElement.classList.contains('dm-printing'), ids: sheets.every((x) => Array.from(x.querySelectorAll('[id]')).every((e) => document.querySelectorAll('#' + CSS.escape(e.id)).length === 1)) }; };
+        try { press(printBtn); await waitFor(() => seen, 60000, 'the print box'); } finally { window.print = real; }
+        assert.ok(seen.n >= 1 && seen.alone && seen.ids && seen.page.includes(`@page { size: ${seen.wide[0]}mm `), 'the sheet on its own paper: ' + JSON.stringify(seen));
+        window.dispatchEvent(new Event('afterprint')); assert.ok(!document.querySelector('.dm-print-sheets') && !document.documentElement.classList.contains('dm-printing'), 'the app as it was');
+        // And in the 3D view there is nothing to print; all the drawings in one file are one press from the export.
+        press(q('[data-chart-tool="export"]')); press(await waitFor(() => q('dialog[open] [data-export-all-drawings]') || document.querySelector('dialog[open] [data-export-all-drawings]'), 5000, 'all the drawings')); await waitFor(() => shell.store.get().mode === 'exportera' && Array.from(root.querySelectorAll('.dm-center dm-select')).some((x) => /** @type {any} */ (x).value === 'model-drawings'), 20000, 'Exportera with the drawings chosen');
+        // From the model: Ritningar beside the tabs, in Bearbeta and in Rita, in 3D and in 2D (X2); from a storey in plan to its own drawing.
+        shell.activate('bearbeta'); assert.ok(await waitFor(() => q('.dm-view-tabs-wrap [data-model-drawings-head]'), 60000, 'beside the tabs in Bearbeta')); await waitFor(() => q('[data-model-draw]'), 30000, 'Rita is still the main action there');
         shell.activate('rita'); await waitFor(() => q('[data-model-head]'), 60000, 'the model\'s head');
         const menu = await waitFor(() => q('[data-model-tools-storey]'), 60000, 'the storey menu'); (await waitFor(() => menu.items().find((x) => x.id === 'Plan 1'), 30000, 'Plan 1')).onSelect();
-        assert.ok(q('.dm-unseen [data-model-drawings-head]'), 'its room kept but not seen in 3D, whose menu Visa has it'); assert.ok(q('[data-model-group-items="view"] [data-model-drawings]'));
+        assert.ok(q('.dm-view-tabs-wrap [data-model-drawings-head]'), 'beside the tabs in 3D too'); assert.ok(q('[data-model-group-items="view"] [data-model-drawings]'));
         q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } }));
-        const button = await waitFor(() => q('.dm-view-actions:not(.dm-unseen) [data-model-drawings-head]'), 30000, 'Ritningar in the head'); assert.ok(button.getBoundingClientRect().width > 40 && !button.closest('[hidden]'));
-        // In a narrow head: over the tabs, or on their row and clear of them where all fit; never on a row under them.
-        if (innerWidth < 800) { const b = button.getBoundingClientRect(); const tabs = q('[data-view-tabs]').getBoundingClientRect(); assert.ok(b.bottom <= tabs.top + 1 || (b.left >= tabs.right && b.top < tabs.bottom && b.right <= innerWidth), `beside the name or the tabs in a narrow head: ${JSON.stringify([b, tabs])}`); }
+        await waitFor(() => q('[data-model-plan] .dm-model-plan-map'), 60000, 'the storey in plan'); const button = await waitFor(() => q('.dm-view-tabs-wrap [data-model-drawings-head]'), 30000, 'Ritningar in the head'); assert.ok(button.getBoundingClientRect().width > 40 && !button.closest('[hidden]'));
+        { const b = button.getBoundingClientRect(); const tabs = q('[data-view-tabs]').getBoundingClientRect(); const head = q('[data-model-head]').getBoundingClientRect(); assert.ok(b.left >= tabs.right - 1 && b.right <= head.right + 1 && b.top < tabs.bottom, `beside the tabs, inside the head: ${JSON.stringify([b, tabs, head])}`); }
         press(button); const pick = await waitFor(() => q('[data-drawing-pick]'), 60000, 'the drawings');
         const i = (await drawings.read(house.id)).drawings.findIndex((d) => d.kind === 'plan' && d.storey === 'Plan 1'); assert.equal(pick.value, String(i), 'the storey\'s own drawing');
         // Opened with 2D asked for: the action stands in the head from the start, while the 3D view is drawn and the storey is not shown
         // yet. When it came later it moved the tabs in a narrow head, and a finger on its way to 2D opened the drawings.
         shell.store.set({ openModelPlan: { datasetId: house.id } }); shell.activate('rita'); const early = [];
-        for (const until = performance.now() + 90000; !q('[data-model-plan] .dm-model-plan-map') && performance.now() < until;) { if (q('.dm-model-loading') && q('[data-view-tabs]')) early.push(!!q('.dm-view-actions:not(.dm-unseen) [data-model-drawings-head]')); await new Promise((r) => setTimeout(r, 15)); }
+        for (const until = performance.now() + 90000; !q('[data-model-plan] .dm-model-plan-map') && performance.now() < until;) { if (q('.dm-model-loading') && q('[data-view-tabs]')) early.push(!!q('.dm-view-tabs-wrap [data-model-drawings-head]')); await new Promise((r) => setTimeout(r, 15)); }
         assert.ok(q('[data-model-plan] .dm-model-plan-map'), 'the storey in plan'); assert.ok(early.length && early.every(Boolean), `Ritningar in the head while the view is drawn: ${JSON.stringify(early)}`);
       });
     } finally { root.remove(); D.require('viz/model-draw').clearCache(); }

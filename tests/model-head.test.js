@@ -48,7 +48,9 @@
       assert.ok(hit && hit.closest('[role="tab"]') === tab, `the tab ${tab.textContent} seen, not covered (${hit && hit.tagName} at ${innerWidth} px)`);
     }
     // The one main action a head may have (B-150): the way to Rita, in 3D and 2D while that mode is on trial.
-    const besides = Array.from(head.querySelectorAll('dm-button, dm-menu-button, dm-select, dm-input')).filter((x) => !x.closest('.dm-unseen'));
+    const besides = Array.from(head.querySelectorAll('dm-button, dm-menu-button, dm-select, dm-input')).filter((x) => !x.closest('.dm-unseen') && !x.closest('[data-model-drawings-head]'));
+    // Ritningar stands beside the tabs (X2), inside the head and seen.
+    const ways = head.querySelector('.dm-view-tabs-wrap > [data-model-drawings-head]'); if (ways) { const r = ways.getBoundingClientRect(); assert.ok(r.width > 40 && r.right <= hr.right + 0.5, `Ritningar inside the head at ${innerWidth} px: ${r.left}-${r.right} of ${hr.left}-${hr.right}`); }
     assert.ok(besides.length <= 1 && besides.every((x) => x.hasAttribute('data-model-draw')), 'no menus or fields in the head, and no button but Rita: ' + besides.map((x) => x.outerHTML.slice(0, 80)).join(', '));
     const nameEl = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title .dm-truncate'));
     const badge = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title dm-badge'));

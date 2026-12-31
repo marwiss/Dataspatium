@@ -2788,14 +2788,11 @@
         const tabs = /** @type {any} */ (slots && slots.center.querySelector('[data-view-tabs]'));
         const want = 'model:' + shownPart();
         if (tabs && tabs.active !== want && Array.isArray(tabs.tabs) && tabs.tabs.some((x) => x.id === want)) tabs.active = want;
-        // One main action: in Bearbeta the way to Rita, where the form is changed (options.onDraw, P-1064); else Ritningar in 2D (P-868),
-        // the way from a storey in plan to its drawing. It stands there from the moment 2D is asked for, also while the 3D view is still
-        // drawn: come later it moved the tabs in a narrow head, and a finger on its way to 2D opened the drawings instead. In 3D its room
-        // is kept, unseen, for the same reason (G218).
-        const main = options.onDraw ? (s.view === 'step' || s.view === 'graph' ? '' : 'draw') : s.plan || s.view === '2d' || s.view === 'both' ? 'drawings' : isDxf() || isMesh() ? '' : 'room';
+        // One main action: in Bearbeta the way to Rita, where the form is changed (options.onDraw, P-1064). Ritningar stands beside the tabs (X2, `beside`).
+        const main = options.onDraw && s.view !== 'step' && s.view !== 'graph' ? 'draw' : '';
         if (!head.main || (head.main.getAttribute('data-main') || '') === main) return;
-        head.main.setAttribute('data-main', main); head.main.classList.toggle('dm-unseen', main === 'room');
-        replace(head.main, main === 'draw' ? ui.button({ label: t('rita.open'), icon: 'pen-tool', size: 'sm', variant: 'primary', title: t('rita.open.tip'), 'data-model-draw': '', onClick: () => options.onDraw() }) : main ? ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', title: t('model.drawings.tip'), 'data-model-drawings-head': '', onClick: () => openDrawings() }) : null);
+        head.main.setAttribute('data-main', main);
+        replace(head.main, main ? ui.button({ label: t('rita.open'), icon: 'pen-tool', size: 'sm', variant: 'primary', title: t('rita.open.tip'), 'data-model-draw': '', onClick: () => options.onDraw() }) : null);
       }
       /** The model's drawings in Visualisera (viz/model-sheets): the storey's own when one is shown in plan, else the first. */
       async function openDrawings() {
@@ -6535,7 +6532,7 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, stepBack, keep, begun, mark, showOther, files: () => fedFiles.slice(), selectSimilar, sheetFile, readSheet, openSheetImport, commands, setView, part: shownPart, markStructure, leftPanel, state: s, get handle() { return handle; }, get step() { return step; }, get graph() { return graph; }, get strip() { return strip; } };
+      return { render, destroy, stepBack, keep, begun, mark, showOther, files: () => fedFiles.slice(), selectSimilar, sheetFile, readSheet, openSheetImport, commands, openDrawings, setView, part: shownPart, markStructure, leftPanel, state: s, get handle() { return handle; }, get step() { return step; }, get graph() { return graph; }, get strip() { return strip; } };
     }
     /**
      * The parts of a model's view that Bearbeta and Rita show as tabs (B-144, F586 a): 3D and 2D (a storey in plan, the storey chosen in
@@ -6553,6 +6550,15 @@
         ...(ds.model && ds.model.geometry === 'server' ? [] : [{ id: 'object', label: t('object.tab'), icon: 'shapes', hint: t('object.tab.hint'), draw: true }]),
         { id: 'step', label: t('model.tab.step'), icon: 'code', hint: t('model.tab.step.hint') },
         { id: 'graph', label: t('model.tab.graph'), icon: 'share-2', hint: t('model.tab.graph.hint') }];
+    }
+    /**
+     * Ritningar beside the tabs 3D and 2D (X2, F868 a): the one way in to the model's drawings, where they are printed and exported. A button and
+     * no tab, since it leads to Visualisera and an arrow between the tabs must not. @param {any} ctx @param {any} ds @param {() => any} view the view as it is when pressed
+     */
+    function beside(ctx, ds, view) {
+      if (!subViews(ds)) return null;
+      const open = () => { const v = view(); if (v && v.openDrawings) return v.openDrawings(); ctx.store.set({ selectedId: ds.id, openModelDrawings: { datasetId: ds.id } }); return ctx.shell.activate('visualisera'); };
+      return ctx.ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('model.drawings.tip'), 'data-model-drawings-head': '', onClick: open });
     }
     /** The name of the mode a command of the palette leads to: the tools draw, the head looks. @param {'draw'|'look'} purpose */
     const modeOf = (purpose) => t('mode.' + D.require('data/open-in').modeFor(purpose));
@@ -6573,6 +6579,6 @@
       ['data', 'schedule4d', 'schedule4d.title', 'schedule4d.button.hint', 'chart-bar-big'], ['data', 'costs5d', 'costs5d.title', 'costs5d.button.hint', 'list'], ['data', 'logbook', 'logbook.diary', 'logbook.diary.button.hint', 'book-open'], ['data', 'labels', 'labels.title', 'labels.tip', 'qr-code']];
     /** The commands of HEAD, for a mode without the view (`commands` above gives all of them with it). @param {string} off why they cannot be used now, '' when they can @returns {any[]} */
     const paletteHead = (off) => HEAD.map(([group, id, key, tip, icon]) => { const g = t('model.group.' + group); return { id: `model-head:${group}:${id}`, label: t('model.head.palette', { group: g, action: t(key) }), lead: t('model.head.palette', { group: g, action: '' }), hint: t(tip), off, group: modeOf(DRAWN_ITEMS.includes(id) ? 'draw' : 'look'), icon, keywords: [g], draws: DRAWN_ITEMS.includes(id) }; });
-    return { create, subViews, paletteTools, paletteHead };
+    return { create, subViews, beside, paletteTools, paletteHead };
   });
 })();

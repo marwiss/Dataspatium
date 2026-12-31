@@ -1168,7 +1168,7 @@
         await sheets(ds); await shot('installning', { show: '[data-drawing-grid]' }); await drawnSheet(); await shot('plan', { show: '[data-drawing-preview]' });
         const list = (await D.require('data/model-drawings').read(ds.id)).drawings; const pick = async (kind, label) => { const e = q('[data-drawing-pick]'); e.value = String(list.findIndex((d) => d.kind === kind)); e.dispatchEvent(new Event('change', { bubbles: true })); await drawnSheet(); await shot(label, { show: '[data-drawing-preview]' }); };
         await pick('section', 'sektion'); await pick('elevation', 'fasad');
-        await s.open(ds); await D.shell.activate('rita'); await storey(); await until(() => q('.dm-view-actions:not(.dm-unseen) [data-model-drawings-head]'), 'Ritningar in the head'); await shot('vag-fran-2d');
+        await s.open(ds); await D.shell.activate('rita'); await storey(); await until(() => q('.dm-view-tabs-wrap [data-model-drawings-head]'), 'Ritningar in the head'); await shot('vag-fran-2d');
         // P-887: the elevation of the house whose grid and cube stand 47 m under it, named and left out.
         const deep = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gridAt: -47 }), 'Kvarnen med riktkub'); await sheets(deep); const beside = q('[data-drawing-size="beside"]'); if (beside) { press(beside); await drawnSheet(); }
         const own = (await D.require('data/model-drawings').read(deep.id)).drawings.findIndex((d) => d.kind === 'elevation'); const choice = q('[data-drawing-pick]'); choice.value = String(own); choice.dispatchEvent(new Event('change', { bubbles: true })); await drawnSheet(); await shot('fasad-utan-riktkub', { show: '[data-drawing-preview]' });
