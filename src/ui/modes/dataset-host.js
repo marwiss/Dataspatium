@@ -76,6 +76,8 @@
       let loose = null;
       /** The tabs drawn last, with the view they were drawn for. @type {{el: HTMLElement, own: string}|null} */
       let tabsShown = null;
+      /** The view is closed with nothing in its place. Its last tabs go too: they stand in its page, and with that the whole model in 3D stayed (P-3177). */
+      function viewGone() { tabsShown = null; if (!kindView) return false; kindView.destroy(); kindView = null; kindViewFor = null; return true; }
       /** A view's part (a plan's 2D or 3D) chosen in the tabs while the table was shown, for the view's next drawing (B-124). */
       const pendingSub = {};
       /** How the dataset's view was left for another mode (P-994). */
@@ -199,7 +201,7 @@
         const begun = kindView.begun && kindView.state && kindView.state.id === id ? kindView.begun() : '';
         if (begun) keptView.tellLost(ctx, begun);
       }
-      function deactivate() { document.removeEventListener('keydown', onTableKey); stopHits(); closeLoose(); keepView(); slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); unmarks(); if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; } overlays.detach(); }
+      function deactivate() { document.removeEventListener('keydown', onTableKey); stopHits(); closeLoose(); keepView(); slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); unmarks(); viewGone(); overlays.detach(); }
 
       function current() { const state = store.get(); return state.datasets.find((d) => d.id === state.selectedId) || null; }
 
@@ -237,7 +239,7 @@
         if (!ds) {
           currentId = null;
           // A kind's view still drawing a dataset that went away stops here (it would read the removed dataset when done).
-          if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; renderList(); }
+          if (viewGone()) renderList();
           if (mode.draw) replace(slots.center, startView(null));
           else replace(slots.center, h('dm-empty-state', { icon: 'wand-sparkles', heading: t('bearbeta.empty'), text: state.datasets.length ? t('shell.select.dataset') : t('shell.no.datasets.hint') },
             state.datasets.length ? null : ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => shell.activate('inhamta') })));
@@ -247,7 +249,7 @@
         if (mode.draw && !openIn.drawable(ds)) {
           // Nothing to draw in: the mode stays, and the way to the dataset is one press away.
           currentId = null; viewId = null; closeLoose(); overlays.detach(); shell.setToolbar(null);
-          if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; renderList(); }
+          if (viewGone()) renderList();
           // A form the tier in effect hides says so, with the way to raise the tier.
           const hidden = !kinds.shown(ds) ? 'kind:' + ds.kind : openIn.isLayer(ds) ? 'view:map' : '';
           // A coordination model is a table of files, and what is drawn is the files together (G486).
@@ -989,7 +991,7 @@
         return { column: column.name };
       }
 
-      return { id: mode.id, activate, deactivate, /** The name of what is half drawn in the view, or ''. */ begun: () => (kindView && kindView.begun ? kindView.begun() : '') };
+      return { id: mode.id, activate, deactivate, /** The name of what is half drawn in the view, or ''. */ begun: () => (kindView && kindView.begun ? kindView.begun() : ''), /** The tabs known of the view shown, for the tests. */ tabs: () => tabsShown && tabsShown.el };
     }
     return { create };
   });

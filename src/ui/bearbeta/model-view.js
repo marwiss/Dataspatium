@@ -712,7 +712,10 @@
         if (unRemote) { unRemote(); unRemote = null; }
         if (unLinks) { unLinks(); unLinks = null; }
         if (unMarks) { unMarks(); unMarks = null; }
+        if (dockEl) D.require('ui/overlays').toast.past(dockEl.closest('[data-model-pane]') || dockEl);
         toolLeft(); slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null; dockEl = null; filterEl = null; toolSection = null; changesSection = null; actions3d = null;
+        // What was read of the file is large, and whoever still knows of the view is not to keep it (P-3177).
+        s.planRead = null; planFrom = ''; fedMeshes = null; if (ds) D.require('ui/bearbeta/unsaved').rest(ds.id);
       }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
@@ -2203,14 +2206,14 @@
        * tools read the storey's segments the first time they snap.
        */
       function readPlanForSnapping() {
-        if (s.planRead || !ds || isDxf()) return Promise.resolve();
+        if (s.planRead || !ds || !slots || isDxf()) return Promise.resolve();
         const id = ds.id;
         return quietly((async () => {
           const candidate = s.preview && s.preview.bytes ? s.preview.bytes : null; const at = candidate ? '' : await versionNow();
           const bytes = candidate || ((await model.original(id)) || {}).bytes;
-          if (!bytes || !ds || ds.id !== id || s.planRead) return;
+          if (!bytes || !slots || !ds || ds.id !== id || s.planRead) return;
           const read = await ifcStep.plan(bytes);
-          if (!ds || ds.id !== id || s.planRead) return;
+          if (!slots || !ds || ds.id !== id || s.planRead) return;
           s.planRead = read; planFrom = at;
           if (modelTools) { modelTools.replanned(); modelTools.render(); }
           drawGrids3d();

@@ -110,8 +110,15 @@
     var liteStarting = null;
     /** The detail of curved surfaces (`setTessellationQuality`): null for the engine's own, or 'low' and the other levels. */
     var liteDetail = null;
-    /** The file and pre-pass a primary worker keeps between `litePrepass` and its own `litePart`. */
-    var liteHeld = null;
+    /**
+     * The files the first worker keeps open, each with its pre-pass, by the number of its meshing (`pooled`): two models may be meshed
+     * at once. `liteMissed` lets go of one when its parts are made, and `liteDrop` when they are not to be.
+     */
+    var liteHeld = new Map();
+    /** @param {number} at the meshing's number @returns {any} the file it opened */
+    function heldAt(at) { var model = liteHeld.get(at); if (!model) throw new Error('IFClite has no file open in this worker'); return model; }
+    /** @param {number} at as `heldAt`'s; one that is gone already is no fault */
+    function dropHeld(at) { var model = liteHeld.get(at); if (!model) return; liteHeld.delete(at); ifcLite.letGo(model); ifcLite.close(model); }
     var LITE_SKIP = { IFCSPACE: true, IFCOPENINGELEMENT: true, IFCOPENINGSTANDARDCASE: true };
     var LITE_CHUNK = 400;
     /** Metres from the origin beyond which single precision is coarser than a millimetre. */
@@ -507,15 +514,10 @@
     }
     /**
      * IFClite's meshes for a part of the jobs (PLAN 14 d): with the file and pre-pass this worker keeps from `litePrepass`, or
-     * with the file and a pre-pass another worker made. The result has `meshes`' form, for `mergeParts`; `keep` leaves the file open
-     * for another part.
+     * with the file and a pre-pass another worker made. The result has `meshes`' form, for `mergeParts`; a file kept stays open.
      */
     function litePart(msg, report) {
-      var model;
-      if (msg.held) {
-        if (!liteHeld) throw new Error('IFClite has no file open in this worker');
-        model = liteHeld; if (!msg.keep) liteHeld = null;
-      } else model = ifcLite.open(new Uint8Array(msg.bytes), true, msg.pp);
+      var model = msg.held ? heldAt(msg.held) : ifcLite.open(new Uint8Array(msg.bytes), true, msg.pp);
       try {
         var acc = newAcc(); var seen = 0; var free = ifcLite.free(model, msg.jobs); if (!msg.held) ifcLite.letGo(model);
         ifcLite.run(model, msg.jobs, function (id, placed) {
@@ -531,7 +533,7 @@
         out.result.memory = ifcLite.memory();
         out.result.planBodies = model.plan ? model.plan.bodies : 0;
         return out;
-      } finally { if (!msg.keep) ifcLite.close(model); }
+      } finally { if (!msg.held) ifcLite.close(model); }
     }
     /** The key of the batch for a colour [r, g, b, a] and an origin, null for the view's own. */
     function batchKey(c, origin) { return Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ',' + Math.round(c[3] * 100) + (origin ? '@' + origin.join() : ''); }
@@ -920,20 +922,24 @@
         return;
       }
       if (msg.type === 'liteMissed') {
-        try { var asked = liteHeld; if (!asked) throw new Error('IFClite has no file open in this worker'); liteHeld = null; asked.missed = msg.missed; var without = ifcLite.failed(asked); ifcLite.letGo(asked); ifcLite.close(asked); self.postMessage({ id: msg.id, ok: true, result: without }); } catch (err) { fail(err); }
+        try { var asked = heldAt(msg.held); asked.missed = msg.missed; self.postMessage({ id: msg.id, ok: true, result: ifcLite.failed(asked) }); } catch (err) { fail(err); } finally { dropHeld(msg.held); }
+        return;
+      }
+      if (msg.type === 'liteDrop') {
+        // In turn after a pre-pass that waits for the engine to start.
+        ifcLite.start().then(function () { dropHeld(msg.held); self.postMessage({ id: msg.id, ok: true, result: true }); }).catch(fail);
         return;
       }
       if (msg.type === 'litePrepass' || msg.type === 'litePart') {
         ifcLite.start().then(function () {
           if (msg.type === 'litePart') { var part = handOver(litePart(msg, report)); self.postMessage({ id: msg.id, ok: true, result: part.result }, part.transfer); return; }
           // The file is read through once here; this worker keeps it for its own part and hands the pre-pass to the others.
-          if (liteHeld) { ifcLite.close(liteHeld); liteHeld = null; }
           var model = ifcLite.open(new Uint8Array(msg.bytes), true);
           var jobs = new Uint32Array(ifcLite.jobs(model, null, chosen(msg)));
           var pp = {};
           for (var key in model.pp) if (key !== 'jobs') pp[key] = model.pp[key];
           pp.planBodies = model.plan; pp.groundVoids = model.gone; pp.farLines = model.lines; pp.csgSolids = model.csg;
-          liteHeld = model;
+          liteHeld.set(msg.held, model);
           self.postMessage({ id: msg.id, ok: true, result: { pp: pp, jobs: jobs } }, [jobs.buffer]);
         }).catch(fail);
         return;
@@ -1079,7 +1085,7 @@
     function ensureWorker(name) {
       const have = workers.get(name);
       if (have) return have.ready;
-      // IFClite's helpers are named 'ifclite:1', 'ifclite:2' …; they run IFClite like the first.
+      // IFClite's helpers are named 'ifclite:' and the meshing's number and their own; they run IFClite like the first.
       const lite = name.split(':')[0] === 'ifclite';
       const record = { worker: null, ready: null, started: false, halt: null };
       workers.set(name, record);
@@ -1228,6 +1234,8 @@
       const some = { leave: options.leave || null, only: options.only || null, at: options.at || null };
       return rowed(await send(name, Object.assign({ type: 'meshes', bytes: copy }, some, picked === 'ifclite' ? { detail: level } : {}), [copy], options.onProgress, options.signal));
     }
+    /** Numbers the meshings, so that two at once have a file and helpers of their own. */
+    let meshings = 0;
     /**
      * IFClite's meshes in up to `most` workers (PLAN 14 d): the first reads the file through once, tries a few of the jobs to see how
      * many workers the rest is worth (P-836) and keeps the file for its share; the others get a copy of the file and the pre-pass, the
@@ -1240,44 +1248,51 @@
       let before = 0; let n = most;
       const counts = new Array(most).fill(0);
       const tell = (k) => (done) => { counts[k] = k ? done : before + done; if (options.onProgress) options.onProgress(counts.reduce((a, b) => a + b, 0)); };
-      const pre = await send('ifclite', { type: 'litePrepass', bytes: first, detail: level, leave: options.leave || null }, [first], undefined, options.signal);
-      const all = pre.jobs; const done = [];
-      let rest = Array.from({ length: all.length / 3 }, (_x, j) => j);
-      const shareOf = (list) => { const share = new Uint32Array(list.length * 3); list.forEach((j, i) => share.set(all.subarray(j * 3, j * 3 + 3), i * 3)); return share; };
-      if (!options.workers && rest.length >= TRIAL * 2) {
-        let ms = 0;
-        for (const turn of [TRIAL / 4, TRIAL * 3 / 4]) {
-          const share = shareOf(rest.filter((j) => j % TRIAL === turn)); const t0 = performance.now();
-          const part = await send('ifclite', { type: 'litePart', held: true, keep: true, jobs: share, detail: level }, [share.buffer], tell(0), options.signal);
-          // The same worker's memory is told with its last part.
-          ms = performance.now() - t0; before += part.elements; part.memory = 0; done.push(part);
-        }
-        rest = rest.filter((j) => j % (TRIAL / 2) !== TRIAL / 4);
-        n = workersFor(ms * (TRIAL - 2), most);
-      }
-      const shares = Array.from({ length: Math.min(n, Math.max(1, rest.length)) }, (_x, k) => shareOf(rest.filter((_j, i) => i % n === k)));
-      const helpers = [];
+      const held = ++meshings; const helpers = []; let over = false;
       try {
+        const pre = await send('ifclite', { type: 'litePrepass', held, bytes: first, detail: level, leave: options.leave || null }, [first], undefined, options.signal);
+        const all = pre.jobs; const done = [];
+        let rest = Array.from({ length: all.length / 3 }, (_x, j) => j);
+        const shareOf = (list) => { const share = new Uint32Array(list.length * 3); list.forEach((j, i) => share.set(all.subarray(j * 3, j * 3 + 3), i * 3)); return share; };
+        if (!options.workers && rest.length >= TRIAL * 2) {
+          let ms = 0;
+          for (const turn of [TRIAL / 4, TRIAL * 3 / 4]) {
+            const share = shareOf(rest.filter((j) => j % TRIAL === turn)); const t0 = performance.now();
+            const part = await send('ifclite', { type: 'litePart', held, jobs: share, detail: level }, [share.buffer], tell(0), options.signal);
+            // The same worker's memory is told with its last part.
+            ms = performance.now() - t0; before += part.elements; part.memory = 0; done.push(part);
+          }
+          rest = rest.filter((j) => j % (TRIAL / 2) !== TRIAL / 4);
+          n = workersFor(ms * (TRIAL - 2), most);
+        }
+        const shares = Array.from({ length: Math.min(n, Math.max(1, rest.length)) }, (_x, k) => shareOf(rest.filter((_j, i) => i % n === k)));
         const parts = await Promise.all(shares.map(async (share, k) => {
-          if (k === 0) return send('ifclite', { type: 'litePart', held: true, keep: true, jobs: share, detail: level }, [share.buffer], tell(0), options.signal);
-          const name = 'ifclite:' + k;
+          if (k === 0) return send('ifclite', { type: 'litePart', held, jobs: share, detail: level }, [share.buffer], tell(0), options.signal);
+          const name = 'ifclite:' + held + '.' + k;
           helpers.push(name);
           const copy = (await turns.copy(bytes)).buffer;
+          // Another part failed while the file was copied: nobody would stop a helper that started now.
+          if (over) throw stopped();
           await ensureWorker(name);
           const part = await send(name, { type: 'litePart', bytes: copy, pp: pre.pp, jobs: share, detail: level }, [copy, share.buffer], tell(k), options.signal);
           // Its copy of the file and its engine are let go before the parts are joined, which is when most is held (P-3274).
-          if (!Array.from(pending.values()).some((p) => p.worker === name)) stop(name);
+          stop(name);
           return part;
         }));
         parts.unshift(...done);
         // The first worker reads the file once for the elements nothing was made of, and lets go of it before the parts are joined.
-        parts[0].failed = await send('ifclite', { type: 'liteMissed', missed: parts.flatMap((p) => p.missed) }, [], undefined, options.signal);
+        parts[0].failed = await send('ifclite', { type: 'liteMissed', held, missed: parts.flatMap((p) => p.missed) }, [], undefined, options.signal);
         const buffers = [];
         for (const p of parts) { for (const b of p.batches) buffers.push(b.positions.buffer, b.normals.buffer, b.ids.buffer, b.elems.buffer, b.index.buffer); buffers.push(p.ranges.buffer, p.stats.buffer); }
         const out = await rowed(await send('ifclite', { type: 'merge', parts }, buffers, undefined, options.signal));
         out.workers = shares.length;
         return out;
-      } finally { for (const name of helpers) stop(name); }
+      } catch (err) {
+        // The first worker holds the file until it is told that its parts will never be asked for.
+        const one = workers.get('ifclite');
+        if (one && one.started) send('ifclite', { type: 'liteDrop', held }).catch(() => {});
+        throw err;
+      } finally { over = true; for (const name of helpers) stop(name); }
     }
     /**
      * Triangles from IfcOpenShell (the wheel's `_ifc_meshes`) packed as `meshes` gives an engine's, so that the 3D view can draw a
