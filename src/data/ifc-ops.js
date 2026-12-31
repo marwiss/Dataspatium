@@ -146,10 +146,61 @@
     let tried = null;
     /** From how many instances a preview is asked for what an approval needs: nearly the number from which the approval takes the preview's result (the wheel's EXPRESS_MAX_ENTITIES). */
     const PARTED = 250000;
+    /** The SHA-256 of each open model's file, read once for as long as nothing changes it: of a large one it takes longer than the change (P-3167). @type {Map<string, {of: string, sum: Promise<string>}>} */
+    const sums = new Map();
+    /** @param {string} id @param {any} bytes its file @param {string} state the dataset's version, asked for before the file was read: a change in between then gives a sum that nobody asks for again */
+    function sumOf(id, bytes, state) {
+      const of = `${state}|${bytes.byteLength}`; const had = sums.get(id); if (had && had.of === of) return had.sum;
+      const sum = D.require('platform/digest').sha256Hex(bytes); sums.set(id, { of, sum }); sum.catch(() => sums.delete(id)); return sum;
+    }
+    /** What Python is told of the file it is given, so that it need not count its sum. @param {string} id @param {any} given what forPython gave */
+    async function known(id, given) { return given && given.ifc ? { sum: await sumOf(id, given.ifc, await datasets.version(id)) } : {}; }
+    /** Bytes: below it a model is opened in a moment anyway. */ const AHEAD = 10e6;
+    /**
+     * The model is opened in Python while the person draws, so that the first change of a large one does not wait for it (P-3166). Only when Python runs already and has
+     * no model open; nothing is asked or fetched, and whatever the person does goes first. @param {string} datasetId @param {{least?: number}} [options] @returns {Promise<boolean>} whether it was opened
+     */
+    async function openAhead(datasetId, options = {}) {
+      clearTimeout(resting);
+      const b = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null; const free = () => !!b && !b.modelsOpen && ['ready', 'busy'].includes(b.state) && datasets.isOpen(datasetId);
+      if (!free() || ahead.has(datasetId)) return false;
+      ahead.add(datasetId);
+      try {
+        const { engine } = await datasets.ensureOpen(datasetId); const { size } = await model.fileOf(engine); if (size < (options.least === undefined ? AHEAD : options.least)) return false;
+        sizes.python(size, sizes.LIMITS.change); const given = await whole(engine); const how = await known(datasetId, given); if (!how.sum || !free()) return false;
+        await b.openAhead(given, { sum: how.sum, behind: free }); return true;
+      } catch (err) { if (!err || /** @type {any} */ (err).name !== 'AbortError') D.log('ifc-ops', 'the model was not opened ahead', err); return false; } finally { ahead.delete(datasetId); }
+    }
+    /**
+     * Python started, and the model opened in it, when the person takes up a tool that changes the model, for its first change else waits for both (P-3166). Only the person's own hand calls this (ui/bearbeta/model-view onHand).
+     * Nothing is asked or fetched: all of it is here already and the consent for components is given. Not where there is little memory, and not while an AI is at work.
+     * @param {string} datasetId @returns {Promise<boolean>} whether the model was opened
+     */
+    async function startAhead(datasetId) {
+      clearTimeout(resting);
+      if (datasets.watched() || !datasets.isOpen(datasetId)) return false;
+      try {
+        const { engine } = await datasets.ensureOpen(datasetId); const { size } = await model.fileOf(engine);
+        if (!sizes.roomAhead(size) || size > sizes.LIMITS.change || (await D.require('platform/consent').state('components')) !== 'granted') return false;
+        const b = await bridge(); if (b.state !== 'idle') return openAhead(datasetId);
+        if (!(await D.require('engines/python/catalog').cachedPackages(['ifcopenshell'])) || b.state !== 'idle' || datasets.watched() || !datasets.isOpen(datasetId)) return false;
+        await b.start({ ask: false, ahead: true }); return await openAhead(datasetId, { least: 0 });
+      } catch (err) { D.log('ifc-ops', 'Python was not started ahead', err); return false; }
+    }
+    /** How long Python that was started ahead is kept when the tool is let go and nobody has used it, in ms. */ const UNUSED = 120000; let resting = 0;
+    /**
+     * The tool is let go: Python that was started ahead for it, and that nothing has used since, is ended after a while, and its memory (more than 200 MB) with it.
+     * @param {() => boolean} [held] whether steps wait for it, so that it stays @param {number} [after]
+     */
+    function restAhead(held = () => false, after = UNUSED) {
+      clearTimeout(resting); const b = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null; if (!b || !b.unused) return;
+      resting = window.setTimeout(() => { if (held() || !b.endUnused()) restAhead(held, after); }, after);
+    }
+    /** The datasets that are being opened ahead. @type {Set<string>} */ const ahead = new Set();
     /** What a preview holds for: the model's file as it is, the highest STEP id kept for it, the steps and the change set's id; '' when it never does. @param {any} meta @param {any[]} changes @param {string|null|undefined} id */
     async function keyOf(meta, changes, id) {
-      const file = id && !changes.some((op) => op && op.library) ? await model.original(meta.id) : null; if (!file) return ''; const facts = (await datasets.ensureOpen(meta.id)).meta.model;
-      const sum = await D.require('platform/digest').sha256Hex(file.bytes); return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
+      const state = await datasets.version(meta.id); const file = id && !changes.some((op) => op && op.library) ? await model.original(meta.id) : null; if (!file) return ''; const facts = (await datasets.ensureOpen(meta.id)).meta.model;
+      const sum = await sumOf(meta.id, file.bytes, state); return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
     }
     /** After an approval that waited for the rules near the change alone: the whole file's are tried when nobody waits (data/rules-later). @param {any} ctx @param {any} info */
     async function wholeLater(ctx, info) {
@@ -165,11 +216,12 @@
       // itself puts in the log's copy of the parameters, for its replay (toldOf).
       params: [{ name: 'changes', type: 'text', required: true }, { name: 'provenance', type: 'text' }, { name: 'changeset_id', type: 'text' }, { name: 'written', type: 'text' }],
       async prepare(ctx, p) {
+        if (!ctx.replay && unchecked.has(ctx.datasetId + '|' + p.changeset_id)) throw new Error(D.t('op.err.ifc_changeset.unchecked'));
         const meta = await modelOf(ctx);
         const changes = parseChanges(p.changes);
         const had = tried; tried = null;
         const res = had && !ctx.replay && had.bytes.byteLength && had.key === await keyOf(meta, changes, p.changeset_id) ? { bytes: had.bytes, info: had.info }
-          : await parts(ctx.engine, changes).then(async ({ file, libraries }) => (await bridge()).runIfcChangeset(changes, file, { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, written: await toldOf(ctx, p), libraries, part: true, keep: ctx.replay ? false : 'open' }));
+          : await parts(ctx.engine, changes).then(async ({ file, libraries }) => (await bridge()).runIfcChangeset(changes, file, { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, written: await toldOf(ctx, p), libraries, part: true, topology: false, keep: ctx.replay ? false : 'open' }));
         const written = takeWritten(ctx, res.info);
         if (written) ctx.logged = Object.assign({}, p, { written: JSON.stringify(written) });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info), part: takePart(res.info) };
@@ -276,28 +328,72 @@
      * A change set applied to a copy of the model, for the preview: the candidate IFC and the wheel's report (created, changed,
      * deleted, findings with buildingSMART's rules, errors; with `ids`, the specifications of that IDS file that fail). The dataset
      * is untouched.
-     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean, near?: boolean}} [options]
-     *   `near`: what the steps made or moved is tried against the other elements (analysis/change-clashes), told in the report's `clashes` and among its notes
+     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null, ask?: boolean, near?: boolean|'later', topology?: boolean}} [options]
+     *   `near`: what the steps made or moved is tried against the other elements (analysis/change-clashes), told in the report's `clashes` and among its notes;
+     *   'later': that and everything else that is tried is left to the answer's `later`, so that the picture can be drawn first (B-437): the report says what was made, changed and deleted, and is `unfinished`.
+     *   Until `later` has been called and is done the change cannot be approved; it gives the whole report, `gone` when a newer preview of the change set took its place. `topology`: the storeys' topology in the report too
      *   `ask: false`: nothing is asked or fetched (a preview that comes by itself, P-40)
+     *   `aside`: only to know what is found, of steps that are neither shown nor approved (ui/bearbeta/step-checks): what is kept of the preview shown stays
      *   `changesetId`: the change set's id, so that the preview gives the GlobalIds the approval will
-     * @returns {Promise<{bytes: Uint8Array, report: any, log: any[]}>}
+     * @returns {Promise<{bytes: Uint8Array, report: any, log: any[], kept: boolean, later: (() => Promise<{report: any, failed: boolean, gone?: boolean, kept?: boolean}>)|null}>}
      */
     async function previewChangeset(datasetId, changes, options = {}) {
+      unchecked.delete(datasetId + '|' + options.changesetId);
       const meta = await datasets.get(datasetId);
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
       const handle = await datasets.ensureOpen(datasetId);
       const steps = parseChanges(changes);
-      const { file: given, libraries } = await parts(handle.engine, steps);
-      const state = await datasets.version(datasetId); const res = await (await bridge()).runIfcChangeset(steps, given, Object.assign({ name: meta.name, libraries, keep: true, shape: true, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}, options && options.ask === false ? { ask: false } : {}));
-      const info = res.info || {}; if (res.sums && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, info.shape); const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
-      // Kept with the wheel's word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone.
-      const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options && options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes: res.bytes, info: own } : null;
-      if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
-      const report = Object.assign({}, info); takeWritten({}, report);
-      const way = options && options.near && !(Number(report.errors) > 0) && report.near ? await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, res.bytes, report)) : null; delete report.near;
-      if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }
-      return { bytes: res.bytes, report, log: res.log || [], kept: !!tried };
+      const state = await datasets.version(datasetId); const marker = datasets.contentMarker(datasetId); const { file: given, libraries } = await parts(handle.engine, steps);
+      const split = options.near === 'later' && !!options.changesetId;
+      const how = Object.assign({ name: meta.name, libraries, keep: true, shape: true, topology: !!options.topology, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, given && given.ifc ? { sum: await sumOf(datasetId, given.ifc, state) } : {}, options.ids ? { ids: options.ids } : {}, options.changesetId ? { changesetId: options.changesetId } : {}, options.ask === false ? { ask: false } : {});
+      const res = await (await bridge()).runIfcChangeset(steps, given, split ? Object.assign({ first: true }, how) : how);
+      if (res.sums && !options.aside && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, (res.info || {}).shape);
+      /** What the wheel says once all is tried: kept with its word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone. @param {any} info @param {Uint8Array} bytes */
+      const told = async (info, bytes) => {
+        const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
+        if (options.aside) { const report = Object.assign({}, info); takeWritten({}, report); delete report.near; delete report.shape; return { report, check: null }; }
+        const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes, info: own } : null;
+        if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
+        const report = Object.assign({}, info); takeWritten({}, report); const { near } = report; delete report.near;
+        const check = async () => {
+          const way = await D.ensure(['draw'], () => D.require('analysis/change-clashes').of(datasetId, bytes, Object.assign({}, report, { near })));
+          if (way) { report.clashes = way.clashes; report.near_said = way.said; report.notes = way.said.concat(report.notes || []); }
+        };
+        return { report, check: options.near && near && !(Number(report.errors) > 0) ? check : null };
+      };
+      /** The work after the picture, once, however many ask. @param {(mine: () => boolean) => Promise<{report: any, failed: boolean, gone?: boolean}>} work */
+      const after = (work) => {
+        const key = datasetId + '|' + options.changesetId; const mine = {}; unchecked.set(key, mine); const is = () => unchecked.get(key) === mine; let asked = /** @type {Promise<any>|null} */ (null);
+        return () => asked || (asked = work(is).then((got) => { if (is() && !got.report.unfinished) unchecked.delete(key); return Object.assign(got, { kept: !!tried }); }));
+      };
+      const tryIt = async (/** @type {any} */ got) => {
+        try { if (got.check) await got.check(); } catch (err) { D.log('ifc-ops', 'the check after the picture', err); return { report: got.report, failed: true }; }
+        return { report: got.report, failed: !!got.report.clashes && got.report.clashes.untried === 'failed' };
+      };
+      if (res.rest) {
+        const { shape: _shape, begun: _begun, ...first } = res.info; const report = Object.assign(first, { unfinished: true }); tried = null;
+        const later = after(async (mine) => {
+          try {
+            let info = await res.rest(); let { bytes } = res;
+            if (!info && mine()) {
+              // Another job came between and Python let go of the change: it is done once more, to its end.
+              const { file } = await parts((await datasets.ensureOpen(datasetId)).engine, steps); if (!mine() || datasets.contentMarker(datasetId) !== marker) return { report, failed: false, gone: true };
+              const again = await (await bridge()).runIfcChangeset(steps, file, how); info = again.info; bytes = again.bytes;
+            }
+            return !info || !mine() ? { report, failed: false, gone: true } : await tryIt(await told(info, bytes));
+          } catch (err) { D.log('ifc-ops', 'the checks after the picture', err); return { report, failed: true }; }
+        });
+        return { bytes: res.bytes, report, log: res.log || [], kept: false, later };
+      }
+      const got = await told(res.info || {}, res.bytes); const later = got.check && split ? after(() => tryIt(got)) : null; if (!later && got.check) await got.check();
+      return { bytes: res.bytes, report: got.report, log: res.log || [], kept: !!tried, later };
     }
+    /**
+     * The changes that are drawn and whose check is not done (`near: 'later'`), by the dataset's and the change set's id. None of them is written
+     * in the model, whichever way asks: the approval is refused here, where the file is changed.
+     * @type {Map<string, any>}
+     */
+    const unchecked = new Map();
     /** The preview is no longer wanted: its file is let go. */
     function forgetPreview() { tried = null; }
     /**
@@ -460,7 +556,7 @@
     async function parametersOf(datasetId, ids) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const out = await (await bridge()).runIfcParameters(await whole(handle.engine), ids);
+      const given = await whole(handle.engine); const out = await (await bridge()).runIfcParameters(given, ids, await known(datasetId, given));
       return Array.isArray(out) ? out : [];
     }
     /**
@@ -495,7 +591,7 @@
     async function editInfoOf(datasetId, id) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const out = (await (await bridge()).runIfcEdit(await whole(handle.engine), id)) || {};
+      const given = await whole(handle.engine); const out = (await (await bridge()).runIfcEdit(given, id, await known(datasetId, given))) || {};
       const list = (x) => (Array.isArray(x) ? x : []);
       return { parameters: out.parameters || {}, types: list(out.types), templates: list(out.templates), storeys: list(out.storeys), storey: out.storey || null, further: out.further || null, material: out.material || null,
         classes: list(out.classes), materialClasses: { materials: list(out.material_classes && out.material_classes.materials), classes: list(out.material_classes && out.material_classes.classes) },
@@ -514,7 +610,7 @@
     async function templatesOf(datasetId, ids) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const out = await (await bridge()).runIfcTemplates(await whole(handle.engine), ids);
+      const given = await whole(handle.engine); const out = await (await bridge()).runIfcTemplates(given, ids, await known(datasetId, given));
       return ids.map((_id, i) => (Array.isArray(out) && Array.isArray(out[i]) ? out[i] : []));
     }
     /**
@@ -582,6 +678,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { openAhead, startAhead, restAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

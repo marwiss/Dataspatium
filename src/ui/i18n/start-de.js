@@ -4422,6 +4422,8 @@
     'serverrun.run': 'Auf dem Server ausführen',
     'serverrun.run.tip': 'Der Server prüft die Schritte an seiner eigenen Version des Modells. Vorher ist zu sehen, was gesendet wird. Das Modell selbst wird nicht gesendet.',
     'serverrun.confirm': 'Die Schritte in Änderungen werden an {server} gesendet und an Version {version} im Projekt {project} geprüft. Das Modell wird nicht gesendet, und auf dem Server ändert sich nichts. Nur Sie und die Projektleitung sehen das Ergebnis. Es wird nach sieben Tagen gelöscht.',
+    'ai.change.approve': 'Freigeben',
+    'ai.change.approve.hint': 'Macht die Änderungen zu einem Rezeptschritt, der sich rückgängig machen lässt; das Modell bekommt eine neue Version im Arbeitsbereich.',
     'commands.do.start_python': 'Das Python der App starten',
     'approve.python.hint': 'Python startet in der App, um das Modell zu lesen; nichts wird geändert. Muss zuerst etwas aus dem Netz geladen werden, fragt die App dazu eigens.',
     'ai.change.thing.on': '{cls} in {storey}',

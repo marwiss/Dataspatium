@@ -10,10 +10,26 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'rita.strip.checking': 'Drawn. Not checked yet …',
     'model.err.schema': 'The file is written in the schema {name}, which cannot be changed here. The app changes IFC2X3, IFC4 and IFC4X3_ADD2 (also IFC4X3, IFC4X3_TC1 and IFC4X3_ADD1). Export the model in one of them from the program it came from. The model is unchanged.',
     'core.note.schema.named': 'The file gave the schema {was}, the name of IFC 4.3 before it was approved as {now}. The changed file gives {now}; the content is the same.',
     'ai.change.express.later': 'The schema\'s EXPRESS rules found no new errors where the change wrote. The rest of the file is tried shortly, once the model has been left alone.',
     'rules.later.new': '{name}: the change broke {n} of the schema\'s EXPRESS rules that the quick check at the approval missed ({rules}). Undo the change, or mend the model.',
     'rules.later.unsure': '{name}: the whole file breaks the schema\'s EXPRESS rules in {n} {n|place|places} ({rules}). It may have been so before the change.',
+    'op.err.ifc_changeset.unchecked': 'The change is drawn but not checked yet. Wait until the check is done, and then approve.',
+    'changes.check.waiting': 'Not checked yet',
+    'changes.check.done': 'Checked',
+    'changes.check.failed': 'Could not be checked',
+    'changes.check.confirm': 'The change could not be tried against what is already in the model. Approve it anyway?',
+    'changes.check.looking': 'A fault was found. Finding which step it is in …',
+    'changes.check.fault': 'Steps {steps} did not pass.',
+    'changes.check.fault.one': 'Step {steps} did not pass.',
+    'changes.check.fault.why': 'Step {step} did not pass: {why}',
+    'changes.check.others': 'The other {n} steps are checked.',
+    'changes.check.others.one': 'The other step is checked.',
+    'changes.check.others.waiting': 'The others are not checked yet.',
+    'changes.check.step.failed': 'Did not pass: {why}',
+    'changes.check.step.failed.plain': 'Did not pass',
+    'changes.check.step.rests': 'Builds on step {step}, which did not pass',
   }));
 })();

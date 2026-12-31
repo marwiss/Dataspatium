@@ -28,6 +28,9 @@
   test('row check: a file whose every row is plainly well written is told from every other, with how many rows it has (P-3199)', async (assert) => {
     const { rowsOf } = D.require('engines/python/row-check');
     for (const [name, text, want] of FILES) { const got = rowsOf(latin(text)); assert.equal(got.plain ? got.rows : 0 - got.rows, want, name); }
+    const { rootsOf } = D.require('engines/python/row-check'); const seen = /** @type {any} */ ({}); rowsOf(latin(made()), seen); const all = ['IFCPROJECT', 'IFCWALL', 'IFCPROPERTYSET'];
+    const got = rootsOf(seen, all); const pairs = new Uint32Array(got.guids.buffer); assert.deepEqual([got.rows, pairs.length, got.lacking, got.unowned], [12, 6, [], true]); assert.deepEqual([pairs[0], pairs[2], pairs[4]].sort(), [1, 7, 9]);
+    assert.ok(seen.names.includes('IFCSIUNIT') && !seen.names.some((/** @type {string} */ n) => !/^IFC[A-Z0-9]+$/.test(n))); assert.equal(rootsOf(seen, all.concat('IFCSIUNIT')), null, 'a rooted row without a GlobalId');
     // Cut anywhere, it is never sound.
     const whole = made().trimEnd(); for (let n = 0; n < whole.length; n++) if (rowsOf(latin(whole.slice(0, n))).rows) throw new Error('taken for whole when cut at ' + n);
     return FILES.length + ' files';
@@ -66,6 +69,19 @@ def _try_held():
     m = globals().pop("_held")
     return json.dumps([m.by_id(7).Name, m.by_id(9).Name, len(m.to_string().splitlines())])
 `;
+    // What is known of the whole model is the same whoever reads it: the check on its way through the file, the core out of its text or the core of the model.
+    const KNOWN = `def _try_known(path):
+    import json
+    m = _ifc_open_lazily(path, True)
+    told, plain, asked = _ifc_known(m, path), Known(m, path=path), Known(m)
+    of = lambda k: [k.count, k.top, list(k.guids), sorted(k.void), k.unowned]
+    return json.dumps([_SPF_LAZILY[0], of(told) == of(plain) == of(asked), told.count, len(told.guids), len(told.void), told.unowned, _ifc_roots(m, path) is None])
+`;
+    const rel = "#13=IFCRELDEFINESBYPROPERTIES('3YvctVUKr0kugbFTf53O9L',$,$,$,(#7),"; const own = (/** @type {string} */ s) => s.replace("FILE_SCHEMA(('IFC4'))", "FILE_SCHEMA(('IFC2X3'))");
+    for (const [name, text, want] of /** @type {Array<[string, string, any[]]>} */ ([['as it is', made(), [12, 4, 0, false]], ['a set', made(ROWS.concat([rel + '#9);'])), [13, 5, 0, false]], ['a set that is not there', made(ROWS.concat([rel + '#99);'])), [13, 5, 1, false]],
+      ['a name like a GlobalId', sub(10, "#10=IFCPROPERTYSINGLEVALUE('4YvctVUKr0kugbFTf53O9L',$,IFCLABEL('x'),$);"), [12, 4, 0, false]], ['no owner', own(made()), [12, 4, 0, true]], ['a short GlobalId', sub(7, "#7=IFCWALL('kort',$,'V',$,$,#8,$,$,.SOLIDWALL.);"), [12, 4, 0, false]]])) {
+      await bridge.writeFile('/data/prov/kand.ifc', latin(text)); const got = await py(KNOWN, '_dataspatium._try_known("/data/prov/kand.ifc")'); assert.deepEqual(got, ['', true, ...want, true], name);
+    }
     const opened = /** @type {string[]} */ ([]); const refused = /** @type {string[]} */ ([]);
     for (const [name, text] of FILES) {
       await bridge.engine.writeFile('/data/rader.ifc', latin(text).buffer); const got = await py(HELP, '_dataspatium._try_open("/data/rader.ifc")'); const [whole, lazy] = typeof got === 'string' ? JSON.parse(got) : got;

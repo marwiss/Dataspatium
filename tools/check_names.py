@@ -59,7 +59,7 @@ HTMLInputElement HTMLMediaElement Image ImageData importScripts indexedDB innerH
 location matchMedia MediaRecorder MessageChannel MessageEvent MouseEvent MutationObserver navigator Node NodeFilter
 OffscreenCanvas performance PerformanceObserver PointerEvent queueMicrotask ReadableStream removeEventListener Request
 requestAnimationFrame ResizeObserver Response RTCPeerConnection screen self sessionStorage setInterval setTimeout SharedWorker
-StorageEvent structuredClone SVGElement TextDecoder TextEncoder TransformStream URL URLSearchParams WebAssembly WheelEvent
+StorageEvent structuredClone SVGElement TextDecoder TextEncoder TransformStream URL URLSearchParams WebAssembly WebGL2RenderingContext WheelEvent
 window Worker WorkerGlobalScope XMLHttpRequest XMLSerializer""".split())
 # The parts of the workers, one function each, put before the code that uses them (Dataspatium.workers.functionSource).
 PART = re.compile(r"\bfunction\s+(dataspatium[A-Z]\w*)")

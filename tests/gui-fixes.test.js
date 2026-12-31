@@ -101,6 +101,7 @@
         // Over http a file of the app itself can be on its way at the same time, and is told too until it has come.
         await waitFor(() => fetching() === null, 5000, 'nothing is told once all has come');
         assert.ok(!center.querySelector('.dm-model-still'), 'the picture before is gone once the new one is drawn');
+        const handed = () => center.querySelector('.dm-model-host canvas').hasAttribute('data-model-handed'); assert.ok(handed(), 'the preview is drawn with what the graphics card had (viz/model-handed)');
         const previewed = view.handle; const listed = () => shell.store.get().datasets.find((d) => d.id === ds.id).updatedAt; const was = listed(); press(right, '[data-ai-approve]');
         // The change set removes a wall, which is asked first.
         const ask = await waitFor(() => document.querySelector('dialog[open] dm-button[variant="danger"] button'), 5000, 'the question');
@@ -109,6 +110,7 @@
         // The preview's drawing stands until the mode draws the new version, as here: that drawing is waited for, not the preview's (P-2174).
         await waitFor(() => listed() !== was, 10000, 'the list says so'); await draw();
         await waitFor(() => view.handle && view.handle !== previewed && !center.querySelector('.dm-model-still, .dm-model-loading'), 20000, 'the new version drawn');
+        assert.ok(handed(), 'and so is the approved version');
         going = false; changes.disconnect();
         await wait(300); assert.equal(colored(), 0, 'the colours of the changes go with the approval');
         assert.ok(frames > 5 && empty === 0, `never an empty view: ${empty} of ${frames}`);
@@ -155,6 +157,13 @@
       await wait(500);
       assert.equal(calls.length, 3, 'not in the other views');
       assert.equal(shown[shown.length - 1], null, 'where the preview goes');
+      // A large model that Python has open is tried by itself, and one it would have to read first is not (B-437).
+      const original = model.original; const open = bridge.modelsOpen; const before = calls.length; const big = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: ds.id, mode: 'change', preview: () => {}, auto: () => 'now' });
+      try {
+        model.original = async (/** @type {string} */ id) => { const got = await original(id); return Object.assign({}, got, { bytes: { length: 30e6 } }); };
+        big.add('create_wall', wall(20)); await big.preview(); bridge.modelsOpen = false; big.add('create_wall', wall(21)); await wait(600); assert.equal(calls.length, before + 1, 'not one to be read first'); assert.ok(!big.state.preview);
+        bridge.modelsOpen = true; big.add('create_wall', wall(22)); await waitFor(() => calls.length === before + 2 && big.state.preview, 5000, 'one that is open');
+      } finally { model.original = original; bridge.modelsOpen = open; big.destroy(); calls.length = before; }
       // A step taken while Python is not running leaves the button.
       may = 'now'; bridge.state = 'idle';
       panel.add('create_wall', wall(15));

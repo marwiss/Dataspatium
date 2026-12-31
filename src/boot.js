@@ -671,7 +671,7 @@
       'src/ai/person-only.js',
       'src/ai/write-tools.js',
       // The steps in words with their elements' names, also for the question before a program's steps are done (P-3051).
-      'src/data/element-names.js', 'src/ui/bearbeta/change-steps.js',
+      'src/data/element-names.js', 'src/ui/bearbeta/change-steps.js', 'src/ui/bearbeta/step-checks.js',
       'src/ui/bearbeta/party.js',
       'src/data/ifc-start.js',
       'src/data/ifc-new.js',
@@ -716,7 +716,7 @@
       'src/viz/model-faces.js',
       'src/viz/model-splats.js',
       'src/viz/model-xr.js',
-      'src/viz/model-upload.js', 'src/viz/model-joined.js',
+      'src/viz/model-upload.js', 'src/viz/model-joined.js', 'src/viz/model-handed.js',
       'src/viz/model-draw.js',
       'src/io/dxf-write.js',
       'src/analysis/model.js',
@@ -1961,7 +1961,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.5-20261231-1226';
+  const BUILD = 'dataspatium-0.8.5-20261231-1232';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

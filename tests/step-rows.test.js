@@ -21,9 +21,12 @@
 import dataspatium as _d, ifcopenshell as _i
 if not hasattr(_d._IfcRows, "plain"):
     _d._IfcRows.plain = _d._IfcRows.write
-    def _proof(self, source, path):
+    def _proof(self, source, path=None):
         if not self.plain(source, path):
             return False
+        if path is None:
+            path = source + ".gave.ifc"
+            _d._ifc_splice(source, self.splices, path)
         whole = path + ".whole.ifc"
         self.model.write(whole)
         said = lambda p: {i: f.by_id(i).to_string(True) for f in [_i.open(p)] for i in f.entity_names()}
@@ -137,14 +140,15 @@ jobs = {"name": [{"tool": "set_attributes", "items": [{"id": R, "name": "Räcket
  "pset": [{"tool": "set_properties", "ids": [R], "pset": "Pset_RailingCommon", "properties": {"IsExternal": True}}, {"tool": "set_properties", "ids": [R], "pset": "SE_Prov", "properties": {"Egen": "x"}}],
  "slab": [{"tool": "create_slab", "storey": st, "outline": [[0, 0], [8, 0], [8, 5], [0, 5]], "thickness": .2, "name": "B"}]}
 S = [json.dumps({"keep": True, "changeset_id": "a"}), json.dumps({"express": True, "changeset_id": "a"})]
+same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
 def go(ops, opts):
     rep = json.loads(d._ifc_changeset(P, json.dumps(ops), OUT, opts)); times = rep.pop("times"); kept = rep.pop("kept", None)
-    same = lambda x: re.sub(r"\\d{4}-\\d\\d-\\d\\dT[\\d:]+", "T", re.sub(r",\\d{10}(?=[,)])", ",S", x))
     return same(json.dumps(rep, sort_keys=True)), same(open(OUT, encoding="utf-8").read()), "reread" in times, kept
 back, opens, real, out = d._IfcTouched.back, [0], d._ifc_open_lazily, {}
-def counted(path):
+halves = {}
+def counted(path, known=False):
     opens[0] += 1
-    return real(path)
+    return real(path, known)
 json.dump({"name": "en.ifc", "maxId": 0}, open(P + ".json", "w"))
 try:
     d._ifc_open_lazily = counted
@@ -153,14 +157,22 @@ try:
             d._ifc_let_go(); d._IfcTouched.back = lambda self: None; opens[0] = 0; two = go(ops, opts); n = opens[0]
             d._ifc_let_go(); d._IfcTouched.back = back; opens[0] = 0; one = go(ops, opts)
             out[name + str(k)] = [n, opens[0], one[0] == two[0], one[1] == two[1], one[2], two[2], (one[3] or {}).get("left")]
+            if k == 0:
+                # The file first and what is tried of it afterwards (B-437), on a model that a change nobody waited for was made in: as in one go.
+                d._ifc_changeset_first(P, json.dumps(jobs["wall"]), OUT, opts); first = json.loads(d._ifc_changeset_first(P, json.dumps(ops), OUT, opts)); file = same(open(OUT, encoding="utf-8").read()); late = json.loads(d._ifc_changeset_rest(first["begun"]))
+                late.pop("times"); kept = late.pop("kept"); halves[name] = [same(json.dumps(late, sort_keys=True)) == one[0], file == one[1], kept["used"], all(first[x] == late[x] for x in ("created", "changed", "deleted")), "errors" in first, d._ifc_changeset_rest(first["begun"])]
     d._ifc_let_go(); go(jobs["name"], S[0]); opens[0] = 0
     text = open(P, encoding="utf-8").read(); open(P, "w", encoding="utf-8").write(text.replace("'Racke 1'", "'Racke X'")); after = go(jobs["pset"], S[0])
     out["changed"] = [opens[0], after[3]["used"], "'Racke X'" in after[1]]
+    t = json.loads(d._ifc_changeset_first(P, json.dumps(jobs["name"]), OUT, S[0]))["begun"]; d._ifc_let_go()
+    out["halves"] = [halves, d._ifc_changeset_rest(t), [len(json.loads(d._ifc_changeset(P, json.dumps(jobs["wall"]), OUT, json.dumps(o)))["topology"]) for o in ({"topology": False}, {})]]
 finally:
     d._IfcTouched.back, d._ifc_open_lazily = back, real; d._ifc_let_go()
 print(json.dumps(out))`);
     const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(said.includes('{"name0"'), said); const got = JSON.parse(said.slice(said.indexOf('{"name0"')));
     assert.deepEqual(got.changed, [1, 0, true], 'a file that changed in between is another file'); delete got.changed;
+    const [halves, let_, topology] = got.halves; delete got.halves; assert.deepEqual([let_, topology], ['null', [0, 1]], 'nothing is left of a change let go of, and the topology is told when it is asked for');
+    for (const [name, x] of Object.entries(halves)) assert.deepEqual(x, [true, true, 1, true, false, 'null'], `${name}: the file first and the rest later are what one go gives`); assert.equal(Object.keys(halves).length, 9);
     for (const [name, x] of Object.entries(got)) assert.deepEqual(x.slice(0, 6), [2, 1, true, true, false, true], `${name}: two readings, one, the same report, the same file`);
     assert.equal(Object.keys(got).length, 18); assert.deepEqual([got.name0[6], got.wall0[6], got.delete0[6]], [1, 1, 1], 'the model is there for the next change');
     return Object.keys(got).join(' ');
@@ -196,6 +208,47 @@ print(json.dumps(out))`);
     const found = Object.fromEntries(got.map((/** @type {any[]} */ x) => [x[0], [x[3] > 0, x[4]]])); assert.deepEqual([found.away, found.alone, found.door, found.twice[1], found.same, found.swap], [[true, 1], [true, 1], [true, 1], 2, [false, 1], [false, 1]], said);
     return said.trim().slice(0, 400);
   }, 180000);
+
+  test('step rows: a file whose places are known is written by them, change after change, just as when it is looked through, and the page puts it together (P-3166)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const bridge = bridgeOf(); const { text } = house(); await bridge.writeFile('/data/prov/platser.ifc', new TextEncoder().encode(text));
+    const r = await bridge.run(`
+import json, os, random, ifcopenshell, dataspatium as d
+random.seed(7); P = "/data/prov/platser.ifc"; places, near, most = None, 0, d._IfcRows.BLOCK
+try:
+    d._IfcRows.BLOCK = 2000
+    for step in range(12):
+        m = d._ifc_open(P); t = d._IfcTouched(m); d._ifc_hold_ids(m, 0)
+        for _ in range(1 + step % 4):
+            kind = random.choice(("name", "new", "gone")); there = m.by_type("IfcCartesianPoint") if kind == "gone" else m.by_type("IfcElement")
+            if kind == "name": random.choice(there).Name = "x" * random.randint(1, 60)
+            elif kind == "new": m.create_entity("IfcBuildingElementProxy", ifcopenshell.guid.new(), Name="Ny")
+            else:
+                free = [p for p in there if not m.get_inverse(p)] or [m.create_entity("IfcCartesianPoint", (0.0, 1.0))]
+                m.remove(free[0])
+        t.let_go(); a = d._IfcRows(m, t); b = d._IfcRows(m, t, None, places); assert a.write(P, P + ".a"), a.why; assert b.write(P), b.why
+        assert (a.splices, a.before, a.after) == (b.splices, b.before, b.after), step
+        near += places is not None and b.places is places; places = b.places.after(b, b.size()); d._ifc_pieces(b.splices, P + ".p")
+        if step < 11: os.replace(P + ".a", P)
+finally:
+    d._IfcRows.BLOCK = most
+print(json.dumps([near, len(places.blocks)]))`);
+    const said = r.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text).join(''); assert.ok(/\[11, \d+\]/.test(said), said);
+    const [whole, joined] = [await bridge.readFile('/data/prov/platser.ifc.a'), await bridge.engine.readSpliced('/data/prov/platser.ifc', '/data/prov/platser.ifc.p')];
+    assert.equal(textOf(joined), textOf(whole), 'the page\'s file'); return said.trim();
+  }, 180000);
+
+  test('step rows: what Ändra reads of an element, and a tool taken up in a large model, leave the model open for the change that comes, and a check under way is done anew (P-3166)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const bridge = bridgeOf(); const { text, ids } = house(); const id = await read(text, 'öppen i förväg'); const rail = ids['Racke 1']; const steps = [{ tool: 'set_attributes', items: [{ id: rail, description: 'Ny' }] }];
+    const used = async (/** @type {string} */ name) => { const x = await ops.previewChangeset(id, steps, { changesetId: name }); assert.equal(x.report.errors, 0, name); return x.report.kept.used; };
+    await bridge.run('1 + 1'); assert.equal(bridge.modelsOpen, false); assert.equal(await used('oppen-1'), 0, 'read for the change');
+    await bridge.run('1 + 1'); const info = await ops.editInfoOf(id, rail); assert.ok(info.storeys.length); assert.equal(await used('oppen-2'), 1, 'after Ändra'); assert.deepEqual(await ops.editInfoOf(id, rail), info, 'the same read of the model a change was tried in');
+    assert.equal((await ops.parametersOf(id, [rail, 999999])).length, 2); assert.equal((await ops.templatesOf(id, [rail])).length, 1); assert.equal(await used('oppen-3'), 1);
+    await bridge.run('1 + 1'); assert.equal(await ops.openAhead(id), false, 'a small model is opened in a moment anyway'); assert.equal(await ops.openAhead(id, { least: 0 }), true); assert.equal(await used('oppen-4'), 1, 'after a tool'); assert.equal(await ops.openAhead(id, { least: 0 }), false, 'open already');
+    const first = await ops.previewChangeset(id, steps, { changesetId: 'oppen-5', near: 'later' }); await ops.editInfoOf(id, rail); const late = await first.later(); assert.deepEqual([late.failed, !!late.gone, late.report.errors], [false, false, 0], 'its checks are done though something was read in between');
+    ops.forgetPreview(); await bridge.run('1 + 1');
+  }, 240000);
 
   test('step rows: the schema\'s rules find on what was written and what it names all that they find in the whole file, in a small model with the rules of the whole file too (P-2953, P-3166)', async (assert) => {
     if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';

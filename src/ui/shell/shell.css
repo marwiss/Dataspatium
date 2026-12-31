@@ -1183,6 +1183,8 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-model-waits { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); max-width: 100%; padding: var(--dm-s-1) var(--dm-s-2) var(--dm-s-1) var(--dm-s-3); border: 1px solid var(--dm-border-strong); border-radius: var(--dm-radius-md); background: var(--dm-surface); box-shadow: var(--dm-shadow); font-size: var(--dm-text-sm); }
 .dm-model-waits[hidden] { display: none; }
 .dm-model-waits > span { min-width: 0; overflow-wrap: anywhere; }
+/* What is wrong on one line, whole in the tip and in the panel (Visa), so that the strip covers little of the drawing. */
+.dm-model-waits > [data-model-waits-said="error"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dm-snap-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%); }
 .dm-snap-mark[hidden] { display: none; }
 /* Handles at the ends of the element chosen in 3D (G7, viz/model-handles): a square over the canvas, in an area that takes the

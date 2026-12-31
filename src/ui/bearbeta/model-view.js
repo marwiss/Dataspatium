@@ -495,24 +495,36 @@
        * @type {HTMLElement|null}
        */
       let stripEl = null; let stripSaid = '';
+      /** What a check of the previewed change found a fault in, in the colour of faults with a sign of its own, in 3D and in 2D, instead of as new or changed (B-437). */
+      function syncFaults() {
+        const p = s.preview; if (!p || !p.refs || !p.colors || !ai) return;
+        const ids = ai.faultIds(); if (ids.join() === (p.faults || []).join()) return;
+        const plain = p.plain || p.colors; const bad = new Set(ids); const color = getComputedStyle(document.documentElement).getPropertyValue('--dm-error').trim();
+        Object.assign(p, { plain, faults: ids, colors: plain.map((/** @type {any} */ g) => Object.assign({}, g, { ids: g.ids.filter((/** @type {number} */ id) => !bad.has(id)) })).concat(ids.length ? [{ kind: 'fault', color, ids, fault: true }] : []).filter((/** @type {any} */ g) => g.ids.length) });
+        if (handle && !dayState) handle.setColors(p.colors);
+        if (plan && plan.setFaults) plan.setFaults(ids);
+      }
       function syncStrip() {
+        syncFaults();
         const st = ds && slots && !looking() && !isDxf() && s.view !== 'step' && s.view !== 'graph' && ai ? ai.state : null; const n = st ? st.changeset.ops.length : 0;
         const pane = n ? slots.center.querySelector('[data-model-pane]') : null;
         if (!n || !pane || !st) { if (stripEl) { stripEl.hidden = true; replace(stripEl); } stripSaid = ''; return; }
         if (!stripEl) stripEl = h('div', { class: 'dm-model-waits', 'data-model-waits': '', role: 'status' });
         overOf(pane).prepend(stripEl);
-        const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : '';
-        const wrong = work ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
-        const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work || !!st.busy || !!st.proposing;
-        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts]);
+        const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : st.preview && st.preview.check === 'waiting' ? 'checking' : '';
+        const at = work ? [] : ai.atFault(); const seeking = !work && !at.length && ai.looking(); const wrong = work ? '' : at.length && n > 1 ? ai.faultText(true) : seeking ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
+        const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work && work !== 'checking' || !!st.busy || !!st.proposing;
+        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts, at, seeking]);
         if (said === stripSaid && !stripEl.hidden) return;
         stripSaid = said; stripEl.hidden = false;
         const panel = ai;
         replace(stripEl,
-          h('span', { class: wrong ? 'dm-error' : null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
+          h('span', { class: wrong ? 'dm-error' : null, 'data-tip': wrong || null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || seeking && ai.faultText() || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work && !seeking ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
           h('div', { class: 'dm-row-wrap' },
-            ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || errors > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
-            ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
+            // With a step at fault among others only that one can be taken away here, and the rest is done in the panel.
+            at.length && n > 1 ? null : ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || work === 'checking' || errors > 0 || at.length > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
+            at.length && n > 1 ? ui.button({ label: t('changes.step.drop', { step: i18n.formatNumber(at[0] + 1) }), icon: 'x', size: 'sm', disabled: off, title: t('changes.step.drop.tip'), 'data-model-waits-drop': String(at[0] + 1), onClick: () => { void panel.dropStep(at[0]); } }) : null,
+            at.length && n > 1 ? null : ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
             ui.button({ label: t('rita.strip.show'), icon: 'list', size: 'sm', variant: 'ghost', title: t('rita.strip.show.tip'), 'data-model-waits-show': '', onClick: () => { showSteps('changes'); renderInspector(); } })));
       }
       /** What lies over the view's upper left corner: the steps that wait, and the chosen element's measures under them. @type {HTMLElement|null} */
@@ -566,6 +578,8 @@
       const fmt = (v, digits = 2) => (typeof v === 'number' ? i18n.formatNumber(Math.round(v * Math.pow(10, digits)) / Math.pow(10, digits)) : String(v === null || v === undefined ? '' : v));
 
       /** The picture of the drawing before, shown until the next one is drawn (P-41). @type {HTMLElement|null} */ let still = null;
+      /** What the drawing before left on the graphics card for the next one of the same model (viz/model-handed), until that has taken it. @type {{take: (preserve: boolean) => any, free: () => void}|null} */ let spare = null;
+      const letSpare = () => { if (spare) spare.free(); spare = null; };
       /** The same for the storey in plan. @type {{storey: string, id: string, el: HTMLElement}|null} */ let planStill = null;
       /** The view is to have the focus once it is drawn. */ let viewFocus = false; /** ... until the person's next press: what an approval leaves in the inspector is not where the person went. */ let fromPanel = false;
       /** The candidate file the 3D view shows, null while it shows the dataset's own. @type {Uint8Array|null} */ let drawnCandidate = null;
@@ -584,7 +598,7 @@
         s.lastView = handle.info.elements ? Object.assign(handle.view(), { coordination: handle.meshes.coordination, middle: middleDrawn(handle), axis: drawnAxis }) : null;
         still = handle.still();
         if (shaping) shaping.detach(true);
-        handle.destroy(); handle = null;
+        letSpare(); spare = handle.handOver(); handle = null;
         if (host) host.prepend(still);
       }
       /** The preview the view was left with, until its change set is taken in again. @type {any} */ let trial = null;
@@ -686,7 +700,7 @@
         if (headFit) { headFit.disconnect(); headFit = null; }
         document.removeEventListener('keydown', onAll); document.removeEventListener('keydown', onClip); if (narrowQuery) narrowQuery.removeEventListener('change', onWidth); if (shutEye) { shutEye.disconnect(); shutEye = null; }
         offTheme(); lineStrip.destroy();
-        if (handle) { handle.destroy(); handle = null; }
+        if (handle) { handle.destroy(); handle = null; } letSpare();
         if (plan) { plan.destroy(); plan = null; }
         if (objectView) { objectView.destroy(); objectView = null; } if (typeView) { typeView.destroy(); typeView = null; } ownPlaced = null; if (wholeMode) { wholeMode.destroy(); wholeMode = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
@@ -698,7 +712,7 @@
         if (unRemote) { unRemote(); unRemote = null; }
         if (unLinks) { unLinks(); unLinks = null; }
         if (unMarks) { unMarks(); unMarks = null; }
-        slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null; dockEl = null; filterEl = null; toolSection = null; changesSection = null; actions3d = null;
+        toolLeft(); slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null; dockEl = null; filterEl = null; toolSection = null; changesSection = null; actions3d = null;
       }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
@@ -714,7 +728,7 @@
         s.names = new Map(); drawFailed = false; D.require('ui/typing').within('model', scoped);
         // A new drawing of the same model (a store update, a saved table) keeps the camera, its projection and its section.
         if (handle) { if (s.id === dataset.id) letGo(); else { handle.destroy(); handle = null; } }
-        if (s.id !== dataset.id) { carried = null; carriedBegun = ''; still = null; planStill = null; drawnCandidate = null; begunCandidate = null; trial = null; }
+        if (s.id !== dataset.id) { letSpare(); carried = null; carriedBegun = ''; still = null; planStill = null; drawnCandidate = null; begunCandidate = null; trial = null; }
         letPlanGo();
         if (removeDrag) { removeDrag(); removeDrag = null; }
         slots = target;
@@ -1430,6 +1444,7 @@
         const view = plan; const key = s.plan;
         if (!view || !view.setDiff) return;
         const p = s.preview;
+        view.setFaults((p && p.faults) || []);
         if (!p || !p.diff) { view.setDiff(null); return; }
         const groups = ((p.overlay && p.overlay.groups) || []).filter((g) => g.ids.length);
         let added = [];
@@ -1690,6 +1705,16 @@
         underlays: () => D.require('data/underlays').read(ds.id),
         add: (steps, from = 'drawing') => { const out = session('change').addSteps(steps, { from }); dropSession(); renderInspector(); return out; },
       };
+      /**
+       * The person has taken up a tool that changes the model: Python is started for the change that comes, where that asks and fetches nothing (data/ifc-ops startAhead). Only for a press
+       * or a key of the person's own (userActivation), never for one that a script made.
+       */
+      function onHand() {
+        const { userActivation } = /** @type {any} */ (navigator); if (!ds || options.onDraw || isMesh() || isDxf() || !userActivation || !userActivation.isActive) return;
+        const { id } = ds; D.ensure(['ai'], () => D.require('data/ifc-ops').startAhead(id)).catch((err) => D.log('model-view', 'starting ahead', err));
+      }
+      /** Python that was started for a tool goes after a while when the tool is let go without a change (data/ifc-ops restAhead). */
+      const toolLeft = () => { if (D.has('data/ifc-ops')) D.require('data/ifc-ops').restAhead(() => !!(ai && ai.state && ai.state.changeset.ops.length)); };
       /** A tool chosen or let go: the AI's group loaded for its steps, and the inspector drawn with its options at the top. */
       function onTool(tool) {
         // The first tool reads what it needs: the AI's group, the model's types and the storeys' plans for snapping in 3D. A form
@@ -1704,6 +1729,9 @@
         if (tool === 'grid') showGrid(true);
         if (tool && tool !== s.toolWas) toolAsked = true;
         if (tool) openingFacts();
+        if (!tool || tool === 'measure') toolLeft();
+        // What is drawn is soon to be a change: a large model is opened in Python meanwhile.
+        if (tool && tool !== 'measure' && !options.onDraw && !isMesh() && !isDxf()) D.ensure(['ai'], () => D.require('data/ifc-ops').openAhead(ds.id)).catch((err) => D.log('model-view', 'opening ahead', err));
         if (tool && !s.toolWas) { loadModelTypes(); readPlanForSnapping(); if (siteStale) loadModelSite(); }
         // A tool chosen afresh folds the lower sections again (ui/bearbeta/inspector-sections); one opened by hand meanwhile stays
         // open until the tool is let go.
@@ -1723,7 +1751,7 @@
           gridOn: () => !s.gridOff,
           // The storey below or above, pale in 2D (P-985): offered with the storeys while a storey shows in plan.
           pale: { now: () => paleWay, set: setPale, name: (way) => { const own = plan ? planStorey(s.planRead, s.plan) : null; const got = own && !own.guid ? paleStorey(own, way) : null; return got ? got.name : ''; }, on: () => !!plan && !facilityKeys().some((x) => x.key === s.plan) },
-          onTool, onTaken: () => { if (barEl) barEl.sync(); },
+          onTool, onHand: () => onHand(), onTaken: () => { if (barEl) barEl.sync(); },
           // The tool's head as the heading of its section in the inspector (B-154), kept as the storey or the tool changes.
           onTitle: (head) => {
             const old = dockEl && head ? dockEl.querySelector('[data-model-tools-heading]') : null;
@@ -2991,7 +3019,7 @@
           const drawingsEl = h('div', { class: 'dm-stack-sm dm-model-plan-note dm-model-plan-underlays', 'data-model-plan-underlays': '' });
           // An empty paper says what to begin with, and has the two tools for it in the same row (P-2391).
           const paper = empty && !below && !facility && !looking();
-          const beginWith = (/** @type {string} */ tool, /** @type {string} */ word) => ui.button({ label: t(word), icon: D.require('ui/bearbeta/model-tools').ICONS[tool], size: 'sm', title: t(word + '.tip'), 'data-model-plan-begin': tool, onClick: () => withTools((tools) => { if (tools.state.tool !== tool) tools.use(tool); }) });
+          const beginWith = (/** @type {string} */ tool, /** @type {string} */ word) => ui.button({ label: t(word), icon: D.require('ui/bearbeta/model-tools').ICONS[tool], size: 'sm', title: t(word + '.tip'), 'data-model-plan-begin': tool, onClick: () => withTools((tools) => { if (tools.state.tool !== tool) { tools.use(tool); onHand(); } }) });
           const emptyEl = !empty ? null : paper ? h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-empty': '' }, h('span', { class: 'dm-help', text: t('model.plan.empty.none') }), beginWith('wall', 'model.plan.begin.wall'), beginWith('slab', 'model.plan.begin.floor'))
             : h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-empty': below ? below.name : '', text: below ? t('model.plan.empty.below', { name: s.plan, below: below.name }) : t(looking() ? 'model.plan.empty.looked' : 'model.plan.empty.facility', { name: label }) });
           // The picture from before stays over the map until that is whole (P-41).
@@ -3022,7 +3050,7 @@
           if (s.selected) plan.select(s.picked.length ? s.picked : [s.selected]);
           if (s.flowMode && s.flowMode !== 'hidden') showPlanFlow();
           ways.attach();
-          if (s.preview && s.preview.diff) applyPlanDiff().catch((err) => D.log('model-view', 'plan diff', err));
+          if (s.preview && (s.preview.diff || s.preview.faults)) applyPlanDiff().catch((err) => D.log('model-view', 'plan diff', err));
           drawDraft();
           drawLinkedPlan().catch((err) => D.log('model-view', 'linked plan', err));
           drawUnderlay(candidate, underEl, () => stale() || s.plan !== key);
@@ -4612,7 +4640,7 @@
           // A candidate holds elements the table does not know yet, so a filter cannot narrow it.
           if (where && !candidate) { const res = await (await datasets.ensureOpen(ds.id)).engine.exec(`select id from data${where}`); visible = res[0] ? res[0].values.map((r) => Number(r[0])) : []; }
           // What the preview adds is seen beside what is shown alone (P-2884).
-          if (s.isolated) visible = candidate ? [...new Set(s.isolated.concat(...(s.preview.colors || []).filter((g) => g.kind === 'added').map((g) => g.ids)))] : s.isolated;
+          if (s.isolated) visible = candidate ? [...new Set(s.isolated.concat(...(s.preview.plain || s.preview.colors || []).filter((g) => g.kind === 'added').map((g) => g.ids)))] : s.isolated;
           // Kept until the view is drawn: a drawing that gives way to the next one leaves it the camera.
           const kept = s.lastView || null;
           // The linked models drawn as part of the model (federation, B-199).
@@ -4631,7 +4659,7 @@
           const chosenNow = () => (s.picked.length ? s.picked : s.selected ? [s.selected] : []);
           const asked = { where: s.isolated ? null : where, chosen: String(chosenNow()) };
           const hd = await draw.render(host, { datasetId: ds.id, meshes: fedMeshes || undefined, visible, selected: chosenNow(), bytes: candidate, quick: true, left, colors: s.preview && s.preview.colors ? s.preview.colors : null, view: kept }, {
-            navigation: true, signal: stop.signal,
+            navigation: true, signal: stop.signal, from: spare,
             label: t('model.canvas'),
             onTogether: () => scene.together(),
             onProjection: (kind) => { if (orthoBtn) orthoBtn.toggleAttribute('active', kind === 'orthographic'); },
@@ -4642,6 +4670,7 @@
             onProgress: (n) => { if (my === seq) note.textContent = t('model.loading.n', { n: i18n.formatNumber(n) }); },
           });
           if (my !== seq || !host) { hd.destroy(); return; }
+          spare = null;
           host.querySelector('.dm-model-loading')?.remove();
           host.querySelector('.dm-model-still')?.remove();
           still = null; s.lastView = null;
@@ -4666,7 +4695,7 @@
           if (s.flowMode && s.flowMode !== 'hidden') showFlow(hd);
           showShells(hd, candidate);
           if (s.planRead || details || analysing) drawGrids3d();
-          if (s.preview && s.preview.ai) hd.setColors(s.preview.colors);
+          if (s.preview && (s.preview.ai || s.preview.faults)) hd.setColors(s.preview.colors);
           hd.onView(() => { if (handle === hd && s.preview && s.preview.ai && !hd.through()) { clearTimeout(lookTimer); lookTimer = window.setTimeout(lookThrough, 300); } });
           if (s.preview && s.preview.overlay) applyOverlay().catch((err) => D.log('model-view', 'overlay', err));
           if (modelTools) { modelTools.attach(); takeUpStep(); }
@@ -4756,7 +4785,7 @@
           if (my !== seq || !host) return;
           const halted = stop.signal.aborted;
           s.error = halted ? '' : String((err && err.message) || err);
-          still = null; drawnCandidate = null; drawFailed = !handle;
+          still = null; drawnCandidate = null; drawFailed = !handle; letSpare();
           replace(host, halted ? h('div', { class: 'dm-stack-sm dm-model-stopped', 'data-model-stopped': '' }, h('p', { class: 'dm-help dm-small', role: 'status', text: t('model.loading.stopped') }),
             h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.loading.again'), icon: 'refresh-cw', size: 'sm', title: t('model.loading.again.hint'), 'data-model-again': '', onClick: () => drawIfc(++seq) }),
               // It is now that a large model may be wanted in part (G541).
@@ -6252,7 +6281,7 @@
         const own = edited.length ? [{ kind: 'changed', ids: edited }] : [];
         if (!p) return own;
         const kindOf = changeKinds();
-        const groups = (p.colors || []).concat(p.overlay && !p.overlay.bytes ? p.overlay.groups || [] : []);
+        const groups = (p.plain || p.colors || []).concat(p.overlay && !p.overlay.bytes ? p.overlay.groups || [] : []);
         return groups.map((g) => ({ kind: kindOf(g), ids: (g.ids || []).map(Number) })).filter((g) => g.kind && g.ids.length).concat(own);
       }
       /** A colour group's change kind: given by Jämför versioner and Ändringar, or else known by its colour (`--dm-change-*`). */

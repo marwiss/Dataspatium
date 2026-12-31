@@ -22,6 +22,14 @@
       if (typeof app.table === 'string') out.push(h('dm-badge', { kind: app.table ? 'ok' : 'warn', 'data-step-table': app.table, 'data-tip': t(app.table ? 'changes.table.tip' : 'changes.table.none.tip'), text: app.table ? t('changes.table', { table: app.table }) : t('changes.table.none') }));
       return out;
     }
+    const CHECKED = { waiting: 'loader-circle', done: 'check', failed: 'circle-alert', rests: 'link', untried: 'triangle-alert' };
+    /** Where a step is in the queue of checks (ui/bearbeta/step-checks): a sign for one that waits or is checked, words for the others. @param {any} mark @param {boolean} [brief] what was found is said elsewhere @returns {HTMLElement|null} */
+    function checked(mark, brief = false) {
+      if (!mark) return null;
+      const words = mark.state === 'rests' ? t('changes.check.step.rests', { step: i18n.formatNumber(mark.on + 1) }) : mark.state === 'failed' ? t(mark.why && !brief ? 'changes.check.step.failed' : 'changes.check.step.failed.plain', { why: mark.why }) : t(mark.state === 'untried' ? 'changes.check.failed' : 'changes.check.' + mark.state);
+      const sign = D.require('ui/icons').icon(CHECKED[mark.state]); const quiet = mark.state === 'waiting' || mark.state === 'done';
+      return h('span', { class: quiet ? 'dm-help' : mark.state === 'untried' ? 'dm-warn' : 'dm-error', 'data-step-check': mark.state, role: quiet ? 'img' : null, 'aria-label': quiet ? words : null, 'data-tip': quiet ? words : null }, sign, quiet ? null : ' ' + words);
+    }
     /** All that a step holds, folded in, when its line in words has shortened a text or a list of it (P-2795). @param {any} op @returns {HTMLElement|null} */
     function whole(op) {
       const long = (/** @type {any} */ v) => (typeof v === 'string' ? v.length > 79 : Array.isArray(v) ? v.length > 8 || v.some(long) : !!v && typeof v === 'object' && (Object.keys(v).length > 8 || Object.values(v).some(long)));
@@ -221,6 +229,6 @@
         forget() { known.clear(); money = null; alike.n = -1; placesAsked = false; },
       };
     }
-    return { marks, whole, makers, lines, backPart, namer, placeIn, wordsOf };
+    return { marks, checked, whole, makers, lines, backPart, namer, placeIn, wordsOf };
   });
 })();

@@ -140,9 +140,17 @@
      * Whether each row of an IFC file is plainly well written, for the wheel's `_ifc_open_lazily`: how many there are, below 0 when some characters
      * need to be written otherwise before it is opened, and 0 when it is to be opened as ever (engines/python/row-check). The file is read where it lies.
      */
-    /* global stepRowsOf */
-    self.dataspatiumRows = function (path) {
-      var node = pyodide.FS.lookupPath(String(path)).node; var got = stepRowsOf(node.contents.subarray(0, node.usedBytes)); return got.plain ? got.rows : -got.rows;
+    /* global stepRowsOf, stepRootsOf */
+    var seen = null; // with `known`: what the check saw of that file, for dataspatiumRoots, which asks once
+    self.dataspatiumRows = function (path, known) {
+      seen = known ? { path: String(path) } : null;
+      var node = pyodide.FS.lookupPath(String(path)).node; var got = stepRowsOf(node.contents.subarray(0, node.usedBytes), seen || undefined); if (!got.rows) seen = null; return got.plain ? got.rows : -got.rows;
+    };
+    // The classes of the file that was looked through last, and with those of them that have a GlobalId what is known of the model (stepRootsOf).
+    self.dataspatiumRoots = function (path, rooted) {
+      if (!seen || seen.path !== String(path)) return null;
+      if (rooted === undefined) return JSON.stringify(seen.names);
+      var got = stepRootsOf(seen, JSON.parse(rooted)); seen = null; return got;
     };
 
     /** The app's answers to come, by the question's number. */
@@ -207,6 +215,15 @@
           // A model opened lazily goes on reading its file (_ifc_open_lazily): what is written at the same place is another file, never that one changed.
           case 'write': try { FS.unlink(msg.path); } catch (e) { /* nothing there */ } FS.writeFile(msg.path, new Uint8Array(msg.bytes), { canOwn: true }); return {}; // handed over: no second copy
           case 'read': { var bytes = FS.readFile(msg.path); var own = bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer; return { value: own, transfer: [own] }; }
+          case 'splice': { // a file with pieces made in it (the wheel's _ifc_pieces): put together once, straight from the file it was
+            var told = FS.readFile(msg.path); var cut = told.indexOf(10); var list = JSON.parse(new TextDecoder().decode(told.subarray(0, cut))); var node = FS.lookupPath(msg.from).node;
+            var was = node.contents instanceof Uint8Array ? node.contents.subarray(0, node.usedBytes) : FS.readFile(msg.from);
+            var made = new Uint8Array(list.reduce(function (n, x) { return n + x[2] - x[1]; }, was.length)); var to = 0; var at = 0; var came = cut + 1;
+            list.concat([[was.length, 0, 0]]).forEach(function (x) {
+              made.set(was.subarray(at, x[0]), to); to += x[0] - at; made.set(told.subarray(came, came + x[2]), to); to += x[2]; came += x[2]; at = x[0] + x[1];
+            });
+            return { value: made.buffer, transfer: [made.buffer] };
+          }
           case 'mkdir': FS.mkdirTree(msg.path); return {};
           case 'list': return { value: FS.readdir(msg.path).filter(function (n) { return n !== '.' && n !== '..'; }) };
           case 'unlink': try { FS.unlink(msg.path); } catch (e) { /* missing */ } return {};
@@ -452,6 +469,8 @@
       }
       /** @returns {Promise<Uint8Array>} */
       async readFile(path) { return new Uint8Array((await this.request({ type: 'fs', op: 'read', path })).value); }
+      /** The file `from` with the pieces told at `path` made in it. @param {string} from @param {string} path @returns {Promise<Uint8Array>} */
+      async readSpliced(from, path) { return new Uint8Array((await this.request({ type: 'fs', op: 'splice', from, path })).value); }
       async mkdir(path) { await this.request({ type: 'fs', op: 'mkdir', path }); }
       /** @returns {Promise<string[]>} names in a directory (empty when it does not exist) */
       async listdir(path) { try { return (await this.request({ type: 'fs', op: 'list', path })).value || []; } catch (_err) { return []; } }
