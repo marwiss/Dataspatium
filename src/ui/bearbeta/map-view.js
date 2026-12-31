@@ -428,7 +428,7 @@
         if (marked.extent) handle.fitExtent(marked.extent, { pad: file ? 0.1 : 0.5, maxZoom: file ? 19 : 15 });
       }
 
-      function destroy() { seq++; if (unDrawn) { unDrawn(); unDrawn = null; } ai.destroy(); aiMarks.destroy(); measurer.destroy(); editor.destroy(); if (overlays) overlays.detach(); if (handle) { handle.finalize(); handle = null; } mapEl = null; slots = null; barEl = null; basemapEl = null; }
+      function destroy() { seq++; if (unDrawn) { unDrawn(); unDrawn = null; } ai.destroy(); aiMarks.destroy(); measurer.destroy(); editor.destroy(); if (overlays) overlays.detach(); if (handle) { handle.finalize(); handle = null; } own = null; ownOf = []; mapEl = null; slots = null; barEl = null; basemapEl = null; }
       return { render, destroy, keep, begun, mark, leftPanel, state: s, editor, ai, measurer, get handle() { return handle; }, get marks() { return marks; }, get viewBar() { return barEl; } };
     }
     return { create };

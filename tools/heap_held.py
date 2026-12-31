@@ -240,6 +240,7 @@ def main() -> int:
     ap.add_argument("--snap", nargs="*", default=[], help="a snapshot at each point whose name has one of these")
     ap.add_argument("--workers", action="store_true", help="the workers' heaps in the snapshots too")
     ap.add_argument("--least", default="2")
+    ap.add_argument("--holding", default="filePreviews,markChosen", help="names of the state of the model view and the map view: what holds each is told")
     ap.add_argument("--seconds", type=int, default=1500)
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -308,7 +309,7 @@ def main() -> int:
                     # The page is held against the empty app, and against the time before that it stood at the same point.
                     old = [next(iter(taken.values()), None), taken.get(label)] if session == page else [None]
                     for was in [x for i, x in enumerate(old) if i == 0 or x]:
-                        subprocess.run(["node", "--max-old-space-size=12000", str(HERE / "heap_held.mjs"), str(file), *([str(was)] if was else []), "--least", a.least], check=False)
+                        subprocess.run(["node", "--max-old-space-size=12000", str(HERE / "heap_held.mjs"), str(file), *([str(was)] if was else []), "--least", a.least, "--holding", a.holding], check=False)
                     if session != page:
                         file.unlink()
                         continue

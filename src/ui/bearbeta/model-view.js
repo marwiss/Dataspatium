@@ -699,6 +699,8 @@
         if (unLinks) { unLinks(); unLinks = null; }
         if (unMarks) { unMarks(); unMarks = null; }
         slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null; dockEl = null; filterEl = null; toolSection = null; changesSection = null; actions3d = null;
+        // What was read of the file is large, and whoever still knows of the view is not to keep it (P-3177).
+        s.planRead = null; planFrom = ''; fedMeshes = null;
       }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
