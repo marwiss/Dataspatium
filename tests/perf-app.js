@@ -133,17 +133,17 @@
       const walls = (await D.require('data/model').rowsOf(meta.id, "select id from data where typ = 'IfcWall' order by id")).map((/** @type {any} */ x) => Number(x.id)); let at = walls.length >> 1; let n = 0;
       if (!await step('huset: Python startar', async () => { await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); return true; })) return;
       /**
-       * One wall made lower: the answer, the candidate's geometry and, when approved, the approval, the saving and the model's geometry. That one is asked for as the view does it (`quick`):
-       * the picture that stood there goes on with what the change reached, so it has to have been drawn that way before the approval, which is not timed. A commit without `quick` counts the whole model.
+       * One wall made lower: the answer, the candidate's geometry and, when approved, the approval, the saving and the model's geometry. Both geometries are asked for as the view does it
+       * (`quick`): the picture that stands there goes on with what the change reached, so that one is there before the change, which is not timed. A commit without `quick` counts the whole model.
        * @param {string} word @param {boolean} [approve]
        */
       const change = async (word, approve) => {
-        const changes = [{ tool: 'edit_element', id: walls[at++], height: 2.5 }]; const changesetId = `bank-${n++}`; let sum1 = 0; let sum2 = 0; if (approve) await draw.meshesOf(meta.id, { quick: true });
+        const changes = [{ tool: 'edit_element', id: walls[at++], height: 2.5 }]; const changesetId = `bank-${n++}`; let sum1 = 0; let sum2 = 0; await draw.meshesOf(meta.id, { quick: true });
+        const how = (/** @type {string} */ what, /** @type {any} */ m) => log(`huset: ${word}: ${what}: ${m && m.joints ? 'lagt på det gamla' : 'hela modellen räknad'}`);
         const got = await step(`huset: ${word}: svaret`, () => ops.previewChangeset(meta.id, changes, { changesetId, near: true })); if (!got) return; if (got.report.errors) { failed++; log(`huset: ${word}: FEL ${got.report.errors} fel i förslaget`); } sum1 += took;
-        if (!await step(`huset: ${word}: förslagets geometri`, () => draw.meshesOf(meta.id, { bytes: got.bytes }))) return; sum1 += took; log(`huset: ${word}: syns efter ${Math.round(sum1)} ms`); if (bridge.opened) await bridge.opened; if (!approve) return;
-        await draw.meshesOf(meta.id, { bytes: got.bytes, quick: true });
+        const seen = await step(`huset: ${word}: förslagets geometri`, () => draw.meshesOf(meta.id, { bytes: got.bytes, quick: true })); if (!seen) return; sum1 += took; how('förslaget', seen); log(`huset: ${word}: syns efter ${Math.round(sum1)} ms`); if (bridge.opened) await bridge.opened; if (!approve) return;
         const was = failed; await step(`huset: ${word}: godkänn`, () => recipes.apply(meta.id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: changesetId })); sum2 += took; await step(`huset: ${word}: spara`, () => (datasets.saveNow ? datasets.saveNow(meta.id) : datasets.flushSaves())); sum2 += took;
-        const after = await step(`huset: ${word}: modellens geometri`, () => draw.meshesOf(meta.id, { quick: true })); sum2 += took; log(`huset: ${word}: ${after && after.joints ? 'lagt på det gamla' : 'hela modellen räknad'}`); if (failed === was) log(`huset: ${word}: godkänd efter ${Math.round(sum1 + sum2)} ms, från Godkänn ${Math.round(sum2)} ms`); if (bridge.opened) await bridge.opened;
+        const after = await step(`huset: ${word}: modellens geometri`, () => draw.meshesOf(meta.id, { quick: true })); sum2 += took; how('modellen', after); if (failed === was) log(`huset: ${word}: godkänd efter ${Math.round(sum1 + sum2)} ms, från Godkänn ${Math.round(sum2)} ms`); if (bridge.opened) await bridge.opened;
       };
       await change('första ändringen'); for (let k = 0; k < 3; k++) await change('nästa ändring'); await change('första godkännandet', true); await change('nästa godkännande', true);
       await step('huset: tillbaka till 3D', () => shell.activate('bearbeta'), drawn); await point('huset, ändrat'); log(can ? `huset: längsta uppgiften ${worst} ms` : 'huset: långa uppgifter mäts inte här');
