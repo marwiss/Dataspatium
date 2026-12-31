@@ -219,7 +219,7 @@
       await tier.set(null);
       tier.useConfig({ tier: 'documents' });
       shell.applyTier();
-      const low = await waitFor(() => set()?.querySelector('[data-settings="tier"][data-tier-current="documents"]'), 5000, 'the card under the ceiling');
+      const low = await waitFor(() => { const c = set()?.querySelector('[data-settings="tier"][data-tier-current="documents"]'); return c && c.querySelector('[data-tier="documents"]').textContent.includes(t('tier.default')) ? c : null; }, 5000, 'the card under the ceiling');
       assert.ok(low.querySelector('[data-tier="documents"]').textContent.includes(t('tier.default')) && !low.querySelector('[data-tier="bim-gis"]').textContent.includes(t('tier.default')), 'the default marked where it holds');
       return 'ok';
     } finally { await shell.closeSettings(); stop(root); await restore(); }
