@@ -334,7 +334,9 @@
       /** How many rows there are beyond those shown, for the button that keeps them. @param {any} r */
       async function countAll(r) {
         try { r.all = r.truncated ? await qb.count(state.spec) : r.values.length; } catch (err) { D.log('fraga', 'the number of rows', err); return; }
-        if (state.result === r) redrawActions();
+        if (state.result !== r) return;
+        redrawActions();
+        if (state.list && JSON.stringify(state.list.spec) === r.asked) await lists.counted(state.list, r.all);
       }
       function resultCard() {
         if (state.error && !state.result) return h('p', { class: 'dm-error', text: state.error });
@@ -368,7 +370,7 @@
         if (!state.spec) return;
         const mine = ++turn; const asked = asks();
         state.running = true; state.error = null; render();
-        try { const got = await qb.run(state.spec); if (mine !== turn) return null; state.result = Object.assign(got, { asked }); if (state.list) { state.list.hits = state.result.values.length; } }
+        try { const got = await qb.run(state.spec); if (mine !== turn) return null; state.result = Object.assign(got, { asked }); }
         catch (err) { if (mine !== turn) return null; state.result = null; state.error = (err && err.message) || String(err); shell.log(state.error, 'error'); }
         state.running = false;
         render();
@@ -406,7 +408,9 @@
           const suggested = state.list ? state.list.name : qb.describe(state.spec, metas).slice(0, 60);
           const given = name !== undefined ? name : await ui.dialog.prompt(t('fraga.list.name'), { title: t('fraga.save.list'), value: suggested });
           if (given === null) return null;
-          const rec = await lists.save({ id: state.list ? state.list.id : undefined, name: given, datasetId: state.spec.from.datasetId, kind: 'query', spec: state.spec, sql, hits: state.result && state.result.asked === asks() ? state.result.values.length : null, createdAt: state.list ? state.list.createdAt : undefined });
+          const r = state.result && state.result.asked === asks() ? state.result : null;
+          const hits = !r ? null : r.all === undefined ? await qb.count(state.spec).catch(() => null) : r.all;
+          const rec = await lists.save({ id: state.list ? state.list.id : undefined, name: given, datasetId: state.spec.from.datasetId, kind: 'query', spec: state.spec, sql, hits, createdAt: state.list ? state.list.createdAt : undefined });
           state.list = rec;
           shell.log(t('fraga.list.saved', { name: rec.name }), 'ok');
           ui.toast.show(t('fraga.list.saved', { name: rec.name }), { kind: 'ok' });
