@@ -170,7 +170,7 @@
      * Store a large binary as chunks: the browser clones what is written on the main thread, and one bulk write of a few hundred MB would
      * block the page for a second. One of a single chunk is written in one go, a larger one in parts (P-1424), and either way a reader
      * gets the old file or the new one. The last writer wins.
-     * @param {string} parent @param {ArrayBuffer} buffer @param {{id: string, upTo: number, record?: any, was?: string}|null} [steps] the dataset whose steps the file has in it, taken away in the same go
+     * @param {string} parent @param {ArrayBuffer} buffer @param {{id: string, upTo: number, record?: any, was?: string, undo?: any}|null} [steps] the dataset whose steps the file has in it, taken away in the same go; `undo`: its list of what can be undone, written in it too
      * @param {() => boolean} [going] asked before each chunk of a file in parts, false to stop: what was there is left
      * With `steps.record` the dataset's record is written in the same go, and with `steps.was` (stampOf) nothing at all is written when the
      * record is another by now: the error's code is then 'changed' (P-2337).
@@ -186,6 +186,7 @@
           await d.datasets.put(steps.record);
         }
         if (steps) await d.blobs.where('parent').equals(stepsOf(steps.id)).filter((x) => x.index <= steps.upTo).delete();
+        if (steps && steps.undo) await d.blobs.put(undoRow(steps.id, steps.undo));
       };
       if (count > 1) {
         if (!tidied) tidied = tidy().catch((err) => D.log('idb', 'what was left of cut-off writings stays', err));
@@ -266,9 +267,9 @@
      * one these steps go on from: another tab has saved since. @param {string} id @param {string} was its record's time before
      * @param {any} record @param {any[]} steps
      * @param {boolean} [seal] a version of the app from before 0.8.5 opens the file without these steps and would write over what they say: the file is
-     *   marked so that it cannot open it at all until the steps are in it (sealed) @returns {Promise<number>} the number of the last one, or 0
+     *   marked so that it cannot open it at all until the steps are in it (sealed) @param {any} [undo] the list of what can be undone (putUndo), whose copies of the file are there already @returns {Promise<number>} the number of the last one, or 0
      */
-    async function addSteps(id, was, record, steps, seal) {
+    async function addSteps(id, was, record, steps, seal, undo) {
       const d = await open();
       return d.transaction('rw', d.datasets, d.blobs, async () => {
         const now = await d.datasets.get(id);
@@ -277,13 +278,14 @@
         for (const data of steps) { n += 1; await d.blobs.put({ key: `${stepsOf(id)}:${n}`, parent: stepsOf(id), index: n, data, stamp: stamp() }); }
         if (seal && steps.length) { const at = await d.blobs.get(atOf('ds:' + id)); const first = await d.blobs.get(`${at ? at.data : 'ds:' + id}:0`); if (first && marked(first.data, OPEN, SEALED)) await d.blobs.put(first); }
         await d.datasets.put(record);
+        if (undo) await d.blobs.put(undoRow(id, undo));
         return n;
       });
     }
     /** @param {string} id @returns {Promise<Array<{index: number, data: any, stamp?: string}>>} in the order they were done */
     async function steps(id) { const d = await open(); return (await d.blobs.where('parent').equals(stepsOf(id)).toArray()).sort((a, b) => a.index - b.index); }
     // ---- what can be undone and done again (data/undo-keep, P-1248) ----
-    const undoOf = (id) => 'ds:' + id + ':undo';
+    const undoOf = (id) => 'ds:' + id + ':undo'; const undoRow = (/** @type {string} */ id, /** @type {any} */ list) => ({ key: undoOf(id), parent: undoOf(id), index: 0, data: list });
     /**
      * Keep the list of what can be undone in a dataset, and the copies of its file that the list names: those not written before are
      * written, and those no longer named are taken away. @param {string} id @param {any} list @param {Map<string, ArrayBuffer|null>} files
@@ -294,7 +296,7 @@
       const there = new Set((await d.blobs.where('parent').startsWith(undoOf(id) + ':').uniqueKeys()).filter((p) => !/:g[0-9a-z]{9,}$/.test(p)).map((p) => p.replace(/:at$/, '')));
       const parent = (name) => `${undoOf(id)}:${name}`;
       for (const [name, bytes] of files) if (bytes && !there.has(parent(name))) await saveBlob(parent(name), bytes);
-      await d.blobs.put({ key: undoOf(id), parent: undoOf(id), index: 0, data: list });
+      await d.blobs.put(undoRow(id, list));
       for (const p of there) if (!Array.from(files.keys()).some((name) => parent(name) === p)) await deleteBlob(p);
     }
     /** @param {string} id @returns {Promise<any>} the list, or null */
