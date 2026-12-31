@@ -134,9 +134,9 @@
     // The time the file was written is all that may differ.
     const plain = (/** @type {string} */ x) => x.replace(/FILE_NAME\([\s\S]*?\);/, '');
     try {
-      const first = await open(D.require('tests/fixtures/core182').house, 'Med dörr'); const wall = String((await datasets.ensureOpen(first).then((/** @type {any} */ h) => h.engine.exec("select guid from data where typ = 'IfcWall' and namn = 'Syd'")))[0].values[0][0]);
+      const first = await open(D.require('tests/fixtures/core182').house, 'Med dörr'); const guidOf = async (/** @type {string} */ where) => String((await (await datasets.ensureOpen(first)).engine.exec('select guid from data where ' + where))[0].values[0][0]); const wall = await guidOf("typ = 'IfcWall' and namn = 'Syd'");
       const draw = { tool: 'create_opening', wall_id: wall, fill: 'door', width: 0.9, height: 2.1, offset: 3, sill: 0, name: 'Ytterdörr' };
-      const drawn = await change(first, [draw]); assert.deepEqual(await has(first), [1, 1, 1, 4]); const door = drawn.created.find((/** @type {any} */ x) => x.ifc_class === 'IfcDoor').guid; const base = await textOf(first);
+      await change(first, [draw]); assert.deepEqual(await has(first), [1, 1, 1, 4]); const door = await guidOf("typ = 'IfcDoor'"); const base = await textOf(first);
       const del = { tool: 'delete_elements', ids: [door], confirm: true };
       // Saved before the hole went along: applied, taken back, done again and built anew.
       const old = await open(base, 'Sparat'); await recipes.apply(old, 'ifc_changeset', { changes: JSON.stringify([del]), changeset_id: '0f8fad5b-d9cb-469f-a165-70867728950e' }); const after = await textOf(old); assert.deepEqual(await has(old), [0, 1, 1, 4], 'the hole is there');
