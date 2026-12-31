@@ -36,6 +36,7 @@
         /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
         /** The savepoints that are open, with the last change before each. @type {Array<{name: string, was: number}>} */ this.points = [];
         /** The tables that were made for the moment. @type {Set<string>} */ this.moment = new Set();
+        /** When somebody last asked for something, the sums that nobody waits for apart (sums). */ this.asked = 0;
       }
 
       /** Start the worker (idempotent). */
@@ -67,6 +68,7 @@
       /** @returns {Promise<any>} */
       call(op, args, transfer, beside = false) {
         if (!this.worker) throw this.ended || new Error('SqliteEngine not started');
+        if (op !== 'sums') this.asked = performance.now();
         return new Promise((resolve, reject) => {
           const id = ++this.seq;
           this.pending.set(id, this.counted(id, op, args, beside, { resolve, reject }));
@@ -167,11 +169,14 @@
       changes(from, take = false) { return this.call('changes', { from, take }); }
       /**
        * The sums of some tables by class and column (data/row-sums), a slice at a time so that whoever else asks gets an answer between two.
-       * @param {Record<string, string[]>} tables their columns @param {() => boolean} [going] false to stop @returns {Promise<{tables: any, typeParts: number, longest: number}|null>} null when it was stopped
+       * @param {Record<string, string[]>} tables their columns @param {() => boolean} [going] false to stop
+       * @param {() => boolean} [pressed] whether somebody waits for them. Else they stand still while the dataset is used: a step asks some twenty short questions, and each would wait
+       *   for a slice, which made an approval three quarters of a second longer. Half a minute at the most. @returns {Promise<{tables: any, typeParts: number, longest: number}|null>} null when it was stopped
        */
-      async sums(tables, going = () => true) {
-        let longest = 0;
+      async sums(tables, going = () => true, pressed = () => true) {
+        let longest = 0; const until = performance.now() + 30000;
         for (let first = true; ; first = false) {
+          while (going() && !pressed() && this.worker && performance.now() - this.asked < 200 && performance.now() < until) await new Promise((done) => setTimeout(done, 25));
           if (!going()) return null; const t0 = performance.now(); const got = await this.call('sums', first ? { tables } : {}); longest = Math.max(longest, performance.now() - t0);
           if (got) return Object.assign(got, { longest });
           await new Promise((done) => setTimeout(done, 0));

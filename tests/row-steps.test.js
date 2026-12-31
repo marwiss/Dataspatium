@@ -125,6 +125,12 @@
       back = await byHand(id, (x) => x.engine.run("update data set tagg = 'fel' where _rowid_ = 4")); later.begin(id, back); got = await later.now(id); assert.equal(got.same, false, 'beside it a forgotten row is still seen');
       // It is done by itself, and a change meanwhile puts it off.
       later.restFor(30); back = await byHand(id, async () => {}); later.begin(id, back); for (let n = 0; n < 200 && later.owes(id); n++) await new Promise((done) => setTimeout(done, 50)); assert.ok(!later.owes(id), 'by itself');
+      // Asked for twice at once it is done once; and while the dataset is used it stands still, so that no question waits for a slice of it.
+      const sums = h.engine.sums; let begun = 0; h.engine.sums = (/** @type {any[]} */ ...a) => { begun++; return sums.apply(h.engine, a); };
+      try { later.restFor(1e9); later.begin(id, await byHand(id, async () => {})); const both = await Promise.all([later.now(id), later.now(id)]); assert.deepEqual([both.map((x) => x && x.same), begun], [[true, true], 1], 'one comparison'); } finally { delete h.engine.sums; }
+      let done = false; await h.engine.exec('select 1'); const counting = h.engine.sums(TABLES(), () => true, () => false).then((/** @type {any} */ x) => { done = true; return x; });
+      for (let n = 0; n < 20; n++) { await h.engine.exec('select count(*) from data'); await new Promise((go) => setTimeout(go, 20)); }
+      assert.ok(!done, 'it stands still while others ask'); assert.ok((await counting).tables.data.rows > 0, 'and goes on afterwards'); assert.ok(await h.engine.sums(TABLES()), 'at once for one who waits');
       return logged.length + ' lines';
     } finally { D.log = log; later.restFor(rest); }
   }, 120000);
