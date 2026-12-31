@@ -699,7 +699,7 @@
         /** What is said of a change set with a step at fault beside the core's own refusal; empty without one. @param {boolean} [brief] for the strip at the view: which step and what was found, the rest being in the panel @param {boolean} [marked] without the thing, when that is marked in the drawing */
         function faultText(brief = false, marked = false) {
           const at = atFault(); if (!at.length) return checks.looking() ? t('changes.check.looking') : ''; const marks = checks.of(s.changeset.ops);
-          if (brief) return s.error && s.errorAt === 'changes' ? s.error : at.length === 1 && marks[at[0]].why ? t('changes.check.fault.why', { step: i18n.formatNumber(at[0] + 1), why: (marked && faultIds().length && marks[at[0]].cause) || marks[at[0]].why }) : t('changes.check.fault', { n: at.length, steps: at.map((i) => i18n.formatNumber(i + 1)).join(', ') });
+          if (brief) return s.error && s.errorAt === 'changes' ? s.error : at.length === 1 && marked && marks[at[0]].cause && faultIds().length ? t('changes.check.fault.cause', { step: i18n.formatNumber(at[0] + 1), why: marks[at[0]].cause }) : at.length === 1 && marks[at[0]].why ? t('changes.check.fault.why', { step: i18n.formatNumber(at[0] + 1), why: marks[at[0]].why }) : t('changes.check.fault', { n: at.length, steps: at.map((i) => i18n.formatNumber(i + 1)).join(', ') });
           const others = marks.filter((m) => m.state !== 'failed' && m.state !== 'rests').length;
           return [s.error && s.errorAt === 'changes' ? '' : t('changes.check.fault', stepNumbers(at)), others ? t(marks.some((m) => m.state === 'waiting') ? 'changes.check.others.waiting' : 'changes.check.others', { n: others }) : ''].filter(Boolean).join(' ');
         }
