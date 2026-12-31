@@ -4385,6 +4385,7 @@
     'model.edit.props.status.OTHER': 'Annan',
     'model.edit.props.status.NOTKNOWN': 'Okänd',
     'model.edit.props.status.UNSET': 'Ingen',
+    'sight.off': 'Släpp för att avbryta',
     'model.typemaker.predefined': 'Slag i IFC',
     'model.typemaker.predefined.tip': 'Typens fördefinierade typ i IFC (PredefinedType); inget valt ger NOTDEFINED, för ett bjälklag FLOOR. En beklädnadstyps slag avgör under vilket slag Beklädnad erbjuder den.',
     'model.typemaker.predefined.none': 'Inget valt',

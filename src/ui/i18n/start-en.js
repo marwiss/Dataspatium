@@ -4385,6 +4385,7 @@
     'model.edit.props.status.OTHER': 'Other',
     'model.edit.props.status.NOTKNOWN': 'Not known',
     'model.edit.props.status.UNSET': 'None',
+    'sight.off': 'Let go to cancel',
     'model.typemaker.predefined': 'Kind in IFC',
     'model.typemaker.predefined.tip': 'The type\'s predefined type in IFC (PredefinedType); none chosen gives NOTDEFINED, for a slab FLOOR. A covering type\'s kind decides under which kind Covering offers it.',
     'model.typemaker.predefined.none': 'None chosen',
