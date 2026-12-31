@@ -50,9 +50,9 @@
   }, 180000);
 
   step('Varje diagramtyp, och valen i den', async (assert, g) => {
-    const ds = await table(g); await fresh(g, ds, new RegExp('^' + t('viz.kind.vega').slice(0, 12))); const none = []; const types = g.names('.dm-right .dm-viz-types'); g.say(`types: ${types.join(' | ')}; right ${size(panel(g))}`);
-    for (const name of types) { await g.press(name, { inside: '.dm-right .dm-viz-types' }); await settle(g); const said = told(g); g.say(`TYPE ${name}: ${said}; right ${size(panel(g))}`); if (!drawn(g) && !/^NOT DRAWN: \S/.test(said)) none.push(name); }
-    await g.press(types[0], { inside: '.dm-right .dm-viz-types' }); await settle(g);
+    const ds = await table(g); await fresh(g, ds, new RegExp('^' + t('viz.kind.vega').slice(0, 12))); const none = []; const kinds = await g.field(t('viz.type')); const types = kinds.options.map((/** @type {any} */ o) => o.label); g.say(`types: ${types.join(' | ')}; right ${size(panel(g))}`);
+    for (const name of types) { await g.choose(t('viz.type'), name); await settle(g); const said = told(g); g.say(`TYPE ${name}: ${said}; right ${size(panel(g))}`); if (!drawn(g) && !/^NOT DRAWN: \S/.test(said)) none.push(name); }
+    await g.choose(t('viz.type'), types[0]); await settle(g); await g.press(t('common.more'), { inside: '.dm-right .dm-viz-controls' }); await wait(200);
     for (const label of [t('viz.channel.x'), t('viz.channel.y'), t('viz.channel.color'), t('viz.channel.facet')]) {
       const f = await g.field(label); const inner = f.querySelector('select') || f; const list = Array.from(inner.options, (/** @type {any} */ o) => squash(o.textContent));
       for (const o of list) { try { await g.choose(label, o); await settle(g, 500); g.say(`CHANNEL ${label} = ${o}: ${told(g)}`); } catch (err) { none.push(`${label} ${o}: ${String(/** @type {any} */ (err).message).slice(0, 160)}`); } }
@@ -62,7 +62,7 @@
   }, 600000);
 
   step('Fel värden i fälten, filter och egen specifikation', async (assert, g) => {
-    const ds = await table(g); await fresh(g, ds, new RegExp('^' + t('viz.kind.vega').slice(0, 12))); await g.choose(t('viz.channel.x'), /^våning/); await g.choose(t('viz.channel.y'), /^area/); await settle(g); g.say('start: ' + told(g)); await g.press(t('viz.axes')); await wait(200);
+    const ds = await table(g); await fresh(g, ds, new RegExp('^' + t('viz.kind.vega').slice(0, 12))); await g.choose(t('viz.channel.x'), /^våning/); await g.choose(t('viz.channel.y'), /^area/); await settle(g); g.say('start: ' + told(g)); await g.press(t('viz.look')); await wait(200);
     for (const [label, v] of /** @type {[string, string][]} */ ([[t('viz.ymin'), '500'], [t('viz.ymax'), '10'], [t('viz.refline'), '-1000000']])) { await g.write(label, v); await settle(g, 500); g.say(`FIELD ${label} = ${v}: ${told(g)}`); }
     await g.write(t('viz.ymin'), ''); await g.write(t('viz.ymax'), ''); await g.write(t('viz.refline'), ''); await g.choose(t('viz.scale'), t('viz.scale.log')); await settle(g, 600); g.say('log: ' + told(g)); await g.choose(t('viz.scale'), t('viz.scale.linear'));
     await g.press(t('viz.filters.add')); await wait(300); g.say('a filter: ' + g.read('.dm-right .dm-viz-filter') + ' ' + told(g)); await g.write(t('viz.filters.value'), 'finns inte'); await settle(g); g.say('no rows left: ' + told(g)); await g.press(t('common.delete'), { inside: '.dm-viz-filter' }); await settle(g);
