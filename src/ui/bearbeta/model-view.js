@@ -512,7 +512,7 @@
         if (!stripEl) stripEl = h('div', { class: 'dm-model-waits', 'data-model-waits': '', role: 'status' });
         overOf(pane).prepend(stripEl);
         const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : st.preview && st.preview.check === 'waiting' ? 'checking' : '';
-        const at = work ? [] : ai.atFault(); const seeking = !work && !at.length && ai.looking(); const wrong = work ? '' : at.length && n > 1 ? [st.errorAt === 'changes' ? st.error : '', ai.faultText(true)].filter(Boolean).join(' ') : seeking ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
+        const at = work ? [] : ai.atFault(); const seeking = !work && !at.length && ai.looking(); const wrong = work ? '' : at.length && n > 1 ? ai.faultText(true) : seeking ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
         const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work && work !== 'checking' || !!st.busy || !!st.proposing;
         const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts, at, seeking]);
         if (said === stripSaid && !stripEl.hidden) return;

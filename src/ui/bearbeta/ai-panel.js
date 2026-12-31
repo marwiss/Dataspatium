@@ -696,10 +696,12 @@
           const at = atFault(); const p = s.preview; const steps = at.length && p && p.report && Array.isArray(p.report.steps) ? p.report.steps : [];
           return [...new Set(steps.filter((/** @type {any} */ x) => x && at.includes(p.at ? p.at[Number(x.step) - 1] : Number(x.step) - 1)).flatMap((/** @type {any} */ x) => [...(x.created || []), ...(x.changed || [])]).map(Number))];
         };
-        /** What is said of a change set with a step at fault beside the core's own refusal, in the panel and in the strip at the view; empty without one. @param {boolean} [why] with what was found */
-        function faultText(why = false) {
-          const at = atFault(); if (!at.length) return checks.looking() ? t('changes.check.looking') : ''; const marks = checks.of(s.changeset.ops); const others = marks.filter((m) => m.state !== 'failed' && m.state !== 'rests').length;
-          return [s.error && s.errorAt === 'changes' ? '' : t('changes.check.fault', stepNumbers(at)) + (why && at.length === 1 && marks[at[0]].why ? ' ' + String(marks[at[0]].why).slice(0, 200) : ''), others ? t(marks.some((m) => m.state === 'waiting') ? 'changes.check.others.waiting' : 'changes.check.others', { n: others }) : ''].filter(Boolean).join(' ');
+        /** What is said of a change set with a step at fault beside the core's own refusal; empty without one. @param {boolean} [brief] for the strip at the view: which step and what was found, the rest being in the panel */
+        function faultText(brief = false) {
+          const at = atFault(); if (!at.length) return checks.looking() ? t('changes.check.looking') : ''; const marks = checks.of(s.changeset.ops);
+          if (brief) return s.error && s.errorAt === 'changes' ? s.error : at.length === 1 && marks[at[0]].why ? t('changes.check.fault.why', { step: i18n.formatNumber(at[0] + 1), why: marks[at[0]].why }) : t('changes.check.fault', { n: at.length, steps: at.map((i) => i18n.formatNumber(i + 1)).join(', ') });
+          const others = marks.filter((m) => m.state !== 'failed' && m.state !== 'rests').length;
+          return [s.error && s.errorAt === 'changes' ? '' : t('changes.check.fault', stepNumbers(at)), others ? t(marks.some((m) => m.state === 'waiting') ? 'changes.check.others.waiting' : 'changes.check.others', { n: others }) : ''].filter(Boolean).join(' ');
         }
         let tooSlow = false; let autoTimer = 0; let fileSize = -1;
         /** The view keeps a preview's drawing though the change set has moved on (a new one is on its way). */ let held = false;

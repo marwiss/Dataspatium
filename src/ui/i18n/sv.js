@@ -29490,6 +29490,7 @@
     'changes.check.looking': 'Fel hittat. Letar upp vilket steg det gäller …',
     'changes.check.fault': 'Steg {steps} är underkända.',
     'changes.check.fault.one': 'Steg {steps} är underkänt.',
+    'changes.check.fault.why': 'Steg {step} är underkänt: {why}',
     'changes.check.others': 'De andra {n} stegen är kontrollerade.',
     'changes.check.others.one': 'Det andra steget är kontrollerat.',
     'changes.check.others.waiting': 'De andra är inte kontrollerade än.',
