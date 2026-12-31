@@ -201,5 +201,41 @@
     } finally { datasets.restFor(rest); }
   }, 900000);
 
+  /** What `work` saves, and then the page goes away: what is written after the save itself never comes, and all that the page held is forgotten. @param {string} id @param {() => Promise<any>} work */
+  async function goneAfter(id, work) {
+    const idb = D.require('platform/storage/idb'); const datasets = D.require('data/datasets'); const real = idb.putUndo; const waiting = /** @type {Array<() => void>} */ ([]);
+    idb.putUndo = () => new Promise((done) => waiting.push(() => done(undefined)));
+    try { await work(); if (datasets.hasPendingSaves(id)) await datasets.saveNow(id); await new Promise((done) => setTimeout(done, 100)); } finally { idb.putUndo = real; }
+    datasets.close(id); datasets.notify('remote', { action: 'saved', id, name: 'prov' }); for (const done of waiting) done();
+    assertClosed(datasets.isOpen(id)); await D.require('data/recipes').recall(id);
+  }
+  const assertClosed = (/** @type {boolean} */ open) => { if (open) throw new Error('the dataset is still open'); };
+
+  test('row steps: a page that goes away as soon as a change is saved, or taken back, has the way back and the way on when it is read in again (P-3179)', async (assert) => {
+    const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets'); const out = [];
+    // A cell of a table, whose file is written whole.
+    const ds = await D.require('io/import').run(new File(['namn,antal\na,1\nb,2\n'], 'prov.csv'), {}, null, 'ångra kvar'); created.push(ds.id); await datasets.saveNow(ds.id);
+    const cell = async () => (await (await datasets.ensureOpen(ds.id)).engine.exec('select antal from data order by _rowid_'))[0].values[0][0];
+    await goneAfter(ds.id, () => recipes.apply(ds.id, 'edit_cell', { rowid: 1, column: 'antal', value: '7' })); assert.equal(await cell(), 7); assert.ok(recipes.canUndo(ds.id), 'a cell'); await recipes.undo(ds.id); assert.equal(await cell(), 1); out.push('cell');
+    // An approved change of a model, saved by its rows; then the same taken back.
+    if (!await ready()) return out.join(', ') + '; the model skipped: Python components not cached (open the page with ?python=1)';
+    const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'ångra kvar'); const rest = datasets.restFor(1e9); const now = async () => latin((await model.original(id)).bytes); const was = await now();
+    try {
+      await goneAfter(id, () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify([{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], name: 'Annat namn' }] }]) })); const changed = await now(); assert.ok(changed !== was);
+      assert.ok(recipes.canUndo(id), 'an approved change'); assert.ok(recipes.undoMark(id).patch, 'by its rows');
+      await goneAfter(id, () => recipes.undo(id)); assert.ok(await now() === was, 'taken back, to the byte'); assert.ok(!recipes.canUndo(id)); assert.ok(recipes.canRedo(id), 'and can be done again');
+      await goneAfter(id, () => recipes.redo(id)); assert.ok(await now() === changed, 'done again'); assert.ok(recipes.canUndo(id) && !recipes.canRedo(id)); await recipes.undo(id); assert.ok(await now() === was);
+    } finally { datasets.restFor(rest); }
+    out.push('model'); return out.join(', ');
+  }, 300000);
+
+  test('row steps: when there is no room for what can be undone, the change is saved without it (P-3179)', async (assert) => {
+    const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const d = await idb.open();
+    const ds = await D.require('io/import').run(new File(['namn,antal\na,1\n'], 'prov.csv'), {}, null, 'fullt'); created.push(ds.id); await datasets.saveNow(ds.id);
+    const put = d.blobs.put; let full = 0; d.blobs.put = (/** @type {any} */ x) => { if (x.key === `ds:${ds.id}:undo`) { full++; throw new Error('no room'); } return put.call(d.blobs, x); };
+    try { await recipes.apply(ds.id, 'edit_cell', { rowid: 1, column: 'antal', value: '9' }); await datasets.saveNow(ds.id); await new Promise((done) => setTimeout(done, 100)); } finally { d.blobs.put = put; }
+    assert.ok(full > 0); assert.ok(!datasets.hasPendingSaves(ds.id), 'it is saved'); datasets.close(ds.id); assert.equal((await (await datasets.ensureOpen(ds.id)).engine.exec('select antal from data'))[0].values[0][0], 9);
+  }, 60000);
+
   test('row steps: cleanup', async () => { for (const id of created) await D.require('data/datasets').remove(id).catch(() => {}); });
 })();
