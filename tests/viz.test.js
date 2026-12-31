@@ -1135,6 +1135,7 @@
     try {
       const front = () => Array.from(made.el.querySelectorAll('.dm-viz-pick [data-viz-field]'), (/** @type {any} */ x) => [x.getAttribute('data-viz-field'), x.getAttribute('label') || x.getAttribute('aria-label'), x.value]);
       assert.deepEqual(front(), [['type', t('viz.type'), 'bar'], ['x', t('viz.channel.x'), 'Våning'], ['aggregate', t('viz.aggregate'), 'sum'], ['y', t('viz.channel.y'), 'Area'], ['color', t('viz.channel.color'), '']]); assert.deepEqual(folds(made), [false, false], 'as the type has it');
+      assert.ok(made.el.querySelector('[data-viz-field="y"]').options.some((/** @type {any} */ o) => o.label === 'Area'), 'half a row: the name alone');
       // Every other field is under a fold, and none is lost.
       const kept = [t('viz.title'), t('viz.subtitle'), t('viz.title.for', { name: 'Area' }), t('viz.legend'), t('viz.height'), t('viz.yformat'), t('viz.colorscheme'), t('viz.ymin'), t('viz.ymax'), t('viz.scale'), t('viz.labelangle'), t('viz.refline'), t('viz.refline.label'), t('viz.opacity'), t('viz.zero'), t('viz.grid'), t('viz.labels')];
       const under = (/** @type {string} */ k) => Array.from(made.el.querySelectorAll(`[data-viz-fold="${k}"] :is(dm-input, dm-select, dm-switch)`), (/** @type {any} */ x) => x.getAttribute('label')); assert.deepEqual(kept.filter((x) => !under('look').includes(x)), []);

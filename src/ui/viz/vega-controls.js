@@ -42,10 +42,10 @@
       let timer = 0; const open = changed(state, columns);
       const emit = (immediate) => { clearTimeout(timer); timer = setTimeout(() => options.onChange(state, customSpec), immediate ? 0 : 250); };
 
-      function columnSelect(label, value, onPick, { optional = true, kinds = null } = {}) {
+      function columnSelect(label, value, onPick, { optional = true, kinds = null, bare = false } = {}) {
         const sel = /** @type {any} */ (h('dm-select', { label, inline: '' }));
         const list = kinds ? columns.filter((c) => kinds.includes(c.type)) : columns;
-        sel.options = (optional ? [{ value: '', label: t('viz.channel.none') }] : []).concat(list.map((c) => ({ value: c.name, label: `${c.name} (${t('type.' + c.type)})` })));
+        sel.options = (optional ? [{ value: '', label: t('viz.channel.none') }] : []).concat(list.map((c) => ({ value: c.name, label: bare ? c.name : `${c.name} (${t('type.' + c.type)})` })));
         sel.value = value || '';
         sel.addEventListener('change', () => onPick(sel.value ? columns.find((c) => c.name === sel.value) : null));
         return sel;
@@ -72,9 +72,11 @@
         // Maps: the geometry column is text; point maps take numeric longitude/latitude columns.
         const kinds = type.geo ? (type.points ? ((key === 'x' || key === 'y') ? ['integer', 'number'] : null) : (key === 'x' ? ['text'] : null)) : null;
         const optional = !(key === 'x' || (key === 'y' && (!type.geo || type.points)) || (key === 'color' && type.geo && !type.points));
-        const pick = columnSelect(label, ch && ch.field, (col) => { state[key] = col ? builder.channel(col, { aggregate: builder.aggregateFor(state.type, key, col, ch), bin: key === 'x' && type.id === 'histogram' && builder.fieldType(col) === 'quantitative' }) : null; render(); emit(true); }, { optional, kinds });
+        // Beside its calculation a column has half a row: its name alone.
+        const measured = key === 'y' && !type.geo && !!ch && !!ch.field && ch.type === 'quantitative';
+        const pick = columnSelect(label, ch && ch.field, (col) => { state[key] = col ? builder.channel(col, { aggregate: builder.aggregateFor(state.type, key, col, ch), bin: key === 'x' && type.id === 'histogram' && builder.fieldType(col) === 'quantitative' }) : null; render(); emit(true); }, { optional, kinds, bare: measured });
         pick.setAttribute('data-viz-field', key); if (type.geo || key === 'facet') pick.setAttribute('data-above', '');
-        if (key !== 'y' || type.geo || !ch || !ch.field || ch.type !== 'quantitative') return pick;
+        if (!measured) return pick;
         const sum = calculation(ch, ''); sum.setAttribute('aria-label', t('viz.aggregate')); sum.setAttribute('data-viz-field', 'aggregate');
         pick.removeAttribute('label'); pick.setAttribute('aria-label', label);
         return h('div', { class: 'dm-viz-measure' }, h('span', { class: 'dm-label', text: label }), h('div', { class: 'dm-row' }, sum, h('span', { text: t('viz.of') }), pick));
