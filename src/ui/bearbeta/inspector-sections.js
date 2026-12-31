@@ -112,20 +112,21 @@
     }
 
     /**
-     * What is chosen is seen (P-3194): its sections come first, so the inspector goes to its top when something else is chosen on the
+     * What is chosen is seen (P-3194, P-3257): its sections come first, so the inspector goes to its top when something else is chosen on the
      * map or in a list beside it. Chosen in the inspector itself (a line of the provisions, an area of an answer) the section one works in stays where it was.
-     * @returns {(pane: HTMLElement, chosen: any[], draw: () => void, byAi?: boolean) => void} `chosen`: what is chosen, the same values for
-     *   the same thing and none for nothing; `draw` puts the sections in the pane; `byAi` chosen from the AI's answer
+     * @returns {(pane: HTMLElement, chosen: any[], draw: () => void, from?: boolean|string) => void} `chosen`: what is chosen, the same values for
+     *   the same thing and none for nothing; `draw` puts the sections in the pane; `from` true when chosen from the AI's answer, or a
+     *   selector of what was pressed in the pane
      */
     function sight() {
       const marks = /** @type {string[]} */ ([]); const place = D.require('ui/keep-place').create(marks); place.hold(null, 'inspector'); let was = /** @type {any[]} */ ([]);
-      return (pane, chosen, draw, byAi) => {
+      return (pane, chosen, draw, from) => {
         const same = chosen.length === was.length && chosen.every((x, i) => x === was[i]); was = chosen;
-        const at = document.activeElement; const inside = !!byAi || (!!at && at !== pane && pane.contains(at));
+        const at = document.activeElement; const inside = !!from || (!!at && at !== pane && pane.contains(at));
         if (same) { draw(); return; }
         if (!inside) { place.stop(); draw(); if (chosen.length) pane.scrollTop = 0; return; }
-        const own = byAi ? null : Array.from(pane.children).find((x) => x.contains(at)); const name = own && own.getAttributeNames().find((x) => x.startsWith('data-') && x !== 'data-plan-focus');
-        marks.splice(0, marks.length, ...(byAi ? ['[data-ai-section]'] : own && name ? [`[${name}="${CSS.escape(own.getAttribute(name) || '')}"]`] : []));
+        const own = from ? null : Array.from(pane.children).find((x) => x.contains(at)); const name = own && own.getAttributeNames().find((x) => x.startsWith('data-') && x !== 'data-plan-focus');
+        marks.splice(0, marks.length, ...(from ? [from === true ? '[data-ai-section]' : from] : own && name ? [`[${name}="${CSS.escape(own.getAttribute(name) || '')}"]`] : []));
         place.hold(pane, 'inspector'); draw(); place.put(pane);
       };
     }

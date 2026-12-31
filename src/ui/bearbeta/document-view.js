@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/document-view', ['ui/base', 'data/datasets', 'data/dataset-files', 'platform/files', 'analysis/text', 'ui/view-bar'], (base, datasets, dsFiles, files, textAnalysis, viewBar) => {
+  D.define('ui/bearbeta/document-view', ['ui/base', 'data/datasets', 'data/dataset-files', 'platform/files', 'analysis/text', 'ui/view-bar', 'ui/bearbeta/inspector-sections'], (base, datasets, dsFiles, files, textAnalysis, viewBar, inspector) => {
     const { h, t, i18n, replace } = base;
     const SEARCH_LIMIT = 200;
     const MODES = ['page', 'all', 'image'];
@@ -313,7 +313,8 @@
         }
       }
 
-      /** The inspector as sections (ui/pane-sections, B-154): the document, the paragraph marked and the comments. */
+      const sight = inspector.sight();
+      /** The inspector as sections (ui/pane-sections, B-154): the paragraph marked, then the search, the document and the comments on its page (P-3257). */
       function renderInspector() {
         if (!slots) return;
         const d = docInfo(s.doc);
@@ -351,7 +352,7 @@
           const text = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '6', label: t('document.text') }));
           text.value = String(row[idx.textIndex] || '');
           // What a correction changes is the tip of the section's heading (B-151).
-          items.push({ id: 'paragraph', title: t('document.selected'), tip: t('document.text.note'), content: [kv2, text,
+          items.unshift({ id: 'paragraph', title: t('document.selected'), tip: t('document.text.note'), content: [kv2, text,
             h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('common.save'), icon: 'save', size: 'sm', title: t('document.text.hint'), onClick: () => saveText(s.selected, text.value).catch(showError) }),
               ui.button({ title: t('tip.copy.text'), label: t('common.copy'), icon: 'copy', size: 'sm', onClick: () => D.require('platform/files').copyText(String(row[idx.textIndex] || '')).then(() => ui.toast.show(t('document.copied'), { kind: 'ok' }), () => ui.toast.show(t('devices.copy.failed'), { kind: 'warn' })) }))] });
         }
@@ -362,7 +363,7 @@
         }
         const sections = D.require('ui/pane-sections');
         if (!d) items.push({ id: 'hint', title: t('document.inspector'), content: sections.hint(t('document.help.short'), t('document.help')) });
-        sections.render(slots.right, 'pane.right.bearbeta', items);
+        sight(slots.right, s.selected ? [ds.id, s.doc, s.selected.rowid] : [], () => sections.render(slots.right, 'pane.right.bearbeta', items));
       }
       const showError = (err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' });
       /** A document's labels live in the list of documents, which follows the dataset. */
