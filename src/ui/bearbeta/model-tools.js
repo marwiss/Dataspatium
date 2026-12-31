@@ -4257,7 +4257,7 @@
        * pixels whatever the zoom.
        */
       function snapRow() {
-        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off', 'data-bar-overflow': '' }));
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off', 'data-bar-overflow': '', 'data-bar-last': '' }));
         btn.items = snapItems;
         return btn;
       }

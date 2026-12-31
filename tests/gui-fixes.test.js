@@ -251,7 +251,8 @@
     const viewBar = D.require('ui/view-bar'); const menu = D.require('ui/menu'); const t = D.t; const box = document.createElement('div'); box.style.cssText = 'position:absolute; left:0; top:0; width:1300px;'; document.body.appendChild(box);
     const calls = /** @type {string[]} */ ([]); const actions = Object.fromEntries(['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'selectMany', 'deselect'].map((id) => [id, () => { calls.push(id); }]));
     const own = (/** @type {string} */ x, /** @type {string|null} */ part) => viewBar.tool({ label: x, icon: 'plus', fold: true, 'data-bar-part': part, onClick: () => {} }); const at = (/** @type {string[]} */ ids) => ids.map((x) => t('viewbar.' + x));
-    const make = (/** @type {boolean} */ gather) => viewBar.create({ gather, actions, lead: [own('Mät', 'measure'), own('Måttsätt', 'measure'), own('Ångra', null)], trail: [] });
+    const long = () => { const el = /** @type {any} */ (D.require('ui/base').h('dm-menu-button', { label: 'Fästning', icon: 'magnet', 'icon-only': true, size: 'sm', 'data-bar-overflow': '', 'data-bar-last': '' })); el.items = [{ label: 'Ändpunkt' }, { label: 'Mittpunkt' }]; return el; };
+    const make = (/** @type {boolean} */ gather) => viewBar.create({ gather, actions, lead: [own('Mät', 'measure'), own('Måttsätt', 'measure'), long(), own('Ångra', null)], trail: [] });
     const press = (/** @type {string} */ k) => /** @type {Element} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     try {
       const bar = make(true); box.appendChild(bar); await wait(50);
@@ -264,7 +265,7 @@
       press('Escape'); assert.ok(!menu.current() && vy.contains(document.activeElement), 'Escape closes it and gives the button the focus back');
       const said = [t('viewbar.part.measure'), t('viewbar.part.view'), t('viewbar.part.choose')].map((x) => '# ' + x);
       const folded = (/** @type {any} */ el) => { box.style.width = '60px'; el.fitSides(); const list = el.querySelector('[data-view-bar-more]').items(); assert.ok(list.every((/** @type {any} */ x) => !x.stay)); return list.map((/** @type {any} */ x) => (x.separator ? '# ' : '') + x.label); };
-      const want = (/** @type {string[]} */ moves) => ['Ångra', said[0], 'Mät', 'Måttsätt', said[1], ...at(moves), said[2], ...at(['select', 'selectBox', 'selectMany', 'deselect'])];
+      const want = (/** @type {string[]} */ moves) => [said[0], 'Mät', 'Måttsätt', said[2], ...at(['select', 'selectBox', 'selectMany', 'deselect']), said[1], ...at(moves), '# ', 'Ångra', '# ', 'Ändpunkt', 'Mittpunkt'];
       assert.deepEqual(folded(bar), want(['panLeft', 'panRight', 'panUp', 'panDown', 'rotate', 'rotateBack', 'zoomIn', 'zoomOut', 'fit']), 'one press on Fler alternativ and one on the tool');
       bar.remove(); box.style.width = '1300px'; const other = make(false); box.appendChild(other); await wait(50); assert.ok(!other.querySelector('[data-view-tool="viewMenu"]') && other.querySelector('[data-view-tool="panLeft"]'), 'another view keeps its arrows');
       assert.deepEqual(folded(other), want(['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack']));

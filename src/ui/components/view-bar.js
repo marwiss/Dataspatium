@@ -222,7 +222,7 @@
       /** The menu Vy, which stays open while its tools are pressed again and again. @param {any[]} tools those of TOOLS it has */
       viewMenu(tools) {
         const names = tools.map((x) => t('viewbar.' + x.id)); const label = t('viewbar.part.view');
-        const el = /** @type {any} */ (h('dm-menu-button', { label, size: 'sm', variant: 'ghost', title: `${label}: ${names.join(', ')}`, 'data-view-tool': 'viewMenu' }));
+        const el = /** @type {any} */ (h('dm-menu-button', { label, icon: 'move', 'icon-only': true, size: 'sm', variant: 'ghost', title: `${label}: ${names.join(', ')}`, 'data-view-tool': 'viewMenu' }));
         el.items = () => tools.map((x, i) => ({ id: x.id, icon: x.icon, label: names[i], tip: `${names[i]} (${x.key})`, stay: true, disabled: this.status(x.id).off || this.waits(x.id), onSelect: () => this.run(x.id) }));
         return el;
       }
@@ -268,11 +268,12 @@
         this._fit = { update: () => this.fitSides(), disconnect: () => { if (ro) ro.disconnect(); } };
       }
       /**
-       * What Fler alternativ holds: the view's own tools as they stood in the bar, and after them under headings (F878 a) the ways to
-       * measure (`data-bar-part="measure"`), to move the view and to mark, where a part has more than one.
+       * What Fler alternativ holds: the rest of what is chosen first, then under headings (F878 a) the ways to measure
+       * (`data-bar-part="measure"`), to mark and to move the view, where a part has more than one, and then the view's other tools
+       * as they stood in the bar; a long menu among them (`data-bar-last`: Fästning) comes last, so that nothing is under it.
        */
       foldedItems() {
-        const parts = { measure: /** @type {any[]} */ ([]), view: /** @type {any[]} */ ([]), choose: /** @type {any[]} */ ([]) }; const rest = /** @type {any[]} */ ([]);
+        const parts = { measure: /** @type {any[]} */ ([]), choose: /** @type {any[]} */ ([]), view: /** @type {any[]} */ ([]) }; const rest = /** @type {any[]} */ ([]);
         for (const el of this._folded || []) {
           const id = el.getAttribute('data-view-tool'); const tool = TOOLS.find((x) => x.id === id);
           const part = id === 'viewMenu' || (tool && ['pan', 'zoom', 'rotate'].includes(tool.group)) ? 'view' : tool ? tool.group : el.getAttribute('data-bar-part');
@@ -282,9 +283,10 @@
         const itemsOf = (/** @type {any[]} */ els) => els.flatMap((el) => (el.getAttribute('data-view-tool') === 'viewMenu' ? el.items().map((/** @type {any} */ x) => Object.assign(x, { stay: false })) : menu.itemsOf([el], { all: true })));
         const lists = Object.entries(parts).map(([name, els]) => [name, itemsOf(els), els]);
         for (const [, items, els] of lists) if (items.length === 1) rest.push(...els);
-        const out = menu.itemsOf(rest, { all: true });
+        const own = rest.filter((el) => el.hasAttribute('data-bar-more')); const last = (/** @type {any} */ el) => Number(el.hasAttribute('data-bar-last'));
+        const out = menu.itemsOf(own, { all: true }); const others = menu.itemsOf(rest.filter((el) => !own.includes(el)).sort((a, b) => last(a) - last(b)), { all: true });
         for (const [name, items] of lists) if (items.length > 1) out.push({ id: 'section:' + name, separator: true, label: t('viewbar.part.' + name) }, ...items);
-        return out;
+        return out.concat(out.length && others.length ? [{ separator: true, label: '' }] : [], others);
       }
       /** Hides what does not fit on the bar's line and lists it in Fler alternativ, in the bar's order. */
       fitSides() {
