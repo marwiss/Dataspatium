@@ -309,7 +309,7 @@
       try {
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === house.id), 'the model'); shell.store.set({ selectedId: house.id }); shell.activate('dela');
         (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.publish'))), 'the tab')).click();
-        (await D.require('tests/person').publishAs(root, template.id, 'Huset')).click(); await waitFor(() => saved.length, 'the page');
+        (await D.require('tests/person').publishAs(root, template.id)).click(); await waitFor(() => saved.length, 'the page');
       } finally { shell.ctx.services.files.download = own; }
       const page = await saved[0].blob.text(); assert.equal(asked, 1, 'reviewed first'); assert.ok(/\.html$/.test(saved[0].name) && page.includes('Huset') && page.includes('<table'), saved[0].name);
       const zip = D.require('platform/storage/zip'); const site = await D.require('docgen/site').build({ title: 'Bygget', datasets: [], dashboards: [], documents: [copy], documentDataset: house.id, reviews: { [copy.id]: {} } });
