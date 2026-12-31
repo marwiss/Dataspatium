@@ -92,6 +92,9 @@
     const nav = (/** @type {number|undefined} */ deviceMemory, userAgent = 'Mozilla/5.0 (Windows NT 10.0)', maxTouchPoints = 0) => ({ deviceMemory, userAgent, maxTouchPoints });
     const room = (/** @type {number} */ mb, /** @type {any} */ n) => sizes.roomAhead(mb * 1e6, n);
     assert.deepEqual([room(26, nav(8)), room(290, nav(8)), room(26, nav(4)), room(26, nav(2)), room(26, nav(undefined)), room(290, nav(undefined))], [true, true, false, false, true, false], 'by the memory');
+    const fox = (/** @type {string} */ system) => nav(undefined, `Mozilla/5.0 (${system}; rv:148.0) Gecko/20100101 Firefox/148.0`);
+    assert.deepEqual([room(290, fox('Windows NT 10.0; Win64; x64')), room(320, fox('X11; Linux x86_64')), room(330, fox('Windows NT 10.0; Win64; x64'))], [true, true, false], 'Firefox does not tell: 8 GB less a margin');
+    assert.deepEqual([room(290, fox('Windows NT 10.0')), room(26, fox('Windows NT 10.0')), room(5, fox('Android 15; Mobile'))], [false, true, false], 'but not one of 32 bits, nor on a phone');
     assert.deepEqual([room(5, nav(8, 'Mozilla/5.0 (Linux; Android 15) Mobile')), room(5, nav(undefined, 'Mozilla/5.0 (Macintosh)', 5)), room(5, nav(undefined, 'Mozilla/5.0 (Macintosh)'))], [false, false, true], 'never on a phone or a tablet');
     const { text } = D.require('tests/house-fixture').house(); const meta = await D.require('data/model').createIfcDataset({ name: 'I förväg', fileName: 'hus.ifc', bytes: new TextEncoder().encode(text) });
     const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge); for (let i = 0; i < 300 && bridge.state === 'busy'; i++) await new Promise((x) => setTimeout(x, 50));
