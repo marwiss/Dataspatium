@@ -42,8 +42,9 @@
       bordersEl.addEventListener('dm-toggle', () => o.onPart());
       const portalEl = h('div', { class: 'dm-stack', 'data-geodata-portal': '' });
       const hits = h('div', { class: 'dm-stack' }, bordersEl, ready.el, portalEl);
+      const lead = h('p', { class: 'dm-help', 'data-source-lead': 'geodata', text: t('geodata.ready.lead') });
       const ownEl = h('div', { class: 'dm-stack' });
-      const el = h('div', { class: 'dm-stack', 'data-geodata-page': '' }, input, ownEl, hits);
+      const el = h('div', { class: 'dm-stack', 'data-geodata-page': '' }, lead, input, ownEl, hits);
 
       /** The field's text: an address opens the form of a service of one's own, a word finds. */
       function read() {
@@ -59,7 +60,7 @@
       const familyOf = (url) => { const id = geodata.familyForLink('', url); return id && geodata.byId(id) ? id : /\/rest\/services(\/|$)/i.test(url) ? 'arcgis' : /\/(ogc|oapif|ogcapi|features)(\/|$)/i.test(url) ? 'ogcapi' : 'wfs'; };
 
       function draw() {
-        hits.hidden = !!own;
+        hits.hidden = !!own; lead.hidden = !!own;
         if (own) {
           replace(ownEl, h('div', { class: 'dm-row' }, basic.button({ label: t('geodata.search.back'), title: t('geodata.search.back.tip'), icon: 'chevron-left', size: 'sm', variant: 'ghost', 'data-geodata-back': '', onClick: () => { toSearch(); input.focus(); } })),
             h('p', { class: 'dm-help', 'data-source-lead': 'owngeodata', text: t('geodata.own.lead') }), h('div', { class: 'dm-source-form', 'data-source-form': 'owngeodata' }, own.el));
@@ -72,9 +73,10 @@
         bordersEl.hidden = !found.length; bordersEl.setAttribute('count', i18n.formatNumber(found.length));
         if (word && found.length && pick && !found.some((p) => p.id === pick.value)) { pick.value = found[0].id; pick.dispatchEvent(new Event('change')); }
         const current = portal && asked && asked === q;
-        if (portal) portal.leave();
+        // Its place in the hits, unless the page is on its way back and that is kept since it was left.
+        const here = portal && !left; if (here) portal.leave();
         replace(portalEl, current ? null : h('div', { class: 'dm-row' }, basic.button({ label: t('geodata.search.portal'), title: t('geoportal.hint'), icon: 'search', loading: asking, 'data-geodata-portal-search': '', onClick: () => searchPortal() })), current ? portal.el : null);
-        if (current) portal.back();
+        if (here && current) portal.back();
       }
       /** The word in the national catalogue; its first call asks for the internet. */
       async function searchPortal() {

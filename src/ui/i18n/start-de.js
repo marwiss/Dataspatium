@@ -2774,7 +2774,6 @@
     'op.text.unthemed': 'Ohne Flächen auf der Karte',
     'geodata.own.short': 'Eigene Geodatenquelle',
     'geodata.ready.sub': 'Fertige Dienste, Geodataportalen, eigene Adresse und Grenzen',
-    'geodata.ready.lead': 'Offene Geodatendienste nordischer Behörden und Gemeinden, aus dem Browser erprobt. Steht der Dienst nicht hier: seine Adresse in das Suchfeld einfügen.',
     'geodata.ready.right': 'Wählen Sie Hinzufügen neben einem Dienst. Die neue Quelle steht unter Hinzugefügte Quellen und wird hier geöffnet; eine mitgelieferte Quelle öffnet sofort.',
     'plan.import.whole': 'Den ganzen Plan als einen Plan',
     'plan.import.whole.hint': 'Das GeoPackage enthält {format}. Eingeschaltet werden alle Ebenen in einen Plan importiert, der mit den Farben des Landes gezeichnet wird; ausgeschaltet eine Tabelle nach der anderen.',

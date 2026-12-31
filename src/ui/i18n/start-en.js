@@ -2857,7 +2857,6 @@
     'op.text.unthemed': 'Without areas on the map',
     'geodata.own.short': 'Your own geodata source',
     'geodata.ready.sub': 'Ready-made services, Geodataportalen, your own address and boundaries',
-    'geodata.ready.lead': 'Open geodata services from Nordic agencies and municipalities, tested from the browser. If the service is not here: paste its address in the search field.',
     'geodata.ready.right': 'Choose Add beside a service. The new source appears under Added sources and opens here; a preset source opens at once.',
     'plan.import.whole': 'The whole plan as a plan',
     'plan.import.whole.hint': 'The GeoPackage holds {format}. Switched on, every layer is imported into one plan drawn with the country\'s colours; switched off, one table at a time.',

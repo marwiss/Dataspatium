@@ -665,7 +665,7 @@
         if (!sourcesReady()) return;
         if (!geodataUi) geodataUi = D.require('ui/api/geodata-page').create(ctx, { opened: openConnector, actions: geoportalActions, onPart: () => { if (slots && source === 'geodata') renderRight(); } });
         if (!slots.center.contains(geodataUi.el)) {
-          replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('map', 20), t('geodata.add.short'))), h('div', { class: 'dm-stack', 'data-source-form': 'geodata' }, h('p', { class: 'dm-help', 'data-source-lead': 'geodata', text: t('geodata.ready.lead') }), geodataUi.el));
+          replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('map', 20), t('geodata.add.short'))), h('div', { 'data-source-form': 'geodata' }, geodataUi.el));
         }
         const next = geodataWanted; geodataWanted = null;
         if (next) geodataUi.show(next.part, next.given);

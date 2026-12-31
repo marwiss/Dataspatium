@@ -2857,7 +2857,6 @@
     'op.text.unthemed': 'Utan områden i kartan',
     'geodata.own.short': 'Egen geodatakälla',
     'geodata.ready.sub': 'Färdiga tjänster, Geodataportalen, egen adress och gränser',
-    'geodata.ready.lead': 'Öppna geodatatjänster från nordiska myndigheter och kommuner, prövade från webbläsaren. Står tjänsten inte här: klistra in dess adress i sökfältet.',
     'geodata.ready.right': 'Välj Lägg till vid en tjänst. Den nya källan hamnar under Tillagda källor och öppnas här; en förinställd källa öppnas direkt.',
     'plan.import.whole': 'Hela planen som plan',
     'plan.import.whole.hint': 'GeoPackage-filen innehåller {format}. Påslaget importeras alla lager till en plan som ritas med landets färger; avslaget importeras en tabell i taget.',
