@@ -337,6 +337,8 @@
         current = t.name;
         if (!at || at.file !== t.file) at = { test: '', file: t.file, left: order.slice(order.indexOf(t.file) + 1) };
         at.test = t.name;
+        // What points is the device's own again after a test that pressed with another pointer (ui/finger).
+        if (D.has('ui/finger')) D.require('ui/finger').set('');
         const t0 = performance.now(); const before = refusals ? refusals() : 0; const before3d = drawn3d();
         let line;
         const deadline = deadlineFor(t);

@@ -724,7 +724,20 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 }
 /* Over the 3D view it lies on the view's foot under the tool's line, which rises above it (--dm-dock-over, ui/view-bar), and takes no height (P-1237). */
 /* The clear picture over the colour: Chromium drew a scrolling box's plain colour a second time, at the top of the 3D view, and hid the model there. */
-.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; background: linear-gradient(transparent, transparent) scroll var(--dm-surface); }
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 var(--dm-near-over, 0px); z-index: 1; background: linear-gradient(transparent, transparent) scroll var(--dm-surface); }
+/* What is chosen or in hand, for the finger (F878 a): a row at the view's foot, whole across so that what is under it is not half seen. Over the 3D view it takes no height, as the line and the fields. */
+.dm-near-row { display: flex; align-items: center; gap: var(--dm-s-2); flex: none; padding: var(--dm-s-1) var(--dm-s-2); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
+.dm-near-row[hidden] { display: none; }
+.dm-near-row > * { flex: none; }
+.dm-near-row :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
+.dm-near-row > [data-model-wall-gap] .dm-field { width: var(--dm-tool-field-min-w); }
+.dm-near-last { margin-inline-start: auto; }
+/* The tool's line in the row: one height for both, so that the plan keeps the other's. */
+.dm-near-row:has(> .dm-model-hint-line) { padding-block: 0; }
+.dm-near-row > .dm-model-hint-line { flex: 1 1 0; border-top: 0; }
+/* On a phone the tool is known by its sign, and the step gets the words. */
+@media (max-width: 480px) { .dm-near-row > .dm-model-hint-line .dm-model-hint-tool > strong { display: none; } }
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-near-row { position: absolute; inset: auto 0 0; z-index: 1; }
 /* In the small panel the fields stand side by side in even columns, each with its label over it, so that a choice shows whole and the view keeps most of its height. */
 .dm-model-tool-dock .dm-model-tool-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dm-tool-select-min-w), 1fr)); align-items: end; column-gap: var(--dm-s-4); row-gap: var(--dm-s-1); }
 /* A field with an error is taller: the others keep to the row's top. */

@@ -163,6 +163,20 @@
       await s.draw(ds, [s.ids(text, 'IFCWALL')[0]]); await wait(1500); await s.shot('vald', { before: async () => { await wait(500); read('en vägg vald'); } });
       const T = D.require('platform/text'); await s.page('matt', `<!doctype html><meta charset="utf-8"><title>Raden</title><style>td,th{border:1px solid #999;padding:2px 6px;font:12px sans-serif}</style><table><tr>${['läge', 'namn', 'tips', 'x', 'bredd', 'höjd', 'innehåll'].map((x) => `<th>${x}</th>`).join('')}</tr>${got.map((r) => `<tr>${r.map((x) => `<td>${T.escapeHtml(String(x))}</td>`).join('')}</tr>`).join('')}</table>`, 'true');
     } });
+    // The same with a finger (F878 a): the row of what is chosen or in hand.
+    scenes.SCENES.push({ name: 'rad-finger', finger: true, async run() {
+      await D.require('platform/tier').set(2); await s.app(); const text = D.require('tests/fixtures/drawing-house').ifcText({}); const ds = await s.model(text, 'Kvarnen A-modell'); const got = /** @type {any[][]} */ ([]);
+      const read = (/** @type {string} */ state, where = '.dm-toolrow') => {
+        if (!q(where) || !C.vis(q(where))) return; const bar = q(where); const at = `${state} ${innerWidth}`; const r0 = bar.getBoundingClientRect(); got.push([at, 'RADEN', '', Math.round(r0.left), Math.round(r0.width), Math.round(r0.height), '']);
+        const shown = Array.from(bar.querySelectorAll('dm-button, dm-menu-button, button, [data-toolrow-grip]')).filter((e) => C.vis(e) && !(e.tagName === 'BUTTON' && e.parentElement && e.parentElement.closest('dm-button, dm-menu-button')));
+        for (const e of /** @type {any[]} */ (shown)) { const r = e.getBoundingClientRect(); const items = typeof e.items === 'function' ? e.items().filter(Boolean) : null; const b = e.querySelector('button') || e; got.push([at, C.nameOf(b), e.getAttribute('data-tip') || b.getAttribute('data-tip') || '', Math.round(r.left), Math.round(r.width), Math.round(r.height), items ? items.filter((/** @type {any} */ x) => !x.separator).map((/** @type {any} */ x) => x.label).join(', ') : '']); }
+      };
+      const pick = async (/** @type {string} */ to) => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => new RegExp('^' + to + '$').test(C.sq(e.textContent))); if (b) b.click(); await wait(2200); };
+      await s.draw(ds); await wait(1500); await s.shot('3d', { before: async () => { await wait(500); read('3D'); } }); await pick('2D'); await s.shot('2d', { before: async () => { await wait(500); read('2D'); } });
+      await s.menu('build', 'wall'); await wait(900); await s.shot('verktyg', { before: async () => { await wait(500); read('2D, Vägg i handen'); read('2D, Vägg i handen, egna raden', '.dm-near-row'); } });
+      await s.draw(ds, [s.ids(text, 'IFCWALL')[0]]); await wait(1500); await s.shot('vald', { before: async () => { await wait(500); read('en vägg vald'); read('en vägg vald, egna raden', '.dm-near-row'); } });
+      const T = D.require('platform/text'); await s.page('matt', `<!doctype html><meta charset="utf-8"><title>Raden</title><style>td,th{border:1px solid #999;padding:2px 6px;font:12px sans-serif}</style><table><tr>${['läge', 'namn', 'tips', 'x', 'bredd', 'höjd', 'innehåll'].map((x) => `<th>${x}</th>`).join('')}</tr>${got.map((r) => `<tr>${r.map((x) => `<td>${T.escapeHtml(String(x))}</td>`).join('')}</tr>`).join('')}</table>`, 'true');
+    } });
     scene('kolumn', async (/** @type {any} */ t) => {
       await s.mode('bearbeta', await s.table()); await wait(900); const th = all('.dm-center [role="columnheader"], .dm-center th').filter(C.vis)[3]; th.click(); await wait(900); await t.note('bearbeta/kolumn', { pic: true });
       const cell = all('.dm-center td, .dm-center [role="gridcell"]').filter(C.vis)[4]; if (cell) { cell.click(); await wait(500); await t.note('bearbeta/ruta', { pic: true }); cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 500, clientY: 400 })); await wait(300); const m = q('.dm-menu'); t.add({ state: 'bearbeta/ruta/hogerklick', menu: m ? Array.from(m.querySelectorAll('.dm-menu-item')).map((x) => C.sq(x.textContent)) : null }); }

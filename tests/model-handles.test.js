@@ -139,6 +139,15 @@
       assert.equal(bar.state.tool, '', 'the tools let go');
       assert.ok(!hs.dragging());
 
+      // A second finger put down during the drag: a pinch, which moves the view and never the wall (F878 a).
+      hd.select([30]);
+      await waitFor(() => hs.shown().length === 2, 5000, 'the handles for a pinch');
+      const pinched = hs.shown().find((x) => x.end === 'end'); const finger = { pointerType: 'touch' };
+      pointer(mark('end'), 'pointerdown', [pinched.x, pinched.y], finger); pointer(window, 'pointermove', [pinched.x + 30, pinched.y + 30], finger);
+      pointer(canvas, 'pointerdown', [pinched.x + 120, pinched.y], { pointerType: 'touch', pointerId: 8, isPrimary: false });
+      pointer(window, 'pointermove', [pinched.x + 60, pinched.y + 40], finger); pointer(canvas, 'pointerup', [pinched.x + 120, pinched.y], { pointerType: 'touch', pointerId: 8, isPrimary: false }); pointer(window, 'pointerup', [pinched.x + 60, pinched.y + 40], finger);
+      assert.equal(steps.length, 2, 'two fingers make no step'); assert.equal(done[done.length - 1], 'cancelled'); assert.equal(bar.state.tool, '', 'and the tools let go');
+
       // A press let go where it was keeps the end grabbed: the next point given places it, as in plan.
       hd.select([30]);
       await waitFor(() => hs.shown().length === 2, 5000, 'the handles for a press');

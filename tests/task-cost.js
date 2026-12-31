@@ -236,7 +236,7 @@
         return squash(q('[data-model-said]').textContent);
       } },
       { id: 'hus', name: 'Rita ett hus, 11 gånger 7 meter', from: 'ingenting', async run(g, { step }) {
-        await step('rita ett hus', () => g.press(/^Rita ett hus/, { inside: '.dm-center' }), () => q('[data-model-tool="house"][pressed="true"]') && Array.from(document.querySelectorAll('[data-model-tools-build="house.width"]')).some(drawn));
+        await step('rita ett hus', () => g.press(/^Rita ett hus/, { inside: '.dm-center' }), () => q('[data-model-tool="house"]:is([pressed="true"], [data-near-out])') && Array.from(document.querySelectorAll('[data-model-tools-build="house.width"]')).some(drawn));
         await step('bredd', async () => { await g.write(t('house.width'), '11'); }, () => true);
         await step('djup', async () => { await g.write(t('house.depth'), '7'); }, () => true);
         await step('tryck i planen', async () => { const el = await waitFor(() => g.seen('.dm-center .ol-viewport')[0] || g.seen('.dm-center canvas')[0], 10000, 'the plan'); const why = await g.at(el, { x: 0.4, y: 0.6 }); if (why) throw new Error('the plan is ' + why); }, () => { const el = q('[data-model-waits]'); return el && !el.hidden && drawn(el); });

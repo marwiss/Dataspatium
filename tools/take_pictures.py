@@ -39,6 +39,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = (ROOT / "tests" / "scenes.html").as_uri()
 VIEWS = [(1400, 1000, "light"), (1400, 1000, "dark"), (768, 1024, "light"), (768, 1024, "dark")]
 LANG_VIEWS = [(1100, 900, "light"), (1100, 900, "dark"), (390, 844, "light")]
+# A scene with `finger` is seen on a phone, a tablet and a wide tablet, each with a touch screen.
+FINGER_VIEWS = [(390, 844, "light"), (390, 844, "dark"), (768, 1024, "light"), (1200, 800, "light")]
 BROWSERS = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -232,9 +234,9 @@ class Page:
     def call(self, method: str, params: dict | None = None, timeout: float = 120) -> dict:
         return self.browser.call(method, params, self.session, timeout)
 
-    def size(self, width: int, height: int, phone: bool = False):
+    def size(self, width: int, height: int, phone: bool = False, finger: bool = False):
         self.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": phone})
-        self.call("Emulation.setTouchEmulationEnabled", {"enabled": phone})
+        self.call("Emulation.setTouchEmulationEnabled", {"enabled": phone or finger})
 
     def run(self, script: str, wait: bool = True, timeout: float = 120):
         got = self.call("Runtime.evaluate", {"expression": script, "awaitPromise": wait, "returnByValue": True}, timeout)
@@ -445,8 +447,8 @@ def take(browser: Browser, scene: dict, out: pathlib.Path, lang: str = "") -> di
                 page.run("DATASPATIUM_SCENES.next()")
                 continue
             files, measured = [], collections.OrderedDict()
-            for width, height, theme in LANG_VIEWS if lang else VIEWS + [(w, 1000, theme) for w in scene["widths"] for theme in ("light", "dark")]:
-                page.size(width, height)
+            for width, height, theme in FINGER_VIEWS if scene.get("finger") else LANG_VIEWS if lang else VIEWS + [(w, 1000, theme) for w in scene["widths"] for theme in ("light", "dark")]:
+                page.size(width, height, finger=bool(scene.get("finger")))
                 page.run(f"DATASPATIUM_SCENES.ready({json.dumps(theme)})")
                 to = folder / f"{states:02d}-{label}-{width}-{theme}.png"
                 to.write_bytes(page.picture())

@@ -196,6 +196,11 @@
         if (!drag || (ev && ev.type === 'pointercancel' && ev.pointerId !== drag.pointer)) return;
         release(); refresh();
       }
+      /** A second finger put down: the person zooms or moves the view, so what was dragged is where it was, and that finger does nothing more. @param {PointerEvent} ev */
+      function onSecond(ev) {
+        if (!drag || ev.pointerType !== 'touch' || ev.pointerId === drag.pointer) return;
+        ev.preventDefault(); ev.stopPropagation(); cancel();
+      }
       /** @param {KeyboardEvent} ev */
       function onKey(ev) {
         if (!drag) return;
@@ -203,7 +208,7 @@
         else if (/^[\d.,-]$/.test(ev.key) && !ev.ctrlKey && !ev.metaKey) { ev.preventDefault(); ev.stopImmediatePropagation(); const d = release(); refresh(); if (d) openField(d.at, ev.key); }
       }
       /** @type {Array<[string, (ev: any) => void]>} */
-      const LISTEN = [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', onKey]];
+      const LISTEN = [['pointerdown', onSecond], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', onKey]];
 
       /** The keys of a handle in focus. @param {KeyboardEvent} ev */
       function onHandleKey(ev) {

@@ -287,6 +287,10 @@ jobs:
             'touch' { $size = @{ Width = 768; Height = 1024; Touch = $true }; $query += 'touch=1', 'python=1' }
             # Under 760 px, where the object panel is a sheet too.
             'touch-600' { $size = @{ Width = 600; Height = 1024; Touch = $true }; $query += 'touch=1' }
+            # A phone's width, which no browser window has: the page stands in a frame (tests/phone.html).
+            'touch-390' { $page = 'tests/phone.html'; $size = @{ Width = 800; Height = 1000; Touch = $true } }
+            'touch-768' { $size = @{ Width = 768; Height = 1024; Touch = $true } }
+            'touch-1200' { $size = @{ Width = 1200; Height = 900; Touch = $true } }
             'touch-wide' { $size = @{ Width = 1400; Height = 1000; Touch = $true } }
             'lazy' { $page = 'tests/lazy.html' }
             'perf' { $page = 'tests/perf.html'; $query += 'part=table' }
