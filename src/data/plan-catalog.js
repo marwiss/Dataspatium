@@ -21,8 +21,6 @@
       'mörkgrön': '#5a9c6e', 'blågrön': '#80c3bd', 'grå': '#d9d9d9', 'ljusgrå': '#e9e9e9', 'blågrå': '#b6cce1', 'blå': '#a5dafb',
       'ljusblå': '#c6def2', 'beige': '#e8dac0', 'rosa': '#ffbce1', 'lila': '#d1b6e1', 'cerise': '#e2679f',
     };
-    /** Line colours for provision kinds other than use (property and administrative provisions draw as outlines). */
-    const KIND_STROKES = { anvandning: '#4a4f57', egenskap: '#1f6fb2', administrativ: '#8a3ffc', overgang: '#777c84', plan: '#111111' };
     const TYPES = ['anvandning', 'egenskap', 'administrativ', 'overgang'];
     /** @type {Promise<any>|null} */ let loading = null;
 
@@ -183,6 +181,6 @@
     /** Short label of a provision type for lists and legends (i18n key). */
     function typeKey(typ) { return 'plan.type.' + (TYPES.includes(typ) ? typ : 'okand'); }
 
-    return { successors, SINCE, at, suggest, alike, isOlder, ASSET, COLORS, KIND_STROKES, TYPES, COMMON, load, get, resolve, byDesignation, search, common, colorFor, colorText, colorOfRecord, designationKey, isCurrent, typeKey };
+    return { successors, SINCE, at, suggest, alike, isOlder, ASSET, COLORS, TYPES, COMMON, load, get, resolve, byDesignation, search, common, colorFor, colorText, colorOfRecord, designationKey, isCurrent, typeKey };
   });
 })();
