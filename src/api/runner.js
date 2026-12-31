@@ -242,8 +242,7 @@
         optionCache.set(key, list);
         return list;
       }
-      function clearOptionCache() { optionCache.clear(); }
 
-      return { fetchTable, toDataset, typedTable, intoDataset, describeSource, refetch, refreshDataset, refreshAll, hiddenBy, hidden, onFetched, optionsFor, clearOptionCache, mergeTables, families };
+      return { fetchTable, toDataset, typedTable, intoDataset, describeSource, refetch, refreshDataset, refreshAll, hiddenBy, hidden, onFetched, optionsFor, mergeTables, families };
     });
 })();

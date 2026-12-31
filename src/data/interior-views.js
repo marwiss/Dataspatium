@@ -23,7 +23,7 @@
     const TURN = 25; const PIECES = 3; const BEND = 45;
     const mm = (v) => Math.round(v * 1000) / 1000 || 0;
 
-    /** Whether a point lies within an outline given as segments. */
+    /** Whether a point lies within an outline given as segments, not as the ring data/geo's inRing takes. */
     function within(outline, x, y) {
       let odd = false;
       for (let i = 0; i + 3 < outline.length; i += 4) {

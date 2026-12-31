@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/orthophotos', ['api/secrets', 'platform/text'], (secrets, text) => {
+  D.define('viz/orthophotos', ['api/secrets', 'platform/text', 'data/geo'], (secrets, text, geo) => {
     const ASSET = 'presets/geodata/orthophotos.json';
     const FORMAT = 'dataspatium-basemaps/1';
     const PREFIX = 'ortho-';
@@ -78,14 +78,7 @@
         && (!Array.isArray(b.area) || meetsRing(box, b.area)));
     }
     /** True when a point [x, y] lies inside a ring. */
-    function inRing(p, ring) {
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [x1, y1] = ring[i]; const [x2, y2] = ring[j];
-        if ((y1 > p[1]) !== (y2 > p[1]) && p[0] < ((x2 - x1) * (p[1] - y1)) / (y2 - y1) + x1) inside = !inside;
-      }
-      return inside;
-    }
+    const { inRing } = geo;
     /** True when a box meets a ring: a corner or the centre of the box inside it, or a corner of the ring inside the box. */
     function meetsRing(box, ring) {
       const pts = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY], [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]];

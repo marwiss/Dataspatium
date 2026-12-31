@@ -60,8 +60,8 @@
       D.require('ui/theme').set(theme);
       await wait(700);
       try {
-        // A menu closes when the window is given another size, as it should: the one in the picture is opened again (P-3188).
-        if (menuOf && menuOf.isConnected && !q('.dm-menu')) { menuOf.click(); await wait(300); }
+        // A menu closes when the window is given another size, as it should: the one in the picture is opened again (P-3188). A panel under its button stays open, and is let be.
+        if (menuOf && menuOf.isConnected && menuOf.getAttribute('aria-expanded') !== 'true') { menuOf.click(); await wait(300); }
         if (o.before) await o.before();
         const at = o.show ? q(o.show) : null; const inside = !!at && !!at.closest('.dm-right'); const shell = q('.dm-shell');
         // Narrow, the inspector is a sheet over the view: open only when what is shown stands in it.

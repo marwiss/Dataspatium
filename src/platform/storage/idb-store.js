@@ -349,11 +349,9 @@
       }
       return out;
     }
-    async function putChart(chart) { const d = await open(); await d.charts.put(chart); return chart; }
     async function deleteChart(id) { const d = await open(); await d.charts.delete(id); }
     async function listDashboards() { const d = await open(); return ifcNames.rightIn(await d.dashboards.orderBy('updatedAt').reverse().toArray()); }
     async function getDashboard(id) { const d = await open(); return ifcNames.rightIn(await d.dashboards.get(id)); }
-    async function putDashboard(dash) { const d = await open(); await d.dashboards.put(dash); return dash; }
     async function deleteDashboard(id) { const d = await open(); await d.dashboards.delete(id); }
     async function listNotebooks() { const d = await open(); return ifcNames.rightIn(await d.notebooks.orderBy('updatedAt').reverse().toArray()); }
     async function getNotebook(id) { const d = await open(); return ifcNames.rightIn(await d.notebooks.get(id)); }
@@ -442,9 +440,6 @@
     async function persisted() { try { return navigator.storage.persisted ? await navigator.storage.persisted() : false; } catch (_e) { return false; } }
     async function requestPersist() { try { return navigator.storage.persist ? await navigator.storage.persist() : false; } catch (_e) { return false; } }
 
-    /** Remove everything (used by tests and by "återställ arbetsytan"). */
-    async function clearAll() { const d = await open(); await d.transaction('rw', d.datasets, d.blobs, d.settings, async () => { await d.datasets.clear(); await d.blobs.clear(); await d.settings.clear(); }); }
-
-    return { REVIEW, open, listDatasets, getDataset, putDataset, deleteDataset, forgetDataset, heldVersions, dropHeld, saveBlob, saveParts, tidy, loadBlob, deleteBlob, putUndo, getUndo, undoFile, dropUndo, addSteps, steps, stepsOf, stamp, stampOf, changed, listScripts, getScript, putScript, deleteScript, listCharts, getChart, changeRecord, together, putChart, deleteChart, listDashboards, getDashboard, putDashboard, deleteDashboard, listNotebooks, getNotebook, putNotebook, deleteNotebook, listLists, getList, putList, deleteList, listDocuments, getDocument, putDocument, deleteDocument, getSetting, setSetting, changeSetting, listKeeper, deleteSetting, listSettings, getDrafts, changeDrafts, estimate, persisted, requestPersist, clearAll, CHUNK };
+    return { REVIEW, open, listDatasets, getDataset, putDataset, deleteDataset, forgetDataset, heldVersions, dropHeld, saveBlob, saveParts, tidy, loadBlob, deleteBlob, putUndo, getUndo, undoFile, dropUndo, addSteps, steps, stepsOf, stamp, stampOf, changed, listScripts, getScript, putScript, deleteScript, listCharts, getChart, changeRecord, together, deleteChart, listDashboards, getDashboard, deleteDashboard, listNotebooks, getNotebook, putNotebook, deleteNotebook, listLists, getList, putList, deleteList, listDocuments, getDocument, putDocument, deleteDocument, getSetting, setSetting, changeSetting, listKeeper, deleteSetting, listSettings, getDrafts, changeDrafts, estimate, persisted, requestPersist, CHUNK };
   });
 })();

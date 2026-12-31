@@ -60,7 +60,6 @@
       }
     }
     const WHY = ['python_not_running', 'packages_not_fetched', 'topology_failed'];
-    /** What only a view that waits for the reading says: that the walls are not read yet, and that they were read before the last change. */ const WAITS = ['topology_waits', 'topology_earlier'];
 
     /** The view in `el` shows a climate figure of the model for as long as it is `alive`; `done` draws it anew once the walls have been read. @param {string} id @param {Element} el @param {{alive: () => boolean, done: () => void}} view */
     function watch(id, el, view) {
@@ -128,6 +127,6 @@
       for (const e of elements) if (asked(e)) out[/** @type {'file'} */ (e.external === null ? 'unknown' : e.externalFrom || 'file')]++;
       return out;
     }
-    return { WHY, WAITS, quiet, missing, keyOf, of, derive, ifRunning, watch, counts, decide, note, mark };
+    return { WHY, quiet, missing, keyOf, of, derive, ifRunning, watch, counts, decide, note, mark };
   });
 })();

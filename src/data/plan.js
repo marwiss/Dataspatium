@@ -188,8 +188,6 @@
       if (row.objekttyp !== 'anvandning') return null;
       return catalog.colorFor(row.farg) || catalog.colorFor(colorNameForDesignation(row.beteckning)) || catalog.COLORS.ljusgrå;
     }
-    /** Stroke colour of a detaljplan row. */
-    function strokeOf(row) { return catalog.KIND_STROKES[row.objekttyp] || catalog.KIND_STROKES.annan || '#4a4f57'; }
     /** Fill colour of an översiktsplan row: land and water use by type, other themes by theme. */
     function opFillOf(row) {
       if (row.farg) { const named = catalog.colorFor(row.farg); if (named) return named; }
@@ -1038,6 +1036,6 @@
       return lines.join('\n');
     }
 
-    return { orderOf, shownTemplate, filledDesignation, DP_COLUMNS, OP_COLUMNS, OP_CATEGORIES, OBJECT_TYPES, USE_LETTERS, OP_THEME_COLORS, OP_USE_COLORS, OP_USE_DARK, nordic, detect, detectTable, tableFormat, tablePlan, featureType, objectType, colorNameForDesignation, fillOf, strokeOf, opFillOf, boverketColor, geometryOf, geometryText, crsOf, heightsOf, footprint, filledFormulation, fromNgp, fromReferenceTable, planCount, fromDetaljplan, fromDpTables, isDpGeoPackage, fromOversiktsplanGeoJson, fromOpTables, isOpGeoPackage, isContentTable, normId, contentId, sectionType, lookupWords, SECTION_TYPES, opTheme, decorate, toRows, fromRows, legend, grouped, areaM2, areasByUse, checkCatalog, templateMatches, provisionsMarkdown, themeKey };
+    return { orderOf, shownTemplate, filledDesignation, DP_COLUMNS, OP_COLUMNS, OP_CATEGORIES, OBJECT_TYPES, USE_LETTERS, OP_THEME_COLORS, OP_USE_COLORS, OP_USE_DARK, nordic, detect, detectTable, tableFormat, tablePlan, featureType, objectType, colorNameForDesignation, fillOf, opFillOf, boverketColor, geometryOf, geometryText, crsOf, heightsOf, footprint, filledFormulation, fromNgp, fromReferenceTable, planCount, fromDetaljplan, fromDpTables, isDpGeoPackage, fromOversiktsplanGeoJson, fromOpTables, isOpGeoPackage, isContentTable, normId, contentId, sectionType, lookupWords, SECTION_TYPES, opTheme, decorate, toRows, fromRows, legend, grouped, areaM2, areasByUse, checkCatalog, templateMatches, provisionsMarkdown, themeKey };
   });
 })();

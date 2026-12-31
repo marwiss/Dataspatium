@@ -7,10 +7,9 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/gable-walls', [], () => {
+  D.define('data/gable-walls', ['data/geo'], (geo) => {
     /** How far (metres) from the roof's edge a wall's line may run, and how much must be missing for the wall to count. */
     const EDGE = 0.6; const LEAST = 0.15; const SAMPLES = 8;
-    const holds = (/** @type {number[][]} */ ring, /** @type {number[]} */ p) => { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = [ring[i], ring[j]]; if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
     /** How far a point lies from a side that runs the way u does. @param {number[][][]} sides @param {number[]} p @param {number[]} u */
     const toSide = (sides, p, u) => Math.min(...sides.map(([a, b]) => {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l) return Infinity;
@@ -31,7 +30,7 @@
         const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let high = -Infinity;
         for (let i = 0; i <= SAMPLES; i++) {
           const s = 0.05 + (l - 0.1) * i / SAMPLES; const p = [a[0] + u[0] * s, a[1] + u[1] * s];
-          const face = roof.height ? [] : roof.faces.filter((f) => holds(f.ring, p)); const under = roof.height ? roof.height(p) : face.length ? Math.min(...face.map((f) => f.plane.gx * p[0] + f.plane.gy * p[1] + f.plane.c)) : null;
+          const face = roof.height ? [] : roof.faces.filter((f) => geo.inRing(p, f.ring)); const under = roof.height ? roof.height(p) : face.length ? Math.min(...face.map((f) => f.plane.gx * p[0] + f.plane.gy * p[1] + f.plane.c)) : null;
           if (under === null || toSide(sides, p, u) > EDGE) return false;
           high = Math.max(high, under);
         }

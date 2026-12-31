@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/swept-path', ['data/building-shell'], (shell) => {
+  D.define('analysis/swept-path', ['data/building-shell', 'data/geo'], (shell, geo) => {
     const around = (/** @type {number} */ a) => Math.atan2(Math.sin(a), Math.cos(a));
     /**
      * @typedef {{base: number, front: number, rear: number, width: number, hitch?: number, nose?: {front: number, width: number}, wheels?: number}} Unit
@@ -115,7 +115,7 @@
     /** A ring's area (m²). @param {number[][]} r */
     const sizeOf = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + (p[0] - r[0][0]) * (q[1] - r[0][1]) - (q[0] - r[0][0]) * (p[1] - r[0][1]); }, 0)) / 2;
     /** Whether a point lies in a ring. @param {number[]} p @param {number[][]} ring */
-    const inside = (p, ring) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = [ring[i], ring[j]]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) is = !is; } return is; };
+    const inside = geo.inRing;
     /**
      * The parts that stand in the way: a triangle over the area between the heights `low` and `high` over the way driven.
      * @param {Array<{id: number, pos: ArrayLike<number>, ix: ArrayLike<number>}>} items @param {number[][][]} rings areaOf's @param {number[][]} way [x, y, z] along the line @param {{low: number, high: number, stopped?: () => boolean}} o

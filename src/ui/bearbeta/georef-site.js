@@ -17,14 +17,7 @@
     /** The boundary sets of municipalities (data/boundaries), by the lands they cover. */
     const SETS = ['kommuner', 'kommuner-dk', 'kommuner-no', 'kunnat-fi'];
     /** Whether a point lies in a ring (even-odd). @param {number} x @param {number} y @param {number[][]} ring */
-    function inside(x, y, ring) {
-      let hit = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [xi, yi] = ring[i]; const [xj, yj] = ring[j];
-        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-      }
-      return hit;
-    }
+    const inside = (x, y, ring) => geo.inRing([x, y], ring);
     /** The municipality at a point, from the boundaries that ship with the app; '' when none covers it. @param {number} lon @param {number} lat */
     async function municipality(lon, lat) {
       for (const set of SETS) {
