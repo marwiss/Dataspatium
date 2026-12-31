@@ -82,7 +82,7 @@
         kit.render();
       }
       async function boxOf(/** @type {any} */ id, /** @type {string} */ typ, /** @type {any} */ place) {
-        const original = await D.require('data/model').original(kit.datasetId()); const [body] = original ? await D.require('engines/ifc').bodies(original.bytes, [typ.toUpperCase()], { ids: [Number(id)] }) : [];
+        const original = await D.require('data/model').original(kit.datasetId()); const [body] = original ? await D.require('engines/ifc-said').bodies(original.bytes, [typ.toUpperCase()], { ids: [Number(id)] }) : [];
         return body ? insulation.boxOf(body.pos, place) : null;
       }
       function one(/** @type {any} */ box, /** @type {number[]} */ p, /** @type {boolean} */ plan, /** @type {any} */ said) {

@@ -8501,7 +8501,7 @@
     'model.nothing.schedule.hint': 'Öppna Tidplan med filens aktiviteter.',
     'model.nothing.costs': 'Visa kostnaderna',
     'model.nothing.costs.hint': 'Öppna Kostnader med filens poster.',
-    'model.err.draw': '{engine} kunde inte rita modellen i 3D. Minnet kan ha tagit slut, eller så har filen något som motorn inte klarar. Stäng andra flikar och program och försök igen. Tabellen och egenskaperna går att använda ändå.',
+    'model.err.draw': '{engine} kunde inte läsa modellens former i 3D. Minnet kan ha tagit slut, eller så har filen något som motorn inte klarar. Stäng andra flikar och program och försök igen. Tabellen och egenskaperna går att använda ändå.',
     'model.err.draw.other': 'Den andra motorn, {engine}, går att prova. Det är inte säkert att den klarar modellen.',
     'model.err.draw.other.full': 'Den andra motorn, {engine}, går att prova. Den behöver också mycket minne och kan stanna på samma sätt.',
     'model.err.draw.with': 'Rita med {engine}',

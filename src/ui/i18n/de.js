@@ -8032,7 +8032,7 @@
     'model.nothing.schedule.hint': 'Terminplan mit den Vorgängen der Datei öffnen.',
     'model.nothing.costs': 'Kosten zeigen',
     'model.nothing.costs.hint': 'Kosten mit den Positionen der Datei öffnen.',
-    'model.err.draw': '{engine} konnte das Modell nicht in 3D zeichnen. Vielleicht reichte der Speicher nicht aus, oder die Datei enthält etwas, das die Engine nicht verarbeiten kann. Andere Tabs und Programme schließen und erneut versuchen. Tabelle und Eigenschaften sind weiterhin nutzbar.',
+    'model.err.draw': '{engine} konnte die 3D-Formen des Modells nicht lesen. Vielleicht reichte der Speicher nicht aus, oder die Datei enthält etwas, das die Engine nicht verarbeiten kann. Andere Tabs und Programme schließen und erneut versuchen. Tabelle und Eigenschaften sind weiterhin nutzbar.',
     'model.err.draw.other': 'Die andere Engine, {engine}, lässt sich ausprobieren. Ob sie das Modell zeichnen kann, ist nicht sicher.',
     'model.err.draw.other.full': 'Die andere Engine, {engine}, lässt sich ausprobieren. Auch sie braucht viel Speicher und kann ebenso anhalten.',
     'model.err.draw.with': 'Mit {engine} zeichnen',

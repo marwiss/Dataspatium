@@ -146,6 +146,26 @@
     return 'ok';
   }, 120000);
 
+  test('ifc engines: every check, measure and export that reads shapes says what went wrong in the 3D view\'s words (P-3284)', async (assert) => {
+    const { t, formatBytes } = D.require('ui/i18n'); const real = /** @type {any} */ ({}); const warn = console.warn; const made = []; const own = await engine.engine(); const name = own === 'ifclite' ? 'IFClite' : own;
+    const NAMES = ['meshes', 'spaces', 'bodies', 'shapes', 'measures', 'clash', 'remedy', 'duplicates']; const bytes = encode(fixtures.ifcText({ walls: 2 })); let raw = 'RuntimeError: unreachable';
+    const words = async (/** @type {() => any} */ work) => { try { await work(); } catch (err) { return String((err && err.message) || err); } return 'nothing was said'; };
+    try {
+      const ds = await D.require('io/import').run(new File([bytes], 'krock.ifc'), { format: 'model' }, null, 'Krockhuset'); made.push(ds.id); console.warn = () => {};
+      for (const k of NAMES) { real[k] = engine[k]; engine[k] = async () => { throw new Error(raw); }; }
+      // As they are met: the clash check, the comparison of the engines' own words, and the measures.
+      const side = { datasetId: ds.id }; const clash = () => D.require('analysis/clash').run({ a: side, b: side, mode: 'intersection', tolerance: 0.002 });
+      assert.equal(await words(clash), t('model.err.draw', { engine: name }), 'the clash check');
+      raw = 'out of memory'; assert.equal(await words(clash), t('model.err.memory', { size: formatBytes(bytes.length) }), 'and with the memory out');
+      // And every call there is, whoever makes it.
+      const said = D.require('engines/ifc-said'); const one = [{ bytes }]; raw = 'RuntimeError: unreachable';
+      const calls = { meshes: [bytes, { engine: 'web-ifc' }], spaces: [bytes], bodies: [bytes, ['IFCWALL']], shapes: [bytes, bytes, []], measures: [bytes, bytes, [], []], clash: [one, {}], remedy: [one, {}, {}], duplicates: [one, {}] };
+      assert.deepEqual(Object.keys(calls), NAMES); for (const k of NAMES) assert.equal(await words(() => said[k](...calls[k])), t('model.err.draw', { engine: k === 'meshes' ? 'web-ifc' : name }), k);
+      const stop = new DOMException('stopped', 'AbortError'); engine.bodies = async () => { throw stop; }; assert.equal(await said.bodies(bytes, []).catch((/** @type {any} */ e) => e), stop, 'a stop is a stop');
+    } finally { console.warn = warn; for (const k of Object.keys(real)) engine[k] = real[k]; for (const id of made) await D.require('data/datasets').remove(id); }
+    return 'ok';
+  }, 60000);
+
   test('ifc engines: web-ifc and IFClite agree on elements, boxes, areas, volumes, rooms and clashes', async (assert) => {
     const notes = [];
     // The wall type with a RepresentationMap (the first wall's body): IFClite meshes it, but a type is no element of the model.

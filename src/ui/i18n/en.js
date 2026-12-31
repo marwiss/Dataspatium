@@ -8479,7 +8479,7 @@
     'model.nothing.schedule.hint': 'Open Work schedule with the file\'s tasks.',
     'model.nothing.costs': 'Show the costs',
     'model.nothing.costs.hint': 'Open Costs with the file\'s items.',
-    'model.err.draw': '{engine} could not draw the model in 3D. The memory may have run out, or the file has something the engine cannot handle. Close other tabs and programs and try again. The table and the properties can still be used.',
+    'model.err.draw': '{engine} could not read the model\'s shapes in 3D. The memory may have run out, or the file has something the engine cannot handle. Close other tabs and programs and try again. The table and the properties can still be used.',
     'model.err.draw.other': 'The other engine, {engine}, can be tried. It is not certain that it can draw the model.',
     'model.err.draw.other.full': 'The other engine, {engine}, can be tried. It needs much memory too and may stop in the same way.',
     'model.err.draw.with': 'Draw with {engine}',

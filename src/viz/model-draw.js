@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed', 'viz/sight', 'data/model-size'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded, sights, sizes) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed', 'viz/sight', 'engines/ifc-said'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded, sights, { failed, nameOf }) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
@@ -42,7 +42,7 @@
       // A glTF drawn on its own (a type's picture from the server, SA-362), meshed every time and never kept.
       if (options.gltf) return D.ensure(['families'], () => D.require('engines/gltf')).then((g) => g.meshes(options.gltf)).then(indexed);
       const quick = options.quick ? await quickly(datasetId, options) : null; if (quick) return quick;
-      if (options.bytes) return surfaces.meshed(options.bytes, datasetId || null, (b) => ifc.meshes(b, { engine: chosenOf(datasetId), onProgress: options.onProgress, signal: options.signal, leave: options.left ? options.left.ids : null }).catch((err) => failed(err, datasetId, b))).then((m) => { ifc.release(); return indexed(m); });
+      if (options.bytes) return surfaces.meshed(options.bytes, datasetId || null, (b) => ifc.meshes(b, { engine: chosenOf(datasetId), onProgress: options.onProgress, signal: options.signal, leave: options.left ? options.left.ids : null }).catch((err) => failed(err, [b], chosenOf(datasetId)))).then((m) => { ifc.release(); return indexed(m); });
       const meta = await datasets.get(datasetId);
       if (!meta) throw new Error(D.t('err.dataset.gone'));
       // The IFC engine (with IFClite's detail) is part of the key, so that a model is drawn again when another is chosen (F561 a).
@@ -56,7 +56,7 @@
       const thorough = file && geometryOf(datasetId) === 'ifcopenshell';
       const stop = new AbortController();
       const meshes = file
-        ? (thorough ? openShellMeshes(file.bytes, options, datasetId).catch((err) => failed(err, datasetId, file.bytes)) : surfaces.meshed(file.bytes, datasetId, (b) => ifc.meshes(b, { engine: chosenOf(datasetId), onProgress: options.onProgress, signal: stop.signal, leave: options.left ? options.left.ids : null }).catch((err) => failed(err, datasetId, b))).then((m) => { ifc.release(); return indexed(m); }))
+        ? (thorough ? openShellMeshes(file.bytes, options, datasetId).catch((err) => failed(err, [file.bytes], 'ifcopenshell')) : surfaces.meshed(file.bytes, datasetId, (b) => ifc.meshes(b, { engine: chosenOf(datasetId), onProgress: options.onProgress, signal: stop.signal, leave: options.left ? options.left.ids : null }).catch((err) => failed(err, [b], chosenOf(datasetId)))).then((m) => { ifc.release(); return indexed(m); }))
         : D.ensure(['cde'], () => D.require('engines/gltf').meshes(server.bytes, { onProgress: options.onProgress })).then(indexed);
       cache = { key, meshes, stop, asking: 0, state };
       meshes.catch(() => { if (cache && cache.meshes === meshes) cache = null; });
@@ -137,28 +137,6 @@
     function setGeometry(datasetId, which) { if (which === 'ifcopenshell' || ifc.ENGINES.includes(which)) geometryChoice.set(datasetId, which); else geometryChoice.delete(datasetId); }
     /** The IFC engine chosen for this model alone, for a call to engines/ifc; undefined for the app's. @param {string|null|undefined} id */
     const chosenOf = (id) => { const which = id ? geometryOf(id) : 'engine'; return ifc.ENGINES.includes(which) ? which : undefined; };
-    /** What the engines are called. @param {string} which */
-    const nameOf = (which) => (which === 'ifclite' ? 'IFClite' : which === 'ifcopenshell' ? 'IfcOpenShell' : which);
-    /** Whether a file has bodies along an alignment, which web-ifc draws wrongly (P-1893). @param {Uint8Array} bytes */
-    async function alongCurve(bytes) {
-      const PART = 1 << 20; const word = 'IFCSECTIONEDSOLIDHORIZONTAL'; const text = new TextDecoder('latin1'); const pace = turns.pace();
-      for (let at = 0; at < bytes.length; at += PART) { if (text.decode(bytes.subarray(at, at + PART + word.length)).includes(word)) return true; if (pace.due()) await pace.rest(); }
-      return false;
-    }
-    /**
-     * An engine that could not make the model's triangles, thrown on in the app's words (P-3280): `engine` which one, `full` whether it was the memory, and
-     * `other` the engine that may be tried instead, null when that would draw the model wrongly. What the engine said is in the console. A stop, a no to the internet and
-     * what the app itself says of Python go on as they are, the last with the way back. @param {any} err @param {string|null|undefined} id @param {Uint8Array} bytes @returns {Promise<never>}
-     */
-    async function failed(err, id, bytes) {
-      if (!err || err.name === 'AbortError' || err.name === 'ConsentError') throw err;
-      const which = id ? geometryOf(id) : 'engine'; const python = which === 'ifcopenshell'; const set = await ifc.engine();
-      console.warn('[model-draw]', python ? which : chosenOf(id) || set, err); ifc.release();
-      const told = sizes.told(err, bytes.byteLength); const full = /** @type {any} */ (told).code === 'model.large'; const own = python && !/Traceback|^\w*(Error|Exception)\b/.test(String(err.message));
-      const curve = !python && await alongCurve(bytes).catch(() => true); const engine = python ? which : curve && !chosenOf(id) ? 'ifclite' : chosenOf(id) || set;
-      const other = python ? set : curve ? null : ifc.ENGINES.find((/** @type {string} */ x) => x !== engine) || null;
-      throw Object.assign(new Error(told !== err ? told.message : own ? String(err.message) : D.t('model.err.draw', { engine: nameOf(engine) })), { cause: err, engine, full, other });
-    }
     /**
      * IfcOpenShell's triangles (the wheel's `_ifc_meshes`: the header's length, the header, the vertices in float64 and the indices in
      * uint32, element by element) without the elements a part of the model leaves out (G347). @param {Uint8Array} bin @param {number[]|null} ids

@@ -4926,7 +4926,7 @@
         const mark = id + '/' + fileMark(bytes);
         if (!roomsRead.has(mark)) {
           if (roomsRead.size > 1) roomsRead.delete(roomsRead.keys().next().value);
-          roomsRead.set(mark, D.require('engines/ifc').spaces(bytes, { solid: true }));
+          roomsRead.set(mark, D.require('engines/ifc-said').spaces(bytes, { solid: true }));
           /** @type {Promise<any[]>} */ (roomsRead.get(mark)).catch(() => roomsRead.delete(mark));
         }
         return /** @type {Promise<any[]>} */ (roomsRead.get(mark));

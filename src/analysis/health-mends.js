@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/health-mends', ['data/datasets', 'data/model', 'data/ifc-step', 'engines/ifc', 'ui/i18n'], (datasets, model, ifcStep, ifc, i18n) => {
+  D.define('analysis/health-mends', ['data/datasets', 'data/model', 'data/ifc-step', 'engines/ifc-said', 'ui/i18n'], (datasets, model, ifcStep, ifc, i18n) => {
     const { t } = i18n;
     const MOST_IDS = 500;
     /** Metres: how far under a storey's level its elements may begin, how near the next one makes it unsure, how far a slab's top may lie from its level, and how high over the last storey one may stand. */

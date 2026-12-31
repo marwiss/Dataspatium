@@ -73,7 +73,7 @@
         const out = new Map(meshes.stats);
         if (options.spaces) {
           const file = await D.require('data/model').original(id);
-          for (const r of file ? await D.require('engines/ifc').spaces(file.bytes) : []) {
+          for (const r of file ? await D.require('engines/ifc-said').spaces(file.bytes) : []) {
             let plan = 0;
             for (let i = 0; i + 5 < r.tris.length; i += 6) plan += Math.abs((r.tris[i + 2] - r.tris[i]) * (r.tris[i + 5] - r.tris[i + 1]) - (r.tris[i + 4] - r.tris[i]) * (r.tris[i + 3] - r.tris[i + 1])) / 2;
             out.set(Number(r.id), { plan, height: Array.isArray(r.z) ? r.z[1] - r.z[0] : null });

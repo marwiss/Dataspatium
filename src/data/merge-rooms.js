@@ -87,7 +87,7 @@
       if (!result || !result.bytes || !(touched.rooms.length || measured.length)) return null;
       const ids = Array.from(new Set([].concat(touched.ours, touched.theirs, touched.rooms, measured.map((/** @type {any} */ x) => x.id))));
       await D.ensure(['draw']);
-      const drawn = await D.require('data/wall-parts').bodies(D.require('engines/ifc'), result.bytes, Array.from(new Set(TYPES.concat(measured.map((/** @type {any} */ x) => x.type)))), { ids });
+      const drawn = await D.require('data/wall-parts').bodies(D.require('engines/ifc-said'), result.bytes, Array.from(new Set(TYPES.concat(measured.map((/** @type {any} */ x) => x.type)))), { ids });
       const got = between(drawn, touched); const anew = measured.filter((/** @type {any} */ x) => !holds(x, drawn.find((/** @type {any} */ b) => b.id === x.id)));
       if (!got.rooms.length && !got.through.length && !anew.length) return null;
       const { engine } = await datasets.ensureOpen(datasetId);
