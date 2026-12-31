@@ -113,7 +113,7 @@
     const cells = () => el('.dm-center dm-table .dm-tr .dm-td');
     const laps = async (/** @type {string} */ name) => { for (let n = 1; n <= 3; n++) { for (const id of MODES) { await shell.activate(id); await until(inMode(id), id); await quiet(performance.now()); } await point(`${name}, efter varv ${n} genom tio lägen`); } };
 
-    await point('tom app'); if (PARTS.includes('laps')) await laps('tom app'); await leave();
+    const empty = Number(await point('tom app')); if (PARTS.includes('laps')) await laps('tom app'); await leave();
 
     for (let n = 0; n < AGAIN && PARTS.includes('map'); n++) { // A map of areas.
       const at = (/** @type {number} */ i) => [15 + (i % 200) * 0.002, 60 + Math.floor(i / 200) * 0.001];
@@ -140,6 +140,7 @@
 
     await D.assets.loadScript('fixtures/wall-grid.js'); const grid = D.require('tests/fixtures/wall-grid');
     /** What the page held when the first model of a size was removed: another opened and removed leaves no more (P-3177). @type {Map<number, number>} */ const gone = new Map(); const MORE = 40e6;
+    /** What the page may hold over the empty app when a removed model was the last thing shown: its 3D view alone was 126 MB of 100 000 walls. */ const LEFT = 140e6;
     for (const walls of PARTS.includes('models') ? SIZES.flatMap((n) => Array(AGAIN).fill(n)) : []) {
       const name = `modell med ${walls} väggar`; let file = /** @type {File|null} */ (new File([grid.ifcText({ walls, storeys: 10 })], 'vaggar.ifc'));
       const meta = await step(`${name}: läs in ${(/** @type {File} */ (file).size / 1e6).toFixed(1)} MB`, () => importer.run(file, { format: 'model' }, null, 'Väggar')); file = null; if (!meta) continue;
@@ -153,6 +154,7 @@
       if (PARTS.includes('laps') && walls === SIZES[Math.min(1, SIZES.length - 1)]) await laps(name);
       await leave(); await point(`${name}, lämnad`); await drop(meta.id); const now = Number(await point(`${name}, borttagen`)); const was = gone.get(walls);
       if (now && was && now - was > MORE) { failed++; log(`${name}, borttagen: FEL sidan håller ${mb(now - was)} MB mer än efter den förra`); } if (now && !was) gone.set(walls, now);
+      if (now && empty && now - empty > LEFT) { failed++; log(`${name}, borttagen: FEL sidan håller ${mb(now - empty)} MB mer än den tomma appen`); }
     }
     // What a second dictionary holds, read when a text is missing in the language in use.
     if (PARTS.includes('words')) await D.require('ui/i18n').loadLanguage('en'); await point('efter ännu en ordbok');

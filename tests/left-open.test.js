@@ -91,4 +91,20 @@
     } finally { late(); step.plan = real; if (view) view.destroy(); host.remove(); root.remove(); await datasets.remove(ds.id).catch(() => null); }
     return 'ok';
   }, 120000);
+
+  test('left datasets: the tabs, the section Struktur and its observer of a closed view in 3D go with it when nothing is chosen, the mode is left and the model is removed (P-3177)', async (assert) => inApp(async ({ shell, choose, made }) => {
+    await D.ensure(['bearbeta', 'draw']); const grid = D.require('tests/fixtures/wall-grid'); const tabs = () => shell.modes.get('bearbeta').tabs();
+    const m = await D.require('io/import').run(new File([grid.ifcText({ walls: 4, storeys: 1 })], 'sist.ifc'), { format: 'model' }, null, 'Sist stängd'); made.push(m.id);
+    // Who watches the size of Struktur's side, which stood in the panel's kept section.
+    const Real = globalThis.ResizeObserver; /** @type {Set<any>} */ const watching = new Set(); /** @type {Element[]} */ const sides = [];
+    globalThis.ResizeObserver = class extends Real { observe(/** @type {Element} */ el, /** @type {any} */ o) { if (el.matches('[data-model-structure]')) { watching.add(this); sides.push(el); } super.observe(el, o); } disconnect() { watching.delete(this); super.disconnect(); } };
+    const gone = (/** @type {string} */ when) => { assert.ok(sides.length > 0, 'Struktur was drawn'); assert.equal(watching.size, 0, `${when}: nobody watches Struktur`); assert.ok(sides.every((el) => !el.parentNode), `${when}: no section keeps it`); };
+    try {
+    const drawn = () => { const box = /** @type {any} */ (shell.slots.center.querySelector('.dm-model-host')); return box && box._dmModel; };
+    const open = async () => { choose(m.id); await shell.activate('bearbeta'); assert.ok(await until(drawn, 30000), 'the model in 3D'); assert.ok(tabs() && tabs().isConnected, 'with its tabs'); };
+    await open(); choose(null); assert.ok(await until(() => !drawn()), 'nothing is chosen'); assert.equal(tabs(), null, 'the tabs of the closed view, and with them its page, are let go of'); gone('nothing chosen');
+    await open(); await shell.activate('hantera'); assert.equal(tabs(), null, 'and when the mode is left'); gone('mode left');
+    await open(); await datasets.remove(m.id); assert.ok(await until(() => tabs() === null), 'and when the model is removed'); gone('removed'); return 'ok';
+    } finally { globalThis.ResizeObserver = Real; }
+  }), 120000);
 })();

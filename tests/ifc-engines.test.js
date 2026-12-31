@@ -245,6 +245,68 @@
     return 'ok: ' + notes.join(', ');
   }, 180000);
 
+  /** The engine from the start, with every message to its workers seen by `on` before it goes; true from it keeps the message back. @param {(w: any, message: any, first: boolean) => any} on @param {(made: any[]) => Promise<any>} work */
+  async function watched(on, work) {
+    const real = D.workers.create; /** @type {any[]} */ const made = []; engine.terminate();
+    D.workers.create = (/** @type {any} */ o) => { const w = real(o); const post = w.postMessage.bind(w); made.push(w); w.postMessage = (/** @type {any} */ m, /** @type {any} */ t) => { if (!on(w, m, w === made[0])) post(m, t); }; return w; };
+    try { return await work(made); } finally { D.workers.create = real; engine.terminate(); }
+  }
+  const same = (/** @type {any} */ m) => m.stats.map((/** @type {any} */ x) => [x[0], trianglesOf(m, x[0])]).sort((/** @type {number[]} */ x, /** @type {number[]} */ y) => x[0] - y[0]);
+  const lite = (/** @type {Uint8Array} */ bytes, more = {}) => engine.meshes(bytes, Object.assign({ engine: 'ifclite', workers: 3 }, more));
+
+  test('ifc engines: a worker that dies says why, lets go of the file in the first, and the next meshing is whole (P-3274)', async (assert) => {
+    const bytes = encode(fixtures.ifcText({ walls: 60 })); const whole = same(await lite(bytes)); const size = bytes.length;
+    for (const [type, helper] of /** @type {Array<[string, boolean]>} */ ([['lite', true], ['litePart', true], ['litePart', false], ['liteMissed', false], ['merge', false]])) {
+      let dead = false; /** @type {string[]} */ const asked = [];
+      await watched((w, m, first) => {
+        if (first) asked.push(m.type); if (dead || m.type !== type || first === helper) return false;
+        dead = true; w.terminate(); setTimeout(() => w.dispatchEvent(Object.assign(new Event('error'), { message: 'out of memory' })), 0); return true;
+      }, async () => {
+        const said = await lite(bytes).then(() => '', (/** @type {any} */ err) => String(err.message)); assert.ok(/out of memory/.test(said), `${helper ? 'a helper' : 'the first'} at ${type}: ${said}`);
+        assert.equal(asked.includes('liteDrop'), helper, 'the first is told that its file is done with, while it lives'); assert.equal(bytes.length, size, 'the page\'s own file is untouched');
+        assert.deepEqual(same(await lite(bytes)), whole, 'and the next is whole');
+      });
+    }
+    return 'ok';
+  }, 120000);
+
+  test('ifc engines: a meshing stopped at any of its steps ends as stopped, and the next is whole (P-3274)', async (assert) => {
+    const bytes = encode(fixtures.ifcText({ walls: 60 })); const whole = same(await lite(bytes));
+    for (const type of ['litePrepass', 'litePart', 'liteMissed', 'merge']) {
+      const stop = new AbortController(); let seen = false;
+      await watched((_w, m) => { if (m.type === type && !seen) { seen = true; setTimeout(() => stop.abort(), 0); } return false; }, async () => {
+        const done = await lite(bytes, { signal: stop.signal }).then((/** @type {any} */ m) => same(m), (/** @type {any} */ err) => err.name);
+        assert.ok(seen, type + ' was reached'); if (done !== 'AbortError') assert.deepEqual(done, whole, `${type}: ready before it was stopped, and whole`);
+        assert.deepEqual(same(await lite(bytes)), whole, `${type}: the next is whole`);
+      });
+    }
+    // Stopped as the message goes, before any answer can have come.
+    for (const type of ['litePrepass', 'litePart', 'liteMissed', 'merge']) {
+      const stop = new AbortController();
+      await watched((_w, m) => { if (m.type !== type) return false; stop.abort(); return true; }, async () => { assert.equal(await lite(bytes, { signal: stop.signal }).then(() => 'done', (/** @type {any} */ err) => err.name), 'AbortError', type); });
+    }
+    return 'ok';
+  }, 120000);
+
+  test('ifc engines: a file IFClite gives up on ends with its error, and web-ifc still makes it of the same bytes (P-3274)', async (assert) => {
+    const bytes = encode(fixtures.ifcText({ walls: 60 })); const elements = (await engine.meshes(bytes, { engine: 'web-ifc' })).elements;
+    for (const helper of [true, false]) {
+      /** @type {string[]} */ const asked = [];
+      // Without the pre-pass, or with no jobs to read, the engine's own code throws in the worker.
+      await watched((_w, m, first) => { if (first) asked.push(m.type); if (m.type === 'litePart' && first !== helper) { if (helper) m.pp = {}; else m.jobs = null; } return false; }, async () => {
+        const said = await lite(bytes).then(() => '', (/** @type {any} */ err) => String(err.message)); assert.ok(said, 'an error, no meshes with a part missing'); assert.ok(asked.includes('liteDrop'), 'and the first lets go of the file');
+        assert.equal((await engine.meshes(bytes, { engine: 'web-ifc' })).elements, elements, 'web-ifc makes it');
+      });
+    }
+    return 'ok';
+  }, 120000);
+
+  test('ifc engines: two models at once, as a model and its linked one, each get their own file and helpers (P-3274)', async (assert) => {
+    const one = encode(fixtures.ifcText({ walls: 60 })); const two = encode(fixtures.ifcText({ walls: 25 }).replace(/IFCWALL\(/g, 'IFCWALL(   ')); const alone = [same(await lite(one)), same(await lite(two))];
+    engine.terminate(); const both = await Promise.all([lite(one), lite(two)]); assert.deepEqual(both.map(same), alone); engine.terminate();
+    return 'ok';
+  }, 120000);
+
   test('ifc engines: IFClite divides curved surfaces coarser when chosen, and the 3D view keys its meshes on it', async (assert) => {
     let refused = '';
     try { await engine.setDetail('bogus'); } catch (err) { refused = String(err.message); }
