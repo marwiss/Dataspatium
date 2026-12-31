@@ -174,6 +174,16 @@
       const pick = async (/** @type {string} */ to) => { const b = all('.dm-center [role="tab"], .dm-center .dm-view-head button').find((e) => new RegExp('^' + to + '$').test(C.sq(e.textContent))); if (b) b.click(); await wait(2200); };
       await s.draw(ds); await wait(1500); await s.shot('3d', { before: async () => { await wait(500); read('3D'); } }); await pick('2D'); await s.shot('2d', { before: async () => { await wait(500); read('2D'); } });
       await s.menu('build', 'wall'); await wait(900); await s.shot('verktyg', { before: async () => { await wait(500); read('2D, Vägg i handen'); read('2D, Vägg i handen, egna raden', '.dm-near-row'); } });
+      // The first point set with a made finger: the way out, what to do next and Klar in one row.
+      const take = Element.prototype.setPointerCapture; Element.prototype.setPointerCapture = function (id) { try { take.call(this, id); } catch (_e) { /* a made pointer */ } };
+      try {
+        await s.shot('forsta', { before: async () => {
+          await wait(500); if (!q('.dm-near-row [data-model-tools-finish]')) {
+            const plan = q('[data-model-plan] .dm-model-plan-map'); const px = plan._dmStorey.pixelOf([2, 3.4]); const r = plan.getBoundingClientRect(); const at = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.left + px[0], clientY: r.top + px[1] }; const el = document.elementFromPoint(at.clientX, at.clientY) || plan;
+            for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, Object.assign({ pointerId: 321, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0 }, at)));
+            el.dispatchEvent(new MouseEvent('click', Object.assign({ detail: 1 }, at))); await wait(600);
+          } } });
+      } finally { Element.prototype.setPointerCapture = take; }
       await s.draw(ds, [s.ids(text, 'IFCWALL')[0]]); await wait(1500); await s.shot('vald', { before: async () => { await wait(500); read('en vägg vald'); read('en vägg vald, egna raden', '.dm-near-row'); } });
       const T = D.require('platform/text'); await s.page('matt', `<!doctype html><meta charset="utf-8"><title>Raden</title><style>td,th{border:1px solid #999;padding:2px 6px;font:12px sans-serif}</style><table><tr>${['läge', 'namn', 'tips', 'x', 'bredd', 'höjd', 'innehåll'].map((x) => `<th>${x}</th>`).join('')}</tr>${got.map((r) => `<tr>${r.map((x) => `<td>${T.escapeHtml(String(x))}</td>`).join('')}</tr>`).join('')}</table>`, 'true');
     } });

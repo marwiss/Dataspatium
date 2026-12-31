@@ -21,15 +21,18 @@
       const media = typeof matchMedia === 'function' ? matchMedia(NARROW) : null;
       const more = /** @type {any} */ (h('dm-menu-button', { label: t('common.more'), icon: 'more-horizontal', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-near-more': '' }));
       const el = h('div', { class: 'dm-near-row', role: 'group', 'data-near-row': '', hidden: true });
-      /** @type {{first: any[], tools: any[], last: any[], rest: () => any[]}} */ let now = { first: [], tools: [], last: [], rest: () => [] };
+      /** @type {{first: any[], note?: HTMLElement|null, tools: any[], last: any[], rest: () => any[]}} */ let now = { first: [], tools: [], last: [], rest: () => [] };
       const folded = () => now.tools.filter((x) => x.hidden);
       more.items = () => { const own = menu.itemsOf(folded().filter((x) => x.tagName !== 'DM-INPUT'), { all: true }); const rest = now.rest(); return own.concat(own.length && rest.length ? [{ separator: true, label: '' }] : [], rest); };
       /** Words while there is room, then symbols, then the least used in Fler alternativ. */
       function fit() {
         if (el.hidden || !el.clientWidth) return;
+        // A line that shares a narrow row needs its width: what is begun then has the way out as a symbol, with its word in the tip.
+        const tight = !!now.note && el.clientWidth < 600; el.toggleAttribute('data-tight', tight);
         const all = now.first.concat(now.tools, now.last).filter((x) => x.tagName === 'DM-BUTTON');
         for (const x of all) x.removeAttribute('icon-only');
         for (const x of now.tools) x.hidden = false;
+        if (tight && now.last.length) for (const x of now.first) x.setAttribute('icon-only', '');
         const rest = now.rest().length > 0; more.hidden = !rest;
         const over = () => el.scrollWidth > el.clientWidth + 0.5;
         if (!over()) return;
@@ -47,12 +50,12 @@
        */
       function show(what, still = (change) => change()) {
         const list = (/** @type {any} */ x) => (x || []).filter(Boolean);
-        now = what ? { first: list(what.first), tools: list(what.tools), last: list(what.last), rest: what.rest || (() => []) } : { first: [], tools: [], last: [], rest: () => [] };
+        now = what ? { first: list(what.first), note: what.note || null, tools: list(what.tools), last: list(what.last), rest: what.rest || (() => []) } : { first: [], tools: [], last: [], rest: () => [] };
         const draw = () => {
           el.hidden = !what; el.setAttribute('data-near-row', what ? what.mark : ''); if (what && what.own) el.setAttribute('data-model-tools-own', what.own); else el.removeAttribute('data-model-tools-own'); if (what) { el.setAttribute('aria-label', what.label); more.setAttribute('title', what.label); }
           replace(el, now.first, what && what.note ? what.note : null, now.tools, what ? more : null, now.last.length ? h('span', { class: 'dm-near-last' }, now.last) : null);
         };
-        if (el.hidden === !!what) still(draw); else draw();
+        if (el.hidden === !!what || (what && what.note && what.note.parentElement !== el)) still(draw); else draw();
         fit();
       }
       const stop = finger.listen(o.changed); if (media) media.addEventListener('change', o.changed);
