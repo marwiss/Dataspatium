@@ -132,17 +132,17 @@
       for (const id of ['wall', 'door', 'slab', 'roof', 'space', 'stair']) await t.tryIt('rita/verktyg/' + id, async () => { await s.menu('build', id); await wait(900); await t.note('rita/verktyg/' + id, { pic: id === 'wall' || id === 'roof', menus: false }); });
     }, { widths: [390] });
     // Lägg till and Ändra in Rita as they were, with the explanations under the names, and with the names alone (P-3196, B-444), and how far one scrolls in each.
-    for (const [scene2, group, ids] of /** @type {Array<[string, string, string[]]>} */ ([['meny-namn', 'build', ['wall', 'door', 'roof', 'sleepers', 'turnout', 'volumeparts']], ['meny-andra', 'modify', ['move', 'copy', 'flip', 'totype', 'phases', 'delete']]])) scenes.SCENES.push({ name: scene2, widths: [390], async run() {
+    for (const [scene2, group, ids] of /** @type {Array<[string, string, string[]]>} */ ([['meny-namn', 'build', ['wall', 'door', 'window', 'slab', 'roof', 'space', 'alignment', 'terrain']], ['meny-andra', 'modify', ['move', 'copy', 'flip', 'totype', 'phases', 'delete']]])) scenes.SCENES.push({ name: scene2, widths: [390], async run() {
       await D.require('platform/tier').set(2); await s.app(); await s.draw(await s.model(D.require('tests/fixtures/drawing-house').ifcText({}), 'Kvarnen A-modell')); await wait(1500); const got = /** @type {Record<string, any>} */ ({});
       const shut = () => { const m = D.require('ui/menu').current(); if (m) m.close(false); };
-      for (const form of ['fore', 'efter', 'tips']) {
+      for (const form of group === 'build' ? ['fore', 'efter', 'mark', 'tips'] : ['fore', 'efter', 'tips']) {
         await s.shot(form, { before: async () => {
-          D.require('ui/tooltip').hide(); shut(); await wait(300); const b = q(`.dm-toolrow [data-model-tools-group="${group}"]`); const items = b.items; b.toggleAttribute('names-only', form !== 'fore'); const press = b.querySelector('button');
+          D.require('ui/tooltip').hide(); shut(); await wait(300); const b = q(`.dm-toolrow [data-model-tools-group="${group}"]`); const items = b.items; b.toggleAttribute('names-only', group === 'build' || form !== 'fore'); const tabs = b.tabs; if (form === 'fore') b.tabs = null; const press = b.querySelector('button');
           // In the narrow windows a finger opens it, as on a phone, and no tip comes by itself; `tips` shows the one of the item held.
           if (innerWidth < 1100) for (const type of ['pointerdown', 'pointerup']) press.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', isPrimary: true, pointerId: 5, clientX: 5, clientY: 5 }));
           // Ta bort stood last, under a heading of its own.
           if (form === 'fore' && group === 'modify') b.items = () => { const l = items(); const d = l.find((/** @type {any} */ x) => x.id === 'delete'); return l.filter((/** @type {any} */ x) => x !== d).concat({ id: 'section:delete', separator: true, label: d.label }, Object.assign({}, d, { apart: false })); };
-          press.click(); await wait(400); const m = got[form + ' ' + innerWidth] = C.longMenu(ids); if (form === 'tips') m.over = C.tipsOver(); b.items = items;
+          press.click(); await wait(400); if (form === 'mark') { q('.dm-menu [data-menu-tab="land"]').click(); await wait(200); } const m = got[form + ' ' + innerWidth] = C.longMenu(ids); if (form === 'tips') m.over = C.tipsOver(); b.items = items; b.tabs = tabs;
           if (form === 'tips') { const x = q(`.dm-menu [data-menu-item="${ids[2]}"]`); x.scrollIntoView({ block: 'nearest' }); D.require('ui/tooltip').show(x); }
         } }); D.require('ui/tooltip').hide(); shut();
       }

@@ -19858,6 +19858,8 @@
     'element.edit.ifcclass.err.objecttype': 'Den Objekttyp für USERDEFINED angeben oder einen anderen vordefinierten Typ wählen.',
     'model.edit.tools': 'Modellierwerkzeuge',
     'model.edit.group.build': 'Hinzufügen',
+    'model.edit.tab.building': 'Gebäude',
+    'model.edit.tab.land': 'Gelände und Straße',
     'model.edit.group.modify': 'Ändern',
     'model.edit.group.measure': 'Messen',
     'model.edit.group.build.tip': 'Hinzufügen: Wände, Türen und Fenster, Decken und Dächer, Räume, Treppen, Beläge, Tragwerk, Achsraster, Haustechnik, ganze Gebäude, Gelände, Bewehrung, Straße und Gleis',

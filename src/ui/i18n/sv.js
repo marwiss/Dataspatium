@@ -20715,6 +20715,8 @@
     'element.edit.ifcclass.err.objecttype': 'Ange objekttypen för USERDEFINED, eller välj en annan fördefinierad typ.',
     'model.edit.tools': 'Modelleringsverktyg',
     'model.edit.group.build': 'Lägg till',
+    'model.edit.tab.building': 'Byggnad',
+    'model.edit.tab.land': 'Mark och väg',
     'model.edit.group.modify': 'Ändra',
     'model.edit.group.measure': 'Mät',
     'model.edit.group.build.tip': 'Lägg till: väggar, dörrar och fönster, bjälklag och tak, rum, trappor, ytskikt, stomme, rutnät, installationer, hela byggnader, mark, armering, väg och spår',
