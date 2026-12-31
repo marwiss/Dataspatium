@@ -536,6 +536,7 @@
         const ds = await s.table(); const model = await s.house(); await s.mode('exportera', ds); await wait(1500); await shot('tabell'); const format = async (id) => { const f = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === id)); f.value = id; f.dispatchEvent(new Event('change', { bubbles: true })); await wait(900); };
         await format('csv'); await shot('csv'); await s.mode('exportera', model); await wait(1800); await shot('modell'); await format('model-stl'); await wait(1500); await shot('modell-stl'); const tab = async (n) => { all('.dm-center dm-tabs [role="tab"]')[n].click(); await wait(1500); };
         await tab(1); await shot('diagram-tom'); D.shell.store.set({ selectedId: ds.id }); await tab(2); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800); await shot('dokument'); await shot('dokument-knappar', { show: '.dm-doc-actions' });
+        const edit = q('[data-doc-edit] button'); if (edit) { edit.click(); await wait(600); await shot('dokument-mallen'); q('[data-doc-edit] button').click(); await wait(200); }
       } },
       // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
       { name: 'gang-dela', widths: [390], async run() {

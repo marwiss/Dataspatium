@@ -522,7 +522,8 @@
         const hint = right.querySelector('[data-pane-hint]');
         assert.ok(hint.textContent === t('export.charts.right') && (hint.getAttribute('title') || hint.getAttribute('data-tip')) === t('export.charts.help'), 'one short line, the rest in its tip (B-151)');
         await tabTo(t('doc.tab.documents'));
-        await check('exportera documents', () => right.querySelector('[data-pane-section="doc-vars"]'));
+        await check('exportera documents', () => right.querySelector('dm-kv')); const editor = () => /** @type {any} */ (shell.el.querySelector('[data-doc-edit] button'));
+        for (let i = 0; i < 100 && !editor(); i++) await wait(30); editor().click(); try { await check('exportera a template', () => right.querySelector('[data-pane-section="doc-vars"]')); } finally { editor().click(); }
         // Dela: each tab's part alone.
         await shell.activate('dela');
         for (const id of ['paket', 'github', 'share', 'publish', 'cde', 'receive']) {

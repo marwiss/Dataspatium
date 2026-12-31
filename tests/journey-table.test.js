@@ -436,7 +436,8 @@
     await tab(t('doc.tab.documents'));
     const template = await field(t('doc.template'));
     const body = () => all('dm-input').find((x) => x.getAttribute('label') === t('doc.body'));
-    write(body(), '# Resans rapport\n\n' + body().value);
+    if (!body()) await press(t('doc.edit'));
+    write(await until(body, 'the text of the template'), '# Resans rapport\n\n' + body().value);
     // Another template by mistake: what was written is not thrown away without a question.
     const first = template.value;
     write(template, 'builtin-kodbok');

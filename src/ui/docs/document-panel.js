@@ -12,14 +12,18 @@
     const { h, t, i18n, replace } = base;
     /** A template that has been written in and not saved, while another mode is open. @type {any} */ let draft = null;
     /** The message about the latest document made, while it stands. @type {any} */ let told = null;
+    /** Whether the template's text stands beside the document (E1): remembered from time to time. */ const OPEN = 'dataspatium.document.template';
+    const wasOpen = () => { try { return localStorage.getItem(OPEN) === 'open'; } catch { return false; } };
+    const keepOpen = (/** @type {boolean} */ on) => { try { if (on) localStorage.setItem(OPEN, 'open'); else localStorage.removeItem(OPEN); } catch { /* not kept where nothing can be */ } };
 
     /**
-     * @param {any} ctx shell context
+     * The document over the whole width; the template's text, name, saving, files and help come with Ändra mallen.
+     * @param {any} ctx shell context @param {{onEdit?: () => void}} [options] onEdit: the template was opened or shut, so that the inspector follows
      */
-    function create(ctx) {
+    function create(ctx, options = {}) {
       const { store, shell } = ctx;
       const el = h('div', { class: 'dm-stack' });
-      const state = { templates: [], doc: null, dirty: false, format: 'html', busy: false, error: '', wanted: /** @type {string|null} */ (null) };
+      const state = { templates: [], doc: null, dirty: false, format: 'html', busy: false, error: '', wanted: /** @type {string|null} */ (null), edit: wasOpen() || !!draft };
       let previewEl = null; let previewTimer = 0; let previewSeq = 0; let editor = null; let nameInput = null; let working = /** @type {{stop: AbortController, n: number}|null} */ (null);
       const unsubDocs = documents.subscribe(() => reload());
       function selectedDataset() { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; }
@@ -50,7 +54,13 @@
         return h('div', { class: 'dm-row-wrap', 'data-doc-others': kept.others ? 'yes' : 'no' }, h('p', { class: 'dm-help', text: t(kept.others ? 'doc.others.on' : 'doc.others.off') }),
           basic.button({ label: t('doc.others.again'), title: t('tip.doc.others.again'), size: 'sm', variant: 'ghost', onClick: () => documents.others(doc.id, undefined) }));
       }
-      function render() {
+      /** Opens or shuts the template beside the document, which stays as it is drawn. */
+      function toggleEdit() {
+        state.edit = !state.edit; keepOpen(state.edit); render(true); if (options.onEdit) options.onEdit();
+        const button = /** @type {HTMLElement|null} */ (el.querySelector('[data-doc-edit] button')); if (button) button.focus();
+      }
+      /** @param {boolean} [same] the same document: what is drawn of it stays */
+      function render(same = false) {
         if (!state.doc) { replace(el, h('p', { class: 'dm-help', text: t('common.loading') })); return; }
         const doc = state.doc;
         const sel = /** @type {any} */ (h('dm-select', { label: t('doc.template') }));
@@ -61,43 +71,48 @@
           if (!(await mayLeave())) { sel.value = doc.id || ''; return; }
           pick(sel.value);
         });
-        nameInput = /** @type {any} */ (h('dm-input', { label: t('doc.name') }));
-        nameInput.value = doc.name || '';
-        nameInput.addEventListener('input', () => { doc.name = nameInput.value; state.dirty = true; });
-        editor = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '18', label: t('doc.body'), mono: true }));
-        editor.value = doc.body || '';
-        editor.addEventListener('input', () => { doc.body = editor.value; state.dirty = true; schedulePreview(); });
+        nameInput = null; editor = null;
+        if (state.edit) {
+          nameInput = /** @type {any} */ (h('dm-input', { label: t('doc.name') }));
+          nameInput.value = doc.name || '';
+          nameInput.addEventListener('input', () => { doc.name = nameInput.value; state.dirty = true; });
+          editor = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '18', label: t('doc.body'), mono: true }));
+          editor.value = doc.body || '';
+          editor.addEventListener('input', () => { doc.body = editor.value; state.dirty = true; schedulePreview(); });
+        }
         const formatSel = /** @type {any} */ (h('dm-select', { label: t('doc.format') }));
         const formats = generate.formatsFor(doc); if (!formats.some((f) => f.id === state.format)) state.format = 'docx';
         formatSel.options = formats.map((f) => ({ value: f.id, label: f.label }));
         formatSel.value = state.format;
         formatSel.addEventListener('change', () => { state.format = formatSel.value; });
-        previewEl = h('div', { class: 'dm-doc-preview' }, h('p', { class: 'dm-help', text: t('doc.preview.empty') }));
-        const ds = selectedDataset();
+        const ds = selectedDataset(); const keep = same && !!previewEl; const shows = t('doc.preview') + (ds ? ': ' + ds.name : '');
+        if (!keep) previewEl = h('div', { class: 'dm-doc-preview', role: 'region', tabindex: '0', 'aria-label': shows }, h('p', { class: 'dm-help', text: t('doc.preview.empty') }));
         // The passport is counted with the model's own categories: those the browser still has are told of here (P-2533).
         const toldEl = h('div', { 'data-doc-told': '' });
         if (doc.context === 'material-passport' && ds && ds.kind === 'model') D.ensure(['analysera'], () => { replace(toldEl, D.require('ui/analysis/climate-sources').told({ button: basic.button, dialog: overlays.dialog }, ds.id, {}, () => schedulePreview(0))); }).catch((err) => D.log('document-panel', err));
+        el.className = state.edit ? 'dm-stack' : 'dm-center-fill dm-doc-show';
         replace(el,
-          h('div', { class: 'dm-form-grid' }, sel, nameInput),
+          h('div', { class: 'dm-doc-head' }, sel, basic.button({ label: t('doc.edit'), title: t('doc.edit.tip'), icon: 'pencil', pressed: String(state.edit), 'data-doc-edit': '', onClick: toggleEdit })),
           doc.description ? h('p', { class: 'dm-help', text: doc.description }) : null,
           answerOf(doc),
-          h('div', { class: 'dm-row-wrap' },
+          !state.edit ? null : h('div', { class: 'dm-form-grid' }, nameInput),
+          !state.edit ? null : h('div', { class: 'dm-row-wrap' },
             basic.button({ title: t('tip.doc.save'), label: doc.builtin ? t('doc.save.copy') : t('doc.save'), icon: 'save', onClick: () => saveTemplate(false) }),
             !doc.builtin ? basic.button({ title: t('tip.doc.copy'), label: t('doc.save.copy'), icon: 'copy', variant: 'ghost', onClick: () => saveTemplate(true) }) : null,
             !doc.builtin && doc.id ? basic.button({ label: t('common.delete'), icon: 'trash-2', variant: 'ghost', 'icon-only': true, onClick: removeTemplate }) : null,
             basic.button({ label: t('doc.export.template'), title: t('tip.doc.export'), icon: 'file-output', variant: 'ghost', onClick: () => files.download(new Blob([documents.exportJson(doc)], { type: 'application/json' }), files.safeName(doc.name || 'mall', 'doc.json')) }),
             basic.button({ title: t('tip.doc.import'), label: t('doc.import.template'), icon: 'upload', variant: 'ghost', onClick: importTemplate })),
           toldEl,
-          h('div', { class: 'dm-doc-layout' },
+          !state.edit ? previewEl : h('div', { class: 'dm-doc-layout' },
             h('div', { class: 'dm-stack-sm dm-doc-editor' }, editor),
-            h('div', { class: 'dm-stack-sm' }, h('span', { class: 'dm-label', text: t('doc.preview') + (ds ? ': ' + ds.name : '') }), previewEl)),
+            h('div', { class: 'dm-stack-sm' }, h('span', { class: 'dm-label', text: shows }), previewEl)),
           h('div', { class: 'dm-row-wrap dm-row-stuck dm-doc-actions' },
             formatSel,
             basic.button({ title: t('tip.doc.create'), label: t('doc.create'), icon: 'download', variant: 'primary', disabled: !ds, onClick: createDocument }),
             // A document of a whole model or a whole list of requirements knows no groups: every file would be the same.
             doc.context ? null : basic.button({ label: t('doc.batch'), title: t('tip.doc.batch'), icon: 'layers', disabled: !ds, onClick: batchDocuments })),
           ds ? null : h('p', { class: 'dm-help', text: t('doc.no.dataset') }));
-        schedulePreview(0);
+        if (!keep) schedulePreview(0);
       }
 
       function schedulePreview(delay = 500) { clearTimeout(previewTimer); previewTimer = setTimeout(renderPreview, delay); }
@@ -198,10 +213,11 @@
 
       /** Help for the inspector. */
       /**
-       * The templates' syntax as the inspector's sections (ui/pane-sections, B-154): each with its short explanation inside (B-151).
+       * The templates' syntax as the inspector's sections (ui/pane-sections, B-154): each with its short explanation inside (B-151). None while the template is shut.
        * @returns {Array<{id: string, title: string, content: any}>}
        */
       function helpSections() {
+        if (!state.edit) return [];
         const items = ['datamangd', 'beskrivning', 'antal_rader', 'antal_kolumner', 'kalla', 'kreditering', 'datum', 'tid', 'app', 'grupp', 'gruppkolumn', 'summor.kolumn', 'medel.kolumn', 'minsta.kolumn', 'storsta.kolumn'];
         const explain = (key) => h('p', { class: 'dm-help dm-small', text: t(key) });
         return [
