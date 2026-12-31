@@ -234,6 +234,7 @@
           new MutationObserver(() => this.slots.center.removeAttribute('data-held')).observe(this.slots.center, { childList: true });
           /** Whether the browser's entry in front is the one Back takes to close a sheet (guardBack), and the address shown. */
           this.onGuard = !!(history.state && history.state.dmSheet); this.address = location.hash;
+          /** The step back the shell is taking (goBack). @type {Promise<void>|null} */ this.going = null;
           window.addEventListener('popstate', (e) => this.popped(e));
           // A choice in the object panel's tree (ui/dataset-list: dm-choose) closes the panel when it is a sheet.
           this.slots.left.addEventListener('dm-choose', () => { if (this.el.getAttribute('data-left') === 'sheet') this.el.setAttribute('data-left', 'closed'); });
@@ -364,6 +365,7 @@
         }
         async showSettings() {
           const page = await D.require('ui/settings/page').create(this.ctx);
+          if (this.going) await this.going;
           if (this.leftPage()) { page.stop(); return; }
           this.closeSheets(); this.settingsEl = page.el; this.markSettings();
           const closed = overlays.dialog.open({ title: t('shell.settings'), body: page.el, size: 'lg', still: true, actions: [{ label: t('common.close'), value: true }] });
@@ -371,7 +373,7 @@
           if (matchMedia('(pointer: coarse)').matches) /** @type {HTMLElement} */ (page.el.closest('dialog').querySelector('.dm-dialog-close button')).focus();
           await closed;
           page.stop(); this.settingsEl = null;
-          if (this.onSettings()) await new Promise((resolve) => { window.addEventListener('popstate', resolve, { once: true }); setTimeout(resolve, 1000); history.back(); });
+          if (this.onSettings()) await this.goBack();
           // Another country or other rules: the mode under them shows what holds now.
           if (page.changed()) this.redrawMode();
         }
@@ -770,9 +772,22 @@
         }
         /** A sheet is open: an entry in the browser's history that Back takes instead of leaving the page. One left from a sheet closed otherwise serves again. */
         guardBack() {
-          if (this.leftPage() || !this.sheetOpen() || (history.state && history.state.dmSheet)) return;
+          if (this.going || this.leftPage() || !this.sheetOpen()) return;
+          if (history.state && history.state.dmSheet) { this.onGuard = true; return; }
           this.address = location.hash;
           try { history.replaceState({ dmUnder: 1 }, ''); history.pushState({ dmSheet: 1 }, ''); this.onGuard = true; } catch (err) { D.log('shell', 'history', err); }
+        }
+        /**
+         * One step back that the shell takes itself. The browser takes it a moment later, so a sheet opened meanwhile gets its entry when the
+         * step is done (P-3283): one put there before would be what the step takes. @returns {Promise<void>}
+         */
+        goBack() {
+          if (!this.going) this.going = new Promise((resolve) => {
+            const done = () => { clearTimeout(timer); window.removeEventListener('popstate', done); this.going = null; this.guardBack(); resolve(); };
+            // With nothing before it in the history there is no step, and no event.
+            const timer = setTimeout(done, 1000); window.addEventListener('popstate', done); history.back();
+          });
+          return this.going;
         }
         /** Back pressed: it closes a dialog over an open sheet, else the sheet; with none open it goes on to what lay before. @param {PopStateEvent} e */
         popped(e) {
@@ -786,11 +801,12 @@
             return;
           }
           if (this.onSettings()) { this.openSettings(); return; }
-          // Only the entry under the guard is Back from it; a link followed has an entry of its own.
-          if (!was || !(e.state && e.state.dmUnder)) return;
+          // Only the entry under the guard is Back from it; a link followed has an entry of its own, and a sheet still open there its guard.
+          if (this.going) return;
+          if (!was || !(e.state && e.state.dmUnder)) { this.guardBack(); return; }
           // The mode may have changed since the sheet opened: the address stays that of what is shown.
           if (location.hash !== this.address) history.replaceState(e.state, '', this.address || location.pathname + location.search);
-          if (!this.sheetOpen()) { history.back(); return; }
+          if (!this.sheetOpen()) { this.goBack(); return; }
           const dialog = Array.from(document.querySelectorAll('dialog[open]')).pop();
           if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); this.guardBack(); return; }
           this.closeSheets();
