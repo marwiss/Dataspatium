@@ -1824,7 +1824,7 @@
       /**
        * The modelling tools in the command palette (Ctrl+K, G9): one command per tool, grouped as in the strip, which opens the tools
        * when they are closed and chooses the tool; what cannot be used now has `off`, the reason (P-915).
-       * @returns {Array<{id: string, label: string, hint: string, group: string, icon: string, keywords: string[], lead?: string, run: () => void}>}
+       * @returns {Array<{id: string, label: string, hint: string, group: string, icon: string, keywords: string[], lead?: string, waits?: boolean, run: () => void}>}
        */
       function commands() {
         if (!ds || !slots) return [];
@@ -1836,9 +1836,11 @@
         });
         // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
         const menuMod = D.require('ui/menu');
+        // A group just made answers no press until its page is in place: `waits`, and who runs the command waits for it (P-3271).
+        const unplaced = (/** @type {any} */ g) => g.buttons.some((/** @type {any} */ b) => b.tagName === 'DM-BUTTON' && !b.btn);
         const grouped = head.groups.flatMap((g) => menuMod.itemsOf(g.buttons).filter((it) => !it.separator).map((it, i) => ({
           id: `model-head:${g.id}:${it.id || i}`, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: it.tip || '', off: it.disabled ? it.off || t(plan ? 'palette.off.3d' : 'palette.off.loading') : '',
-          group: modeOf(looking() ? 'look' : 'draw'), icon: it.icon || 'box', keywords: [g.label], run: () => { if (it.onSelect) it.onSelect(); },
+          group: modeOf(looking() ? 'look' : 'draw'), icon: it.icon || 'box', keywords: [g.label], waits: unplaced(g), run: () => { if (it.onSelect) it.onSelect(); },
         }))).concat(looking() ? head.groups.flatMap((g) => menuMod.itemsOf(g.away).map((it) => { const id = `model-head:${g.id}:${it.id}`; return { id, label: t('model.head.palette', { group: g.label, action: it.label }), lead: t('model.head.palette', { group: g.label, action: '' }), hint: t('rita.open.tip'), off: '', group: modeOf('draw'), icon: it.icon || 'box', keywords: [g.label], run: () => toRita({ command: id }) }; })) : []);
         // Välj lika for the element chosen (B-143: Söka's "select all instances" among the actions): the same class, type, material or storey.
         const similar = facts().geometry !== 'server' ? [['class', 'model.similar.class'], ['type', 'model.similar.type'], ['material', 'model.similar.material'], ['container', 'model.similar.container']].map(([by, key]) => ({
