@@ -20696,6 +20696,8 @@
     'element.edit.ifcclass.err.objecttype': 'Give the object type for USERDEFINED, or choose another predefined type.',
     'model.edit.tools': 'Modelling tools',
     'model.edit.group.build': 'Add',
+    'model.edit.tab.building': 'Building',
+    'model.edit.tab.land': 'Land and road',
     'model.edit.group.modify': 'Modify',
     'model.edit.group.measure': 'Measure',
     'model.edit.group.build.tip': 'Add: walls, doors and windows, slabs and roofs, rooms, stairs, finishes, structure, grids, building services, whole buildings, ground, reinforcement, road and track',

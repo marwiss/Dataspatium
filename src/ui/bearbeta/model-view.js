@@ -1776,7 +1776,7 @@
           },
           actions: { plan: (name) => showPlan(name), nothing: () => !s.plan && !!host && !!host.querySelector('[data-model-nothing]'), batch: openBatch, phases: togglePhases, anyclass: toggleAnyClass, form: () => { const f = ensureShape(); f.set(!f.isOn()); } },
           past,
-          types: () => typesNow(),
+          types: () => typesNow(), classes: () => (facts().types || []).map((/** @type {any} */ x) => String(x.name)),
           // Null when the model's types and plans have been read, else what is done when they have.
           modelRead: () => (!ds || isDxf() || (typesRead === ds.id && s.planRead) ? null : Promise.all([typesRead === ds.id ? null : loadModelTypes(), readPlanForSnapping()])),
           pieceTypes: () => pieceTypes, placeTypes: () => setsOut().list(), readBlocks: (/** @type {any} */ x) => { void setsOut().blocks(x); },
