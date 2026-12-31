@@ -234,6 +234,24 @@
     return 'ok';
   });
 
+  test('assistant: without an AI there are two ways to add one and no field, here and in Fråga AI, each with its form filled in; what is written stays (C1)', async (assert) => {
+    const t = D.t; const real = providers.list; const ctx = { store: D.shell ? D.shell.store : null, shell: D.shell || { log() {} } }; providers.list = async () => []; let model = null; const panels = /** @type {any[]} */ ([]); const handle = D.require('ui/assistant').open(ctx);
+    const press = (/** @type {any} */ b) => (b.querySelector('button') || b).click(); const top = () => document.querySelector('dialog[open]'); const field = (/** @type {string} */ key) => /** @type {any} */ (top().querySelector(`[label="${t(key)}"]`)).value;
+    /** Each way opens the form with what is right for it, and the panel stands after Avbryt. @param {any} root */
+    const ways = async (root) => { for (const [id, preset, kind, host] of [['here', 'ollama', 'openai', '127.0.0.1'], ['net', 'anthropic', 'anthropic', 'anthropic.com']]) {
+      press(root.querySelector(`[data-ai-choose="${id}"]`)); await waitFor(() => top() && top().querySelector('[data-ai-form-model]'), 5000, 'the form'); assert.deepEqual([field('ai.preset'), field('ai.kind'), field('ai.baseUrl').includes(host), !!field('ai.name')], [preset, kind, true, true], id);
+      press(Array.from(top().querySelectorAll('.dm-dialog-actions dm-button')).find((b) => b.textContent.trim() === t('common.cancel'))); await waitFor(() => !top() && root.querySelector('[data-ai-none]'), 5000, 'the panel again'); } };
+    try {
+      const el = handle.panel.el; await waitFor(() => el.querySelector('[data-ai-none]'), 5000, 'the choice: ' + el.textContent); assert.ok(el.textContent.includes(t('ai.choose')) && !el.querySelector('dm-input') && !el.querySelector('.dm-floating-actions dm-button'), el.textContent); await ways(el);
+      handle.state.task = 'Räkna dörrarna'; handle.render(); assert.ok(el.querySelector('dm-input').value === 'Räkna dörrarna' && el.querySelector('[data-ai-none]'), 'a task that is written stays');
+      model = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile(), { format: 'model' }, null, 'Utan AI');
+      const make = async (/** @type {any} */ o) => { const p = D.require('ui/bearbeta/ai-panel').create({ shell: { log() {} } }, Object.assign({ datasetId: model.id }, o)); panels.push(p); document.body.appendChild(p.el); await waitFor(() => p.el.querySelector('[data-ai-none]'), 5000, 'the choice in Fråga AI'); return p.el; };
+      const ask = await make({}); assert.ok(!ask.querySelector('[data-ai-question]') && !ask.querySelector('[data-ai-ask]'), ask.textContent); await ways(ask);
+      assert.equal(/** @type {any} */ ((await make({ mode: 'build', brief: 'Ett hus' })).querySelector('[data-ai-question]')).value, 'Ett hus', 'a brief stays');
+    } finally { providers.list = real; handle.panel.close(); for (const p of panels) { p.destroy(); p.el.remove(); } if (model) await datasets.remove(model.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('assistant: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     if (provider) await providers.remove(provider.id).catch(() => {});

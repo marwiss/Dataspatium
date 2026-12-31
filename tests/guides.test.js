@@ -204,13 +204,10 @@
     await askAi();
     await waitFor(() => p.see('[data-ai-panel]'), 10000, 'the panel'); await pane('right');
     say('the panel, no provider: ' + squash(p.see('[data-ai-panel]').textContent));
-    await press(t('ai.providers.manage'));
-    await press(t('ai.providers.add'));
+    await press(t('ai.choose.net'));
     await waitFor(() => p.see('dialog[open] dm-input') || document.querySelector('dialog[open] dm-input'), 5000, 'the form of a provider');
     say('the provider\'s form: ' + Array.from(document.querySelectorAll('dialog[open] :is(dm-input, dm-select, dm-switch, dm-button)')).map((/** @type {any} */ x) => x.getAttribute('label') || x.label || squash(x.textContent)).join(' | '));
     await press(t('common.cancel'));
-    await waitFor(() => { const d = document.querySelector('dialog[open]'); return d && d.textContent.includes(t('ai.providers.title')); }, 5000, 'the list again');
-    await press(t('common.close'), 'dialog[open] .dm-dialog-actions');
     await waitFor(() => !document.querySelector('dialog[open]'), 5000, 'the dialog closed');
     const doors = (await D.require('data/model').rowsOf(ds.id, "select id from data where typ = 'IfcDoor' order by id")).map((/** @type {any} */ r) => Number(r.id));
     const count = async (/** @type {string} */ typ) => Number((await D.require('data/model').rowsOf(ds.id, `select count(*) as n from data where typ = '${typ}'`))[0].n);
