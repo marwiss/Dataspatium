@@ -5,6 +5,8 @@
  * list, and the groups when they are used. With ?step=modes&mode=<id>: that mode the first time and three times more, with a small table
  * chosen, and the groups of scripts it brought. With ?step=memory: the empty app, a map, a large table and IFC models of three sizes opened,
  * looked at in 3D, 2D and as a table, searched, left and removed, with what the page holds at each point, and laps through the ten modes.
+ * With &parts=map,table,models only those, with &again=2 each of them twice, and with &stop=1 the page waits at each point until
+ * tools/heap_held.py has looked at the heap.
  * A view counts as drawn at its last change before QUIET_MS without one. Nothing of the figures is enforced: only a step that fails or
  * never ends makes the page red. All data is made here, and nothing is fetched: the consent is asked for and always refused.
  * On GitHub: a commit on prov/<branch> whose message has [perf-app] (tools/measure-app.ps1).
@@ -14,6 +16,7 @@
   const params = new URLSearchParams(location.search);
   const STEP = params.get('step') || 'memory'; const MODE = params.get('mode') || 'bearbeta';
   const SIZES = (params.get('walls') || '1000,20000,100000').split(',').map(Number); const ROWS = Number(params.get('rows')) || 300000; const AREAS = Number(params.get('areas')) || 20000;
+  const PARTS = (params.get('parts') || 'laps,map,table,models,words').split(','); const AGAIN = Number(params.get('again')) || 1; const STOP = params.has('stop');
   const QUIET_MS = 400; const LIMIT_MS = 180000;
   const MODES = ['inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
   // The start may ask nothing, and what asks later is refused, so that no map or source goes to the network.
@@ -86,19 +89,21 @@
     // adds what the browser's processes hold at the time written.
     const mb = (/** @type {number} */ n) => Math.round(n / 1e6);
     async function point(/** @type {string} */ label) {
-      await wait(3000); let said = ''; const measure = /** @type {any} */ (performance).measureUserAgentSpecificMemory;
+      await wait(3000); let said = ''; let page = 0; const measure = /** @type {any} */ (performance).measureUserAgentSpecificMemory;
       if (globalThis.crossOriginIsolated && measure) {
         try {
           const r = /** @type {any} */ (await Promise.race([measure.call(performance), wait(90000)])); if (!r) said = ', webbläsaren svarade inte';
           else {
             const sum = (/** @type {(b: any) => boolean} */ f) => mb(r.breakdown.filter(f).reduce((/** @type {number} */ n, /** @type {any} */ b) => n + b.bytes, 0)); const worker = (/** @type {any} */ b) => b.attribution.some((/** @type {any} */ a) => /Worker/.test(a.scope));
+            page = r.breakdown.filter((/** @type {any} */ b) => !worker(b)).reduce((/** @type {number} */ n, /** @type {any} */ b) => n + b.bytes, 0);
             said = `, webbläsarens egen räkning ${mb(r.bytes)} MB (sidan ${sum((b) => !worker(b))}, arbetare ${sum(worker)})`;
           }
         } catch (err) { said = ', FEL ' + err; }
       }
       await wait(2500); const heap = /** @type {any} */ (performance).memory;
       log(`minnespunkt ${label} UTC ${new Date().toISOString().slice(11, 19)}: sidans heap ${heap ? mb(heap.usedJSHeapSize) : '?'} MB${said}, element ${document.getElementsByTagName('*').length}, arbetare ${alive.size}, öppna datamängder ${(shell.store.get().datasets || []).filter((/** @type {any} */ d) => datasets.isOpen(d.id)).length}`);
-      await wait(1500);
+      if (STOP) { /** @type {any} */ (globalThis).perfStop = label; log('STOPP ' + label); while (/** @type {any} */ (globalThis).perfStop) await wait(50); }
+      await wait(1500); return page;
     }
     // What is left is let go of once it has rested (data/left-open), here after seconds instead of a minute.
     if (D.has('data/left-open')) D.require('data/left-open').limits.rest = 2000;
@@ -108,9 +113,9 @@
     const cells = () => el('.dm-center dm-table .dm-tr .dm-td');
     const laps = async (/** @type {string} */ name) => { for (let n = 1; n <= 3; n++) { for (const id of MODES) { await shell.activate(id); await until(inMode(id), id); await quiet(performance.now()); } await point(`${name}, efter varv ${n} genom tio lägen`); } };
 
-    await point('tom app'); await laps('tom app'); await leave();
+    await point('tom app'); if (PARTS.includes('laps')) await laps('tom app'); await leave();
 
-    { // A map of areas.
+    for (let n = 0; n < AGAIN && PARTS.includes('map'); n++) { // A map of areas.
       const at = (/** @type {number} */ i) => [15 + (i % 200) * 0.002, 60 + Math.floor(i / 200) * 0.001];
       const features = Array.from({ length: AREAS }, (_x, i) => { const [x, y] = at(i); return { type: 'Feature', properties: { namn: 'Yta ' + i, n: i % 7 }, geometry: { type: 'Polygon', coordinates: [[[x, y], [x + 0.0015, y], [x + 0.0015, y + 0.0008], [x, y + 0.0008], [x, y]]] } }; });
       const file = new File([JSON.stringify({ type: 'FeatureCollection', features })], 'ytor.geojson', { type: 'application/geo+json' }); const name = `karta med ${AREAS} ytor`;
@@ -121,7 +126,7 @@
       }
     }
 
-    { // A large table.
+    for (let n = 0; n < AGAIN && PARTS.includes('table'); n++) { // A large table.
       const parts = ['kommun;kod;ar;' + Array.from({ length: 17 }, (_x, i) => 'v' + (i + 1)).join(';') + '\n'];
       for (let i = 0; i < ROWS; i += 10000) { let s = ''; for (let k = i; k < Math.min(ROWS, i + 10000); k++) s += `Kommun ${k % 290};${100 + (k % 290)};${2000 + (k % 25)};` + Array.from({ length: 17 }, (_x, c) => (k * 7919 + c * 104729) % 100000).join(';') + '\n'; parts.push(s); }
       const file = new File(parts, 'tabell.csv', { type: 'text/csv' }); const name = `tabell med ${ROWS} rader`;
@@ -134,7 +139,8 @@
     }
 
     await D.assets.loadScript('fixtures/wall-grid.js'); const grid = D.require('tests/fixtures/wall-grid');
-    for (const walls of SIZES) {
+    /** What the page held when the first model of a size was removed: another opened and removed leaves no more (P-3177). @type {Map<number, number>} */ const gone = new Map(); const MORE = 40e6;
+    for (const walls of PARTS.includes('models') ? SIZES.flatMap((n) => Array(AGAIN).fill(n)) : []) {
       const name = `modell med ${walls} väggar`; let file = /** @type {File|null} */ (new File([grid.ifcText({ walls, storeys: 10 })], 'vaggar.ifc'));
       const meta = await step(`${name}: läs in ${(/** @type {File} */ (file).size / 1e6).toFixed(1)} MB`, () => importer.run(file, { format: 'model' }, null, 'Väggar')); file = null; if (!meta) continue;
       const drawn = () => { const box = el('.dm-model-host'); return box && box._dmModel; };
@@ -144,10 +150,11 @@
       await step(`${name}: visa tabellen`, tab('table'), cells);
       await step(`${name}: sök i tabellen`, () => { const f = el('[data-table-search]'); f.value = 'Vagg 10-77'; f.dispatchEvent(new Event('input', { bubbles: true })); }, () => { const r = el('.dm-center dm-table .dm-tr'); return r && /Vagg 10-77/.test(r.textContent); });
       await step(`${name}: tillbaka till 3D`, tab('model:3d'), drawn);
-      if (walls === SIZES[Math.min(1, SIZES.length - 1)]) await laps(name);
-      await leave(); await point(`${name}, lämnad`); await drop(meta.id); await point(`${name}, borttagen`);
+      if (PARTS.includes('laps') && walls === SIZES[Math.min(1, SIZES.length - 1)]) await laps(name);
+      await leave(); await point(`${name}, lämnad`); await drop(meta.id); const now = Number(await point(`${name}, borttagen`)); const was = gone.get(walls);
+      if (now && was && now - was > MORE) { failed++; log(`${name}, borttagen: FEL sidan håller ${mb(now - was)} MB mer än efter den förra`); } if (now && !was) gone.set(walls, now);
     }
     // What a second dictionary holds, read when a text is missing in the language in use.
-    await D.require('ui/i18n').loadLanguage('en'); await point('efter ännu en ordbok');
+    if (PARTS.includes('words')) await D.require('ui/i18n').loadLanguage('en'); await point('efter ännu en ordbok');
   }
 })();
