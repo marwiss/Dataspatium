@@ -60,6 +60,9 @@
       // A wider chart is saved even though the grid is drawn again at once.
       const wider = () => /** @type {any} */ (host.querySelector('.dm-dashboard-grid [data-dash-item]')).items().find((/** @type {any} */ x) => x.id === 'wider').onSelect();
       const spanOf = async () => (await dashboards.get(dash.id)).items[0].span; const before = await spanOf();
+      // Below 760 px every chart has the whole width, so the menu has no such choice there.
+      const ids = () => /** @type {any} */ (host.querySelector('.dm-dashboard-grid [data-dash-item]')).items().map((/** @type {any} */ x) => x.id); const real = window.matchMedia;
+      for (const [narrow, want] of [[true, ['open', 'up', 'down', 'remove']], [false, ['open', 'wider', 'up', 'down', 'remove']]]) { window.matchMedia = /** @type {any} */ ((/** @type {string} */ q) => ({ matches: /759px/.test(q) && narrow })); try { assert.deepEqual(ids(), want); } finally { window.matchMedia = real; } }
       wider();
       let after = before; for (let i = 0; i < 100 && after === before; i++) { await new Promise((r) => setTimeout(r, 50)); after = await spanOf(); }
       assert.ok(after !== before, 'the width is saved');
