@@ -29543,6 +29543,7 @@
     'changes.check.looking': 'A fault was found. Finding which step it is in …',
     'changes.check.fault': 'Steps {steps} did not pass.',
     'changes.check.fault.one': 'Step {steps} did not pass.',
+    'changes.check.fault.cause': 'Step {step}: {why}',
     'changes.check.fault.why': 'Step {step} did not pass: {why}',
     'changes.check.others': 'The other {n} steps are checked.',
     'changes.check.others.one': 'The other step is checked.',

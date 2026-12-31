@@ -63,15 +63,16 @@
       const kind = SIZE >= 100 ? 'IfcKerb' : 'IfcWall'; const all = (await model.rowsOf(id, `select id from data where typ = '${kind}' order by id`)).map((/** @type {any} */ x) => Number(x.id)); let at = all.length >> 1;
       // The first change when Python does not run, and when it was started as the tool was taken up; how long that takes is what the drawing can hide. The browser's own
       // memory for one who changes their mind is what stands when it is open and nothing was changed.
-      if (SIZE < 100) {
-        const held = async () => { const { performance: p } = /** @type {any} */ (globalThis); try { return p.measureUserAgentSpecificMemory ? Math.round((await p.measureUserAgentSpecificMemory()).bytes / 1e6) + ' MB' : 'mäts inte'; } catch (_err) { return 'mäts inte'; } };
+      {
+        const sizes = D.require('data/model-size'); const room = sizes.roomAhead; const held = async () => { const { performance: p } = /** @type {any} */ (globalThis); try { return p.measureUserAgentSpecificMemory ? Math.round((await p.measureUserAgentSpecificMemory()).bytes / 1e6) + ' MB' : 'mäts inte'; } catch (_err) { return 'mäts inte'; } };
         const stop = async () => { const was = bridge.engine; bridge.forget(); bridge.engine = null; bridge.error = null; bridge.modelsOpen = false; bridge.setState('idle'); if (was) await was.close(); };
         const change = (/** @type {number} */ n) => ops.previewChangeset(id, [{ tool: 'set_attributes', items: [{ id: all[n], description: 'Först' }] }], { changesetId: 'forst-' + n, near: 'later' });
         await bridge.start(); await bridge.ensurePackages(['ifcopenshell']); // what is fetched the first time is no part of it
-        for (let k = 0; k < 2; k++) {
-          await stop(); log(`${of}: sidans minne utan Python ${await held()}`); await timed(`${of}: första ändringen, Python inte igång`, () => change(2 * k));
-          await stop(); const from = performance.now(); const opened = await ops.startAhead(id); log(`${of}: Python i förväg: ${opened ? 'modellen öppen' : 'INTE startad'} efter ${Math.round(performance.now() - from)} ms`);
-          log(`${of}: den som ångrar sig: Pythons minne ${await heap()} MB, sidans minne ${await held()}`); await timed(`${of}: första ändringen, Python i förväg`, () => change(2 * k + 1));
+        for (let k = 0; k < (SIZE < 100 ? 2 : 1); k++) {
+          await stop(); log(`${of}: sidans minne utan Python ${await held()}`); await timed(`${of}: första ändringen, Python inte igång`, () => change(2 * k)); log(`${of}: efter den ändringen: Pythons minne ${await heap()} MB`);
+          ops.forgetPreview(); await stop(); if (!room(file.size)) { log(`${of}: appen själv startar inte i förväg här, för minnets skull; mätt ändå`); sizes.roomAhead = () => true; }
+          const from = performance.now(); let opened = false; try { opened = await ops.startAhead(id); } finally { sizes.roomAhead = room; } log(`${of}: Python i förväg: ${opened ? 'modellen öppen' : 'INTE startad'} efter ${Math.round(performance.now() - from)} ms`);
+          log(`${of}: den som ångrar sig: Pythons minne ${await heap()} MB, sidans minne ${await held()}`); await timed(`${of}: första ändringen, Python i förväg`, () => change(2 * k + 1)); log(`${of}: efter ändringen, Python i förväg: Pythons minne ${await heap()} MB, sidans minne ${await held()}`); ops.forgetPreview();
         }
         ops.forgetPreview(); await stop();
       }
