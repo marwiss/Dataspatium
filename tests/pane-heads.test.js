@@ -388,6 +388,10 @@
       const again = sections.render(box, memory, [{ id: 'a', title: 'Första', content: a }, { id: 'b', title: 'Andra', content: c }]);
       assert.ok(again[1] === sb && !sb.open && sb.bodyEl.contains(c) && !sb.bodyEl.contains(b), 'kept, folded, with the new part');
       assert.ok(!sb.hasAttribute('data-actions') && !sb.contains(btn), 'no buttons when none are given');
+      // Out of the panel a section lets go of its part (P-3177); drawn again it has the part it is given, with the fold it had.
+      sections.render(box, memory, [{ id: 'a', title: 'Första', content: a }]); assert.ok(!c.parentNode && !sb.bodyEl.firstChild, 'not drawn: nothing is kept in it');
+      const back = sections.render(box, memory, [{ id: 'a', title: 'Första', content: a }, { id: 'b', title: 'Andra', content: c }]); assert.ok(back[1] === sb && !sb.open && sb.bodyEl.firstChild === c && sa.bodyEl.firstChild === a, 'drawn again as it was');
+      sections.render(box, memory + '.other', [{ id: 'x', title: 'X', content: b }]); assert.ok(!c.parentNode && !a.parentNode, 'nor when another mode fills the panel'); sections.render(box, memory, [{ id: 'a', title: 'Första', content: a }, { id: 'b', title: 'Andra', content: c }]);
       // Another panel with the same memory: the fold is remembered (ui/tree's memory, kept in the browser).
       const other = document.createElement('div');
       document.body.appendChild(other);

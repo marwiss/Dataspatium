@@ -26,17 +26,20 @@
   D.define('ui/menu', ['ui/base', 'ui/icons', 'ui/basic', 'ui/find-words'], (base, icons, basic, findWords) => {
     const { h, define } = base;
     /** @type {{el: HTMLElement, close: (refocus?: boolean) => void}|null} */
-    let current = null;
+    let current = null; let made = 0;
 
     /**
-     * @typedef {{id?: string, label: string, icon?: string, hint?: string, keys?: string, words?: string[], tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, apart?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
+     * @typedef {{id?: string, label: string, icon?: string, hint?: string, keys?: string, words?: string[], tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, apart?: boolean, stay?: boolean, tab?: string, separator?: boolean, onSelect?: () => void}} MenuItem
      *   (a separator with a label is a heading over the items after it; `checked` makes the item a toggle (menuitemcheckbox)
-     *   that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip); `keys`: the letters that choose it, shown where only names are; `apart`: a line and some room over it, within its group)
+     *   that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip); `keys`: the letters that choose it, shown where only names are; `apart`: a line and some room over it, within its group;
+     *   `stay`: the menu stays open when it is chosen, for what is pressed several times in a row;
+     *   `tab`: the tab it stands under, where the menu has `tabs`)
      */
     /**
      * Open a menu at an element (below it) or at a point.
-     * @param {{items: Array<MenuItem|null|false>, anchor?: Element, x?: number, y?: number, label?: string, find?: string, names?: boolean, onClose?: () => void}} options
+     * @param {{items: Array<MenuItem|null|false>, anchor?: Element, x?: number, y?: number, label?: string, find?: string, names?: boolean, tabs?: {open: string, list: Array<{id: string, label: string}>}|null, onClose?: () => void}} options
      *   `names`: only the names, the hints as tips, in columns;
+     *   `tabs`: with `names`, the items under tabs, one shown at a time (`open` first); what is written in the field is sought in all of them;
      *   `find`: the label of a search field over the items (a long menu); a letter typed on an item goes there instead of jumping
      * @returns {{el: HTMLElement, close: (refocus?: boolean) => void}}
      */
@@ -45,7 +48,9 @@
       const comeBack = base.comeBack();
       const items = /** @type {MenuItem[]} */ (options.items.filter(Boolean));
       const names = !!options.names;
-      const el = h('div', { class: 'dm-menu' + (names ? ' dm-menu-names' : ''), role: 'menu', tabindex: '-1', 'aria-label': options.label || null });
+      // A menu may not hold tabs: with them the box is a dialog, and the list under the tabs the menu.
+      const tabs = names && options.tabs && options.tabs.list.length > 1 ? options.tabs : null; let tabNow = tabs ? tabs.open : '';
+      const el = h('div', { class: 'dm-menu' + (names ? ' dm-menu-names' : ''), role: tabs ? 'dialog' : 'menu', tabindex: '-1', 'aria-label': options.label || null });
       /** @type {HTMLElement[]} */
       const buttons = [];
       const field = options.find ? /** @type {HTMLInputElement} */ (h('input', { type: 'text', class: 'dm-menu-find', placeholder: options.find, 'aria-label': options.find, autocomplete: 'off', spellcheck: 'false' })) : null;
@@ -53,8 +58,11 @@
       /** Said when no item has the words written (P-2373). */
       const none = field ? h('p', { class: 'dm-menu-none', role: 'status', 'data-menu-none': '' }) : null;
       if (none) el.appendChild(none);
+      const own = 'dm-menu-' + (++made);
+      const tabButtons = /** @type {HTMLElement[]} */ (tabs ? tabs.list.map((x) => h('button', { type: 'button', class: 'dm-menu-tab', role: 'tab', id: `${own}-${x.id}`, 'aria-controls': own, 'data-menu-tab': x.id, text: x.label, onClick: () => showTab(x.id) })) : []);
+      if (tabs) el.appendChild(h('div', { class: 'dm-menu-tabs', role: 'tablist', 'aria-label': options.label || null }, ...tabButtons));
       // Only names: each heading and its items are one box, which a column never splits.
-      const cols = names ? h('div', { class: 'dm-menu-columns', role: 'presentation' }) : null; if (cols) el.appendChild(cols);
+      const cols = names ? h('div', { class: 'dm-menu-columns', role: tabs ? 'menu' : 'presentation', id: tabs ? own : null, 'aria-label': tabs ? options.label || null : null }) : null; if (cols) el.appendChild(cols);
       /** @type {HTMLElement[]} */ const groups = [];
       const put = (/** @type {HTMLElement} */ x) => { if (!cols) { el.appendChild(x); return; } if (!groups.length) begin(''); groups[groups.length - 1].appendChild(x); };
       const begin = (/** @type {string} */ label) => { const g = h('div', { class: 'dm-menu-part', role: 'group', 'aria-label': label || null }); groups.push(g); /** @type {HTMLElement} */ (cols).appendChild(g); };
@@ -65,7 +73,7 @@
         if (it.separator) { put(h('div', { class: 'dm-menu-sep', role: 'separator' })); continue; }
         const b = h('button', {
           type: 'button', class: 'dm-menu-item' + (it.danger ? ' dm-menu-danger' : '') + (it.apart ? ' dm-menu-apart' : ''), role: typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1',
-          'aria-checked': typeof it.checked === 'boolean' ? String(it.checked) : null, 'aria-disabled': it.disabled ? 'true' : null, 'data-menu-item': it.id || null, 'data-tip': it.tip || (names && it.hint) || null, 'aria-description': (names && it.hint) || null,
+          'aria-checked': typeof it.checked === 'boolean' ? String(it.checked) : null, 'aria-disabled': it.disabled ? 'true' : null, 'data-menu-item': it.id || null, 'aria-label': it.stay ? it.label : null, 'data-tip': it.tip || (names && it.hint) || null, 'aria-description': (names && it.hint) || null,
         }, it.icon ? icons.icon(it.icon, 16) : h('span', { class: 'dm-menu-gap', 'aria-hidden': 'true' }),
         h('span', { class: 'dm-menu-label', text: it.label }), names && it.keys ? h('span', { class: 'dm-menu-keys', 'aria-hidden': 'true', text: it.keys }) : null, it.hint && !names ? h('span', { class: 'dm-menu-hint', text: it.hint }) : null,
         typeof it.checked === 'boolean' ? h('span', { class: 'dm-menu-check', 'aria-hidden': 'true' }, it.checked ? icons.icon('check', 16) : null) : null);
@@ -95,6 +103,7 @@
       }
       function choose(it) {
         if (it.disabled) return;
+        if (it.stay) { if (it.onSelect) it.onSelect(); return; }
         close(true);
         if (it.onSelect) it.onSelect();
       }
@@ -103,19 +112,21 @@
       const focusAt = (i) => { const list = shown(); if (!list.length) { (field || el).focus(); return; } const n = list.length; list[((i % n) + n) % n].focus(); };
       const at = () => shown().indexOf(/** @type {HTMLElement} */ (document.activeElement));
       /** Only the items that have every word written, in the label, the explanation or people's own words for it, under the headings that still have some. */
-      const ranks = buttons.map(() => 1);
+      const ranks = buttons.map(() => 1); const away = (/** @type {number} */ i) => !!tabs && chosen[i].tab !== tabNow;
       /** The menu as it is written: headings and items. */ const written = Array.from(el.children);
       const narrow = () => {
         const query = field ? field.value.trim() : '';
         const found = query ? chosen.map((x) => findWords.rank(query, { name: x.label, words: x.words, more: x.hint })) : null;
         const scores = found ? findWords.sift(found) : null;
         buttons.forEach((b, i) => {
-          const got = found ? found[i] : null; ranks[i] = scores ? scores[i] : 1; b.hidden = !ranks[i];
+          const got = found ? found[i] : null; ranks[i] = scores ? scores[i] : away(i) ? 0 : 1; b.hidden = !ranks[i];
           // Without the explanations in sight, one found by its explanation shows it.
           const said = got ? findWords.why(got.by) || (names && ranks[i] && !got.named ? chosen[i].hint || '' : '') : ''; let line = b.querySelector('.dm-find-why');
           if (said && !line) { line = h('span', { class: 'dm-menu-hint dm-find-why' }); b.appendChild(line); }
           if (line) { if (said) line.textContent = said; else line.remove(); }
         });
+        // What is written is sought under every tab: then none of them is the one shown.
+        tabButtons.forEach((b) => { const on = b.dataset.menuTab === tabNow; b.setAttribute('aria-selected', String(on && !query)); b.tabIndex = on ? 0 : -1; });
         if (none) none.textContent = shown().length ? '' : D.t('menu.find.none');
         if (cols) { inColumns(query); el.scrollTop = 0; return; }
         // The best answers first, each under its own heading: a section stands where its best item puts it.
@@ -144,6 +155,23 @@
         groups.forEach((g, k) => { g.hidden = !best[k]; g.append(...(query ? inside[k].slice().sort((a, b) => (rankOf(a) === rankOf(b) ? 0 : rankOf(b) - rankOf(a))) : inside[k])); });
         box.append(...groups.map((g, k) => ({ g, k })).sort((a, b) => (query ? best[b.k] - best[a.k] : 0) || a.k - b.k).map((x) => x.g));
       };
+      /** Another tab: the menu stays where it is and as high, and the tab has the focus. @param {string} id */
+      const showTab = (id) => { tabNow = id; if (field) field.value = ''; narrow(); const b = tabButtons.find((x) => x.dataset.menuTab === id); if (b) b.focus(); };
+      /** The keys on a tab, and those between the field, the tabs and the list. @param {KeyboardEvent} e @returns {boolean} whether the key was one of them */
+      const tabKey = (e) => {
+        const now = tabButtons.findIndex((b) => b.dataset.menuTab === tabNow); const on = document.activeElement; const n = tabButtons.length; const k = e.key;
+        if (tabButtons.includes(/** @type {HTMLElement} */ (on))) {
+          const to = k === 'ArrowRight' ? (now + 1) % n : k === 'ArrowLeft' ? (now + n - 1) % n : k === 'Home' ? 0 : k === 'End' ? n - 1 : -1;
+          if (to >= 0) showTab(String(tabButtons[to].dataset.menuTab));
+          else if (k === 'Enter' || k === ' ') showTab(tabNow);
+          else if (k === 'ArrowDown' || (k === 'Tab' && !e.shiftKey)) focusAt(0);
+          else if (field && (k === 'ArrowUp' || k === 'Tab')) field.focus();
+          else return false;
+          return true;
+        }
+        if (k !== 'Tab' || (e.shiftKey ? on === field : on !== field)) return false;
+        tabButtons[now].focus(); return true;
+      };
       /** The item beside this one in the next column, the nearest in height; nothing where there is none. @param {number} way 1 to the right, -1 to the left */
       const across = (way) => {
         const from = shown()[at()]; if (!from) { focusAt(0); return; }
@@ -154,6 +182,7 @@
       if (field) field.addEventListener('input', narrow);
       el.addEventListener('keydown', (e) => {
         const k = e.key;
+        if (tabs && tabKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
         if (field && document.activeElement === field && !['ArrowDown', 'ArrowUp', 'Escape', 'Tab', 'Enter'].includes(k)) { e.stopPropagation(); return; }
         if (field && k === 'Enter' && document.activeElement === field) { const first = shown().filter((b) => b.getAttribute('aria-disabled') !== 'true').sort((a, b) => ranks[buttons.indexOf(b)] - ranks[buttons.indexOf(a)])[0]; if (first && field.value.trim()) choose(chosen[buttons.indexOf(first)]); }
         // The letter lands in the field, which has the focus before the browser writes it.
@@ -179,6 +208,8 @@
       // A menu opened from inside a modal dialog lives in the dialog, which renders in the top layer.
       const host = /** @type {HTMLElement} */ ((options.anchor && options.anchor.closest('dialog')) || document.body);
       host.appendChild(el);
+      // With tabs the menu is from the start as high as its longest tab, so that it stands still when another is shown.
+      if (tabs) { let high = 0; const first = tabNow; for (const x of tabs.list) { tabNow = x.id; narrow(); high = Math.max(high, el.getBoundingClientRect().height); } tabNow = first; narrow(); el.style.minHeight = Math.round(high) + 'px'; }
       place(el, options);
       // Narrowed by the field, the menu keeps its height: it hangs by its button, and the field stays under the eye.
       if (field) { const box = el.getBoundingClientRect(); el.style.minHeight = Math.round(box.height) + 'px'; if (names) el.style.minWidth = Math.round(box.width) + 'px'; }
@@ -187,7 +218,7 @@
       window.addEventListener('blur', blurred);
       window.addEventListener('resize', blurred);
       current = { el, close };
-      const first = buttons.findIndex((b) => b.getAttribute('aria-disabled') !== 'true');
+      const first = shown().findIndex((b) => b.getAttribute('aria-disabled') !== 'true');
       focusAt(first < 0 ? 0 : first);
       return current;
     }
@@ -221,13 +252,13 @@
         super.connectedCallback();
         if (this.wired) return;
         this.wired = true;
-        this.btn.setAttribute('aria-haspopup', 'menu');
+        this.btn.setAttribute('aria-haspopup', this.hasAttribute('tabbed') ? 'dialog' : 'menu');
         this.btn.setAttribute('aria-expanded', 'false');
         let closedAt = 0;
         const show = () => {
           const list = typeof this.items === 'function' ? this.items() : (this.items || []);
           this.btn.setAttribute('aria-expanded', 'true');
-          open({ items: list, anchor: this.btn, label: this.getAttribute('label') || '', find: this.getAttribute('find') || '', names: this.hasAttribute('names-only'), onClose: (/** @type {boolean} */ pressed) => { if (pressed) closedAt = performance.now(); if (this.btn) this.btn.setAttribute('aria-expanded', 'false'); } });
+          open({ items: list, anchor: this.btn, label: this.getAttribute('label') || '', find: this.getAttribute('find') || '', names: this.hasAttribute('names-only'), tabs: typeof this.tabs === 'function' ? this.tabs() : this.tabs || null, onClose: (/** @type {boolean} */ pressed) => { if (pressed) closedAt = performance.now(); if (this.btn) this.btn.setAttribute('aria-expanded', 'false'); } });
         };
         // A press on the button while its menu is open closes the menu (a press outside it); the click that follows must not
         // open it again. One closed with Escape or a choice opens at once.

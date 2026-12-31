@@ -51,7 +51,7 @@
     }
     /** Hands a state to the driver and waits until its pictures are taken. @param {string} label @param {{show?: string, before?: () => any, after?: () => any}} [o] after: when it has been brought into view */
     async function shot(label, o = {}) {
-      fill(); await wait(500); const shell = q('.dm-shell'); menuOf = q('[aria-haspopup="menu"][aria-expanded="true"]'); wideRight = shell && innerWidth >= 1100 ? (shell.getAttribute('data-right') === 'closed' ? 'closed' : 'open') : null;
+      fill(); await wait(500); const shell = q('.dm-shell'); menuOf = q(':is([aria-haspopup="menu"], [aria-haspopup="dialog"])[aria-expanded="true"]'); wideRight = shell && innerWidth >= 1100 ? (shell.getAttribute('data-right') === 'closed' ? 'closed' : 'open') : null;
       await new Promise((resolve) => { go = () => { go = () => {}; state.picture = null; resolve(null); }; state.picture = Object.assign({ label }, { o }); });
     }
     /** Called by the driver after each change of size and theme. @param {string} theme */

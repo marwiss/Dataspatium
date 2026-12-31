@@ -84,6 +84,8 @@
     const FOLD_ORDER = ['panUp', 'panDown', 'panLeft', 'panRight', 'rotateBack', 'rotate', 'zoomOut', 'zoomIn', 'selectMany', 'selectBox', 'fit', 'deselect'];
     /** What every drawing answers, and what one seen from the side does too: the tools a view waits for (`coming`). */
     const MOVES = ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit']; const TURNS = MOVES.concat('rotate', 'rotateBack');
+    /** What a bar with `gather` has in its menu Vy: moving the view and turning it, which the pointer, the wheel and the keys do too (F878 a). */
+    const TURNING = ['pan', 'rotate'];
     /** The groups of the edit tools, gathered in the menu *Redigera* where the window is narrow. */
     const EDIT_GROUPS = new Set(['draw', 'shape', 'snap', 'history']);
     const NARROW = '(max-width: 1099px)';
@@ -182,8 +184,10 @@
         const nodes = []; const edits = []; let group = ''; let editGroup = '';
         const sep = () => h('span', { class: 'dm-view-bar-sep', 'aria-hidden': 'true' });
         this.buttons = new Map();
+        const turning = this._gather && sides ? tools.filter((x) => TURNING.includes(x.group)) : [];
+        if (turning.length) { nodes.push(this.viewMenu(turning)); group = 'zoom'; }
         for (const x of tools) {
-          if (gathered.includes(x)) continue;
+          if (gathered.includes(x) || turning.includes(x)) continue;
           if (sides && EDIT_GROUPS.has(x.group)) {
             if (editGroup && x.group !== editGroup) edits.push(sep());
             editGroup = x.group;
@@ -215,6 +219,13 @@
         this.sync();
         if (this._fit) this._fit.update();
       }
+      /** The menu Vy, which stays open while its tools are pressed again and again. @param {any[]} tools those of TOOLS it has */
+      viewMenu(tools) {
+        const names = tools.map((x) => t('viewbar.' + x.id)); const label = t('viewbar.part.view');
+        const el = /** @type {any} */ (h('dm-menu-button', { label, icon: 'move', 'icon-only': true, size: 'sm', variant: 'ghost', title: `${label}: ${names.join(', ')}`, 'data-view-tool': 'viewMenu' }));
+        el.items = () => tools.map((x, i) => ({ id: x.id, icon: x.icon, label: names[i], tip: `${names[i]} (${x.key})`, stay: true, disabled: this.status(x.id).off || this.waits(x.id), onSelect: () => this.run(x.id) }));
+        return el;
+      }
       /** Whether the view gave the bar parts of its own: tools, menus or navigation. */
       sided() { return !!(this._lead || this._trail || this._nav); }
       /** A tool's button, with its tip and key and the view's own attributes. @param {any} x one of TOOLS @returns {any} */
@@ -243,7 +254,7 @@
         if (!sides) { if (this._fit) { this._fit.disconnect(); this._fit = null; } return; }
         if (!this._more) {
           this._more = /** @type {any} */ (h('dm-menu-button', { label: t('common.more'), icon: 'more-horizontal', 'icon-only': '', variant: 'ghost', size: 'sm', title: t('common.more'), 'data-view-bar-more': '', hidden: true }));
-          this._more.items = () => menu.itemsOf(this._folded || [], { all: true });
+          this._more.items = () => this.foldedItems();
         }
         const own = this._lead || [];
         const lead = h('div', { class: 'dm-view-bar-lead', role: 'group' }, ...edits, edits.length && own.length ? h('span', { class: 'dm-view-bar-sep', 'aria-hidden': 'true' }) : null, ...own);
@@ -255,6 +266,27 @@
         const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.fitSides()) : null;
         if (ro) { ro.observe(this); ro.observe(lead); ro.observe(trail); }
         this._fit = { update: () => this.fitSides(), disconnect: () => { if (ro) ro.disconnect(); } };
+      }
+      /**
+       * What Fler alternativ holds: the rest of what is chosen first, then under headings (F878 a) the ways to measure
+       * (`data-bar-part="measure"`), to mark and to move the view, where a part has more than one, and then the view's other tools
+       * as they stood in the bar; a long menu among them (`data-bar-last`: Fästning) comes last, so that nothing is under it.
+       */
+      foldedItems() {
+        const parts = { measure: /** @type {any[]} */ ([]), choose: /** @type {any[]} */ ([]), view: /** @type {any[]} */ ([]) }; const rest = /** @type {any[]} */ ([]);
+        for (const el of this._folded || []) {
+          const id = el.getAttribute('data-view-tool'); const tool = TOOLS.find((x) => x.id === id);
+          const part = id === 'viewMenu' || (tool && ['pan', 'zoom', 'rotate'].includes(tool.group)) ? 'view' : tool ? tool.group : el.getAttribute('data-bar-part');
+          (Object.hasOwn(parts, part || '') ? /** @type {any} */ (parts)[part] : rest).push(el);
+        }
+        // Here Vy's tools are items among the others, and the menu closes after them as after any.
+        const itemsOf = (/** @type {any[]} */ els) => els.flatMap((el) => (el.getAttribute('data-view-tool') === 'viewMenu' ? el.items().map((/** @type {any} */ x) => Object.assign(x, { stay: false })) : menu.itemsOf([el], { all: true })));
+        const lists = Object.entries(parts).map(([name, els]) => [name, itemsOf(els), els]);
+        for (const [, items, els] of lists) if (items.length === 1) rest.push(...els);
+        const own = rest.filter((el) => el.hasAttribute('data-bar-more')); const last = (/** @type {any} */ el) => Number(el.hasAttribute('data-bar-last'));
+        const out = menu.itemsOf(own, { all: true }); const others = menu.itemsOf(rest.filter((el) => !own.includes(el)).sort((a, b) => last(a) - last(b)), { all: true });
+        for (const [name, items] of lists) if (items.length > 1) out.push({ id: 'section:' + name, separator: true, label: t('viewbar.part.' + name) }, ...items);
+        return out.concat(out.length && others.length ? [{ separator: true, label: '' }] : [], others);
       }
       /** Hides what does not fit on the bar's line and lists it in Fler alternativ, in the bar's order. */
       fitSides() {
@@ -524,12 +556,13 @@
     }
     /**
      * A view bar for a view: `actions` its callbacks, `target` the element whose keys it answers, `state` its mode and choice.
-     * @param {{actions?: Record<string, Function>, target?: HTMLElement|null, state?: () => any, label?: string, toolAttrs?: Record<string, Record<string, string>>, lead?: Element[], trail?: Element[], nav?: Element[]}} o
+     * @param {{actions?: Record<string, Function>, target?: HTMLElement|null, state?: () => any, label?: string, toolAttrs?: Record<string, Record<string, string>>, lead?: Element[], trail?: Element[], nav?: Element[], gather?: boolean}} o `gather`: moving and turning the view in one menu, Vy
      * @returns {any} the dm-view-bar element
      */
     function create(o) {
       const el = /** @type {any} */ (h('dm-view-bar', { 'aria-label': o.label || null }));
       if (o.toolAttrs) el._toolAttrs = o.toolAttrs;
+      if (o.gather) el._gather = true;
       if (o.lead && o.lead.length) el._lead = o.lead;
       if (o.trail && o.trail.length) el._trail = o.trail;
       if (o.nav && o.nav.length) el._nav = o.nav;

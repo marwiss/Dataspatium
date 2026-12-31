@@ -91,6 +91,39 @@
     return 'ok';
   });
 
+  test('menu of names: two tabs show one half at a time, the menu and the focus stand still, the keys go between them, and the search finds in both (F878 a)', async (assert) => {
+    const chosen = /** @type {string[]} */ ([]); const list = items(chosen).map((x) => Object.assign(x, { tab: /^(g|i)[01]/.test(x.id) || x.id === 'g0' ? 'a' : 'b' })).filter((x) => !/^i3[1-5]/.test(x.id));
+    const m = open({ items: list, x: 10, y: innerHeight - 10, tabs: { open: 'a', list: [{ id: 'a', label: 'Byggnad' }, { id: 'b', label: 'Mark och väg' }] } });
+    try {
+      const shown = () => Array.from(m.el.querySelectorAll('.dm-menu-item')).filter((/** @type {any} */ x) => x.getClientRects().length).map(idOf); const tab = (/** @type {string} */ id) => /** @type {any} */ (m.el.querySelector(`[data-menu-tab="${id}"]`)); const box = () => { const r = m.el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+      const press = (/** @type {string} */ k, shiftKey = false) => /** @type {Element} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true })); const at = box(); const field = /** @type {any} */ (m.el.querySelector('.dm-menu-find'));
+      assert.deepEqual([shown().length, now(), tab('a').getAttribute('aria-selected'), tab('b').getAttribute('aria-selected')], [12, 'i00', 'true', 'false']); assert.ok(m.el.querySelector('[role="menu"]').id === tab('a').getAttribute('aria-controls') && !m.el.matches('[role="menu"]'), 'the tabs are not inside the menu');
+      if (matchMedia('(max-width: 1099px), (any-pointer: coarse)').matches) assert.ok(tab('a').getBoundingClientRect().height >= 43.5, 'high enough for a finger');
+      tab('b').click(); assert.deepEqual(shown(), ['i20', 'i21', 'i22', 'i23', 'i24', 'i25', 'i30']); assert.deepEqual(box(), at, 'the menu stands still'); assert.equal(document.activeElement, tab('b'), 'the focus on the tab'); assert.deepEqual([tab('a').tabIndex, tab('b').tabIndex], [-1, 0]);
+      press('ArrowRight'); assert.equal(document.activeElement, tab('a')); assert.equal(shown().length, 12); press('ArrowLeft'); assert.equal(document.activeElement, tab('b')); press('Home'); assert.equal(document.activeElement, tab('a')); press('End'); assert.equal(document.activeElement, tab('b')); assert.deepEqual(box(), at);
+      press('Tab'); assert.equal(now(), 'i20', 'Tab goes into the list'); press('ArrowDown'); assert.equal(now(), 'i21'); press('Tab', true); assert.equal(document.activeElement, tab('b')); press('Tab', true); assert.equal(document.activeElement, field); press('Tab'); assert.equal(document.activeElement, tab('b'));
+      field.focus(); field.value = '0'; field.dispatchEvent(new Event('input')); assert.deepEqual(shown().slice().sort(), ['i00', 'i10', 'i20', 'i30'], 'found under both'); assert.ok([tab('a'), tab('b')].every((x) => x.getAttribute('aria-selected') === 'false'));
+      tab('a').click(); assert.ok(field.value === '' && shown().length === 12, 'a tab ends the search'); press('ArrowDown'); press('Enter'); assert.deepEqual(chosen, ['i00']); assert.ok(!menu.current());
+    } finally { m.close(false); }
+    return 'ok';
+  });
+
+  test('menu of names: Lägg till opens on Byggnad, and on Mark och väg only where the model has nothing but roads or ground (F878 a)', async (assert) => {
+    await D.ensure(['bearbeta', 'model-tools']).catch(() => null); const order = D.require('ui/bearbeta/tool-order'); const on = (/** @type {string[]} */ ...x) => order.opensOn(['IfcProject', 'IfcSite', 'IfcCartesianPoint'].concat(x));
+    assert.deepEqual([on(), on('IfcBuilding', 'IfcBuildingStorey'), on('IfcWall'), on('IfcWall', 'IfcGeographicElement'), on('IfcAlignment', 'IfcCourse', 'IfcDoor')], Array(5).fill('building'), 'empty, a building, and both');
+    assert.deepEqual([on('IfcAlignment', 'IfcAlignmentSegment'), on('IfcRoad', 'IfcCourse', 'IfcBuilding', 'IfcBuildingStorey'), on('IfcGeographicElement'), on('IfcRailway', 'IfcRail')], Array(4).fill('land'));
+    let classes = /** @type {string[]} */ ([]); const strip = D.require('ui/bearbeta/model-tools').create({ handle: () => null, storeys: () => [], add: () => ({}), classes: () => classes }); document.body.appendChild(strip.el);
+    try {
+      await wait(300); const said = /** @type {string[]} */ ([]);
+      for (const [list, tab, tool] of /** @type {Array<[string[], string, string]>} */ ([[[], 'building', 'wall'], [['IfcAlignment'], 'land', 'terrain'], [['IfcWall', 'IfcAlignment'], 'building', 'wall']])) {
+        classes = list; const b = /** @type {any} */ (strip.el.querySelector('[data-model-tools-group="build"]')); const n = b.items().filter((/** @type {any} */ x) => !x.separator); b.querySelector('button').click(); const m = menu.current();
+        try { assert.equal(m.el.querySelector('[data-menu-tab][aria-selected="true"]').getAttribute('data-menu-tab'), tab, list.join()); const seen = Array.from(m.el.querySelectorAll('[data-menu-item]')).filter((/** @type {any} */ x) => x.getClientRects().length); assert.ok(seen.some((x) => idOf(x) === tool)); assert.equal(m.el.querySelectorAll('[data-menu-item]').length, n.length, 'every tool is there'); said.push(`${tab} ${seen.length} of ${n.length}`); } finally { m.close(false); }
+        await wait(300);
+      }
+      return said.join('; ');
+    } finally { strip.destroy(); strip.el.remove(); }
+  });
+
   test('menu of names: Lägg till in Rita and Ändra have every tool with its name, its letters and its tip, Ta bort among the first (P-3196, F875 a)', async (assert) => {
     await D.ensure(['bearbeta', 'model-tools']).catch(() => null); const tools = D.require('ui/bearbeta/model-tools'); const strip = tools.create({ handle: () => null, storeys: () => [], add: () => ({}) }); document.body.appendChild(strip.el);
     const said = /** @type {string[]} */ ([]);
@@ -100,7 +133,7 @@
       try {
         const got = /** @type {any[]} */ (Array.from(m.el.querySelectorAll('[data-menu-item]'))); assert.deepEqual(got.map(idOf), want.map((/** @type {any} */ x) => x.id)); assert.ok(got.every((x) => x.getAttribute('data-tip') && x.getAttribute('aria-description') && x.querySelector('dm-icon, svg, .dm-icon')), 'each with a tip and an icon');
         assert.equal(m.el.querySelector('[data-menu-item="wall"] .dm-menu-keys').textContent, D.require('ui/bearbeta/model-keys').KEYS.wall); const box = m.el; const turns = box.scrollHeight / box.clientHeight;
-        assert.ok(turns < (innerWidth >= 1100 ? 1.5 : 2.2), 'about one window, two with rows for a finger: ' + turns.toFixed(2)); assert.equal(new Set(got.map((x) => Math.round(x.getBoundingClientRect().left))).size, 2, 'two columns at ' + innerWidth); said.push(`Lägg till ${got.length} tools, ${turns.toFixed(2)} windows of ${box.clientHeight} px at ${innerWidth}`);
+        assert.ok(turns < (innerWidth >= 1100 ? 1.5 : 2.2), 'about one window, two with rows for a finger: ' + turns.toFixed(2)); assert.equal(new Set(got.filter((x) => !x.hidden).map((x) => Math.round(x.getBoundingClientRect().left))).size, 2, 'two columns at ' + innerWidth); said.push(`Lägg till ${got.length} tools, ${turns.toFixed(2)} windows of ${box.clientHeight} px at ${innerWidth}`);
       } finally { m.close(false); }
       of('modify').querySelector('button').click(); const c = menu.current(); const asked = of('modify').items().filter((/** @type {any} */ x) => !x.separator);
       try {
