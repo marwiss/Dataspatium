@@ -43105,6 +43105,7 @@
     'changes.check.fault': 'Die Schritte {steps} haben die Prüfung nicht bestanden.',
     'changes.check.fault.one': 'Schritt {steps} hat die Prüfung nicht bestanden.',
     'changes.check.fault.why': 'Schritt {step} hat die Prüfung nicht bestanden: {why}',
+    'changes.check.fault.cause': 'Schritt {step}: {why}',
     'changes.check.others': 'Die anderen {n} Schritte sind geprüft.',
     'changes.check.others.one': 'Der andere Schritt ist geprüft.',
     'changes.check.others.waiting': 'Die anderen sind noch nicht geprüft.',
