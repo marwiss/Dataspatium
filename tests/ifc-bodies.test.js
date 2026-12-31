@@ -172,12 +172,30 @@
         const out = await engine.meshes(encode(text), { engine: which });
         const row = stats(out).get(9009);
         said[name + ' ' + which] = row ? +row[2].toFixed(3) : null;
-        if (which === 'ifclite') assert.ok(row ? !out.failed.length : out.failed.join() === '9009', name + ': drawn, or named as missing');
+        if (which === 'ifclite') assert.ok(row && !out.failed.length && Math.abs(row[2] - want) < 0.02 * want, `${name}: drawn, ${row && row[2]} of ${want} m3`);
         if (name === 'circle') assert.ok(row && Math.abs(row[2] - want) < 0.08 * want, which + ': the round column\'s volume ' + (row && row[2]));
       }
     }
     engine.release();
     log('shapes', Object.assign({ want: +want.toFixed(3) }, said));
+    return JSON.stringify(said);
+  }, 60000);
+
+  test('ifc bodies: a column with a rational B-spline edge is drawn by IFClite, and so is a block it is cut from (P-183)', async (assert) => {
+    // A square of 2 m whose fourth side is a quarter of a circle written as a NURBS between straight lines; 19.0.0 dropped both elements.
+    const outline = ['#9010=IFCCARTESIANPOINT((0.,0.));', '#9011=IFCCARTESIANPOINT((2000.,0.));', '#9015=IFCCARTESIANPOINT((2000.,2000.));', '#9014=IFCCARTESIANPOINT((0.,2000.));', '#9016=IFCCARTESIANPOINT((3000.,1000.));', '#9017=IFCPOLYLINE((#9015,#9014,#9010,#9011));',
+      '#9018=IFCRATIONALBSPLINECURVEWITHKNOTS(2,(#9011,#9016,#9015),.CIRCULAR_ARC.,.F.,.F.,(3,3),(0.,1.),.UNSPECIFIED.,(1.,0.707106781,1.));', '#9019=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#9017);', '#9021=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#9018);',
+      '#9022=IFCCOMPOSITECURVE((#9019,#9021),.F.);', '#9023=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#9022);'];
+    const area = 4 + Math.PI / 2 - 1; const said = {};
+    const bodies = { column: [['#9020=IFCEXTRUDEDAREASOLID(#9023,#9013,#9005,3000.);'], area * 3],
+      cut: [['#9020=IFCCSGSOLID(#9024);', '#9024=IFCBOOLEANRESULT(.DIFFERENCE.,#9025,#9026);', '#9025=IFCBLOCK(#9013,5000.,5000.,1000.);', '#9026=IFCEXTRUDEDAREASOLID(#9023,#9013,#9005,3000.);'], 25 - area] };
+    try {
+      for (const [name, [body, want]] of Object.entries(bodies)) {
+        const out = await engine.meshes(encode(columnText(outline.concat(body))), { engine: 'ifclite', workers: 1 }); const row = stats(out).get(9009);
+        assert.deepEqual(out.failed, [], name + ': nothing is missing'); said[name] = row && +row[2].toFixed(3);
+        assert.ok(row && Math.abs(row[2] - want) < 0.01 * want, `${name}: ${row && row[2]} of ${want} m3`);
+      }
+    } finally { engine.release(); }
     return JSON.stringify(said);
   }, 60000);
 
@@ -248,6 +266,7 @@
     const long = cant.replace(/#900/g, '#90').replace(/#116/g, '#1160'); assert.equal(core.find(encode(long)), null, 'a line whose number has no room stays');
     const boxes = async (text) => { const got = await engine.meshes(encode(text), { engine: 'ifclite', workers: 1 }); return [129, 156, 182].map((id) => { const x = got.stats.find((r) => r[0] === id); return x && x[3].concat(x[4]).map((v) => Math.round(v * 100) / 100); }); };
     const want = await boxes(plain); assert.ok(want.every(Boolean)); assert.deepEqual(await boxes(cant), want);
+    assert.deepEqual((await engine.meshes(encode(long), { engine: 'ifclite', workers: 1 })).failed.slice().sort((a, b) => a - b), [129, 156, 182], 'and what is swept along it is named as missing');
     engine.release();
     return 'ok';
   }, 60000);
