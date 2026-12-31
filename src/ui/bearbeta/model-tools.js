@@ -4470,7 +4470,7 @@
         }
         if (o.inHand) {
           // Beside a plan the row takes its height from the drawing: with room enough the tool's line of what to do stands in it, and the two are one.
-          const pane = near.el.parentElement; const note = pane && pane.clientWidth >= 600 && getComputedStyle(near.el).position !== 'absolute' ? promptEl : null;
+          const pane = near.el.parentElement; const note = pane && pane.clientWidth >= 340 && getComputedStyle(near.el).position !== 'absolute' ? promptEl : null;
           const from = s.ctx;
           near.show({ label: t('model.edit.tool.' + s.tool), mark: 'tool', first: [from !== null ? out(t('common.cancel'), t('model.near.cancel.tip'), () => back(from, true)) : out(t('model.near.leave'), t('model.near.leave.tip'), () => use(''), ['measure', 'walldims'].includes(s.tool) ? {} : { 'data-model-tool': s.tool })],
             note, tools: [snapRow()], last: [from === null ? o.done : null] }, stillView); if (!note) lineApart(); return;
