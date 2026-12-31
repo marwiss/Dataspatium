@@ -132,6 +132,26 @@
     return `${triangles} triangles, ${doors.rows.length} doors`;
   }, 180000);
 
+  test('sample models: both pages of examples are short rows, those of the app first, and what one is, its source and licence unfold (I6)', async (assert) => {
+    const ctx = { ui: { icon: () => document.createElement('span') }, store: { get: () => ({ datasets: [] }), set() {} }, shell: { log() {}, activate() {} } }; const said = /** @type {any} */ ({}); const host = document.createElement('div'); document.body.appendChild(host);
+    const words = (/** @type {string} */ x) => (x.match(/\S+/g) || []).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+    try {
+      for (const [page, view] of /** @type {Array<[string, any]>} */ ([['samples', samples().view(ctx)], ['examples', D.require('ui/import/source-forms').examplesView(ctx)]])) for (const [width, height] of [[900, 900], [342, 700]]) {
+        const el = document.createElement('div'); el.className = 'dm-stack'; el.style.cssText = `position:absolute; left:0; top:0; width:${width}px;`; host.replaceChildren(el); view.render(el); await wait(60);
+        said[page + ' ' + width] = { windows: Math.round(el.offsetHeight / height * 10) / 10, words: words(el.innerText), wide: el.scrollWidth - width };
+      }
+      log('pages', said);
+      assert.ok(said['samples 900'].windows <= 1.7 && said['samples 342'].windows <= 3.2 && said['examples 900'].windows <= 1 && said['examples 342'].windows <= 1.2, 'the heights: ' + JSON.stringify(said));
+      assert.ok(said['samples 900'].words <= 330 && Object.values(said).every((/** @type {any} */ x) => x.wide <= 0), 'the words, and nothing wider than the page: ' + JSON.stringify(said));
+      const el = document.createElement('div'); host.replaceChildren(el); const view = samples().view(ctx); view.render(el); const rows = Array.from(el.querySelectorAll('[data-sample-model]')); const row = /** @type {HTMLElement} */ (rows[0]);
+      assert.deepEqual(rows.slice(0, SHIPPED.length).map((x) => x.getAttribute('data-sample-model')), SHIPPED, 'those of the app first'); const sees = (/** @type {string} */ x) => row.innerText.includes(x); const p = post(SHIPPED[0]);
+      assert.ok(sees(p.schema) && sees(t('samples.included')) && row.querySelector('[data-sample-import] button').checkVisibility(), 'the facts and Importera in the row: ' + row.innerText); assert.ok(!sees(t(p.descriptionKey)) && !sees(p.source.publisher), 'the rest is folded');
+      /** @type {HTMLElement} */ (row.querySelector('summary')).click(); await wait(60); assert.ok(sees(t(p.descriptionKey)) && sees(p.source.license) && sees(t(p.source.attributionKey)), 'and unfolds: ' + row.innerText);
+      view.render(el); assert.ok(/** @type {any} */ (el.querySelector('[data-sample-model] details')).open, 'and stays so when the page is drawn again');
+      return JSON.stringify(said);
+    } finally { host.remove(); }
+  });
+
   test('sample models: a fetch asks consent for components, checks the SHA-256 and keeps the file; a wrong sum or a refusal keeps nothing', async (assert) => {
     // The "network": the shipped ventilation file served under a virtual name, so that nothing leaves the page.
     const text = await D.assets.loadText(post('simple-scene-building-hvac').asset);

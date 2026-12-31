@@ -125,12 +125,12 @@
       }
 
       /**
-       * The view in Inhämta's workspace: the federated sets with Öppna federerad, then the shipped models and those fetched on
-       * request, each with what it is, its source, licence and credit, and Importera or Hämta och importera.
+       * The view in Inhämta's workspace, a short row each (I6): the shipped models, those fetched on request and last the federated
+       * sets. What a model is, its source, licence and credit unfold under its row.
        * @param {any} ctx the mode context
        */
       function view(ctx) {
-        const busy = new Set();
+        const busy = new Set(); const open = /** @type {Set<string>} */ (new Set());
         /** @type {HTMLElement|null} */ let target = null;
         async function run(p) {
           if (busy.size) return;
@@ -159,47 +159,34 @@
           }
           busy.delete(key); draw();
         }
-        function setCard(s) {
+        function setRow(s) {
           const key = 'set:' + s.id;
           const members = [s.host, ...s.links].map((id) => postOf(id)).filter(Boolean);
           const remote = members.filter((p) => p.remote);
           const hosts = Array.from(new Set(remote.map((p) => consent.hostOf(p.remote.url)))).join(', ');
           const size = i18n.formatBytes(members.reduce((n, p) => n + (p.size || 0), 0));
           const host = postOf(s.host);
-          return h('div', { class: 'dm-card dm-stack-sm', 'data-sample-set': s.id },
-            h('h3', { text: setNameOf(s) }),
-            h('div', { class: 'dm-row-wrap' },
-              h('dm-badge', { text: t('samples.set.count', { n: members.length }) }),
-              h('dm-badge', { text: size }),
-              h('dm-badge', { kind: remote.length ? 'accent' : 'ok', text: remote.length ? t('samples.from', { host: hosts }) : t('samples.bundled.badge') })),
-            h('p', { text: setDescriptionOf(s) }),
-            h('p', { class: 'dm-help dm-small', 'data-sample-set-members': s.id, text: t('samples.set.members', { host: host ? nameOf(host) : s.host, links: members.slice(1).map(nameOf).join(', ') }) }),
-            h('div', { class: 'dm-row-wrap' },
-              basic.button({ label: t('samples.set.open'), icon: 'layers', loading: busy.has(key), disabled: busy.size > 0 && !busy.has(key),
-                title: remote.length ? t('samples.set.open.hint.remote', { host: hosts, size }) : t('samples.set.open.hint'), 'data-sample-set-open': s.id, onClick: () => runSet(s) })));
+          return sourceForms.offerRow({ attrs: { 'data-sample-set': s.id }, key, open, name: setNameOf(s), facts: [t('samples.set.count', { n: members.length }), size, t(remote.length ? 'samples.fetched' : 'samples.included')],
+            more: [h('p', { text: setDescriptionOf(s) }),
+              h('p', { class: 'dm-help dm-small', 'data-sample-set-members': s.id, text: t('samples.set.members', { host: host ? nameOf(host) : s.host, links: members.slice(1).map(nameOf).join(', ') }) }),
+              remote.length ? h('p', { class: 'dm-help dm-small', text: t('samples.from', { host: hosts }) }) : null],
+            buttons: [basic.button({ label: t('samples.set.open'), icon: 'layers', size: 'sm', loading: busy.has(key), disabled: busy.size > 0 && !busy.has(key),
+              title: remote.length ? t('samples.set.open.hint.remote', { host: hosts, size }) : t('samples.set.open.hint'), 'data-sample-set-open': s.id, onClick: () => runSet(s) })] });
         }
         function imported(p) {
           const hits = ctx.store.get().datasets.filter((d) => d.source && d.source.preset === p.id);
           return hits.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] || null;
         }
-        function card(p) {
+        function row(p) {
           const have = imported(p);
           const s = p.source || {};
           const host = p.remote ? consent.hostOf(p.remote.url) : '';
-          return h('div', { class: 'dm-card dm-stack-sm', 'data-sample-model': p.id },
-            h('div', { class: 'dm-row' }, h('h3', { class: 'dm-grow', text: nameOf(p) }), have ? h('dm-badge', { kind: 'ok', text: t('examples.imported') }) : null),
-            h('div', { class: 'dm-row-wrap' },
-              h('dm-badge', { text: p.schema }),
-              h('dm-badge', { text: i18n.formatBytes(p.size) }),
-              h('dm-badge', { kind: p.remote ? 'accent' : 'ok', text: p.remote ? t('samples.from', { host }) : t('samples.bundled.badge') })),
-            h('p', { text: descriptionOf(p) }),
-            sourceForms.provenance(p),
-            s.licenseUrl && /^https:\/\//.test(s.licenseUrl) ? h('p', { class: 'dm-help dm-small' }, h('a', { href: s.licenseUrl, target: '_blank', rel: 'noopener', 'data-sample-license': p.id, text: t('samples.license.link', { license: s.license }) })) : null,
-            h('div', { class: 'dm-row-wrap' },
-              basic.button(p.remote
-                ? { label: t('samples.fetch'), icon: 'download', loading: busy.has(p.id), disabled: busy.size > 0 && !busy.has(p.id), title: t('samples.fetch.hint', { host, size: i18n.formatBytes(p.size) }), 'data-sample-fetch': p.id, onClick: () => run(p) }
-                : { label: t('common.import'), icon: 'download', loading: busy.has(p.id), disabled: busy.size > 0 && !busy.has(p.id), title: t('examples.import.hint'), 'data-sample-import': p.id, onClick: () => run(p) }),
-              have ? sourceForms.openButton(ctx, have, { 'data-sample-open': p.id }) : null));
+          return sourceForms.offerRow({ attrs: { 'data-sample-model': p.id }, key: p.id, open, name: nameOf(p), facts: [p.schema, i18n.formatBytes(p.size), t(p.remote ? 'samples.fetched' : 'samples.included')], have: !!have,
+            more: [h('p', { text: descriptionOf(p) }), sourceForms.provenance(p), p.remote ? h('p', { class: 'dm-help dm-small', text: t('samples.from', { host }) }) : null,
+              s.licenseUrl && /^https:\/\//.test(s.licenseUrl) ? h('p', { class: 'dm-help dm-small' }, h('a', { href: s.licenseUrl, target: '_blank', rel: 'noopener', 'data-sample-license': p.id, text: t('samples.license.link', { license: s.license }) })) : null],
+            buttons: [have ? sourceForms.openButton(ctx, have, { size: 'sm', 'data-sample-open': p.id }) : null,
+              basic.button({ label: t('common.import'), icon: 'download', size: 'sm', 'icon-only': have ? '' : null, loading: busy.has(p.id), disabled: busy.size > 0 && !busy.has(p.id), onClick: () => run(p),
+                ...(p.remote ? { title: t('samples.fetch.hint', { host, size: i18n.formatBytes(p.size) }), 'data-sample-fetch': p.id } : { title: t('examples.import.hint'), 'data-sample-import': p.id }) })] });
         }
         function draw() {
           if (!target) return;
@@ -207,15 +194,9 @@
           replace(target,
             h('div', { class: 'dm-page-head' }, h('h1', null, ctx.ui.icon('box', 20), t('samples.title'))),
             h('p', { class: 'dm-help', text: t('samples.lead') }),
-            ...(sets().length ? [
-              h('h2', { text: t('samples.sets') }),
-              h('p', { class: 'dm-help', text: t('samples.sets.lead') }),
-              h('div', { class: 'dm-stack', 'data-sample-sets': '' }, sets().map(setCard))] : []),
-            h('h2', { text: t('samples.bundled') }),
-            h('div', { class: 'dm-stack', 'data-sample-models': 'bundled' }, all.filter((p) => !p.remote).map(card)),
-            h('h2', { text: t('samples.remote') }),
-            h('p', { class: 'dm-help', text: t('samples.remote.lead') }),
-            h('div', { class: 'dm-stack', 'data-sample-models': 'remote' }, all.filter((p) => p.remote).map(card)));
+            h('div', { class: 'dm-offers', 'data-sample-models': 'bundled' }, all.filter((p) => !p.remote).map(row)),
+            h('div', { class: 'dm-offers', 'data-sample-models': 'remote' }, all.filter((p) => p.remote).map(row)),
+            ...(sets().length ? [h('h2', { 'data-tip': t('samples.sets.lead'), text: t('samples.sets') }), h('div', { class: 'dm-offers', 'data-sample-sets': '' }, sets().map(setRow))] : []));
         }
         return {
           /** @param {HTMLElement} el */
