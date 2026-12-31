@@ -35,6 +35,12 @@
     await g.press(new RegExp('^' + name), { inside: '.dm-toolrow' }); await waitFor(() => document.querySelector('.dm-menu [data-menu-item]'), 5000, 'the menu ' + name); await wait(150); const menu = /** @type {any} */ (document.querySelector('.dm-menu'));
     return { size: size(menu), items: /** @type {any[]} */ (Array.from(menu.querySelectorAll('[data-menu-item]'))).map((x) => ({ name: squash((x.querySelector('.dm-menu-label') || x).textContent), off: x.disabled || x.getAttribute('aria-disabled') === 'true', tip: x.getAttribute('data-tip') || text(x.querySelector('.dm-menu-hint')) })) };
   }
+  /** One of the open menu's items pressed, under the tab it stands under (Lägg till has two). @param {any} g @param {string} name */
+  async function choose(g, name) {
+    const item = Array.from(document.querySelectorAll('.dm-menu [data-menu-item]')).find((x) => squash((x.querySelector('.dm-menu-label') || x).textContent) === name);
+    if (item && !item.getClientRects().length) { const other = Array.from(document.querySelectorAll('.dm-menu [data-menu-tab]')).find((x) => x.getAttribute('aria-selected') !== 'true'); if (other) await g.press(squash(other.textContent), { inside: '.dm-menu' }); }
+    await g.press(name, { inside: '.dm-menu' });
+  }
   const shut = () => { for (const el of Array.from(document.querySelectorAll('.dm-menu'))) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); };
   /** What was opened instead of a tool in the plan: closed again, and back in Rita with the plan. */
   async function home(/** @type {any} */ g, /** @type {any} */ ds) {
@@ -60,10 +66,10 @@
     for (const it of first.items) {
       if (it.off) { g.say(`TOOL ${it.name}: off, ${it.tip}`); continue; }
       try {
-        await home(g, ds); await open(g, 'Lägg till'); await g.press(it.name, { inside: '.dm-menu' }); await wait(450); const where = `${g.shell.store.get().mode}${g.top() ? ', a dialog' : ''}${map(g) ? '' : ', no plan'}`; const asks = hint(g); const form = size(right(g));
+        await home(g, ds); await open(g, 'Lägg till'); await choose(g, it.name); await wait(450); const where = `${g.shell.store.get().mode}${g.top() ? ', a dialog' : ''}${map(g) ? '' : ', no plan'}`; const asks = hint(g); const form = size(right(g));
         if (g.top() || !map(g) || g.shell.store.get().mode !== 'rita') { g.say(`TOOL ${it.name}: ${where}; ${g.read().slice(0, 500)}`); continue; }
         await key(g, 'Enter'); const none = refused(g); for (const q of [[14, 1], [17, 1], [17, 4]]) await at(g, q); const air = steps(g); const airSaid = refused(g); await back(g);
-        await home(g, ds); await open(g, 'Lägg till'); await g.press(it.name, { inside: '.dm-menu' }); await wait(300); await at(g, [3, 0]); const wall = steps(g); const wallSaid = refused(g) || (wall ? '' : hint(g));
+        await home(g, ds); await open(g, 'Lägg till'); await choose(g, it.name); await wait(300); await at(g, [3, 0]); const wall = steps(g); const wallSaid = refused(g) || (wall ? '' : hint(g));
         g.say(`TOOL ${it.name}: ${where}; form ${form}; asks: ${asks.slice(0, 260)}; Enter at once: ${none || 'nothing said'}; three points in the air: ${air} steps ${airSaid}; on a wall: ${wall} steps ${wallSaid.slice(0, 240)}`); await back(g);
         if (!asks) wrong.push(it.name + ' says nothing');
       } catch (err) { wrong.push(`${it.name}: ${String(/** @type {any} */ (err).message).slice(0, 200)}`); g.say(`TOOL ${it.name}: STOP ${String(/** @type {any} */ (err).message).slice(0, 400)}`); await back(g).catch(() => {}); }

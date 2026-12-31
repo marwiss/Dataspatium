@@ -36,9 +36,9 @@
   /** The app's reader with IFClite's tables and the watch, and the file of a release. @param {string} release */
   async function reader(release) {
     await D.ensure(['model', 'step']); const fx = D.require('tests/fixtures/schema-file');
-    const step = String(D.require('data/ifc-step-worker').source()).replace(/\r\n/g, '\n'); const end = '      return list();\n    }\n\n    function headerFacts';
+    const step = String(D.require('data/ifc-step-worker').source()).replace(/\r\n/g, '\n'); const end = 'try { return listIn(); } finally { bytesIn = NONE; }';
     if (step.split(end).length !== 2) throw new Error('argsOf in data/ifc-step has another end: the watch must follow it');
-    const source = [await D.assets.loadText(VALIDATE), step.replace(end, end.replace('list()', 'self.dataspatiumTraced(f, k, list())'))]
+    const source = [await D.assets.loadText(VALIDATE), step.replace(end, end.replace('listIn()', 'self.dataspatiumTraced(f, k, listIn())'))]
       .concat(['data/ifc-shape', 'data/ifc-details', 'data/health-mends', 'data/ifc-structures', 'data/derived-graph', 'data/import-scan', 'data/names-worker'].map((n) => D.require(n).workerSource()))
       .concat(`self.schemaFixture = { file: ${fx.file.toString()}, watch: ${fx.watch.toString()} };`, D.workers.functionSource(schemaGlue)).join('\n');
     const worker = D.workers.create({ namespace: 'ifc-places', source, name: 'ifc-places' });
