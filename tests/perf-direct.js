@@ -116,6 +116,21 @@
       await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, ' + shape, form()); if (SIZE < 100) { await one('nästa ändring, en ny vägg', wall(k)); await one('nästa ändring, en flytt', [{ tool: 'transform_elements', ids: [all[at++]], dx: 0, dy: 0.1, dz: 0 }]); await one('nästa ändring, en borttagning', [{ tool: 'delete_elements', ids: [all[at++]], confirm: true }]); } }
       for (let k = 0; k < Math.min(2, ROUNDS); k++) { await one('godkänd ändring, ' + shape, form(), true); await one('första ändringen efter ett godkännande', text()); await compared(`${of}: jämför tabellerna med filen`); }
       if (ROUNDS) { const mark = recipes.undoMark(id); log(`${of}: Ångra håller ${mark && mark.patch ? 'rader' : 'hela filen'}`); await timed(`${of}: ångra`, () => recipes.undo(id)); await timed(`${of}: ångra: spara`, () => datasets.flushSaves()); await timed(`${of}: gör om`, () => recipes.redo(id)); await compared(`${of}: jämför tabellerna efter gör om`); await timed(`${of}: raderna in i filen`, () => datasets.saveWhole(id)); }
+      // Two things that go on by themselves, met on purpose: the comparison of the tables with the file, and the rows put into the file. Without the pauses of `step`, which would let them pass.
+      const clock = async (/** @type {string} */ name, /** @type {() => Promise<any>} */ work) => { const from = performance.now(); const out = await work(); log(`${of}: ${name} ${Math.round(performance.now() - from)} ms`); return out; }; const pause = (/** @type {number} */ ms) => new Promise((done) => setTimeout(done, ms));
+      for (let k = 0; k < ROUNDS; k++) for (const met of [false, true]) {
+        const during = (/** @type {string} */ a, /** @type {string} */ b) => a + (met ? ' ' + b : ' i lugn och ro'); const changes = form(); const cs = `mote-${k}-${met}`; await ops.previewChangeset(id, changes, { changesetId: cs, near: true }); if (bridge.opened) await bridge.opened; await pause(1500);
+        if (met) { later.restFor(0); later.begin(id, null); later.restFor(1e9); await pause(150); }
+        await clock(during('godkänn', 'medan tabellerna jämförs'), () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: cs })); await datasets.saveNow(id); await pause(3000); await later.now(id);
+        const settling = met ? clock('raderna läggs in i filen', () => datasets.settle(id)) : null; if (met) await pause(30);
+        await clock(during('förhandsvisa', 'medan raderna läggs in i filen'), () => ops.previewChangeset(id, text(), { changesetId: cs + '-f', near: 'later' })); await settling; ops.forgetPreview(); await pause(1500);
+      }
+      if (ROUNDS) { // What it is that is waited for: the browser's storage, or the dataset's own worker.
+        const change = form(); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(change), changeset_id: 'mote-sond' }); await datasets.saveNow(id); const { engine } = await datasets.ensureOpen(id); let going = true; const worst = /** @type {Record<string, number>} */ ({});
+        const probe = async (/** @type {string} */ name, /** @type {() => Promise<any>} */ ask) => { while (going) { const from = performance.now(); await ask(); worst[name] = Math.max(worst[name] || 0, Math.round(performance.now() - from)); await pause(5); } };
+        const probes = [probe('lagringens förteckning', () => idb.getDataset(id)), probe('arbetaren', () => engine.exec('select 1'))]; await pause(100); log(`${of}: längsta väntan i lugn och ro: ${JSON.stringify(worst)}`); for (const key of Object.keys(worst)) worst[key] = 0;
+        await datasets.settle(id); going = false; await Promise.all(probes); log(`${of}: längsta väntan medan raderna läggs in i filen: ${JSON.stringify(worst)}`);
+      }
       // The changed part alone: the wall with its openings and what it is written with, read, drawn and made tables of by itself.
       if (SIZE < 100) {
         const part = partOf(new TextDecoder('latin1').decode((await model.original(id)).bytes), [all[at], all[at + 1]]); log(`${of}: bara delen: ${part.length} byte`);
