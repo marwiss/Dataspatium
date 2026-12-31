@@ -139,15 +139,18 @@
         gridEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
         replace(gridEl, resolved.map(({ item, chart }, index) => {
           const holder = h('div', { class: 'dm-chart-preview' });
+          const menu = /** @type {any} */ (h('dm-menu-button', { label: t('dash.item.more', { name: chart.name }), icon: 'more-horizontal', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('dash.item.more', { name: chart.name }), 'data-dash-item': '' }));
+          menu.items = () => [
+            { id: 'open', label: t('viz.gallery.open'), icon: 'pencil', onSelect: () => options.onOpenChart(chart) },
+            { id: 'wider', label: t('dash.item.wider'), icon: 'columns-3', onSelect: () => { item.span = (item.span || 1) >= cols ? 1 : (item.span || 1) + 1; changed(); renderGrid(); } },
+            { id: 'up', label: t('dash.item.up'), icon: 'arrow-up', disabled: index === 0, onSelect: () => move(index, -1) },
+            { id: 'down', label: t('dash.item.down'), icon: 'arrow-down', disabled: index === resolved.length - 1, onSelect: () => move(index, 1) },
+            { id: 'remove', label: t('dash.item.remove'), icon: 'x', onSelect: () => { dash.items.splice(index, 1); changed(); reload().then(renderHead); } },
+          ];
           const card = h('article', { class: 'dm-gallery-card dm-card', style: { gridColumn: `span ${Math.min(item.span || 1, cols)}` } },
             h('div', { class: 'dm-gallery-head' },
-              h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', title: chart.name, text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: chart.datasetName || '' })),
-              h('div', { class: 'dm-row' },
-                basic.button({ label: t('dash.item.wider'), icon: 'columns-3', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => { item.span = (item.span || 1) >= cols ? 1 : (item.span || 1) + 1; changed(); renderGrid(); } }),
-                basic.button({ label: t('dash.item.up'), icon: 'arrow-up', size: 'sm', variant: 'ghost', 'icon-only': true, disabled: index === 0, onClick: () => move(index, -1) }),
-                basic.button({ label: t('dash.item.down'), icon: 'arrow-down', size: 'sm', variant: 'ghost', 'icon-only': true, disabled: index === resolved.length - 1, onClick: () => move(index, 1) }),
-                basic.button({ label: t('viz.gallery.open'), icon: 'pencil', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => options.onOpenChart(chart) }),
-                basic.button({ label: t('dash.item.remove'), icon: 'x', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => { dash.items.splice(index, 1); changed(); reload().then(renderHead); } }))),
+              // The name opens the chart, and what builds the dashboard stands in the card's menu (F868 a, V2).
+              h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-row' }, h('button', { type: 'button', class: 'dm-link dm-truncate dm-dash-open', title: chart.name, 'data-dash-open': '', text: chart.name, onclick: () => options.onOpenChart(chart) })), h('span', { class: 'dm-help dm-truncate', text: chart.datasetName || '' })), menu),
             narrowed(chart) ? null : h('p', { class: 'dm-help dm-small', 'data-dash-not-narrowed': '', text: t('dash.cross.without', { column: /** @type {any} */ (cross).label }) }),
             holder);
           // Code charts show their saved image; a Python chart with a plotly figure is drawn live by plotly.js.

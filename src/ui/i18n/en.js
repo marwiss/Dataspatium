@@ -781,6 +781,7 @@
     'dash.filter.more': 'The first {n} values are listed.',
     'dash.columns': 'Grid columns',
     'dash.description': 'Description',
+    'dash.item.more': 'More options for {name}',
     'dash.item.wider': 'Wider or narrower',
     'dash.item.up': 'Move up',
     'dash.item.down': 'Move down',

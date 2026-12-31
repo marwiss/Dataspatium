@@ -720,7 +720,6 @@ fieldset > .dm-check span { white-space: normal; }
 .dm-gallery-card { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; }
 .dm-gallery-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--dm-s-2); align-items: flex-start; min-width: 0; }
 .dm-gallery-head .dm-stack-sm { min-width: 0; flex: 1 1 8rem; }
-.dm-gallery-head > .dm-row { min-width: 0; flex-wrap: wrap; }
 .dm-gallery-body { min-height: 120px; }
 .dm-gallery-thumb { display: block; width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); }
 .dm-gallery-placeholder { display: flex; align-items: center; justify-content: center; height: 160px; color: var(--dm-text-faint); }
@@ -796,6 +795,11 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 .dm-dashboard-filters { align-items: flex-end; padding: var(--dm-s-2) var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
 .dm-dashboard-filters[hidden] { display: none; }
 .dm-dashboard-grid .dm-chart-preview { min-height: 200px; }
+.dm-dashboard-grid .dm-gallery-head { flex-wrap: nowrap; }
+.dm-dash-open { min-width: 0; text-align: start; }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-dash-open { min-height: 44px; } }
+/* Narrow: one chart across, whatever the dashboard's columns and the chart's width say, so that it can be read. */
+@media (max-width: 759px) { .dm-dashboard-grid { grid-template-columns: minmax(0, 1fr) !important; } .dm-dashboard-grid > .dm-gallery-card { grid-column: auto !important; } }
 
 /* Notebooks */
 .dm-nb-cells { display: flex; flex-direction: column; gap: var(--dm-s-3); }

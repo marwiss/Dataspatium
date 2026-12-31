@@ -685,6 +685,7 @@
     'dash.filter.more': 'Die ersten {n} Werte stehen hier.',
     'dash.columns': 'Rasterspalten',
     'dash.description': 'Beschreibung',
+    'dash.item.more': 'Weitere Optionen für {name}',
     'dash.item.wider': 'Breiter oder schmaler',
     'dash.item.up': 'Nach oben',
     'dash.item.down': 'Nach unten',

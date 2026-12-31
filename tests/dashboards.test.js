@@ -42,13 +42,15 @@
     const host = document.createElement('div');
     host.style.cssText = 'position:absolute; left:-10000px; width:1200px;';
     document.body.appendChild(host);
-    const view = dashboardView.create({ dashboard: dash, onOpenChart: () => {}, onDeleted: () => {}, log: () => {} });
+    const opened = []; const view = dashboardView.create({ dashboard: dash, onOpenChart: (c) => opened.push(c), onDeleted: () => {}, log: () => {} });
     host.appendChild(view.el);
     try {
       await view.start();
       await waitFor(() => view.rendered() === 2, 20000, 'two charts rendered');
       assert.equal(host.querySelectorAll('.dm-dashboard-filters dm-select').length, 1, 'one filter select');
       assert.equal(host.querySelectorAll('.dm-dashboard-grid article').length, 2);
+      assert.deepEqual(Array.from(host.querySelectorAll('.dm-dashboard-grid article'), (x) => [x.querySelectorAll('dm-menu-button').length, x.querySelectorAll('dm-button').length]), [[1, 0], [1, 0]], 'one button on each card (V2, F868 a)');
+      host.querySelector('.dm-dashboard-grid [data-dash-open]').click(); assert.equal(opened.length, 1, 'its name opens the chart');
       view.setFilter('lan', 'Skåne län');
       await waitFor(() => view.rendered() === 2, 20000, 're-rendered with the filter');
       assert.deepEqual(view.filters(), [{ field: 'lan', op: '=', value: 'Skåne län' }]);
@@ -56,11 +58,12 @@
       assert.equal(prep.data.rows.length, 4, 'only the four Skåne rows reach the chart: ' + JSON.stringify(prep.data.rows));
       assert.ok(prep.data.rows.every((r) => r.kommun === 'Malmö' || r.kommun === 'Lund'), 'filter applied to the rows');
       // A wider chart is saved even though the grid is drawn again at once.
+      const wider = () => /** @type {any} */ (host.querySelector('.dm-dashboard-grid [data-dash-item]')).items().find((/** @type {any} */ x) => x.id === 'wider').onSelect();
       const spanOf = async () => (await dashboards.get(dash.id)).items[0].span; const before = await spanOf();
-      host.querySelector('.dm-dashboard-grid article dm-button').click();
+      wider();
       let after = before; for (let i = 0; i < 100 && after === before; i++) { await new Promise((r) => setTimeout(r, 50)); after = await spanOf(); }
       assert.ok(after !== before, 'the width is saved');
-      host.querySelector('.dm-dashboard-grid article dm-button').click();
+      wider();
       // A choice in one chart is seen there, and a chart it leaves without rows says so (L33).
       const marked = await render.prepareVega(s1, { marked: { column: 'kommun', value: 'Lund' } });
       assert.equal(marked.spec.encoding.opacity.condition.test, 'datum["kommun"] === "Lund"');
@@ -181,9 +184,9 @@
     const view = dashboardView.create({ dashboard: Object.assign(dashboards.create('Smal'), { items, columns: 2 }), onOpenChart: () => {}, onDeleted: () => {}, log: () => {} });
     view.el.style.cssText = 'position:absolute;left:-9999px;width:350px'; document.body.appendChild(view.el);
     try {
-      await view.start(); const cards = /** @type {any[]} */ (await waitFor(() => { const all = view.el.querySelectorAll('.dm-gallery-card'); return all.length === 2 && all[0].querySelector('dm-button button') ? Array.from(all) : null; }, 10000, 'the cards'));
-      for (const card of cards) { const box = card.getBoundingClientRect(); const all = Array.from(card.querySelectorAll('.dm-gallery-head dm-button')); assert.equal(all.length, 5);
-        for (const b of all) { const r = b.getBoundingClientRect(); assert.ok(r.width > 10 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5, `${b.getAttribute('label')}: ${Math.round(r.left - box.left)}–${Math.round(r.right - box.left)} of ${Math.round(box.width)}`); } }
+      await view.start(); const cards = /** @type {any[]} */ (await waitFor(() => { const all = view.el.querySelectorAll('.dm-gallery-card'); return all.length === 2 && all[0].querySelector('[data-dash-item] button') ? Array.from(all) : null; }, 10000, 'the cards'));
+      for (const card of cards) { const box = card.getBoundingClientRect(); const all = Array.from(card.querySelectorAll('.dm-gallery-head button')); assert.equal(all.length, 2, 'the name and the menu');
+        for (const b of all) { const r = b.getBoundingClientRect(); assert.ok(r.width > 10 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5, `${b.getAttribute('aria-label') || b.textContent}: ${Math.round(r.left - box.left)}–${Math.round(r.right - box.left)} of ${Math.round(box.width)}`); } }
     } finally { view.destroy(); view.el.remove(); }
     return 'ok';
   }, 20000);

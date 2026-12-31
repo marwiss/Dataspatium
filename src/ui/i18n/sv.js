@@ -788,6 +788,7 @@
     'dash.filter.more': 'De första {n} värdena står här.',
     'dash.columns': 'Kolumner i rutnätet',
     'dash.description': 'Beskrivning',
+    'dash.item.more': 'Fler alternativ för {name}',
     'dash.item.wider': 'Bredare eller smalare',
     'dash.item.up': 'Flytta upp',
     'dash.item.down': 'Flytta ned',
