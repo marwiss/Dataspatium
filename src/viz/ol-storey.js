@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/ol-storey', ['viz/ol', 'viz/theme', 'viz/plan-snap', 'viz/plan-track', 'viz/plan-marks', 'ui/i18n', 'platform/turns', 'data/devices', 'data/type-pieces'], (olMod, theme, planSnap, planTrack, marks, i18n, turns, devices, typePieces) => {
+  D.define('viz/ol-storey', ['viz/ol', 'viz/theme', 'viz/plan-snap', 'viz/plan-track', 'viz/plan-marks', 'ui/i18n', 'platform/turns', 'data/devices', 'data/type-pieces', 'viz/sight'], (olMod, theme, planSnap, planTrack, marks, i18n, turns, devices, typePieces, sights) => {
     /** How far around the plan the view may move, in metres. */
     const EXTENT = 100000;
     /** How near (pixels) the pointer must be to an element to pick it. */
@@ -785,10 +785,11 @@
         [width, height] = size; fitAgain();
       });
       map.on('click', (e) => {
-        if (options.menuTook && options.menuTook()) return; // a finger held still opened the menu (ui/bearbeta/view-menu)
+        if (sight.took() || (options.menuTook && options.menuTook())) return; // a finger held still aimed (viz/sight), or opened the menu (ui/bearbeta/view-menu)
         if (pressed) { pressed = false; return; }
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
-        const grabbed = handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e));
+        const several = !!(options.many && options.many()); // Markera flera (F879 a): a finger has neither Ctrl nor Shift
+        const grabbed = several ? null : handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e));
         if (grabbed && options.onHandle) { options.onHandle(grabbed.id, grabbed.end); return; }
         let hits = hitsAt(e.pixel[0], e.pixel[1], undefined, true);
         // Inside a whole its own parts come first.
@@ -796,7 +797,7 @@
         let id = hits.length ? hits[0] : null;
         // Ctrl or Shift adds what is clicked to the marked or takes it away, as in 3D and in Struktur (G351).
         const oe = e.originalEvent || {};
-        if (oe.ctrlKey || oe.metaKey || oe.shiftKey) {
+        if (oe.ctrlKey || oe.metaKey || oe.shiftKey || several) {
           cycle = null; if (id === null) return;
           select(chosen.has(id) ? [...chosen].filter((x) => x !== id) : [...chosen, id]);
           if (options.onSelect) options.onSelect(id, { whole: false, part: false, toggle: true });
@@ -820,6 +821,7 @@
       // the release go to it as a handle's do; elsewhere the map pans.
       // A second finger put down while one drags: the person zooms or moves the plan, so what was dragged is where it was (F878 a).
       /** @type {{moved: boolean, tool?: boolean, pointer?: number}|null} */ let drag = null;
+      const sight = sights.attach(el, { surface: () => el, tool: () => (tool && !drag && tool.click && (!tool.aims || tool.aims()) ? tool : null) }); gone.push(sight.off);
       // Heard on the whole page: the second finger may come down beside the plan, on the tools or a panel.
       const giveUp = () => { const own = drag && drag.tool; drag = null; pressed = false; if (own) { if (tool && tool.drop) tool.drop(); } else if (options.onDrop) options.onDrop(); };
       const onOther = (/** @type {PointerEvent} */ ev) => { if (drag && ev.pointerType === 'touch' && ev.pointerId !== drag.pointer) giveUp(); };
@@ -833,7 +835,7 @@
           el.focus({ preventScroll: true });
           return false;
         }
-        const grabbed = options.onHandle && !tool ? handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e)) : null;
+        const grabbed = options.onHandle && !tool && !(options.many && options.many()) ? handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e)) : null;
         if (!grabbed) return true;
         options.onHandle(grabbed.id, grabbed.end);
         drag = { moved: false, pointer };

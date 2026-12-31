@@ -448,7 +448,7 @@
       let noClickUntil = 0;
       // Clicks and tooltips through viz/ol's hub: the other datasets' features over the plan first (dmPick, dmLabel), else the plan's.
       const tip = olMod.hub(map, el, {
-        active: () => state.interactive && Date.now() >= noClickUntil,
+        active: () => state.interactive && Date.now() >= noClickUntil && !(o.menuTook && o.menuTook()),
         click: (e) => {
           if (!o.onPick) return;
           const oe = e.originalEvent || {};
@@ -469,6 +469,7 @@
         },
         hover: (pixel) => !!(labelRowsAt(pixel) || rowAt(pixel) || (o.onPickBoundary && boundaryAt(pixel))),
       });
+      // A finger or a pen held still opens the map's menu where there is one (F879 a, G2): `menuTook` says whether the press was the menu's.
       // A long press on an area (about half a second, one finger or the mouse held still) adds it to the areas chosen or takes it
       // away, without a key: the way to choose several on a tablet. A second finger (a pinch) or a move of more than a few pixels
       // (a drag) cancels it, and the click that ends a long press chooses nothing more.
@@ -482,7 +483,7 @@
         if (e.isPrimary) pointers.clear();
         pointers.add(e.pointerId);
         cancelPress();
-        if (pointers.size > 1 || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || !state.interactive || !o.onPick) return;
+        if (pointers.size > 1 || !e.isPrimary || (e.pointerType === 'mouse' ? e.button !== 0 : !!o.menuTook) || !state.interactive || !o.onPick) return;
         const r = vp.getBoundingClientRect();
         const pixel = [e.clientX - r.left, e.clientY - r.top];
         press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
@@ -711,6 +712,7 @@
         /** The extent of a row's features. */
         extentOfRow: (row) => { const e = ol.extent.createEmpty(); for (const g of geometriesOf([row])) ol.extent.extend(e, g.getExtent()); return e; },
         get markCount() { return markSource.getFeatures().length; },
+        get interactive() { return state.interactive; },
         setInteractive(on) { state.interactive = !!on; dragBox.setActive(!!on); if (!on) tip.hide(); },
         /** A GeoJSON geometry in WGS 84 as an OpenLayers geometry in the map's projection, or null (ui/viz/map-overlays). */
         readGeometry: (g) => (g && g.type ? readGeometry(g) : null),

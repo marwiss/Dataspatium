@@ -4317,6 +4317,7 @@
     'model.edit.props.status.OTHER': 'Sonstiges',
     'model.edit.props.status.NOTKNOWN': 'Unbekannt',
     'model.edit.props.status.UNSET': 'Keiner',
+    'sight.off': 'Loslassen bricht ab',
     'model.typemaker.predefined': 'Art in IFC',
     'model.typemaker.predefined.tip': 'Der vordefinierte Typ in IFC (PredefinedType); ohne Auswahl gilt NOTDEFINED, bei einer Decke FLOOR. Bei einem Belagstyp entscheidet die Art, unter welcher Art das Werkzeug ihn anbietet.',
     'model.typemaker.predefined.none': 'Nichts gewählt',

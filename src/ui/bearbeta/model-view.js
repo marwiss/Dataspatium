@@ -2904,7 +2904,7 @@
         return { panLeft: pan(-1 / 3, 0), panRight: pan(1 / 3, 0), panUp: pan(0, 1 / 3), panDown: pan(0, -1 / 3), zoomIn: zoom(1 / 1.25), zoomOut: zoom(1.25),
           fit: () => { const own = alone(); if (plan) { if (own && own.length) plan.fit(own); else plan.fit(undefined, true); } },
           select: () => { leaveTool(); const el = planHost && /** @type {HTMLElement|null} */ (planHost.querySelector('.dm-model-plan-map')); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
-          deselect: letAllGo };
+          selectMany, deselect: letAllGo };
       }
       /** Markera: a drawing tool is left, so that the next click chooses an element. */
       function leaveTool() { if (modelTools && modelTools.state.tool) modelTools.use(''); }
@@ -3041,7 +3041,7 @@
           // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
           // Several under the click say that Tab chooses the next of them (#7): the first time, and at each Tab.
           const view = await olStorey.create(mapEl, storey, { stop: () => stale() || s.plan !== key, onSelect: (id, how) => { pickLayerItem(plan, id, how && how.at); void selectElement(id, 'plan', how && how.toggle ? { stack: [], toggle: true } : {}); if (how && (how.whole || how.part)) ui.toast.show(t(how.whole ? 'model.plan.whole' : 'model.plan.part'), { kind: 'info' }); else if (how && how.of && (how.of.i > 1 || !cycleTold)) { cycleTold = true; ui.toast.show(t('model.plan.cycle', how.of), { kind: 'info' }); } },
-            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onDrop: () => { if (modelTools && modelTools.state.tool === 'ends') modelTools.use(''); }, onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), below: pale || undefined, paper: paper && !pale, within: alone() ? [s.object.id, alone(), faintBeside()] : undefined,
+            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onDrop: () => { if (modelTools && modelTools.state.tool === 'ends') modelTools.use(''); }, onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), many: () => s.many, below: pale || undefined, paper: paper && !pale, within: alone() ? [s.object.id, alone(), faintBeside()] : undefined,
             north: northOfPlan(storey), northUp: !!s.north && s.planNorth === 'map', onNorth: () => { setNorth(s.planNorth === 'map' ? 'project' : 'map').catch((err) => D.require('ui/overlays').failed(shell, err)); } });
           if (!view) return;
           if (stale() || s.plan !== key) { view.destroy(); return; }
@@ -4509,7 +4509,7 @@
         await selectElement(s.picked.length ? s.picked[s.picked.length - 1] : null, 'list');
         return ids;
       }
-      /** Markera flera on or off: every click in the 3D view then adds the element to the marked or takes it away. */
+      /** Markera flera on or off: every click in the 3D view or on the plan then adds the element to the marked or takes it away. */
       function selectMany() {
         s.many = !s.many;
         if (barEl) barEl.sync();

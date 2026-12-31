@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed', 'viz/sight'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded, sights) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
@@ -2300,7 +2300,7 @@
         fingers.delete(ev.pointerId);
         if (boxDragged) { boxDragged = false; downAt = null; return; }
         // A right click and a finger held still are the menu's (ui/bearbeta/view-menu), which chooses what lies there itself.
-        if (options.menuTook && options.menuTook()) { downAt = null; return; }
+        if (sight.took() || (options.menuTook && options.menuTook())) { downAt = null; return; }
         if (!still(ev)) { downAt = null; return; }
         downAt = null;
         const box = canvas.getBoundingClientRect();
@@ -2314,6 +2314,8 @@
       };
       const onToolMove = (ev) => { if (!tool || !tool.move || ev.buttons) return; const box = canvas.getBoundingClientRect(); tool.move(ev.clientX - box.left, ev.clientY - box.top, ev); };
       const onToolKey = (ev) => { if (tool && tool.key) tool.key(ev); };
+      // A finger held still with a tool in hand aims (viz/sight).
+      const sight = sights.attach(container, { surface: () => canvas, tool: () => (tool && tool.click && !boxMode && nav === 'orbit' && (!tool.aims || tool.aims()) ? tool : null) });
       canvas.addEventListener('pointerdown', onDown);
       canvas.addEventListener('pointerup', onUp);
       canvas.addEventListener('pointercancel', onCancel);
@@ -2668,6 +2670,7 @@
         handOver: () => api.end(!glasses && !splats.length && !painting.length && !parts.some((p) => p.points)),
         /** @param {boolean} keep */
         end(keep) {
+          sight.off();
           if (destroyed) return null;
           destroyed = true; offTheme();
           if (glasses) glasses.end().catch(() => {});
