@@ -39,8 +39,8 @@ WHEELS = ["ifcopenshell", "ifcopenshell_parse_schema_ifc2x3", "ifcopenshell_geom
           "ifcopenshell_geometry_mapping_ifc4", "ifcopenshell_parse_schema_ifc4x3_add2", "ifcopenshell_geometry_mapping_ifc4x3_add2",
           "ifcopenshell_pure_python", "ifcopenshell_geometry_kernel_opencascade"]
 #: What is measured: the wheels' side, and whether the app's own way round the large function (wasm-locals.js) is on.
-CASES = [("before", "before", "0"), ("before, slimmed by the app", "before", "1"), ("after", "after", "0")]
-STEPS = ["python", "wheels", "import", "open", "change", "shape", "other"]
+CASES = [("before", "before", "0", ""), ("before, slimmed by the app", "before", "1", ""), ("after", "after", "0", "1")]
+STEPS = ["python", "wheels", "import", "open", "change", "shape", "other", "large"]
 
 
 class Counters(ctypes.Structure):
@@ -144,6 +144,7 @@ def main():
     for name, (url, digest) in PURE.items():
         fetch(folder, name, url, digest)
     models = {s: model(s) for s in ("IFC4", "IFC4X3_ADD2")}
+    models["LARGE"] = model("IFC4", 50000)
     print("models: " + ", ".join("%s %d bytes" % (s, len(b)) for s, b in models.items()))
     events, turn = [], threading.Condition()
 
@@ -196,11 +197,12 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     runs = []
-    for r in range(args.rounds):
-        for i in range(len(CASES)):
-            label, side, slim = CASES[(i + r) % len(CASES)]
+    # First the proposal's wheel as it was built, once and not measured; then the cases in turn.
+    turns = [(0, ("after, as built", "after", "0", "0"))] + [(r, CASES[(i + r) % len(CASES)]) for r in range(args.rounds) for i in range(len(CASES))]
+    for r, (label, side, slim, place) in turns:
+        if label:
             events.clear()
-            url = "http://127.0.0.1:%d/?side=%s&slim=%s" % (server.server_port, side, slim)
+            url = "http://127.0.0.1:%d/?side=%s&slim=%s&place=%s" % (server.server_port, side, slim, place)
             profile = tempfile.mkdtemp(prefix="profile-")
             if args.browser == "edge":
                 exe = next(p for p in (os.environ[v] + r"\Microsoft\Edge\Application\msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")) if os.path.exists(p))
@@ -248,7 +250,7 @@ def main():
     pathlib.Path("figures.json").write_text(json.dumps(runs, indent=1), "utf-8")
     print("\n%s, medians of %d rounds (least to most)" % (args.browser, args.rounds))
     for name in STEPS:
-        for label, _, _ in CASES:
+        for label, *_ in CASES:
             got = [x["steps"][name] for x in runs if x["case"] == label and x["steps"].get(name, {}).get("after") is not None and not x["steps"][name].get("failed")]
             if not got:
                 print("%-7s | %-27s | no figures" % (name, label))

@@ -11,96 +11,32 @@ concurrency:
   group: ifcos-json
   cancel-in-progress: true
 jobs:
-  build:
+  # The wheels were built by run 52962425223 on this branch (commit c375c445e has the job). This job only copies them and runs nothing of theirs.
+  fetch:
     runs-on: ubuntu-22.04
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { side: before, commit: 9e84e239b56f2462f0e6c9abad1f01928f79eb70 }
-          - { side: after, commit: ceb7819f29524b6e49c9857bfdedf8d9c34bb641 }
+    timeout-minutes: 10
+    permissions:
+      actions: read
     steps:
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv python install
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: IfcOpenShell/IfcOpenShell
-          ref: ${{ matrix.commit }}
-          path: IfcOpenShell
-          persist-credentials: false
-      - name: The submodules the build needs, without the test models
-        run: git -C IfcOpenShell submodule update --init --recursive --depth 1 src/svgfill/3rdparty/svgpp src/ifcopenshell-python/ifcopenshell/mvd src/ifcopenshell-python/ifcopenshell/simple_spf
-      - name: Their built dependencies, at one commit for both
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: IfcOpenShell/build-outputs
-          ref: 82c40d1cc4ca1ed3c2b83c9b5c45296ccd08b371
-          path: ifcopenshell_build
-          lfs: true
-          persist-credentials: false
-      - name: Unpack them
-        run: cd ifcopenshell_build && uv run ../IfcOpenShell/nix/cache_dependencies.py unpack && ls -la Linux/wasm/install
-      - name: More swap, for two compilations at a time
-        run: |
-          sudo fallocate -l 12G /mnt/more-swap && sudo chmod 600 /mnt/more-swap && sudo mkswap /mnt/more-swap && sudo swapon /mnt/more-swap
-          free -m; df -h / /mnt; nproc
-      - name: Build
-        env:
-          IFCOS_NUM_BUILD_PROCS: '2'
-        run: |
-          ./IfcOpenShell/pyodide/build_pyodide.sh
-          FILE=$(echo dist/ifcopenshell-*.whl)
-          mv "$FILE" "$(echo "$FILE" | sed "s/-/+$(echo ${{ matrix.commit }} | cut -c1-7)-/2")"
-          ls -la dist
-      - name: Which data the build used
-        if: always()
-        run: grep -rh "USE_JSON_SCHEMA_METADATA\|CMAKE_BUILD_TYPE\|CMAKE_CXX_FLAGS" ifcopenshell_build/Linux/wasm/build/ifcopenshell/build/CMakeCache.txt || true
-      - name: Order and split
-        run: |
-          uv run ./IfcOpenShell/pyodide/order_pyodide_wheel_shared_objects.py dist/ifcopenshell-*.whl
-          mkdir -p dist-modular
-          uv run ./IfcOpenShell/pyodide/split_pyodide_ifcopenshell_wheel.py dist/ifcopenshell-*.whl ./dist-modular
-          ls -la dist dist-modular
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wheels-${{ matrix.side }}
-          path: |
-            dist
-            dist-modular
-          retention-days: 3
-      - name: Their own check of both layouts
-        run: |
-          source .venv/bin/activate
-          node IfcOpenShell/pyodide/verify_wheels.mjs "$(pyodide config get pyodide_root)/dist" dist dist-modular
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: log-${{ matrix.side }}
-          path: ifcopenshell_build/*/*/logs/latest.log
-          retention-days: 3
-  inspect:
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: wheels-*
           path: wheels
-      - run: python3 -I inspect_wheels.py wheels
+          run-id: 52962425223
+          github-token: ${{ github.token }}
+      - run: find wheels -name "*.whl" | sort | xargs sha256sum
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-before
+          path: wheels/wheels-before
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-after
+          path: wheels/wheels-after
+          retention-days: 3
   measure:
-    needs: build
+    needs: fetch
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:

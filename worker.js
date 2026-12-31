@@ -25,8 +25,11 @@ async function step(name, work) {
   importScripts('/py/pyodide.js');
   await step('python', async () => { py = await loadPyodide({ indexURL: location.origin + '/py/' }); await py.loadPackage(set.packages); for (const f of set.pure) await py.loadPackage(location.origin + '/py/' + f); });
   await step('wheels', async () => { for (const f of set.wheels) await py.loadPackage(location.origin + f, { errorCallback: (m) => { throw new Error(m); } }); });
+  // The wheel of the proposal does not find its schema data in Pyodide: laid where it looks, or, to see that, left as it came.
+  if (ask.get('place') === '1') py.runPython("import pathlib, shutil, sysconfig\nhome = pathlib.Path(sysconfig.get_path('purelib')) / 'ifcopenshell'\nlaid = pathlib.Path('/ifcopenshell/schemas')\nlaid.mkdir(parents=True, exist_ok=True)\nfor x in home.glob('*.json'): shutil.copy(x, laid)");
   await step('import', () => py.runPython('import ifcopenshell, ifcopenshell.geom, ifcopenshell.api.root, ifcopenshell.api.attribute\nifcopenshell.version'));
-  for (const s of ['IFC4', 'IFC4X3_ADD2']) py.FS.writeFile('/tmp/' + s + '.ifc', new Uint8Array(await (await fetch('/model/' + s)).arrayBuffer()));
+  for (const s of ['IFC4', 'IFC4X3_ADD2', 'LARGE']) py.FS.writeFile('/tmp/' + s + '.ifc', new Uint8Array(await (await fetch('/model/' + s)).arrayBuffer()));
+  if (ask.get('place') === '0') { await step('as built', () => py.runPython("import os\ntry:\n    ifcopenshell.schema_by_name('IFC4')\n    out = 'found'\nexcept Exception as e: out = repr(e)\n'%s; search paths %s; there %s' % (out, ifcopenshell.get_plugin_search_paths(), [x for p in ifcopenshell.get_plugin_search_paths() for x in os.listdir(p) if x.endswith('.json')])")); await tell({ at: 'done' }); return; }
   await step('open', () => py.runPython("model = ifcopenshell.open('/tmp/IFC4.ifc')\nlen(model.by_type('IfcWall'))"));
   await step('change', () => py.runPython(`
 wall = model.by_type('IfcWall')[0]
@@ -38,6 +41,7 @@ len(model.to_string())`));
 _s = ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), wall, geometry_library='opencascade')
 '%d corners, %d triangles' % (len(_s.geometry.verts) // 3, len(_s.geometry.faces) // 3)`));
   await step('other', () => py.runPython("other = ifcopenshell.open('/tmp/IFC4X3_ADD2.ifc')\nlen(other.by_type('IfcWall'))"));
+  await step('large', () => py.runPython("large = ifcopenshell.open('/tmp/LARGE.ifc')\nlen(large.by_type('IfcWall'))"));
   // Not measured: that the text written and the schemas described are the same on both sides.
   await step('same', () => py.runPython(`
 import hashlib
