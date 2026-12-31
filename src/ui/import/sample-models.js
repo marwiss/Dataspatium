@@ -16,6 +16,8 @@
       /** @returns {any[]} the catalogue, the shipped models first as presets.js lists them */
       const list = () => presets.sampleModels || [];
       const nameOf = (p) => (p.nameKey ? t(p.nameKey) : p.name);
+      /** The name in a row, without the schema and the size that the row's facts say. @param {any} p @returns {string} */
+      const shortNameOf = (p) => nameOf(p).replace(/ \(([^()]*)\)$/, (_, inside) => { const kept = inside.split(/, /).filter((x) => !/^IFC\d\w*$|^[\d.,]+ MB$/.test(x)); return kept.length ? ` (${kept.join(', ')})` : ''; });
       const descriptionOf = (p) => (p.descriptionKey ? t(p.descriptionKey) : p.description || '');
       const attributionOf = (p) => { const s = p.source || {}; return s.attributionKey ? t(s.attributionKey) : s.attribution || ''; };
 
@@ -181,7 +183,7 @@
           const have = imported(p);
           const s = p.source || {};
           const host = p.remote ? consent.hostOf(p.remote.url) : '';
-          return sourceForms.offerRow({ attrs: { 'data-sample-model': p.id }, key: p.id, open, name: nameOf(p), facts: [p.schema, i18n.formatBytes(p.size), t(p.remote ? 'samples.fetched' : 'samples.included')], have: !!have,
+          return sourceForms.offerRow({ attrs: { 'data-sample-model': p.id }, key: p.id, open, name: shortNameOf(p), facts: [p.schema, i18n.formatBytes(p.size), t(p.remote ? 'samples.fetched' : 'samples.included')], have: !!have,
             more: [h('p', { text: descriptionOf(p) }), sourceForms.provenance(p), p.remote ? h('p', { class: 'dm-help dm-small', text: t('samples.from', { host }) }) : null,
               s.licenseUrl && /^https:\/\//.test(s.licenseUrl) ? h('p', { class: 'dm-help dm-small' }, h('a', { href: s.licenseUrl, target: '_blank', rel: 'noopener', 'data-sample-license': p.id, text: t('samples.license.link', { license: s.license }) })) : null],
             buttons: [have ? sourceForms.openButton(ctx, have, { size: 'sm', 'data-sample-open': p.id }) : null,
