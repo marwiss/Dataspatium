@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness');
+  const { test } = D.require('tests/harness'); D.require('tests/harness').restores('dataspatium.document.template');
   const t = D.require('ui/i18n').t;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

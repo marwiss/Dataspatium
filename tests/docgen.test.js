@@ -345,7 +345,10 @@
       assert.deepEqual(LATER.filter((k) => !has(k)), [], 'all of it beside the document'); assert.ok(box().querySelector('h1') === drawn, 'which is not drawn anew'); await waitFor(help, 3000, 'the help'); assert.equal(root.querySelector('[data-doc-edit] button').getAttribute('aria-pressed'), 'true');
       const text = /** @type {any} */ (Array.from(center.querySelectorAll('dm-input')).find((x) => x.getAttribute('label') === t('doc.body'))); text.value = '# Egen rubrik'; text.dispatchEvent(new Event('input')); press();
       await waitFor(() => box().querySelector('h1') && box().querySelector('h1').textContent === 'Egen rubrik', 5000, 'what was written is in the document when the template is shut'); assert.ok(!has('doc.body') && !help(), 'shut again'); press();
-      shell.activate('hantera'); await waitFor(() => !root.querySelector('.dm-doc-preview'), 5000, 'another mode'); shell.activate('exportera'); await go(); assert.ok(has('doc.body') && localStorage.getItem(KEY) === 'open', 'it was open, and is'); return JSON.stringify(shut);
+      shell.activate('hantera'); await waitFor(() => !root.querySelector('.dm-doc-preview'), 5000, 'another mode'); shell.activate('exportera'); await go(); assert.ok(has('doc.body') && localStorage.getItem(KEY) === 'open', 'it was open, and is');
+      // What was written here is let go of, as a person does, so that no later test meets it.
+      const templates = /** @type {any} */ (root.querySelector('.dm-doc-head dm-select')); templates.value = 'builtin-kodbok'; templates.dispatchEvent(new Event('change')); const ask = /** @type {any} */ (await waitFor(() => Array.from(document.querySelectorAll('dialog[open] .dm-dialog-actions dm-button')).find((x) => x.getAttribute('label') === t('doc.discard.ok')), 5000, 'the question'));
+      ask.querySelector('button').click(); await waitFor(() => /** @type {any} */ (root.querySelector('.dm-doc-head dm-select')).value === 'builtin-kodbok' && !document.querySelector('dialog[open]'), 5000, 'another template'); return JSON.stringify(shut);
     } finally { localStorage.removeItem(KEY); history.replaceState(null, '', location.pathname + location.search); root.remove(); }
   }, 60000);
 

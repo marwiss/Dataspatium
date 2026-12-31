@@ -144,7 +144,7 @@
     history.replaceState(null, '', location.pathname + location.search);
     const shell = await D.require('app').start(root);
     const ctx = { store: shell.store, shell };
-    const chosen = () => { const sel = /** @type {any} */ (root.querySelector('.dm-center .dm-form-grid dm-select')); return sel ? sel.value : ''; };
+    const chosen = () => { const sel = /** @type {any} */ (root.querySelector('.dm-center .dm-doc-head dm-select')); return sel ? sel.value : ''; };
     let plain = null;
     try {
       // The AI panel's buttons: off without findings, on with them; the table is saved first, then reused while unchanged.

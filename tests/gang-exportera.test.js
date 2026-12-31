@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness');
+  const { test } = D.require('tests/harness'); D.require('tests/harness').restores('dataspatium.document.template');
   const { t } = D.require('ui/base');
   const { walk, take, waitFor, wait } = D.require('tests/gang');
   const w = walk(test, 'exportera'); const { step, end } = w; const charts = /** @type {string[]} */ ([]); const docs = /** @type {string[]} */ ([]);
