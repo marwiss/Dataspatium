@@ -148,7 +148,8 @@
       await waitFor(() => made.every((id) => shell.store.get().datasets.some((d) => d.id === id)), 5000, 'both in the store');
       shell.store.set({ selectedId: host.id });
       shell.activate('rita');
-      const canvas = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-model-frame] .dm-model-host canvas'), 30000, 'the 3D view'));
+      // The canvas goes on from one drawing of a model to the next (viz/model-handed): it is the drawing itself that is new.
+      const drawing = () => { const box = /** @type {any} */ (root.querySelector('[data-model-frame] .dm-model-host:not(.dm-model-plan)')); return (box && box.querySelector('canvas') && box._dmModel) || null; }; const first = await waitFor(drawing, 30000, 'the 3D view');
       const btn = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-model-group-items="data"] [data-model-links] button'), 5000, 'Länkade modeller in Data'));
       btn.click();
       const box = /** @type {HTMLInputElement} */ (await waitFor(() => document.querySelector(`dialog[open] [data-model-links-item="${link.id}"] input`), 5000, 'the other model offered'));
@@ -156,14 +157,14 @@
       box.click();
       /** @type {HTMLElement} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="primary"] button')).click();
       // The link is drawn as part of the model (federation, B-199): the view is drawn again with it.
-      await waitFor(() => { const c = root.querySelector('[data-model-frame] .dm-model-host canvas'); return c && c !== canvas && c.getAttribute('data-model-links') === '1'; }, 30000, 'the linked model drawn');
+      await waitFor(() => { const c = root.querySelector('[data-model-frame] .dm-model-host canvas'); return c && drawing() && drawing() !== first && c.getAttribute('data-model-links') === '1'; }, 30000, 'the linked model drawn');
       assert.deepEqual(await D.require('data/model-links').read(host.id), [link.id], 'kept in the model');
       // The linked file in the trash: the view says it is not drawn, and the link is let go from there (G485).
       await shell.activate('hantera'); await datasets.trash([link.id]); shell.store.set({ selectedId: host.id }); await shell.activate('rita');
       const drop = await waitFor(() => Array.from(document.querySelectorAll('.dm-toast button')).find((b) => (b.textContent || '').trim() === D.t('model.links.drop', { n: 1 })), 60000, 'the word on the link');
       const told = /** @type {HTMLElement} */ (drop.closest('.dm-toast')); assert.ok(told.textContent.includes('Länkhus K'), told.textContent);
       // Said once for the same files: opened again, the model says nothing more about it (P-2884).
-      told.remove(); const before = root.querySelector('.dm-model-host canvas'); await shell.activate('hantera'); await shell.activate('rita'); await waitFor(() => { const c = root.querySelector('.dm-model-host canvas'); return c && c !== before; }, 60000, 'opened again'); await new Promise((r) => setTimeout(r, 1000));
+      told.remove(); const before = drawing(); await shell.activate('hantera'); await shell.activate('rita'); await waitFor(() => drawing() && drawing() !== before, 60000, 'opened again'); await new Promise((r) => setTimeout(r, 1000));
       assert.ok(!Array.from(document.querySelectorAll('.dm-toast')).some((x) => (x.textContent || '').includes('Länkhus K')), 'not said again'); /** @type {HTMLElement} */ (drop).click();
       await waitFor(async () => !(await D.require('data/model-links').read(host.id)).length, 10000, 'the link gone');
     } finally {
@@ -190,7 +191,8 @@
       assert.ok((await batch.abilities(models)).some((a) => a.id === 'model'), "among Hantera's actions for the checked");
       store.set({ selectedId: host.id, selectedIds: [] });
       await shell.activate('rita');
-      const canvas = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-model-frame] .dm-model-host canvas'), 30000, 'the 3D view'));
+      // The canvas goes on from one drawing of a model to the next (viz/model-handed): it is the drawing itself that is new.
+      const drawing = () => { const box = /** @type {any} */ (root.querySelector('[data-model-frame] .dm-model-host:not(.dm-model-plan)')); return (box && box.querySelector('canvas') && box._dmModel) || null; }; const first = await waitFor(drawing, 30000, 'the 3D view');
       const box = (id) => /** @type {HTMLElement} */ (root.querySelector(`.dm-left [data-tree-row][data-id="${id}"] input[type="checkbox"]`));
       const button = () => /** @type {HTMLButtonElement|null} */ (root.querySelector('.dm-left [data-selection-tool="model"] button'));
       box(link.id).click();
@@ -201,7 +203,7 @@
       const sel = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-together-host]'), 5000, 'the model the others are shown in'));
       assert.equal(sel.value, host.id, 'the open one is suggested');
       /** @type {HTMLElement} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="primary"] button')).click();
-      await waitFor(() => { const c = root.querySelector('[data-model-frame] .dm-model-host canvas'); return c && c !== canvas && c.getAttribute('data-model-links') === '1'; }, 30000, 'drawn together in the view that was open');
+      await waitFor(() => { const c = root.querySelector('[data-model-frame] .dm-model-host canvas'); return c && drawing() && drawing() !== first && c.getAttribute('data-model-links') === '1'; }, 30000, 'drawn together in the view that was open');
       assert.deepEqual(await links.read(host.id), [link.id]);
       assert.deepEqual(store.get().selectedIds, [], 'the choice is used');
       // More are added beside those there are, and none is dropped to make room.

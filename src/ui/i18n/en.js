@@ -29878,6 +29878,8 @@
     'approve.python.hint': 'Python starts in the app to read the model; nothing is changed. If anything has to be fetched from the net first, the app asks about that by itself.',
     'holes.gone': 'The holes in the walls are deleted too ({names}).',
     'holes.gone.one': 'The hole in the wall is deleted too ({names}).',
+    'holes.drawn': 'The holes of what is both drawn and deleted in this same change stay in the walls.',
+    'holes.drawn.one': 'The hole of what is both drawn and deleted in this same change stays in the wall.',
     'holes.stay': 'The holes in the walls stay ({names}): the openings are objects of their own and are not deleted.',
     'holes.stay.one': 'The hole in the wall stays ({names}): the opening is an object of its own and is not deleted.',
     'roomreach.entrance': 'The house no longer has a door from outside.',

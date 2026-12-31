@@ -192,6 +192,8 @@
             // A step that fails (one the tier hides among them) stops the replay, and the flow says why.
             const failed = (await recipes.replay(to.id, steps, Object.assign({ ai: !!ctx.ai }, askOf(ctx)))).find((r) => !r.ok);
             if (failed) throw new Error(failed.error);
+            // The next step reads a model's file as it is now: what is read of it is kept by when it was saved.
+            if (to.kind === 'model') await datasets.saveNow(to.id);
             return { message: [t('flows.done.recipe', { n: steps.length, name: to.name }), left ? t('recipe.rows.left', { n: left }) : ''].filter(Boolean).join(' ') };
           },
         },

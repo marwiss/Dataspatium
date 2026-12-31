@@ -29900,6 +29900,8 @@
     'approve.python.hint': 'Python startar i appen för att läsa modellen; ingenting ändras. Ska något hämtas från nätet först frågar appen om det för sig.',
     'holes.gone': 'Hålen i väggarna tas också bort ({names}).',
     'holes.gone.one': 'Hålet i väggen tas också bort ({names}).',
+    'holes.drawn': 'Hålen efter det som både ritas och tas bort i samma ändring blir kvar i väggarna.',
+    'holes.drawn.one': 'Hålet efter det som både ritas och tas bort i samma ändring blir kvar i väggen.',
     'holes.stay': 'Hålen i väggarna blir kvar ({names}): öppningarna är egna objekt och följer inte med.',
     'holes.stay.one': 'Hålet i väggen blir kvar ({names}): öppningen är ett eget objekt och följer inte med.',
     'roomreach.entrance': 'Huset har ingen dörr utifrån längre.',

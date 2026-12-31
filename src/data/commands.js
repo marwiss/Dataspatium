@@ -652,6 +652,8 @@
         if (wrong.length) throw new Error(t('commands.err.args', { name: op.id, detail: wrong.slice(0, 8).join('; ') }));
         return params;
       }
+      /** A model as it stands after a change, saved before the answer: what the next command reads of its file is kept by when it was saved, and would be the file before. @param {any} d */
+      const stand = async (d) => { if (d.kind === 'model') await datasets.saveNow(d.id); };
       define({
         name: 'apply_operation',
         async run(a, ctx = {}) {
@@ -661,7 +663,7 @@
           for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
           // A new step on a model, as change_model's: the hole goes with its door or window (data/open-holes). A saved recipe is replayed as it is.
           const holes = op.id === 'ifc_changeset' ? await openHoles.inText(d.id, params.changes) : null; if (holes) params.changes = holes.changes;
-          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
+          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx))); await stand(d);
           const after = await datasets.get(d.id);
           return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null, ...(holes && holes.words.length ? { note: holes.words.join(' ') } : {}) };
         },
@@ -672,7 +674,7 @@
           const d = await dataset(a.dataset);
           await recipes.recall(d.id);
           if (!recipes.canUndo(d.id)) throw new Error(t('recipe.err.nothing.undo'));
-          return { undone: await recipes.undo(d.id) };
+          const undone = await recipes.undo(d.id); await stand(d); return { undone };
         },
       });
 
@@ -934,7 +936,7 @@
           if (Number(got.report && got.report.errors)) return { done: false, steps, preview: await reportOf(d.id, got.report) };
           const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
           const warnings = (await reach) || []; // read of the model as it was, before it is changed
-          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
+          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx))); await stand(d);
           return Object.assign({ done: true, changeset_id: cs.id, steps: nextMade(steps, result && result.report) }, await reportOf(d.id, Object.assign({}, result && result.report, { clashes: got.report.clashes, notes: (got.report.near_said || []).concat((result && result.report && result.report.notes) || []) })), warnings.length ? { warnings } : {});
         },
       });

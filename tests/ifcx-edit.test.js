@@ -111,7 +111,7 @@
       assert.ok(root.textContent.includes(t('ifcxgraph.edit.moving.step')), 'what comes next is told');
       const old = tool('move'); await datasets.save(id); await waitFor(() => ready() && tool('move') !== old, 20000, 'the view drawn anew');
       assert.equal(tool('move').getAttribute('pressed'), 'true', 'still moving');
-      const search = /** @type {any} */ (root.querySelector('.dm-right dm-input')); search.value = 'Plan2'; search.dispatchEvent(new Event('input')); search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const search = /** @type {any} */ (Array.from(root.querySelectorAll('.dm-right dm-input')).find((x) => x.getAttribute('label') === t('graph.search'))); search.value = 'Plan2'; search.dispatchEvent(new Event('input')); search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       const hit = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-graph-hits .dm-list-item'), 10000, 'the hit')); hit.click();
       await waitFor(() => ready() && tool('move').getAttribute('label') === t('ifcxgraph.edit.move'), 10000, 'the new place chosen');
       press('move'); await waitFor(dialog, 5000, 'which layer');

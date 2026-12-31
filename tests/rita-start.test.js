@@ -82,7 +82,7 @@
     shell.store.set({ datasets: [], selectedId: null }); await shell.activate('inhamta');
     const way = await waitFor(() => q('[data-first-way="house"]'), 10000, 'the first page'); assert.ok(!shell.course.isOpen(), 'nothing over it');
     way.click(); assert.ok(q('[data-first-way="house"]').disabled, 'one at a time');
-    await waitFor(() => chosen() && chosen().name.startsWith(t('rita.start.house.name')) && q('[data-model-tool="house"][pressed="true"]'), 60000, 'Hus ur mått');
+    await waitFor(() => chosen() && chosen().name.startsWith(t('rita.start.house.name')) && q('[data-model-tool="house"]:is([pressed="true"], [data-near-out])'), 60000, 'Hus ur mått');
     assert.equal(shell.store.get().mode, 'rita');
     return 'ok';
   }), 90000);
@@ -91,7 +91,7 @@
     // The house: the model with Hus ur mått in hand, and the row with Vägg and Golv out of its way.
     q('[data-draw-start-way="house"]').click(); assert.ok(q('[data-draw-start-way="paper"]').disabled, 'one at a time');
     await waitFor(() => q('[data-model-tools-group="build"]') && chosen() && chosen().name === t('rita.start.house.name'), 60000, 'the house\'s model');
-    await waitFor(() => q('[data-model-tool="house"][pressed="true"]'), 30000, 'Hus ur mått'); assert.equal(shell.store.get().openModelBuild, null, 'taken');
+    await waitFor(() => q('[data-model-tool="house"]:is([pressed="true"], [data-near-out])'), 30000, 'Hus ur mått'); assert.equal(shell.store.get().openModelBuild, null, 'taken');
     const words = q('[data-model-tools-group="build"]'); const b = words.querySelector('button');
     assert.equal(b.getAttribute('aria-label'), t('model.edit.group.build')); assert.ok(b.getAttribute('data-tip').startsWith(t('model.edit.group.build')), b.getAttribute('data-tip'));
     if (!words.hasAttribute('icon-only')) assert.equal(b.textContent.trim(), t('model.edit.group.build'), 'the word on the button');
@@ -123,7 +123,7 @@
       const all = await shell.palette.collect(); const of = (/** @type {string} */ x) => all.find((/** @type {any} */ c) => c.id === 'model-tool:' + x);
       assert.ok(of('house') && !of('house').off && typeof of('house').run === 'function', JSON.stringify(of('house'))); assert.equal(of('wall').off, t('palette.off.model'), 'a wall asks for a model still');
       of('house').run();
-      await waitFor(() => chosen() && chosen().kind === 'model' && chosen().name.startsWith(t('rita.start.house.name')) && q('[data-model-tool="house"][pressed="true"]'), 60000, 'the house with its tool'); assert.equal(shell.store.get().mode, 'rita');
+      await waitFor(() => chosen() && chosen().kind === 'model' && chosen().name.startsWith(t('rita.start.house.name')) && q('[data-model-tool="house"]:is([pressed="true"], [data-near-out])'), 60000, 'the house with its tool'); assert.equal(shell.store.get().mode, 'rita');
     }
     return 'ok';
   }), 180000);

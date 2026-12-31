@@ -82,14 +82,14 @@
       return { changes: JSON.stringify(got.steps.map((s, i) => { const { opening: _o, ...args } = s.args; return s.tool === 'delete_elements' ? { tool: s.tool, ...args } : list[i]; })), words: got.words };
     }
     const listed = (/** @type {any[]} */ holes) => `${holes.slice(0, 12).map((x) => `${x.name || 'the opening'} ${x.id}${x.wall ? ' in ' + x.wall : ''}`).join(', ')}${holes.length > 12 ? ' …' : ''}`;
-    /** What a step's answer says of the holes that go with it, and of those it leaves with the step that takes them. @param {{gone: any[], stay: any[], drawn?: string[]}} got @returns {{note: string, next?: any, holes?: any[], openings_deleted?: any[]}|null} */
+    /** What a step's answer says of the holes that go with it, and of those it leaves with the step that takes them. @param {{gone: any[], stay: any[], drawn?: string[]}} got @returns {{note: string, next?: any, holes?: any[], openings_deleted?: any[], openings_drawn?: string[]}|null} */
     const told = ({ gone, stay, drawn = [] }) => (!gone.length && !stay.length && !drawn.length ? null : Object.assign({ note: [gone.length ? `the hole goes too: ${listed(gone)}; to leave it open, make the step with opening keep` : '',
       stay.length ? `the hole stays: ${listed(stay)}; to close the wall too, delete the opening as well: add it to ids, or take the step in next` : '',
       drawn.length ? `the hole drawn with ${drawn.join(', ')} in this same change stays in the wall; to have none, leave out both the step that draws it and this one` : ''].filter(Boolean).join('; ') },
-    gone.length ? { openings_deleted: gone } : {}, stay.length ? { next: { tool: 'delete_elements', args: { ids: stay.map((x) => x.id), confirm: true } }, holes: stay } : {}));
+    gone.length ? { openings_deleted: gone } : {}, stay.length ? { next: { tool: 'delete_elements', args: { ids: stay.map((x) => x.id), confirm: true } }, holes: stay } : {}, drawn.length ? { openings_drawn: drawn } : {}));
     const named = (/** @type {string} */ key, /** @type {any[]} */ holes) => (holes && holes.length ? D.t(key, { n: holes.length, names: D.require('ui/i18n').listOf(Array.from(new Set(holes.map((x) => x.wall || x.of || x.name || x.id))), 5) }) : '');
     /** The same for the person who approves it. @param {any} said what `told` answered, or a step with it @returns {string} */
-    const words = (said) => (said ? [named('holes.gone', said.openings_deleted), named('holes.stay', said.holes)].filter(Boolean).join(' ') : '');
+    const words = (said) => (said ? [named('holes.gone', said.openings_deleted), named('holes.stay', said.holes), (said.openings_drawn || []).length ? D.t('holes.drawn', { n: said.openings_drawn.length }) : ''].filter(Boolean).join(' ') : '');
     return { left, take, wide, inText, told, words };
   });
 })();

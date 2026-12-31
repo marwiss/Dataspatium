@@ -29008,6 +29008,8 @@
     'approve.python.hint': 'Python startet in der App, um das Modell zu lesen; nichts wird geändert. Muss zuerst etwas aus dem Netz geladen werden, fragt die App dazu eigens.',
     'holes.gone': 'Die Löcher in den Wänden werden mit gelöscht ({names}).',
     'holes.gone.one': 'Das Loch in der Wand wird mit gelöscht ({names}).',
+    'holes.drawn': 'Die Löcher von dem, was in derselben Änderung gezeichnet und gelöscht wird, bleiben in den Wänden.',
+    'holes.drawn.one': 'Das Loch von dem, was in derselben Änderung gezeichnet und gelöscht wird, bleibt in der Wand.',
     'holes.stay': 'Die Löcher in den Wänden bleiben ({names}): Die Öffnungen sind eigene Objekte und werden nicht mit gelöscht.',
     'holes.stay.one': 'Das Loch in der Wand bleibt ({names}): Die Öffnung ist ein eigenes Objekt und wird nicht mit gelöscht.',
     'roomreach.entrance': 'Das Haus hat keine Tür nach außen mehr.',
