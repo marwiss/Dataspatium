@@ -108,8 +108,8 @@
       panel.search('QR');
       const hit = /** @type {HTMLElement} */ (panel.el.querySelector('.dm-help-hit'));
       assert.ok(hit, 'hits listed');
-      const hits = panel.state.hits; const count = hits.length;
-      assert.ok(panel.el.textContent.includes(hits.total > count ? t('help.hits.part', { n: count, total: hits.total }) : t('help.hits', { n: count })), 'hit count shown');
+      const count = panel.el.querySelectorAll('.dm-help-hit').length;
+      assert.ok(panel.el.textContent.includes(t('help.hits', { n: panel.state.hits.length })), 'hit count shown');
       hit.click();
       await waitFor(() => panel.state.doc && panel.state.section, 2000, 'hit opened');
       // Back to the hits from the one opened; an emptied search goes to the document that was read.
@@ -171,6 +171,31 @@
       root.remove();
     }
   }, 40000);
+
+  test('help: a search shows the five best hits, each by a whole sentence, and all of them on request', async (assert) => {
+    const help = D.require('ui/help');
+    const made = help.compile('# Bok\n\nInledning.\n\n## Ett\n\nFörst en mening, t.ex. om annat. Här sparas ingenting. Sist en till!\n\n## Två\n\n- En punkt utan slut\n- Tryck på Spara här\n\n## Tre\n\n' + 'ord '.repeat(80) + 'spara ' + 'ord '.repeat(80) + '\n');
+    const quotes = Object.fromEntries(help.search({ docs: [{ id: 'b', title: 'Bok', sections: made.sections }] }, 'spara').map((x) => [x.section.title, x.snippet]));
+    assert.equal(quotes['Ett'], 'Här sparas ingenting.', 'the sentence alone'); assert.equal(quotes['Två'], 'Tryck på Spara här', 'the item of the list alone');
+    assert.ok(/^… ord .*spara$|^… ord .*spara …$/.test(quotes['Tre']) && quotes['Tre'].length <= 210, 'one too long is cut between words, with the word in it: ' + quotes['Tre']);
+    const both = help.compile('# Bok\n\nDet antagna. Man kan ta bort en rad.\n').sections;
+    assert.equal(help.search({ docs: [{ id: 'b', title: 'Bok', sections: both }] }, 'ta bort')[0].snippet, 'Man kan ta bort en rad.', 'the sentence that has both words, not the first letters inside another');
+    const panel = await help.open({ doc: 'soka' });
+    const shown = () => panel.el.querySelectorAll('.dm-help-hit').length; const more = () => /** @type {any} */ (panel.el.querySelector('[data-help-all] button'));
+    try {
+      panel.search('IFC'); const total = panel.state.hits.length; assert.ok(total > 5, 'many hits: ' + total); assert.equal(shown(), 5);
+      assert.ok(more().textContent.includes(t('help.hits.all', { n: total })), 'how many there are: ' + more().textContent);
+      const fifth = panel.el.querySelectorAll('.dm-help-hit')[4]; more().click();
+      assert.equal(shown(), total); assert.ok(!more(), 'no button left'); assert.ok(panel.el.querySelectorAll('.dm-help-hit')[4] === fifth, 'those already read stay where they are');
+      assert.ok(document.activeElement === panel.el.querySelectorAll('.dm-help-hit')[5], 'the focus on the first of the others');
+      // From one of the others the way back leads to all of them; another search begins with the best again.
+      /** @type {HTMLElement} */ (panel.el.querySelectorAll('.dm-help-hit')[6]).click(); await waitFor(() => panel.el.querySelector('[data-help-back] button'), 5000, 'the hit opened');
+      /** @type {HTMLElement} */ (panel.el.querySelector('[data-help-back] button')).click(); await waitFor(() => shown() === total, 5000, 'all hits again');
+      panel.search('ifc'); assert.equal(shown(), 5);
+      const few = help.search(await help.load(), 'IfcSpace').length; if (few && few <= 5) { panel.search('IfcSpace'); assert.ok(!more(), 'five or fewer are all shown at once'); }
+    } finally { panel.close(); await waitFor(() => !help.current(), 5000, 'closed'); }
+    return 'ok';
+  }, 30000);
 
   test('help: a search shows the headings that have the words before the texts, and what can be done at once above them (F692 a)', async (assert) => {
     const help = D.require('ui/help');
