@@ -247,5 +247,39 @@
     assert.ok(full > 0); assert.ok(!datasets.hasPendingSaves(ds.id), 'it is saved'); datasets.close(ds.id); assert.equal((await (await datasets.ensureOpen(ds.id)).engine.exec('select antal from data'))[0].values[0][0], 9);
   }, 60000);
 
+  test('row steps: what an approval wrote is not summed again for the next change, and a file altered in any other way is (P-3179)', async (assert) => {
+    const model = D.require('data/model'); const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const ops = D.require('data/ifc-ops'); const digest = D.require('platform/digest');
+    await D.ensure(['engines']); const bridge = D.require('data/python-bridge').bridge; const { text, ids } = house(); const id = await read(text, 'summan'); const rest = datasets.restFor(1e9); const compared = D.require('data/tables-later').restFor(1e9);
+    const hex = async (/** @type {any} */ bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const fileNow = async () => (await model.original(id)).bytes; const real = { run: bridge.runIfcChangeset, sum: digest.sha256Hex }; let told = ''; let counted = 0; let n = 0; const seen = /** @type {string[]} */ ([]);
+    digest.sha256Hex = (/** @type {any} */ bytes, /** @type {any} */ o) => { if (!(o && o.given)) counted++; return real.sum(bytes, o); };
+    /** What Python is told of the file, and how many sums were counted for it, when a change is asked for. */
+    const next = async (/** @type {string} */ why, /** @type {number} */ sums) => {
+      counted = 0; told = ''; await ops.previewChangeset(id, [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Nästa' }] }], { changesetId: 'summa-' + n++ });
+      assert.equal(told, await hex(await fileNow()), why + ': the sum of the file that is there'); assert.equal(counted, sums, why + ': sums counted'); seen.push(why);
+    };
+    try {
+      // The wheel's part played: the file with another name for the rail.
+      const changed = bytesOf(text.replace("'Racke 1'", "'Racke 9'")); assert.ok(changed.length === bytesOf(text).length && latin(changed) !== text, 'a file as long as the one before');
+      bridge.runIfcChangeset = async (/** @type {any} */ _changes, /** @type {any} */ _file, /** @type {any} */ o) => { told = o.sum || ''; return { bytes: changed.slice(), info: { elements: 1, entities: 1, file: 'summan.ifc', operations: 1, created: [], changed: [], deleted: [], findings: [], errors: 0 }, log: [], sums: { was: told, now: hex(changed) } }; };
+      await next('as it was read in', 1); await next('asked again', 0);
+      await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify([{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], name: 'Racke 9' }] }]), changeset_id: 'summa' }); assert.ok(latin(await fileNow()).includes("'Racke 9'"), 'approved');
+      await next('approved', 0); await datasets.saveNow(id); await next('saved', 0);
+      // Another way in to the file: one of the same length in the same row, which no version or size tells of.
+      const { engine } = await datasets.ensureOpen(id); const other = bytesOf(text.replace("'Racke 1'", "'Racke 7'")); await engine.run("update _files set bytes = ? where kind = 'original'", [other]); await next('written by another hand', 1);
+      // A write that is taken back, with the sum of what stood there meanwhile asked for in between.
+      await engine.run('savepoint prov'); await engine.run("update _files set bytes = ? where kind = 'original'", [changed]); await next('in the middle of a step', 1); await engine.run('rollback to prov'); await engine.run('release prov'); await next('the step taken back', 1);
+      await recipes.undo(id); assert.ok(latin(await fileNow()).includes("'Racke 1'"), 'undone'); await next('undone', 1); datasets.close(id); await next('opened again', 1);
+      // The real wheel: the approval by its rows and by the preview's own result.
+      bridge.runIfcChangeset = real.run; if (!await ready()) return seen.join(', ') + '; the wheel skipped: Python components not cached (open the page with ?python=1)';
+      bridge.runIfcChangeset = (/** @type {any} */ changes, /** @type {any} */ file, /** @type {any} */ o) => { told = o.sum || ''; return real.run.call(bridge, changes, file, o); };
+      for (const name of ['Racke A', 'Racke B']) {
+        const changes = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], name }] }]; const got = await ops.previewChangeset(id, changes, { changesetId: name, near: 'later' }); if (got.later) await got.later();
+        await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: name }); assert.ok(latin(await fileNow()).includes(name)); await next(name, 0);
+      }
+      return seen.join(', ');
+    } finally { bridge.runIfcChangeset = real.run; digest.sha256Hex = real.sum; datasets.restFor(rest); D.require('data/tables-later').restFor(compared); }
+  }, 300000);
+
   test('row steps: cleanup', async () => { for (const id of created) await D.require('data/datasets').remove(id).catch(() => {}); });
 })();

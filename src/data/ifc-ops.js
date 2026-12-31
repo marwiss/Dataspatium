@@ -50,6 +50,8 @@
       ctx._ifc = job && job.part ? Object.assign({}, job, { part: null }) : null;
       if (!job) throw new Error(D.t('op.err.step.noresult'));
       const facts = await model.replaceOriginal(ctx, job.bytes, job.fileName, job.part).catch((/** @type {any} */ err) => { if (err && err.code === 'part') ctx._ifc = Object.assign({}, job, { part: null }); throw err; });
+      // The file that stands there now is the very one that was summed as Python gave it: written whole, or found alike byte by byte (data/model-part).
+      if (job.sum) keepSum(ctx.engine, ctx.engine.filed, job.bytes.byteLength, Promise.resolve(job.sum));
       return { rows: Number(facts.elements || facts.rows) || 0, entities: Number(facts.entities) || 0, changed: Number(job.info && job.info.changed) || 0 };
     }
 
@@ -141,20 +143,26 @@
     /**
      * The latest preview of a model too large for the EXPRESS rules (the wheel's report says so): its approval would do the same work once more
      * and write the same file, since the GlobalIds come from the change set's id, so the approval takes this result (P-1845).
-     * @type {{key: string, bytes: Uint8Array, info: any}|null}
+     * @type {{key: string, bytes: Uint8Array, info: any, sum: any}|null}
      */
     let tried = null;
     /** From how many instances a preview is asked for what an approval needs: nearly the number from which the approval takes the preview's result (the wheel's EXPRESS_MAX_ENTITIES). */
     const PARTED = 250000;
-    /** The SHA-256 of each open model's file, read once for as long as nothing changes it: of a large one it takes longer than the change (P-3167). @type {Map<string, {of: string, sum: Promise<string>}>} */
-    const sums = new Map();
-    /** @param {string} id @param {any} bytes its file @param {string} state the dataset's version, asked for before the file was read: a change in between then gives a sum that nobody asks for again */
-    function sumOf(id, bytes, state) {
-      const of = `${state}|${bytes.byteLength}`; const had = sums.get(id); if (had && had.of === of) return had.sum;
-      const sum = D.require('platform/digest').sha256Hex(bytes); sums.set(id, { of, sum }); sum.catch(() => sums.delete(id)); return sum;
+    /**
+     * The SHA-256 of each open model's file, counted once for as long as nothing may have altered it (the engine's `filed`): of a large one it takes longer than the change (P-3167).
+     * An approved file's is known when it has been written (take). @type {WeakMap<object, {at: number, size: number, sum: Promise<string>}>}
+     */
+    const sums = new WeakMap();
+    /** @param {any} engine @param {number} at the engine's `filed` when the file was asked for @param {number} size @param {Promise<string>} sum @returns {Promise<string>} */
+    function keepSum(engine, at, size, sum) {
+      const x = { at, size, sum }; const drop = () => { if (sums.get(engine) === x) sums.delete(engine); }; sums.set(engine, x); sum.then((got) => { if (!got) drop(); }, drop); return sum;
     }
-    /** What Python is told of the file it is given, so that it need not count its sum. @param {string} id @param {any} given what forPython gave */
-    async function known(id, given) { return given && given.ifc ? { sum: await sumOf(id, given.ifc, await datasets.version(id)) } : {}; }
+    /** The sum that is known of the file as it is, null when none is. @param {any} engine @param {number} at @param {number} size @returns {Promise<string>|null} */
+    function knownSum(engine, at, size) { const had = sums.get(engine); return had && had.at === at && engine.filed === at && had.size === size ? had.sum : null; }
+    /** @param {any} engine @param {any} bytes its file @param {number} at the engine's `filed`, asked for before the file was read: an alteration in between then gives a sum that nobody asks for again */
+    function sumOf(engine, bytes, at) { return knownSum(engine, at, bytes.byteLength) || keepSum(engine, at, bytes.byteLength, D.require('platform/digest').sha256Hex(bytes)); }
+    /** The model for Python, and what it is told of the file so that it need not count its sum. @param {any} engine @returns {Promise<[any, {sum?: string}]>} */
+    async function wholeKnown(engine) { const at = engine.filed; const given = await whole(engine); return [given, given && given.ifc ? { sum: await sumOf(engine, given.ifc, at) } : {}]; }
     /** Bytes: below it a model is opened in a moment anyway. */ const AHEAD = 10e6;
     /**
      * The model is opened in Python while the person draws, so that the first change of a large one does not wait for it (P-3166). Only when Python runs already and has
@@ -167,7 +175,7 @@
       ahead.add(datasetId);
       try {
         const { engine } = await datasets.ensureOpen(datasetId); const { size } = await model.fileOf(engine); if (size < (options.least === undefined ? AHEAD : options.least)) return false;
-        sizes.python(size, sizes.LIMITS.change); const given = await whole(engine); const how = await known(datasetId, given); if (!how.sum || !free()) return false;
+        sizes.python(size, sizes.LIMITS.change); const [given, how] = await wholeKnown(engine); if (!how.sum || !free()) return false;
         await b.openAhead(given, { sum: how.sum, behind: free }); return true;
       } catch (err) { if (!err || /** @type {any} */ (err).name !== 'AbortError') D.log('ifc-ops', 'the model was not opened ahead', err); return false; } finally { ahead.delete(datasetId); }
     }
@@ -199,10 +207,10 @@
     /** The datasets that are being opened ahead. @type {Set<string>} */ const ahead = new Set();
     /** What a preview holds for: the model's file as it is, the highest STEP id kept for it, the steps and the change set's id; '' when it never does. @param {any} meta @param {any[]} changes @param {string|null|undefined} id */
     async function keyOf(meta, changes, id) {
-      if (!id || changes.some((op) => op && op.library)) return ''; const state = await datasets.version(meta.id); const handle = await datasets.ensureOpen(meta.id); const facts = handle.meta.model;
+      if (!id || changes.some((op) => op && op.library)) return ''; const handle = await datasets.ensureOpen(meta.id); const { engine } = handle; const at = engine.filed; const facts = handle.meta.model;
       // The sum of this very version is most often known already, and then a large file is not read out of the dataset for it.
-      const had = sums.get(meta.id); let sum = had && had.of === `${state}|${(await model.fileOf(handle.engine)).size}` ? await had.sum : '';
-      if (!sum) { const file = await model.original(meta.id); if (!file) return ''; sum = await sumOf(meta.id, file.bytes, state); } return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
+      let sum = await knownSum(engine, at, (await model.fileOf(engine)).size) || '';
+      if (!sum) { const file = await model.original(meta.id); if (!file) return ''; sum = await sumOf(engine, file.bytes, at); } return JSON.stringify([meta.id, meta.name, sum, (facts && facts.maxId) || 0, id, changes]);
     }
     /** After an approval that waited for the rules near the change alone: the whole file's are tried when nobody waits (data/rules-later). @param {any} ctx @param {any} info */
     async function wholeLater(ctx, info) {
@@ -222,11 +230,11 @@
         const meta = await modelOf(ctx);
         const changes = parseChanges(p.changes);
         const had = tried; tried = null;
-        const res = had && !ctx.replay && had.bytes.byteLength && had.key === await keyOf(meta, changes, p.changeset_id) ? { bytes: had.bytes, info: had.info }
+        const res = had && !ctx.replay && had.bytes.byteLength && had.key === await keyOf(meta, changes, p.changeset_id) ? { bytes: had.bytes, info: had.info, sums: { now: had.sum } }
           : await parts(ctx.engine, changes).then(async ({ file, libraries }) => (await bridge()).runIfcChangeset(changes, file, { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, written: await toldOf(ctx, p), libraries, part: true, topology: false, keep: ctx.replay ? false : 'open' }));
         const written = takeWritten(ctx, res.info);
         if (written) ctx.logged = Object.assign({}, p, { written: JSON.stringify(written) });
-        ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info), part: takePart(res.info) };
+        ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info), part: takePart(res.info), sum: res.sums && res.sums.now };
       },
       byRows: (ctx) => !!(ctx._ifc && ctx._ifc.part),
       // The refusal in apply, whose failure rolls the step back and takes it off the undo stack.
@@ -345,16 +353,16 @@
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
       const handle = await datasets.ensureOpen(datasetId);
       const steps = parseChanges(changes);
-      const state = await datasets.version(datasetId); const marker = datasets.contentMarker(datasetId); const { file: given, libraries } = await parts(handle.engine, steps);
+      const state = await datasets.version(datasetId); const marker = datasets.contentMarker(datasetId); const { filed } = handle.engine; const { file: given, libraries } = await parts(handle.engine, steps);
       const split = options.near === 'later' && !!options.changesetId;
-      const how = Object.assign({ name: meta.name, libraries, keep: true, shape: true, topology: !!options.topology, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, given && given.ifc ? { sum: await sumOf(datasetId, given.ifc, state) } : {}, options.ids ? { ids: options.ids } : {}, options.changesetId ? { changesetId: options.changesetId } : {}, options.ask === false ? { ask: false } : {});
+      const how = Object.assign({ name: meta.name, libraries, keep: true, shape: true, topology: !!options.topology, part: Number(((handle.meta.model || {}).entities)) > PARTED, wanted: () => datasets.isOpen(datasetId) }, given && given.ifc ? { sum: await sumOf(handle.engine, given.ifc, filed) } : {}, options.ids ? { ids: options.ids } : {}, options.changesetId ? { changesetId: options.changesetId } : {}, options.ask === false ? { ask: false } : {});
       const res = await (await bridge()).runIfcChangeset(steps, given, split ? Object.assign({ first: true }, how) : how);
       if (res.sums && !options.aside && D.has('viz/model-joined')) D.require('viz/model-joined').tell(res.bytes, { id: datasetId, updatedAt: meta.updatedAt, state, was: res.sums.was, sum: res.sums.now }, (res.info || {}).shape);
-      /** What the wheel says once all is tried: kept with its word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone. @param {any} info @param {Uint8Array} bytes */
-      const told = async (info, bytes) => {
+      /** What the wheel says once all is tried: kept with its word of what the steps named, which the approval writes in the recipe; an IDS file's verdict is the preview's alone. @param {any} info @param {Uint8Array} bytes @param {any} sum the file's SHA-256, or its promise */
+      const told = async (info, bytes, sum) => {
         const [file] = await D.require('data/dataset-files').list(datasetId, 'original'); if (file) await changeTime.learn(file.size, steps, info.times);
         if (options.aside) { const report = Object.assign({}, info); takeWritten({}, report); delete report.near; delete report.shape; return { report, check: null }; }
-        const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes, info: own } : null;
+        const key = info.express && info.express.ran === false ? await keyOf(meta, steps, options.changesetId) : ''; const { ids: _ids, ...own } = info; delete info.part; delete info.shape; delete own.shape; tried = key ? { key, bytes, info: own, sum } : null;
         if (info.kept && info.kept.left && !(info.express && info.express.ran === false)) rulesLater.begin(await bridge(), datasetId, Number(info.entities) || Infinity);
         const report = Object.assign({}, info); takeWritten({}, report); const { near } = report; delete report.near;
         const check = async () => {
@@ -376,18 +384,18 @@
         const { shape: _shape, begun: _begun, ...first } = res.info; const report = Object.assign(first, { unfinished: true }); tried = null;
         const later = after(async (mine) => {
           try {
-            let info = await res.rest(); let { bytes } = res;
+            let info = await res.rest(); let { bytes, sums: of } = res;
             if (!info && mine()) {
               // Another job came between and Python let go of the change: it is done once more, to its end.
               const { file } = await parts((await datasets.ensureOpen(datasetId)).engine, steps); if (!mine() || datasets.contentMarker(datasetId) !== marker) return { report, failed: false, gone: true };
-              const again = await (await bridge()).runIfcChangeset(steps, file, how); info = again.info; bytes = again.bytes;
+              const again = await (await bridge()).runIfcChangeset(steps, file, how); info = again.info; bytes = again.bytes; of = again.sums;
             }
-            return !info || !mine() ? { report, failed: false, gone: true } : await tryIt(await told(info, bytes));
+            return !info || !mine() ? { report, failed: false, gone: true } : await tryIt(await told(info, bytes, of && of.now));
           } catch (err) { D.log('ifc-ops', 'the checks after the picture', err); return { report, failed: true }; }
         });
         return { bytes: res.bytes, report, log: res.log || [], kept: false, later };
       }
-      const got = await told(res.info || {}, res.bytes); const later = got.check && split ? after(() => tryIt(got)) : null; if (!later && got.check) await got.check();
+      const got = await told(res.info || {}, res.bytes, res.sums && res.sums.now); const later = got.check && split ? after(() => tryIt(got)) : null; if (!later && got.check) await got.check();
       return { bytes: res.bytes, report: got.report, log: res.log || [], kept: !!tried, later };
     }
     /**
@@ -558,7 +566,7 @@
     async function parametersOf(datasetId, ids) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const given = await whole(handle.engine); const out = await (await bridge()).runIfcParameters(given, ids, await known(datasetId, given));
+      const [given, how] = await wholeKnown(handle.engine); const out = await (await bridge()).runIfcParameters(given, ids, how);
       return Array.isArray(out) ? out : [];
     }
     /**
@@ -593,7 +601,7 @@
     async function editInfoOf(datasetId, id) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const given = await whole(handle.engine); const out = (await (await bridge()).runIfcEdit(given, id, await known(datasetId, given))) || {};
+      const [given, how] = await wholeKnown(handle.engine); const out = (await (await bridge()).runIfcEdit(given, id, how)) || {};
       const list = (x) => (Array.isArray(x) ? x : []);
       return { parameters: out.parameters || {}, types: list(out.types), templates: list(out.templates), storeys: list(out.storeys), storey: out.storey || null, further: out.further || null, material: out.material || null,
         classes: list(out.classes), materialClasses: { materials: list(out.material_classes && out.material_classes.materials), classes: list(out.material_classes && out.material_classes.classes) },
@@ -612,7 +620,7 @@
     async function templatesOf(datasetId, ids) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const given = await whole(handle.engine); const out = await (await bridge()).runIfcTemplates(given, ids, await known(datasetId, given));
+      const [given, how] = await wholeKnown(handle.engine); const out = await (await bridge()).runIfcTemplates(given, ids, how);
       return ids.map((_id, i) => (Array.isArray(out) && Array.isArray(out[i]) ? out[i] : []));
     }
     /**

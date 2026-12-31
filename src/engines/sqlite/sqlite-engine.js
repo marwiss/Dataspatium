@@ -18,6 +18,12 @@
   /** What a statement writes in: a schema of its own, and the table. */
   const TARGET = /^\s*(?:(?:insert|replace)\s+(?:or\s+\w+\s+)?into|update|delete\s+from|drop\s+table(?:\s+if\s+exists)?)\s+(?:(\w+)\.)?"?(\w+)"?/i;
   const several = (/** @type {string} */ sql) => /;\s*\S/.test(sql);
+  /** Whether a call may alter the files that lie in the dataset (_files): all but one plain SELECT that names them does, and what lays rows back or opens something else. @param {string} op @param {any} args */
+  const onFiles = (op, args) => {
+    if (op === 'open' || op === 'patch' || op === 'mendFile') return true;
+    const texts = !args ? [] : op === 'execMany' ? args.statements.map((/** @type {any} */ x) => (typeof x === 'string' ? x : x.sql)) : [args.table || args.sql || ''];
+    return texts.some((/** @type {any} */ x) => /^\s*rollback\b/i.test(x) || (/_files/i.test(x) && (several(x) || !/^\s*select\b/i.test(x))));
+  };
   /** A model's tables, and what stands in the same names. */ const ROWS = /\b(data|_properties|_quantities|_entities)\b/i;
   D.define('engines/sqlite', ['engines/sqlite/worker-source', 'data/ifc-names', 'data/row-sums'], (workerFn, ifcNames, rowSums) => {
     D.workers.provider('sqljs', { initial: async () => D.assets.names('sqljs/') });
@@ -33,7 +39,7 @@
         this.pending = new Map();
         /** How many times the tables have changed place as a whole (data/whole-tables, another file, a step taken back): data/datasets `whole`. */ this.epoch = 0;
         // Whether something is changed here that the stored file lacks (data/datasets `changing`): told by the calls' own numbers, which the worker answers in order.
-        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
+        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** Another number each time the files in it may have altered, as a call that may do it is sent and as it is answered: as long as it is the same, so are they. */ this.filed = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
         /** The savepoints that are open, with the last change before each. @type {Array<{name: string, was: number}>} */ this.points = [];
         /** The tables that were made for the moment. @type {Set<string>} */ this.moment = new Set();
         /** When somebody last asked for something, the sums that nobody waits for apart (sums). */ this.asked = 0;
@@ -70,8 +76,9 @@
         if (!this.worker) throw this.ended || new Error('SqliteEngine not started');
         if (op !== 'sums') this.asked = performance.now();
         return new Promise((resolve, reject) => {
-          const id = ++this.seq;
-          this.pending.set(id, this.counted(id, op, args, beside, { resolve, reject }));
+          const id = ++this.seq; let answer = { resolve, reject };
+          if (onFiles(op, args)) { this.filed++; answer = { resolve: (/** @type {any} */ v) => { this.filed++; resolve(v); }, reject: (/** @type {any} */ err) => { this.filed++; reject(err); } }; }
+          this.pending.set(id, this.counted(id, op, args, beside, answer));
           this.worker.postMessage({ id, op, args }, transfer || []);
         });
       }
