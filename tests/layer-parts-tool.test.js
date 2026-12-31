@@ -70,6 +70,17 @@
     const plan = await step.plan(bytes); assert.equal(plan.storeys.flatMap((/** @type {any} */ y) => y.axes || []).find((/** @type {any} */ a) => a.type === 'IfcWall').fixed, true, 'no ends to drag');
   }, 30000);
 
+  test('layer-parts-tool: a curved wall is as long as its arc, also as IFC2X3 writes it (P-2775)', async (assert) => {
+    await ai(); const text = files().whole; const arc = [`#90001=IFCCARTESIANPOINT((1.,1.));`, `#90002=IFCAXIS2PLACEMENT2D(#90001,$);`, `#90003=IFCCIRCLE(#90002,2.);`, `#90004=IFCCARTESIANPOINT((3.,1.));`, `#90005=IFCCARTESIANPOINT((1.,3.));`];
+    const trim = (/** @type {string} */ a, /** @type {string} */ b, /** @type {string} */ way) => `#90006=IFCTRIMMEDCURVE(#90003,(${a}),(${b}),.${way}.,.CARTESIAN.);`;
+    const ways = { along: [[...arc, trim('#90004', '#90005', 'T')], '#90006', Math.PI], back: [[...arc, trim('#90005', '#90004', 'F')], '#90006', Math.PI], 'the long way': [[...arc, trim('#90004', '#90005', 'F')], '#90006', 3 * Math.PI],
+      joined: [[...arc, trim('#90004', '#90005', 'T'), `#90007=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#90006);`, `#90008=IFCCOMPOSITECURVE((#90007),.F.);`], '#90008', Math.PI], 'by a parameter': [[...arc, trim('IFCPARAMETERVALUE(0.)', 'IFCPARAMETERVALUE(90.)', 'T')], '#90006', undefined] };
+    for (const [name, [lines, item, long]] of /** @type {Array<[string, any]>} */ (Object.entries(ways))) {
+      const own = text.replace(/(IFCSHAPEREPRESENTATION\(#\d+,'Axis','Curve2D',\()#\d+/, '$1' + item).replace(/ENDSEC;\s*END-ISO/, lines.join('\n') + '\nENDSEC;\nEND-ISO'); assert.ok(own !== text && own.includes('#90006='), name);
+      const f = await D.require('data/ifc-step').shape('arc-' + name, () => Promise.resolve(new TextEncoder().encode(own)), idOf(own)); const got = f.axis.long; assert.ok(long === undefined ? got === undefined : Math.abs(got - long) < 1e-5, `${name}: ${got}`);
+      if (long) assert.equal(D.require('ui/bearbeta/layer-parts-tool').wallOf(1, f).length, got, name);
+    }
+  });
   test('layer-parts-tool: a floor gets joists, with their direction, and is not marked with walls', async (assert) => {
     await ai();
     const { t } = D.require('ui/base'); const whole = await facts('whole'); const square = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ d) => ({ kind: 'extrusion', profile: { ring: [[x, y], [x + w, y], [x + w, y + d], [x, y + d]] } });
@@ -109,6 +120,13 @@
     const both = toolOf({ 5: level, 6: parallel }); await both.ready(); assert.ok(both.at('falls') && !both.at('go'));
   }, 30000);
 
+  test('layer-parts-tool: a slab of a type with layers may fall over a level underside (core 1.156.0, P-2775)', async (assert) => {
+    await ai(); const tools = D.require('ai/write-tools'); const cs = tools.create('fall-med-skikt'); const type = tools.call(cs, 'define_type', { kind: 'slab', name: 'TB1', predefined_type: null, layers: [{ material: 'Mineralull', thickness: 0.2, category: 'glass', role: null }, { material: 'Betong', thickness: 0.15, category: 'concrete', role: null }] }, { by: 'hand' }); assert.ok(type.ok, JSON.stringify(type));
+    for (const underside of ['level', 'parallel', null]) {
+      const r = tools.call(cs, 'create_slab', { storey: 'Plan 1', outline: [[0, 0], [6, 0], [6, 4], [0, 4]], thickness: null, type: cs.ops[0].ref, name: 'Tak', falls: { drains: [[3, 2]], fall: 2, depth: null, underside } }, { by: 'hand' });
+      const op = cs.ops[cs.ops.length - 1]; assert.ok(r.ok, JSON.stringify(r)); assert.deepEqual([op.type, op.falls.underside], [cs.ops[0].ref, underside]);
+    }
+  });
   test('layer-parts-tool: the rule of the layer that takes up the fall is checked, sent and said, and the core\'s refusals are in words (core 1.156.0)', async (assert) => {
     await ai(); const { t } = D.require('ui/base'); const w = D.require('ai/write-tools'); const cs = w.create('fall'); const { wordsOf, noteOf } = D.require('ai/core-words'); const call = (/** @type {any[]} */ layers) => w.call(cs, 'layers_to_parts', { ids: [7], layers });
     const ok = call([{ layer: 1, as: 'solid', taper: false }, { layer: 2, as: 'insulation', taper: true }]); assert.ok(ok.ok, ok.error); assert.deepEqual(w.toWheel(cs)[0].layers, [{ layer: 1, as: 'solid' }, { layer: 2, as: 'insulation', taper: true }]);

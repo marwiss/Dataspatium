@@ -293,7 +293,7 @@
             if (line && line.n === 'IFCPOLYLINE') {
               var ids = refs(line.a[0]);
               out.axis = { ids: ids, pts: ids.map(function (p) { return vec(p, [0, 0, 0]).map(function (v) { return tidy(v * L); }); }), flat: ids.length ? (ent(ids[0]).a[0] || []).length === 2 : true, users: ids.map(users) };
-            } else out.axis = { ids: null, pts: [], flat: true, users: [] };
+            } else { out.axis = { ids: null, pts: [], flat: true, users: [] }; var long = line ? lengthOf(line.id, 0) : null; if (long) out.axis.long = tidy(long); }
           } else if (/^body$/i.test(ident) || (!ident && /^(SweptSolid|Clipping|MappedRepresentation|CSG|Brep|AdvancedBrep|Tessellation|SurfaceModel|AdvancedSweptSolid)$/i.test(kind))) refs(rep.a[3]).slice(0, 200).forEach(function (it) { var got = item(it, 0); if (got) out.items.push(got); });
         });
         return out;
@@ -450,6 +450,17 @@
         var at = f.typeNames.indexOf('IFCPLATETYPE'); var out = [];
         for (var i = 0; at >= 0 && i < f.types.length && out.length < 500; i++) if (f.types[i] === at) { var e = ent(f.ids[i]); var l = layersOf(materialOf(e.id)); out.push({ id: e.id, name: text(e.a[2]), thickness: l ? l.thickness : 0 }); }
         return out;
+      };
+      /** How long a curve of arcs and lines is, in metres; an arc of IFC2X3 is a circle trimmed at two points. Null for another curve, and for one trimmed by parameters alone. */
+      var lengthOf = function (id, depth) {
+        var e = ent(id); if (!e || depth > 4) return null;
+        if (e.n === 'IFCTRIMMEDCURVE') {
+          var circle = ent(ref(e.a[0])); var p1 = refs(e.a[1])[0]; var p2 = refs(e.a[2])[0]; if (!circle || circle.n !== 'IFCCIRCLE' || p1 === undefined || p2 === undefined) return null;
+          var fr = frame(ref(circle.a[0])); var at = function (r) { var p = vec(r, [0, 0, 0]).map(function (v, k) { return v * L - fr.o[k]; }); var on = function (d) { return p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; }; return Math.atan2(on(fr.y), on(fr.x)); };
+          var turn = (at(p2) - at(p1)) * (e.a[3] && e.a[3].e === 'F' ? -1 : 1); while (turn <= 1e-9) turn += 2 * Math.PI; return turn * num(circle.a[1]) * L;
+        }
+        if (e.n === 'IFCCOMPOSITECURVE') return refs(e.a[0]).map(ent).map(function (x) { return x ? lengthOf(ref(x.a[2]), depth + 1) : null; }).reduce(function (n, v) { return n === null || v === null ? null : n + v; }, 0) || null;
+        var pts = cornersOf(id, depth); return pts ? pts.reduce(function (n, p, i) { return i ? n + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) : n; }, 0) : null;
       };
       /** Where a sweep's line begins and ends, in metres in its own frame, or null for a curve this does not follow. */
       var endsOf = function (id, depth) {

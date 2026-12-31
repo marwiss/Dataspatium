@@ -25976,7 +25976,7 @@
     'core.note.falls.uneven': '{slab} has the layers of its type, but they are not equally thick everywhere since the underside is level below the falls. Build up in parts lets you choose the layer that takes up the fall.',
     'core.note.built.joists': 'The layers of {wall} do not say what its joists were of: {material}.',
     'core.note.built.class.slab': '{wall} is an IfcSlab now: an {cls} must have its layers in one body.',
-    'core.err.built.slab.form': '{slab} has falls with a level underside, is cut or has another form than a slab of one thickness, and cannot be built up in parts so far.',
+    'core.err.built.slab.form': '{slab} is cut by something else or has another form than one outline of one thickness, and cannot be built up in parts so far.',
     'core.err.built.slab.falls': 'Layer {layer}: {slab} falls toward drains, so its layers bend along the lines between them. Choose Insulation, One solid part, Membrane or whole sheets for the layer.',
     'core.err.built.slab.curved': '{slab} has a curved edge, along which the app cannot lay joists or sheets of a width so far. Choose One solid part, Insulation or whole sheets for its layers.',
     'core.err.built.slab.slope': '{slab} slopes, and its rafters run up the slope. Leave the direction of the joists empty.',

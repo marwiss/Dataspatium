@@ -25141,7 +25141,7 @@
     'core.note.built.joists': 'Aus den Schichten von {wall} geht nicht hervor, woraus die Balken waren: {material}.',
     'core.note.built.class.slab': '{wall} ist jetzt eine IfcSlab: Bei {cls} müssen die Schichten in einem Körper liegen.',
     'core.err.built.slab.curved': '{slab} hat einen gebogenen Rand, entlang dem die App bisher weder Balken noch Platten einer Breite legen kann. Für die Schichten „Ein massives Teil“, „Dämmung“ oder ganze Platten wählen.',
-    'core.err.built.slab.form': '{slab} hat Gefälle bei waagerechter Unterseite, ist geschnitten oder hat eine andere Form als eine Decke gleicher Dicke und lässt sich bisher nicht aus Teilen aufbauen.',
+    'core.err.built.slab.form': '{slab} wird von etwas anderem geschnitten oder hat eine andere Form als ein Umriss gleicher Dicke und lässt sich bisher nicht aus Teilen aufbauen.',
     'core.err.built.slab.falls': 'Schicht {layer}: {slab} hat Gefälle zu Abläufen, sodass die Schichten entlang der Linien dazwischen knicken. Für die Schicht „Dämmung“, „Ein massives Teil“, „Abdichtungsbahn“ oder ganze Platten wählen.',
     'core.err.built.slab.slope': '{slab} ist geneigt, und die Sparren verlaufen in Neigungsrichtung. Die Richtung der Balken leer lassen.',
     'core.err.built.slab.narrow': '{slab} ist zu schmal für Balken von {thickness} m Dicke.',
