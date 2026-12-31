@@ -140,6 +140,7 @@
     'linked.test.js': 0.1,
     'palette.test.js': 0.2,
     'find-words.test.js': 0.8,
+    'settings-rows.test.js': 6,
     'row-delete.test.js': 0.3,
     'r.test.js': 5.3,
     'python.test.js': 1.7,

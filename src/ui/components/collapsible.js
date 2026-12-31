@@ -24,6 +24,8 @@
         const body = h('div', { class: 'dm-collapsible-body' });
         while (this.firstChild) body.appendChild(this.firstChild);
         this.titleEl = h('span', { class: 'dm-collapsible-title', text: this.attr('heading') });
+        // `rank` makes the heading one of the page's own for screen readers, as where a section stands in the place of a card.
+        if (this.hasAttribute('rank')) { this.titleEl.setAttribute('role', 'heading'); this.titleEl.setAttribute('aria-level', this.attr('rank')); }
         this.countEl = h('span', { class: 'dm-collapsible-count', text: this.attr('count') });
         // `_headAttrs` are the view's own hooks on the heading (Fråga AI's toggle).
         const summary = h('summary', Object.assign({ class: 'dm-collapsible-head' }, this._headAttrs || {}), h('span', { class: 'dm-collapsible-chevron', 'aria-hidden': 'true' }, icons.icon('chevron-right', 14)), this.titleEl, this.countEl);

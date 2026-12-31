@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'ui/settings/country', 'ui/settings/rulesets', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches', 'ui/datasets/server-send', 'ui/pane-sections', 'ui/view-bar', 'data/ruleset-choice', 'platform/turns'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, countryUi, rulesetsUi, connectors, newDataset, savedFetches, serverSend, paneSections, viewBar, ruleChoice, turns) => {
+  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'data/kinds', 'platform/tier', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches', 'ui/datasets/server-send', 'ui/pane-sections', 'ui/view-bar', 'data/ruleset-choice', 'platform/turns', 'ui/settings/rows'], (base, watches, folder, share, batch, kinds, tier, connectors, newDataset, savedFetches, serverSend, paneSections, viewBar, ruleChoice, turns, settingRows) => {
     const { h, t, i18n, replace } = base;
     /** The folds of the inspector's sections in Hantera (B-154). */
     const RIGHT = 'pane.right.hantera';
@@ -336,7 +336,7 @@
           ].filter(Boolean);
           const insight = D.require('ui/kinds/insight-cards'); void D.require('ui/kinds/model-whole-note').look(ctx, ds);
           // What the page says of a model is its file's: the steps in Rita that are not approved are not counted (P-3182).
-          replace(body, D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), D.require('ui/kinds/dataset-picture').create(ds), h('div', { class: 'dm-card' }, kv), kinds.shown(ds) ? D.require('ui/kinds/model-browser').card(ctx, ds) : null, ds.kind === 'model' && D.require('ui/kinds/process-card').shown() ? D.require('ui/kinds/process-card').card(ctx, ds) : null, D.require('ui/kinds/quantity-card').card(ctx, ds), D.require('ui/kinds/ifc5-saved').card(ds), insight.cdeCard(ctx, ds), insight.filesCard(ctx, ds), kinds.shown(ds) ? insight.validationCard(ctx, ds) : tierUi.notice(ctx, 'kind:' + ds.kind), kinds.shown(ds) ? insight.typesCard(ctx, ds) : null, tier.shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' }) ? insight.bcfCard(ctx, ds) : null, insight.facetCard(ctx, ds), insight.codeListCard(ctx, ds), insight.healthCard(ds), ds.kind === 'document' ? documentList(ds) : null, ds.kind === 'images' ? await imageGrid(ds) : null);
+          replace(body, D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), D.require('ui/kinds/dataset-picture').create(ds), h('div', { class: 'dm-card' }, kv), kinds.shown(ds) ? D.require('ui/kinds/model-browser').card(ctx, ds) : null, ds.kind === 'model' && D.require('ui/kinds/process-card').shown() ? D.require('ui/kinds/process-card').card(ctx, ds) : null, D.require('ui/kinds/quantity-card').card(ctx, ds), D.require('ui/kinds/ifc5-saved').card(ds), insight.cdeCard(ctx, ds), insight.filesCard(ctx, ds), kinds.shown(ds) ? insight.validationCard(ctx, ds) : D.require('ui/settings/tier').notice(ctx, 'kind:' + ds.kind), kinds.shown(ds) ? insight.typesCard(ctx, ds) : null, tier.shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' }) ? insight.bcfCard(ctx, ds) : null, insight.facetCard(ctx, ds), insight.codeListCard(ctx, ds), insight.healthCard(ds), ds.kind === 'document' ? documentList(ds) : null, ds.kind === 'images' ? await imageGrid(ds) : null);
         } else if (tab === 'columns') {
           const cols = await services.datasets.columns(ds.id);
           const table = /** @type {any} */ (h('dm-table'));
@@ -632,16 +632,16 @@
       async function placeText() {
         const root = await folder.current().catch(() => null);
         const inFolder = services.workspace.folderStatus().enabled && root && root.name;
-        return inFolder ? { where: t('datasets.storage.where.folder', { name: root.name }), text: t('datasets.storage.text.folder', { name: root.name }) } : { where: t('datasets.storage.where.browser'), text: t('datasets.storage.text') };
+        return inFolder ? { inFolder: true, where: t('datasets.storage.where.folder', { name: root.name }), text: t('datasets.storage.text.folder', { name: root.name }) } : { inFolder: false, where: t('datasets.storage.where.browser'), text: t('datasets.storage.text') };
       }
 
       /** The workspace's page; what it reads takes a while, and a page chosen meanwhile is not drawn over. @param {number} my the drawing it belongs to */
       async function renderWorkspace(my) {
         const est = await services.idb.estimate();
         const persisted = await services.idb.persisted();
-        const folderEl = await folderCard();
+        const folderEl = await folderRow();
+        const saved = await services.workspace.backupStatus();
         const where = await placeText();
-        const cards = [await settings.networkCard(ctx, render), await settings.componentsCard(ctx, render)];
         if (my !== drawn || !slots) return;
         // Neither the backup nor the folder has the steps in Rita that are not approved (P-3182).
         const models = store.get().datasets.filter((d) => d.kind === 'model');
@@ -668,34 +668,32 @@
         });
         placePage('workspace', {
           icon: 'hard-drive', title: t('datasets.storage.title'), label: t('datasets.storage.tools'),
-          action: ui.button({ label: t('datasets.backup'), icon: 'download', size: 'sm', variant: 'primary', title: t('datasets.backup.hint'), 'data-backup': '', onClick: () => backup(!!withTrash.checked) }),
           tools: [
             apiDatasets().length ? viewBar.tool({ label: t('api.refresh.all', { n: apiDatasets().length }), icon: 'refresh-cw', title: t('api.refresh.all.hint'), 'data-workspace-tool': 'refresh', onClick: refreshAllApi }) : null,
             persisted ? null : viewBar.tool({ label: t('datasets.persist.request'), icon: 'lock', title: t('datasets.persist.request.hint'), 'data-workspace-tool': 'persist', onClick: async () => { const ok = await services.idb.requestPersist(); shell.log(t('datasets.persist', { state: ok ? t('datasets.persist.granted') : t('datasets.persist.denied') }), ok ? 'ok' : 'warn'); ui.toast.show(t(ok ? 'datasets.persist.yes' : 'datasets.persist.no'), { kind: ok ? 'ok' : 'warn', timeout: 12000 }); render(); } }),
             trash.length || ui.datasetList.folders.trashed().length ? viewBar.tool({ label: t('datasets.trash.empty.action'), icon: 'trash-2', title: t('datasets.trash.empty.tip'), 'data-empty-trash': '', onClick: () => batch.emptyTrash(ctx) }) : null,
           ],
         }, [
-          h('div', { class: 'dm-card dm-stack', 'data-storage-card': '' },
-            h('h3', { text: where.where }),
-            h('p', { text: where.text }),
-            h('div', { class: 'dm-stats-grid' },
-              // The trash is counted apart, as in the status bar.
-              stat(i18n.formatBytes(Math.max(0, (est && est.usage || 0) - trashBytes)), t('datasets.storage.used')),
-              stat(est && est.quota ? i18n.formatBytes(est.quota) : '–', t('datasets.storage.quota')),
-              stat(String(store.get().datasets.length), t('shell.datasets')),
-              stat(trash.length ? i18n.formatBytes(trashBytes) : t('datasets.trash.none'), t('datasets.trash')),
-              stat(persisted ? t('datasets.persist.granted') : t('datasets.persist.denied'), t('datasets.persist.label')))),
+          // That the browser can be emptied is said without anything folded out.
+          where.inFolder ? null : h('p', { class: 'dm-help', role: 'note', 'data-storage-warning': '', text: t('datasets.storage.warning') }),
           unapproved,
-          h('div', { class: 'dm-form-grid' },
-            h('div', { class: 'dm-card dm-stack', 'data-settings': 'backup' }, h('h3', { text: t('datasets.backup') }), h('p', { class: 'dm-help', text: t('datasets.backup.hint') }),
-              trash.length ? withTrash : null,
-              backupInfo()),
-            h('div', { class: 'dm-card dm-stack', 'data-settings': 'restore' }, h('h3', { text: t('datasets.restore') }), restoreZone)),
-          folderEl,
-          tierUi.tierCard(ctx),
-          countryUi.countryCard(ctx, render),
-          rulesetsUi.rulesetsCard(ctx),
-          ...cards]);
+          h('div', null,
+            settingRows.row({ name: 'backup', title: t('datasets.backup.row'), warn: saved.due, value: saved.lastAt ? i18n.formatDateTime(saved.lastAt) : t('backup.now.never'),
+              actions: [ui.button({ label: t('datasets.backup.do'), icon: 'download', size: 'sm', variant: 'primary', title: t('datasets.backup.hint'), 'data-backup': '', onClick: () => backup(!!withTrash.checked) })] },
+            h('p', { class: 'dm-help', text: t('datasets.backup.hint') }), trash.length ? withTrash : null, backupInfo(saved)),
+            settingRows.row({ name: 'restore', title: t('datasets.restore') }, restoreZone),
+            folderEl,
+            settingRows.row({ name: 'storage', title: t('datasets.storage.place'), value: where.where, attrs: { 'data-storage-card': '' } },
+              h('p', { text: where.text }),
+              h('div', { class: 'dm-stats-grid' },
+                // The trash is counted apart, as in the status bar.
+                stat(i18n.formatBytes(Math.max(0, (est && est.usage || 0) - trashBytes)), t('datasets.storage.used')),
+                stat(est && est.quota ? i18n.formatBytes(est.quota) : '–', t('datasets.storage.quota')),
+                stat(String(store.get().datasets.length), t('shell.datasets')),
+                stat(trash.length ? i18n.formatBytes(trashBytes) : t('datasets.trash.none'), t('datasets.trash')),
+                stat(persisted ? t('datasets.persist.granted') : t('datasets.persist.denied'), t('datasets.persist.label'))))),
+          // What holds for the whole app is not the workspace's (P-3270).
+          h('div', { class: 'dm-row' }, ui.button({ label: t('settings.app'), title: t('settings.app.tip'), icon: 'settings', variant: 'ghost', 'data-open-settings': '', onClick: () => shell.openSettings() }))]);
       }
 
       /** The datasets from a source that can be fetched again: those whose source the tier hides are left out (api/connectors). */
@@ -715,12 +713,13 @@
         finally { toast.remove(); }
       }
 
-      /** Portable folder card (File System Access; Chromium only, see platform/storage/folder-store.js). */
-      async function folderCard() {
-        const items = [h('h3', { text: t('folder.title') }), h('p', { class: 'dm-help', text: t('folder.text') })];
+      /** The portable folder's row (File System Access; Chromium only, see platform/storage/folder-store.js). */
+      async function folderRow() {
+        const row = (/** @type {string} */ value, /** @type {boolean} */ warn = false) => settingRows.row({ name: 'folder', title: t('folder.title'), value, warn, open: warn }, items);
+        const items = [h('p', { class: 'dm-help', text: t('folder.text') })];
         if (!folder.supported()) {
           items.push(h('p', { class: 'dm-muted dm-small', text: t('folder.unsupported') }));
-          return h('div', { class: 'dm-card dm-stack' }, items);
+          return row(t('folder.now.unsupported'));
         }
         const root = await folder.current();
         const perm = await folder.permission(root);
@@ -756,7 +755,8 @@
           });
           items.push(sw, h('p', { class: 'dm-help dm-small', text: t('folder.shared') }));
         }
-        return h('div', { class: 'dm-card dm-stack' }, items);
+        const asks = !!root && (perm !== 'granted' || !!status.error || status.clashes.length > 0);
+        return row(asks ? t('folder.now.asks', { name: root.name }) : root ? root.name : t('folder.now.none'), asks);
       }
 
       function stat(value, label) { return h('div', { class: 'dm-stat' }, h('span', { class: 'dm-stat-value', text: value }), h('span', { class: 'dm-stat-label', text: label })); }
@@ -774,18 +774,14 @@
         render();
       }
 
-      /** Last backup time and the reminder interval (filled in asynchronously). */
-      function backupInfo() {
-        const el = h('div', { class: 'dm-stack-sm' });
-        services.workspace.backupStatus().then((st) => {
-          const sel = /** @type {any} */ (h('dm-select', { label: t('backup.remind') }));
-          sel.options = [{ value: '0', label: t('backup.remind.off') }].concat([7, 14, 30, 90].map((n) => ({ value: String(n), label: t('backup.remind.days', { n }) })));
-          sel.value = String(st.remindDays);
-          sel.addEventListener('change', () => { services.workspace.setRemindDays(Number(sel.value)); });
-          const when = st.lastAt ? new Date(st.lastAt).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-          replace(el, h('p', { class: st.due ? 'dm-warn dm-small' : 'dm-help', text: st.lastAt ? t('backup.last', { when }) : t('backup.last.never') }), sel);
-        }).catch(() => {});
-        return el;
+      /** Last backup time and the reminder interval. @param {any} st the backup's state (data/workspace) */
+      function backupInfo(st) {
+        const sel = /** @type {any} */ (h('dm-select', { label: t('backup.remind') }));
+        sel.options = [{ value: '0', label: t('backup.remind.off') }].concat([7, 14, 30, 90].map((n) => ({ value: String(n), label: t('backup.remind.days', { n }) })));
+        sel.value = String(st.remindDays);
+        sel.addEventListener('change', () => { services.workspace.setRemindDays(Number(sel.value)); });
+        const when = st.lastAt ? new Date(st.lastAt).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+        return h('div', { class: 'dm-stack-sm' }, h('p', { class: st.due ? 'dm-warn dm-small' : 'dm-help', text: st.lastAt ? t('backup.last', { when }) : t('backup.last.never') }), sel);
       }
 
       async function renderWorkspaceInspector() {
