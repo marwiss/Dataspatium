@@ -138,6 +138,15 @@
     await choose(b); assert.ok(!row(), 'the question\'s own chosen again'); await choose(a); await g.press(t('fraga.asks.instead', { name: 'Rum' })); await wait(400); assert.deepEqual([asked(), qt.state.spec.columns.length, !!row()], [a.id, 0, false], 'a new question of the other');
     await g.choose(t('fraga.primary'), 'Orter'); await wait(400); await g.press(/^Alla kolumner i/); await wait(300); assert.ok(!row(), 'chosen here by hand: nothing to say');
   }), 60000);
+  test('fraga: an answer older than the question says so where it stands, and is asked for again from there (S3, B-441)', (assert) => own(async (g, made) => {
+    const a = await has(g, made, 'rum;area\nKök;14\nHall;8\nBad;6\n', 'a.csv', 'Rum'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); await waitFor(() => qt.state.metas.size, 5000, 'its columns');
+    await qt.setSpec(Object.assign(D.require('analysis/querybuilder').empty(a.id), { columns: [{ source: 0, column: 'rum' }, { source: 0, column: 'area' }], where: { op: 'and', items: [{ source: 0, column: 'area', cmp: '>', value: '7' }] } })); await g.press(t('fraga.run')); await waitFor(() => qt.state.result && !qt.state.running, 15000, 'the answer'); await wait(300);
+    const line = () => g.seen('.dm-center [data-fraga-old]')[0]; const tone = () => getComputedStyle(g.seen('.dm-center dm-table')[0]).opacity; assert.ok(!line(), 'new'); assert.equal(tone(), '1');
+    await g.write(t('fraga.where.value'), '10'); await wait(200); assert.ok(line(), 'a value changed: ' + g.read()); assert.ok(line().textContent.includes(t('fraga.changed'))); assert.ok(Number(tone()) < 1, 'toned down'); assert.equal(qt.state.result.values.length, 2, 'the old answer stands');
+    await g.write(t('fraga.where.value'), '7'); await wait(200); assert.ok(!line(), 'the question it answers again');
+    await g.write(t('fraga.where.value'), '10'); await g.press(t('fraga.run'), { inside: '.dm-center [data-fraga-old]' }); await waitFor(() => qt.state.result && qt.state.result.values.length === 1 && !line(), 15000, 'the new answer'); assert.equal(tone(), '1');
+    await g.write(t('fraga.limit'), '5'); await wait(200); assert.ok(line(), 'the number of rows is part of the question');
+  }), 60000);
   test('fraga: a place goes along to Analysera, a question whose dataset is gone can be left, and an old answer is not shown under a new question', (assert) => own(async (g, made) => {
     const a = await has(g, made, POINTS, 'p.csv', 'Platser'); const b = await has(g, made, 'x\n1\n', 'x.csv', 'Kortlivad'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); const qb = D.require('analysis/querybuilder');
     const spec = Object.assign(qb.empty(a.id), { columns: [{ source: 0, column: 'namn' }], where: { op: 'and', items: [{ special: 'place', place: { type: 'near', lat: '55,7', lon: '13,2', km: '10' } }] } }); const real = qb.run; let go = () => {};

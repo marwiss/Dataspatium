@@ -5874,6 +5874,7 @@
     'fraga.sql': 'Erzeugtes SQL',
     'fraga.copy': 'Kopieren',
     'fraga.results': 'Ergebnis',
+    'fraga.changed': 'Die Abfrage wurde geändert.',
     'fraga.rows': '{n} {n|Zeile|Zeilen}',
     'fraga.rows.truncated': 'Die ersten {n} Zeilen',
     'fraga.empty': 'Einen Datensatz und Spalten wählen, bei Bedarf Bedingungen hinzufügen und die Abfrage ausführen. Das erzeugte SQL steht unter dem Ergebnis.',

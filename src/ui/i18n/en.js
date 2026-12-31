@@ -6010,6 +6010,7 @@
     'fraga.sql': 'Generated SQL',
     'fraga.copy': 'Copy',
     'fraga.results': 'Result',
+    'fraga.changed': 'The query has been changed.',
     'fraga.rows': '{n} {n|row|rows}',
     'fraga.rows.truncated': 'The first {n} rows',
     'fraga.empty': 'Choose a dataset and columns, add conditions if you like, and run the query. The SQL it creates is shown below the result.',

@@ -6032,6 +6032,7 @@
     'fraga.sql': 'Genererad SQL',
     'fraga.copy': 'Kopiera',
     'fraga.results': 'Resultat',
+    'fraga.changed': 'Frågan är ändrad.',
     'fraga.rows': '{n} {n|rad|rader}',
     'fraga.rows.truncated': 'De första {n} raderna',
     'fraga.empty': 'Välj datamängd och kolumner, lägg till villkor om du vill, och kör frågan. SQL:en som skapas visas under resultatet.',

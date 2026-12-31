@@ -88,8 +88,17 @@
 
       /** The actions follow what is typed, without the fields being drawn again (which would lose the press on a button). */
       let actionsEl = null;
-      function redrawActions() { if (!actionsEl || !actionsEl.isConnected) return; const next = actionsRow(); actionsEl.replaceWith(next); actionsEl = next; }
+      function redrawActions() { markOld(); if (!actionsEl || !actionsEl.isConnected) return; const next = actionsRow(); actionsEl.replaceWith(next); actionsEl = next; }
       let orderEl = null;
+      /** The answer shown and the line over it, which tells when the question has been changed since. @type {{card: HTMLElement, line: HTMLElement}|null} */
+      let shown = null;
+      function markOld() {
+        if (!shown || !state.result) return;
+        const old = state.result.asked !== asks(); shown.line.hidden = !old; shown.card.classList.toggle('dm-fraga-old', old);
+        const again = /** @type {any} */ (shown.line.querySelector('dm-button')); again.disabled = !!errorsNow().length; again.loading = state.running;
+      }
+      // Every field changes the question before the event has come this far.
+      for (const type of ['input', 'change']) el.addEventListener(type, () => markOld());
       function redrawOrder() { if (!orderEl || !orderEl.isConnected) return; const next = orderCard(); orderEl.replaceWith(next); orderEl = next; }
       /** The values of the condition's column or property to choose from in its field. @param {any} field @param {any} item */
       async function suggest(field, item) {
@@ -336,12 +345,15 @@
         table.style.setProperty('--dm-rows', String(r.values.length));
         table.setData({ columns: r.columns.map((c, i) => ({ key: c, label: resultLabel(c), type: typeOf(r.values, i) })), rowCount: r.values.length, rowProvider: async (start, count, sort) => { r.sort = sort; return sorted(r.values, sort ? r.columns.indexOf(sort.key) : -1, sort && sort.dir === 'desc').slice(start, start + count); }, sort: r.sort || null });
         const copy = ui.button({ title: t('tip.copy'), label: t('fraga.copy'), icon: 'copy', size: 'sm', onClick: () => D.require('platform/files').copyText(r.sql).then(() => ui.toast.show(t('devices.copied'), { kind: 'ok' }), () => ui.toast.show(t('devices.copy.failed'), { kind: 'warn' })) });
-        return h('div', { class: 'dm-card dm-stack' },
+        const line = h('div', { class: 'dm-row-wrap', 'data-fraga-old': '', hidden: '' }, h('span', { class: 'dm-warn', text: t('fraga.changed') }), ui.button({ label: t('fraga.run'), title: t('tip.query.run'), icon: 'play', size: 'sm', onClick: () => run() }));
+        const card = h('div', { class: 'dm-card dm-stack' },
           h('div', { class: 'dm-search-head' }, h('h3', { text: t('fraga.results') }), h('dm-badge', { kind: 'accent', text: r.truncated ? t('fraga.rows.truncated', { n: i18n.formatNumber(r.values.length) }) : t('fraga.rows', { n: i18n.formatNumber(r.values.length) }) })),
-          missedEl = h('div', { class: 'dm-stack-xs' }, missedLines(r)),
+          line, missedEl = h('div', { class: 'dm-stack-xs' }, missedLines(r)),
           none ? h('p', { class: 'dm-help', 'data-fraga-none': '', text: t('fraga.none') }) : table,
           h('div', { class: 'dm-row-wrap' }, h('strong', { text: t('fraga.sql') }), copy),
           h('pre', { class: 'dm-fraga-sql', text: r.sql }));
+        shown = { card, line }; markOld();
+        return card;
       }
 
       function render() {
