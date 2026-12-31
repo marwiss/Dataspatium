@@ -4257,7 +4257,7 @@
        * pixels whatever the zoom.
        */
       function snapRow() {
-        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off', 'data-bar-overflow': '' }));
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off', 'data-bar-overflow': '', 'data-bar-last': '' }));
         btn.items = snapItems;
         return btn;
       }
@@ -4504,14 +4504,16 @@
         const bareType = typed ? typesOf(s.tool).find((x) => x.ref === typed && x.bare) : null; const bare = !!bareType;
         // The size its shape is drawn with, once for each choice of it, to be changed where another is wanted (P-1414).
         if (!bareType) drawnFor[s.tool] = ''; else if (bareType.drawn && drawnFor[s.tool] !== typed) { drawnFor[s.tool] = typed; Object.assign(s.openings[s.tool], { width: bareType.drawn.width, height: bareType.drawn.height }); }
-        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', onClick: () => inHand(name) });
+        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', 'data-bar-part': ['measure', 'walldims'].includes(name) ? 'measure' : null, onClick: () => inHand(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); if (options.onTool) options.onTool(s.tool); }) });
         // The tools in the view bar (F585 d, the third round): Bygg and Ändra as menus in named sections, Mät, the tool chosen,
         // Fästning, Klar while a chain or a choice waits, Ångra and Gör om, and the storey; all as symbols with their names in the tips.
         const groupButton = (group, sections) => {
           const names = sections.flatMap(([, list]) => list);
-          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': sections.length > 1 ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
-          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n)))));
+          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': sections.length > 1 ? '' : null, tabbed: group === 'build' ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
+          const under = (/** @type {string} */ key) => (/** @type {any} */ x) => (group === 'build' ? Object.assign(x, { tab: toolOrder.tabOf(key) }) : x);
+          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n)))).map(under(key)));
+          if (group === 'build') btn.tabs = () => ({ open: toolOrder.opensOn(options.classes ? options.classes() : []), list: ['building', 'land'].filter((x) => sections.some(([key]) => toolOrder.tabOf(key) === x)).map((id) => ({ id, label: t('model.edit.tab.' + id) })) });
           return btn;
         };
         const waiting = s.ctx !== null || s.chain.length || s.picked !== null || s.measure.length || s.outline.length || ((s.tool === 'beam' || s.tool === 'stair' || s.tool === 'grid' || extra.is(s.tool)) && s.base) || (s.tool === 'grid' && s.gridDraw.way === 'axes' && s.gridDraw.axes.length) || s.aim;

@@ -271,10 +271,9 @@
       /** @type {HTMLElement} */ (document.querySelector('dialog .dm-op-tile[data-kind="vega"]')).click();
       await waitFor(() => root.querySelector('.dm-viz-controls'), 5000, 'builder controls');
       await waitFor(() => root.querySelector('.dm-chart-preview canvas'), 20000, 'vega preview');
-      const tileFor = (label) => Array.from(root.querySelectorAll('.dm-viz-type')).find((b) => b.textContent.includes(label));
-      /** @type {HTMLElement} */ (tileFor('Linje')).click();
-      // The controls re-render on a type switch, so query the tile again instead of keeping the old element.
-      await waitFor(() => tileFor('Linje') && tileFor('Linje').getAttribute('aria-checked') === 'true', 3000, 'type switched');
+      // The controls re-render on a type switch, so the list is asked for anew each time.
+      const typeList = () => /** @type {any} */ (root.querySelector('.dm-viz-controls [data-viz-field="type"]')); typeList().value = 'line'; typeList().dispatchEvent(new Event('change', { bubbles: true }));
+      await waitFor(() => typeList() && typeList().value === 'line', 3000, 'type switched');
       await waitFor(() => root.querySelector('.dm-chart-preview canvas'), 20000, 'line preview');
       // The settings are a section of the inspector and the chart has the workspace (P-1124); the bar's Inställningar shows them.
       const controls = root.querySelector('.dm-right [data-pane-section="settings"] .dm-viz-controls');
@@ -1121,8 +1120,38 @@
     for (const [n, want] of [[4, 'rum'], [30, null]]) {
       const meta = await datasets.create({ name: 'Rum ' + n, columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'number' }, { name: 'dag', type: 'date' }], rows: Array.from({ length: 30 }, (_, i) => ['R' + i % Number(n), i, `2026-01-${String(1 + i % 28).padStart(2, '0')}`]) }); created.push(meta.id); const cols = await datasets.columns(meta.id);
       const made = D.require('ui/viz/vega-controls').create({ columns: cols, datasetId: meta.id, state: builder.defaultState('bar', cols), customSpec: null, onChange: () => {} }); document.body.appendChild(made.el);
-      try { const tile = /** @type {any} */ (Array.from(made.el.querySelectorAll('.dm-viz-type')).find((x) => x.textContent.includes(t('viz.charttype.timeseries')))); tile.click(); assert.equal(made.state.color.field, 'rum'); await new Promise((r) => setTimeout(r, 600)); assert.equal(made.state.color ? made.state.color.field : null, want, n + ' rooms'); } finally { made.el.remove(); }
+      try { const kind = /** @type {any} */ (made.el.querySelector('[data-viz-field="type"]')); kind.value = 'timeseries'; kind.dispatchEvent(new Event('change', { bubbles: true })); assert.equal(made.state.color.field, 'rum'); await new Promise((r) => setTimeout(r, 600)); assert.equal(made.state.color ? made.state.color.field : null, want, n + ' rooms'); } finally { made.el.remove(); }
     }
+    return 'ok';
+  });
+
+  test('viz: four choices and the filter stand in front, the rest under Utseende and Fler alternativ, which open where something in them is changed and stay as they are left (P-3150 V1)', async (assert) => {
+    const cols = [{ name: 'Våning', type: 'text' }, { name: 'Rum', type: 'text' }, { name: 'Area', type: 'number' }, { name: 'Längd', type: 'number' }, { name: 'Dag', type: 'date' }];
+    const form = (/** @type {any} */ state, /** @type {string|null} */ customSpec = null) => { const made = D.require('ui/viz/vega-controls').create({ columns: cols, datasetId: id, state, customSpec, onChange: () => {} }); document.body.appendChild(made.el); return made; };
+    const folds = (/** @type {any} */ made) => ['look', 'more'].map((k) => made.el.querySelector(`[data-viz-fold="${k}"]`)).map((x) => (x ? x.open : null)); const of = (/** @type {string} */ n) => cols.find((c) => c.name === n);
+    const pick = (/** @type {any} */ el, /** @type {string} */ value) => { el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    const bar = (/** @type {any} */ more = {}) => Object.assign(builder.defaultState('bar', cols), more);
+    let made = form(bar());
+    try {
+      const front = () => Array.from(made.el.querySelectorAll('.dm-viz-pick [data-viz-field]'), (/** @type {any} */ x) => [x.getAttribute('data-viz-field'), x.getAttribute('label') || x.getAttribute('aria-label'), x.value]);
+      assert.deepEqual(front(), [['type', t('viz.type'), 'bar'], ['x', t('viz.channel.x'), 'Våning'], ['aggregate', t('viz.aggregate'), 'sum'], ['y', t('viz.channel.y'), 'Area'], ['color', t('viz.channel.color'), '']]); assert.deepEqual(folds(made), [false, false], 'as the type has it');
+      assert.ok(made.el.querySelector('[data-viz-field="y"]').options.some((/** @type {any} */ o) => o.label === 'Area'), 'half a row: the name alone');
+      // Every other field is under a fold, and none is lost.
+      const kept = [t('viz.title'), t('viz.subtitle'), t('viz.title.for', { name: 'Area' }), t('viz.legend'), t('viz.height'), t('viz.yformat'), t('viz.colorscheme'), t('viz.ymin'), t('viz.ymax'), t('viz.scale'), t('viz.labelangle'), t('viz.refline'), t('viz.refline.label'), t('viz.opacity'), t('viz.zero'), t('viz.grid'), t('viz.labels')];
+      const under = (/** @type {string} */ k) => Array.from(made.el.querySelectorAll(`[data-viz-fold="${k}"] :is(dm-input, dm-select, dm-switch)`), (/** @type {any} */ x) => x.getAttribute('label')); assert.deepEqual(kept.filter((x) => !under('look').includes(x)), []);
+      assert.deepEqual([t('viz.channel.type'), t('viz.sort'), t('viz.channel.facet'), t('viz.maxrows'), t('viz.custom')].filter((x) => !under('more').includes(x)), []);
+      // The calculation is the chart's; another column keeps the fold as it was left, and the keyboard where it was.
+      pick(made.el.querySelector('[data-viz-field="aggregate"]'), 'mean'); assert.equal(made.state.y.aggregate, 'mean');
+      const look = /** @type {any} */ (made.el.querySelector('[data-viz-fold="look"]')); look.open = true; await wait(50); const y = /** @type {any} */ (made.el.querySelector('[data-viz-field="y"]')); y.focus(); pick(y, 'Längd');
+      assert.deepEqual([made.state.y.field, made.state.y.aggregate, folds(made)], ['Längd', 'mean', [true, false]]); assert.ok(made.el.querySelector('[data-viz-field="y"]').contains(document.activeElement), 'the list still in hand');
+      // What is changed is in sight when the chart is opened; the app's own order for its proposals is not a change.
+      for (const [state, want] of /** @type {Array<[any, boolean[]]>} */ ([[bar({ title: 'Rubrik' }), [true, false]], [bar({ yZero: false }), [true, false]], [bar({ y: builder.channel(of('Area'), { aggregate: 'sum', title: 'm²' }) }), [true, false]], [bar({ x: builder.channel(of('Rum'), { sort: '-y' }) }), [false, false]], [bar({ x: builder.channel(of('Rum'), { sort: 'descending' }) }), [false, true]],
+        [bar({ x: builder.channel(of('Dag'), { timeUnit: 'month' }) }), [false, true]], [bar({ facet: builder.channel(of('Rum')) }), [false, true]], [bar({ maxRows: 100 }), [false, true]], ...builder.CHART_TYPES.filter((x) => !x.geo).map((x) => /** @type {[any, boolean[]]} */ ([builder.defaultState(x.id, cols), [false, false]]))])) {
+        made.el.remove(); made = form(state); assert.deepEqual(folds(made), want, JSON.stringify(state).slice(0, 300));
+      }
+      made.el.remove(); made = form(builder.defaultState('smallmultiples', cols)); assert.deepEqual(front().map((x) => x[0]), ['type', 'x', 'aggregate', 'y', 'facet'], 'what the type is about stands in front'); assert.ok(made.el.querySelector('[data-viz-fold="more"] [data-viz-field="color"]'));
+      made.el.remove(); made = form(bar(), '{}'); assert.deepEqual([front().map((x) => x[0]), folds(made)], [['type'], [null, true]], 'a specification of one\'s own');
+    } finally { made.el.remove(); }
     return 'ok';
   });
 

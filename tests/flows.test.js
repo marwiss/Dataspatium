@@ -192,8 +192,8 @@
       press(toolbar(root, t('viz.new')));
       /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('dialog .dm-op-tile[data-kind="vega"]'), 3000, 'kind dialog')).click();
       await waitFor(() => root.querySelector('.dm-viz-controls'), 5000, 'builder');
-      const axes = Array.from(root.querySelectorAll('.dm-viz-controls details summary')).find((s) => s.textContent === t('viz.axes'));
-      if (axes) /** @type {HTMLElement} */ (axes).click();
+      const axes = Array.from(root.querySelectorAll('.dm-viz-controls details summary')).filter((s) => [t('viz.look'), t('common.more')].includes(String(s.textContent)));
+      assert.equal(axes.length, 2); for (const s of axes) /** @type {HTMLElement} */ (s).click();
       await wait(400);
       area('chart builder');
       // Inhämta: file, pasted text and web address (the API sources would call the network).

@@ -33,6 +33,13 @@
       ['lines', ['alignment', 'sweep', 'junction', 'along', 'swept', 'sleepers', 'turnout', 'roadsign', 'splitalong', 'lineredraw', 'roadmark', 'spaceline', 'survey']],
       ['any', ['anyclass', 'placetype', 'copyin']],
     ];
+    /** Lägg till's two tabs (F878 a): the roads and the ground, and all the rest, which are the buildings. */
+    const LAND = ['site', 'lines'];
+    const tabOf = (/** @type {string} */ section) => (LAND.includes(section) ? 'land' : 'building');
+    const ON_LAND = /^Ifc(Alignment|Road|RoadPart|Railway|RailwayPart|Course|Pavement|Kerb|Rail|TrackElement|EarthworksCut|EarthworksFill|EarthworksElement|ReinforcedSoil|GeographicElement|Borehole|Geomodel|Geoslice|GeotechnicalStratum|SolidStratum|VoidStratum|WaterStratum)$/i;
+    const BUILT = /^Ifc(Wall|WallStandardCase|WallElementedCase|CurtainWall|Slab|SlabStandardCase|SlabElementedCase|Roof|Door|DoorStandardCase|Window|WindowStandardCase|Column|ColumnStandardCase|Beam|BeamStandardCase|Member|MemberStandardCase|Plate|PlateStandardCase|Stair|StairFlight|Ramp|RampFlight|Space|Covering|Footing|Pile|DeepFoundation|Furniture|FurnishingElement|SystemFurnitureElement|SanitaryTerminal|Bridge|BridgePart|MarineFacility|MarinePart|(Pipe|Duct|Cable|CableCarrier|Flow)(Segment|Fitting)|\w+Terminal)$/i;
+    /** The tab Lägg till opens on: the roads' and the ground's only where the model has nothing else. @param {string[]} classes the IFC classes of the model @returns {'building'|'land'} */
+    const opensOn = (classes) => (classes.some((x) => ON_LAND.test(x)) && !classes.some((x) => BUILT.test(x)) ? 'land' : 'building');
     /** Ändra: what any element takes, what walls take, what doors and windows take, and the information. */
     const MODIFY = [
       ['transform', ['move', 'copy', 'rotate', 'mirror', 'array', 'delete']],
@@ -143,6 +150,6 @@
         ...(o.buttons || []),
         basic.button(worded({ label: t('model.edit.finish'), short: t('model.edit.finish'), icon: 'check', title: o.done, 'data-model-way-out': o.name, ...(o.doneAttrs || {}) })));
     }
-    return { WAYS, makes, lacks, menus, forOne, forMany, group, wayAttrs, inside };
+    return { WAYS, makes, lacks, menus, tabOf, opensOn, forOne, forMany, group, wayAttrs, inside };
   });
 })();
