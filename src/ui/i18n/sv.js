@@ -24519,6 +24519,7 @@
     'model.near.leave': 'Avsluta',
     'model.near.leave.tip': 'Lägger bort verktyget (Esc). Det som är ritat finns kvar, men en kontur som inte är stängd släpps.',
     'model.near.cancel.tip': 'Tillbaka till det valda utan att ändra det (Esc).',
+    'sight.off': 'Släpp för att avbryta',
     'model.edit.finish': 'Klar',
     'model.edit.finish.tip': 'Slut konturen eller kedjan där den är (Enter), eller släpp elementen som skulle flyttas, kopieras, vridas eller speglas.',
     'model.edit.storey': 'Våning',

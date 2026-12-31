@@ -1175,6 +1175,15 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-model-waits > span { min-width: 0; overflow-wrap: anywhere; }
 .dm-snap-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%); }
 .dm-snap-mark[hidden] { display: none; }
+/* The sight of a finger held still with a tool in hand (viz/sight): a ring round the point, above the finger, and a word when letting go gives none. */
+.dm-sight { position: absolute; z-index: 5; width: 0; height: 0; pointer-events: none; }
+.dm-sight::before { content: ''; position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; box-sizing: border-box; border: 2px solid var(--dm-accent); border-radius: 50%; box-shadow: 0 0 0 1px var(--dm-surface), inset 0 0 0 1px var(--dm-surface); }
+.dm-sight::after { content: ''; position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; background: linear-gradient(var(--dm-accent), var(--dm-accent)) center / 1px 100% no-repeat, linear-gradient(var(--dm-accent), var(--dm-accent)) center / 100% 1px no-repeat; }
+.dm-sight > span { display: none; position: absolute; bottom: 24px; left: 0; transform: translateX(-50%); white-space: nowrap; padding: 0 var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font-size: var(--dm-text-sm); }
+.dm-sight[data-low] > span { bottom: auto; top: 24px; }
+.dm-sight[data-off]::before { border-style: dashed; border-color: var(--dm-text-muted); }
+.dm-sight[data-off]::after { display: none; }
+.dm-sight[data-off] > span { display: block; }
 /* Handles at the ends of the element chosen in 3D (G7, viz/model-handles): a square over the canvas, in an area that takes the
    pointer; unseen while dragged, when the tools' sketch draws the ends. */
 .dm-model-handles { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }

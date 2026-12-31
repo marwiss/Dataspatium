@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/ol-storey', ['viz/ol', 'viz/theme', 'viz/plan-snap', 'viz/plan-track', 'viz/plan-marks', 'ui/i18n', 'platform/turns', 'data/devices', 'data/type-pieces'], (olMod, theme, planSnap, planTrack, marks, i18n, turns, devices, typePieces) => {
+  D.define('viz/ol-storey', ['viz/ol', 'viz/theme', 'viz/plan-snap', 'viz/plan-track', 'viz/plan-marks', 'ui/i18n', 'platform/turns', 'data/devices', 'data/type-pieces', 'viz/sight'], (olMod, theme, planSnap, planTrack, marks, i18n, turns, devices, typePieces, sights) => {
     /** How far around the plan the view may move, in metres. */
     const EXTENT = 100000;
     /** How near (pixels) the pointer must be to an element to pick it. */
@@ -774,7 +774,7 @@
         [width, height] = size; fitAgain();
       });
       map.on('click', (e) => {
-        if (options.menuTook && options.menuTook()) return; // a finger held still opened the menu (ui/bearbeta/view-menu)
+        if (sight.took() || (options.menuTook && options.menuTook())) return; // a finger held still aimed (viz/sight), or opened the menu (ui/bearbeta/view-menu)
         if (pressed) { pressed = false; return; }
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
         const several = !!(options.many && options.many()); // Markera flera (F879 a): a finger has neither Ctrl nor Shift
@@ -810,6 +810,7 @@
       // the release go to it as a handle's do; elsewhere the map pans.
       // A second finger put down while one drags: the person zooms or moves the plan, so what was dragged is where it was (F878 a).
       /** @type {{moved: boolean, tool?: boolean, pointer?: number}|null} */ let drag = null;
+      const sight = sights.attach(el, { surface: () => el, tool: () => (tool && !drag && tool.click && (!tool.aims || tool.aims()) ? tool : null) }); gone.push(sight.off);
       // Heard on the whole page: the second finger may come down beside the plan, on the tools or a panel.
       const giveUp = () => { const own = drag && drag.tool; drag = null; pressed = false; if (own) { if (tool && tool.drop) tool.drop(); } else if (options.onDrop) options.onDrop(); };
       const onOther = (/** @type {PointerEvent} */ ev) => { if (drag && ev.pointerType === 'touch' && ev.pointerId !== drag.pointer) giveUp(); };

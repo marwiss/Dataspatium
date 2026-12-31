@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/ol', ['data/geo', 'viz/leaflet', 'api/map-logins', 'platform/turns'], (geo, leaflet, logins, turns) => {
+  D.define('viz/ol', ['data/geo', 'viz/leaflet', 'api/map-logins', 'platform/turns', 'viz/sight'], (geo, leaflet, logins, turns, sight) => {
     const VENDOR = 'vendor/ol/ol.js';
     /** The grids' extents: Lantmäteriet's tile grid for SWEREF 99 TM, the local zones' usual extents, the Nordic grids'. */
     const EXTENTS = { 3006: [-1200000, 4700000, 2600000, 8500000], 3067: [-548576, 6291456, 1548576, 8388608], 3057: [0, 0, 1000000, 1000000], 5325: [1200000, -200000, 2200000, 800000], 8088: [2200000, -200000, 3200000, 800000], 5316: [0, 600000, 400000, 1100000] };
@@ -360,6 +360,7 @@
       const tip = document.createElement('div');
       tip.className = 'dm-ol-tooltip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
       el.appendChild(tip);
+      const aim = sight.overMap(map, el); map.on('change:target', () => { if (!map.getTarget()) aim.off(); }); // a finger held while something is drawn (F879 a)
       map.on('singleclick', (e) => {
         if (!o.active()) return;
         let hit = false;

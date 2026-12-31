@@ -24497,6 +24497,7 @@
     'model.near.leave': 'Stop',
     'model.near.leave.tip': 'Puts the tool down (Esc). What is drawn stays, but an outline that is not closed is let go of.',
     'model.near.cancel.tip': 'Back to what is chosen without changing it (Esc).',
+    'sight.off': 'Let go to cancel',
     'model.edit.finish': 'Done',
     'model.edit.finish.tip': 'Close the outline or end the chain where it is (Enter), or let go of the elements that were to be moved, copied, turned or mirrored.',
     'model.edit.storey': 'Storey',

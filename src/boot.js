@@ -300,6 +300,7 @@
     'src/ui/components/code-editor.js',
     'src/ui/components/tooltip.js',
     'src/ui/components/finger.js',
+    'src/viz/sight.js',
     'src/ui/components/viewcube.js',
     'src/ui/components/find-words.js',
     'src/ui/components/menu.js',

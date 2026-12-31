@@ -23701,6 +23701,7 @@
     'model.near.leave': 'Beenden',
     'model.near.leave.tip': 'Legt das Werkzeug weg (Esc). Das Gezeichnete bleibt, aber ein nicht geschlossener Umriss wird verworfen.',
     'model.near.cancel.tip': 'Zurück zum Ausgewählten, ohne es zu ändern (Esc).',
+    'sight.off': 'Loslassen bricht ab',
     'model.edit.finish': 'Fertig',
     'model.edit.finish.tip': 'Den Umriss schließen oder die Kette an dieser Stelle beenden (Eingabe) oder die Bauteile loslassen, die verschoben, kopiert, gedreht oder gespiegelt werden sollten.',
     'model.edit.storey': 'Geschoss',

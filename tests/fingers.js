@@ -24,6 +24,8 @@
       await apart(); const el = under(a); const id = next++; send(el, 'pointerdown', a, id); await wait(20);
       for (let k = 1; k <= 6; k++) { send(el, 'pointermove', [a[0] + (b[0] - a[0]) * k / 6, a[1] + (b[1] - a[1]) * k / 6], id); await wait(20); } send(el, 'pointerup', b, id); lastTap = performance.now(); await wait(200);
     }
+    /** A tap on a control, which must be what lies there. @param {any} el */
+    async function press(el) { const r = el.getBoundingClientRect(); const p = [r.left + r.width / 2, r.top + r.height / 2]; if (!el.contains(under(p))) throw new Error(`${el.getAttribute('aria-label') || el.textContent} is not reached`); await tap(p); }
     /**
      * A finger put down and held. `to` moves it, `second` puts another down, `cancel` is the browser taking it, `up` lifts it. @param {number[]} p @param {number} [ms]
      */
@@ -56,6 +58,6 @@
         return o;
       } catch (err) { await close(); throw err; }
     }
-    return { wait, waitFor, seen, loose, send, under, tap, swipe, hold, rita };
+    return { wait, waitFor, seen, loose, send, under, tap, press, swipe, hold, rita };
   });
 })();
