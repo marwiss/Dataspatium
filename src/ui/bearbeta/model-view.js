@@ -696,6 +696,7 @@
         D.require('ui/typing').within('model', null);
         seq++; for (const go of drawnWaiting.splice(0)) go(false);
         still = null; planStill = null; viewFocus = false; drawnCandidate = null;
+        if (structureSize) { structureSize.disconnect(); structureSize = null; }
         structureSide = null; structureView = null; structureDrawn = null; watchFold(null);
         clearTimeout(searchTimer); clearTimeout(meterTimer); clearTimeout(draftFrame.timer); meterEl = null;
         if (headFit) { headFit.disconnect(); headFit = null; }
@@ -1040,7 +1041,7 @@
         // The view bar under the view and the drawing; the drawing keeps its own keys (the bar then answers none of them). Avmarkera
         // counts what the tools take (options.marked): in plan the plan's picks, which outlive a new 3D drawing after an approval.
         actions3d = null;
-        barEl = viewBar.create({ coming: dxfView ? viewBar.MOVES.concat('deselect') : comingNow(), target: dxfView ? null : host, label: t('viewbar.label'), lead: modelTools ? [modelTools.strip] : [], trail: groupEls,
+        barEl = viewBar.create({ gather: !!options.draw, coming: dxfView ? viewBar.MOVES.concat('deselect') : comingNow(), target: dxfView ? null : host, label: t('viewbar.label'), lead: modelTools ? [modelTools.strip] : [], trail: groupEls,
           state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: (onPlan() ? s.picked.length : handle ? handle.marked().length : (s.selected ? 1 : 0)) + (modelTools ? modelTools.taken() : 0) + (s.boxMode ? 1 : 0) }) });
         barEl.letGo = (/** @type {KeyboardEvent} */ ev) => { if (!modelTools || !modelTools.state.tool || s.boxMode) return false; modelTools.tool.key(ev); return true; };
         if (headFit) headFit.disconnect();
@@ -1775,7 +1776,7 @@
           },
           actions: { plan: (name) => showPlan(name), nothing: () => !s.plan && !!host && !!host.querySelector('[data-model-nothing]'), batch: openBatch, phases: togglePhases, anyclass: toggleAnyClass, form: () => { const f = ensureShape(); f.set(!f.isOn()); } },
           past,
-          types: () => typesNow(),
+          types: () => typesNow(), classes: () => (facts().types || []).map((/** @type {any} */ x) => String(x.name)),
           // Null when the model's types and plans have been read, else what is done when they have.
           modelRead: () => (!ds || isDxf() || (typesRead === ds.id && s.planRead) ? null : Promise.all([typesRead === ds.id ? null : loadModelTypes(), readPlanForSnapping()])),
           pieceTypes: () => pieceTypes, placeTypes: () => setsOut().list(), readBlocks: (/** @type {any} */ x) => { void setsOut().blocks(x); },
@@ -5791,7 +5792,7 @@
 
       // ---- Struktur (B-144, B-155) ---------------------------------------------------------------------------
       /** Struktur's content in the object panel, kept for the view; the tree in it, and its nodes by the elements' STEP ids. */
-      let structureSide = null; let structureView = null; let structureKeys = /** @type {Map<number, string>} */ (new Map());
+      let structureSide = null; let structureSize = /** @type {ResizeObserver|null} */ (null); let structureView = null; let structureKeys = /** @type {Map<number, string>} */ (new Map());
       /** The tree drawn in Struktur, and the row a Shift+click counts from (F618 a). */
       let structureTree = /** @type {any} */ (null); let structureAnchor = /** @type {string|null} */ (null);
       /** The structures' reading the tree was last drawn from. */ let structureDrawn = null;
@@ -5819,7 +5820,7 @@
         if (!structureSide) {
           structureSide = h('section', { class: 'dm-model-structure-pane', 'aria-label': t('model.structure.tab'), 'data-model-structure': '' });
           // The structures are read when the section is first seen unfolded, not with every model.
-          if (typeof ResizeObserver === 'function') new ResizeObserver(() => showStructure()).observe(structureSide);
+          if (typeof ResizeObserver === 'function') { structureSize = new ResizeObserver(() => showStructure()); structureSize.observe(structureSide); }
         }
         showStructure();
         return (s.object.open && objectView ? objectView.sections() : []).concat([{ id: 'structure', title: t('model.structure.tab'), content: structureSide, closed: true }]);

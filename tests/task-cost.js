@@ -21,6 +21,8 @@
  *   scrolls   Presses on something that could not be seen until it was scrolled to.
  *   far       How far those had to be scrolled, in heights (or widths) of the box they lie in: from where it stood until the middle of what is
  *             pressed comes inside. The rows of a list the browser itself draws (a choice in a select) are not in it.
+ *             (Rules 2: the page itself is no such box. The app's page never scrolls, but the test page does, and up to rules 1 its height was
+ *             taken for what is pressed in a menu that is all in sight: longest was then 7 to 13 for every task with a menu.)
  *   longest   The longest box anything was pressed in, in its own heights: 1 is all in sight, 3 is three screenfuls to look through. Tables apart.
  *   wordless  Presses on something that shows no word of its own (an icon, or a place in a view).
  *   seen      The words that can be seen at the moment of a press: text and the values of fields inside the window, not hidden, not
@@ -39,7 +41,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('tests/task-cost', ['tests/gang', 'tests/harness', 'tests/fixtures/small-ifc'], (gang, harness, smallIfc) => {
-    const RULES = 1; const CALM = 250;
+    const RULES = 2; const CALM = 250;
     const { waitFor, wait, squash } = gang; const t = (/** @type {string} */ k) => D.t(k);
     const q = (/** @type {string} */ sel) => /** @type {any} */ (Array.from(document.querySelectorAll(sel)).pop() || null);
 
@@ -95,7 +97,7 @@
 
     // ---- the meter ----
     /** The nearest box around an element that has more in it than it shows. @param {any} el */
-    const boxOf = (el) => { for (let up = el.parentElement; up; up = up.parentElement) { const o = getComputedStyle(up); if ((/auto|scroll/.test(o.overflowY) && up.scrollHeight > up.clientHeight + 2) || (/auto|scroll/.test(o.overflowX) && up.scrollWidth > up.clientWidth + 2)) return up; } return null; };
+    const boxOf = (el) => { for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) { const o = getComputedStyle(up); if ((/auto|scroll/.test(o.overflowY) && up.scrollHeight > up.clientHeight + 2) || (/auto|scroll/.test(o.overflowX) && up.scrollWidth > up.clientWidth + 2)) return up; } return null; };
     /** Listens to everything a person does on the page until `stop`. @param {any} g */
     function meter(g) {
       const presses = /** @type {any[]} */ ([]); const sum = { clicks: 0, typed: 0, keys: 0, dialogs: 0, files: 0, modes: 0, messages: 0 };
@@ -186,6 +188,26 @@
     const givenHouse = async () => ({ house: await put(new File([FILES.house()], 'huset.ifc'), 'Huset', { format: 'model' }) });
     const givenLists = async () => { const paid = await put(new File([FILES.PAID], 'betalt.csv')); return { paid, members: await put(new File([FILES.MEMBERS], 'medlemmar.csv')) }; };
     const givenAll = async () => { await put(BUY()); await put(new File([FILES.TOWNS], 'orter.csv')); return Object.assign(await givenHouse(), await givenLists()); };
+    /** A tool of the row at the bottom, by its id: its button where it stands, else the menu of the row that has it, and there the item. @param {any} g @param {string} id */
+    async function inRow(g, id) {
+      const press = async (/** @type {any} */ el) => { const why = await g.at(el.querySelector('button') || el); if (why) throw new Error(`${id} is ${why}`); };
+      const row = '.dm-toolrow'; const own = q(`${row} [data-view-tool="${id}"], ${row} [data-model-tool="${id}"]`); if (own && g.shown(own)) { await press(own); return; }
+      const name = t((['measure', 'walldims'].includes(id) ? 'model.edit.tool.' : 'viewbar.') + id); const is = (/** @type {any} */ x) => !!x && x.label === name;
+      const item = () => Array.from(document.querySelectorAll('.dm-menu .dm-menu-item')).find((x) => Array.from(x.querySelectorAll('*')).concat(x).some((e) => squash(e.textContent) === name));
+      if (item()) { await press(item()); return; } // The menu stands open since the last press.
+      const menu = /** @type {any} */ (Array.from(document.querySelectorAll(row + ' dm-menu-button')).find((/** @type {any} */ b) => g.shown(b) && (typeof b.items === 'function' ? b.items() : b.items || []).some(is))); if (!menu) throw new Error(`the row has no ${id}`);
+      await press(menu); await waitFor(item, 5000, name + ' in the menu'); await press(item());
+    }
+    /** A tool in Lägg till, by its id: under its tab, which is pressed first where another one is shown. @param {any} g @param {string} id */
+    async function fromBuild(g, id) {
+      const press = async (/** @type {any} */ el, /** @type {string} */ what) => { const why = await g.at(el); if (why) throw new Error(`${what} is ${why}`); };
+      const item = () => q(`.dm-menu [data-menu-item="${id}"]`); await press(q('.dm-toolrow [data-model-tools-group="build"] button'), 'Lägg till'); await waitFor(item, 5000, id + ' in the menu');
+      if (!g.shown(item())) { await press(Array.from(document.querySelectorAll('.dm-menu [data-menu-tab]')).find((x) => x.getAttribute('aria-selected') !== 'true'), 'the other tab'); await waitFor(() => g.shown(item()), 5000, id + ' under the other tab'); }
+      await press(item(), id);
+    }
+    const BUILDS = ['wall', 'door', 'window', 'slab', 'roof', 'space', 'alignment', 'terrain'];
+    /** Every tool of BUILDS taken from Lägg till and put down again, in plan. @param {any} g @param {any} step */
+    async function builds(g, step) { for (const id of BUILDS) { await step(id, () => fromBuild(g, id), () => q('.dm-toolrow [data-model-tools-group="build"]') && !q('.dm-menu')); await step('Markera', () => inRow(g, 'select'), () => model() || storey()); } return 'alla fanns'; }
     /** A dataset by its row in the panel to the left. @param {any} g @param {string} name */
     const row = (g, name) => g.press(new RegExp('^' + name + '(?=[a-zåäö_0-9]+ ·)'), { inside: '.dm-left' });
     const chosen = (/** @type {any} */ g, /** @type {any} */ ds) => () => g.shell.store.get().selectedId === ds.id && (g.shell.store.get().mode !== 'hantera' || q('.dm-center [data-dataset-open]'));
@@ -357,6 +379,20 @@
         await step('menyn Granska', () => g.press(/^Granska/, { inside: '.dm-toolrow' }), () => q('.dm-menu')); await step('ärenden', () => g.press(new RegExp('^' + t('issues.title')), { inside: '.dm-menu' }), () => q('[data-issue-file]')); await step('ärenden till BCF-fil', () => g.press(t('issues.file')), () => g.top());
         await step('rubrik', () => g.write(t('issues.new.title'), 'Taket saknar takfot'), () => true); const save = () => g.press(t('issues.file.save'), { inside: 'dialog[open]' }); const left = () => q('dialog[open] [data-issue-left]'); await step('spara', save, () => g.saved.length > n || left());
         if (left()) { g.say('the issue lacks: ' + g.read('dialog[open]').slice(-300)); await step('beskrivning', () => g.write(t('common.description'), 'Rita takfot 0,6 m.'), () => true); await step('spara igen', save, () => g.saved.length > n); } return String(g.saved[n].name || g.saved[n].blob.type);
+      } },
+      // Every way to measure, mark and move the view that the tool row has, each a step: the steps' presses are the figures (P-3262).
+      { id: 'raden', name: 'Mäta, markera och flytta vyn med verktygsraden, i 3D och 2D', from: 'modellen finns i appen', given: givenHouse, async run(g, { step, given }) {
+        await step('välj huset', () => row(g, 'Huset'), chosen(g, given.house)); await step('gå till Rita', () => g.mode('rita'), () => (model() || storey()) && q('[data-model-tools-group="build"]'));
+        const some = async (/** @type {string} */ at, /** @type {string[]} */ ids, /** @type {() => any} */ ready) => { for (const id of ids) await step(`${at} ${id}`, () => inRow(g, id), ready); };
+        await some('3D', ['measure', 'select', 'walldims', 'select', 'selectBox', 'select', 'selectMany', 'selectMany', 'zoomIn', 'zoomOut', 'panLeft', 'panRight', 'panUp', 'panDown', 'rotate', 'rotateBack', 'fit'], () => model() || storey());
+        await step('2D', () => g.press('2D', { inside: '.dm-center' }), storey); await some('2D', ['measure', 'select', 'walldims', 'select', 'selectMany', 'selectMany', 'zoomIn', 'zoomOut', 'panLeft', 'panRight', 'panUp', 'panDown', 'fit'], storey); return 'allt gick att göra';
+      } },
+      // Eight tools of Lägg till, each a step, in a house and in a model of a road and its ground alone (P-3263).
+      { id: 'verktyg', name: 'Ta åtta verktyg i Lägg till, i ett hus', from: 'modellen finns i appen', given: givenHouse, async run(g, { step, given }) {
+        await step('välj huset', () => row(g, 'Huset'), chosen(g, given.house)); await step('gå till Rita', () => g.mode('rita'), () => (model() || storey()) && q('[data-model-tools-group="build"]')); await step('2D', () => g.press('2D', { inside: '.dm-center' }), storey); return builds(g, step);
+      } },
+      { id: 'verktyg-vag', name: 'Ta åtta verktyg i Lägg till, i en väg', from: 'vägens modell finns i appen', given: async () => ({ road: await put(new File([D.require('tests/fixtures/road-fixture').text(2)], 'vagen.ifc'), 'Vägen', { format: 'model' }) }), async run(g, { step, given }) {
+        await step('välj vägen', () => row(g, 'Vägen'), chosen(g, given.road)); await step('gå till Rita', () => g.mode('rita'), () => (model() || storey()) && q('[data-model-tools-group="build"]')); return builds(g, step);
       } },
       { id: 'dorr+', name: 'Hur bred är dörren?', from: 'en IFC-fil', async run(g, { step, drop }) {
         const made = house(); await step('släpp filen', () => drop([made.file]), () => { const b = g.seen('.dm-center dm-button[variant="primary"] button')[0]; return b && !b.disabled && squash(b.textContent) === t('common.import'); }); await step('importera', () => g.press(t('common.import'), { inside: '.dm-center' }), () => q('.dm-center [data-ways-on]')); await step('titta på den', () => g.press(t('import.then.model'), { inside: '.dm-center' }), model);

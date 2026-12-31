@@ -554,6 +554,13 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
   border: 1px solid var(--dm-border-strong); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font: inherit;
 }
 .dm-menu-find:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+/* The tabs of a long menu (F878 a): two halves over the list, the one shown underlined as in dm-tabs. */
+.dm-menu-tabs { display: flex; flex: 0 0 auto; margin-bottom: var(--dm-s-1); border-bottom: 1px solid var(--dm-border); }
+.dm-menu-tab { flex: 1 1 0; min-height: var(--dm-control-h); padding: var(--dm-s-1) var(--dm-s-2); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dm-text-muted); font: inherit; cursor: pointer; }
+.dm-menu-tab:hover { color: var(--dm-text); }
+.dm-menu-tab[aria-selected="true"] { color: var(--dm-accent); border-bottom-color: var(--dm-accent); }
+.dm-menu-tab:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-menu-tab { min-height: 44px; } }
 .dm-menu-none { margin: 0; padding: var(--dm-s-2); color: var(--dm-text-muted); font-size: var(--dm-text-sm); }
 .dm-menu-none:empty { display: none; }
 .dm-menu-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }

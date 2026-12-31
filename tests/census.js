@@ -63,10 +63,10 @@
     }
     /** How far one scrolls in the menu that is open, its words, and in which window of it each of some items stands. @param {string[]} ids */
     function longMenu(ids) {
-      const m = document.querySelector('.dm-menu'); if (!m) return null; const box = m.getBoundingClientRect(); const items = Array.from(m.querySelectorAll('.dm-menu-item'));
+      const m = document.querySelector('.dm-menu'); if (!m) return null; const box = m.getBoundingClientRect(); const items = Array.from(m.querySelectorAll('.dm-menu-item')).filter((x) => x.getClientRects().length);
       const at = (/** @type {Element} */ x) => { const r = x.getBoundingClientRect(); return { x: Math.round(r.left - box.left), end: r.bottom - box.top + m.scrollTop }; };
       return { width: innerWidth, items: items.length, columns: new Set(items.map((x) => at(x).x)).size, windows: Number((m.scrollHeight / m.clientHeight).toFixed(2)), words: words(/** @type {any} */ (m).innerText), seen: (count().words || {}).meny || 0,
-        turns: ids.map((id) => { const x = m.querySelector(`[data-menu-item="${id}"]`); return [id, x ? Number(Math.max(0, at(x).end / m.clientHeight - 1).toFixed(2)) : 'none']; }) };
+        turns: ids.map((id) => { const x = m.querySelector(`[data-menu-item="${id}"]`); return [id, x && !x.getClientRects().length ? 'other tab' : x ? Number(Math.max(0, at(x).end / m.clientHeight - 1).toFixed(2)) : 'none']; }) };
     }
     /** What the tips of an open menu lie over, each shown in turn: how many tips over the search field, over their own row, over another row, and beside the window. */
     function tipsOver() {

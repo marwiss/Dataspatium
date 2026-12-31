@@ -250,14 +250,25 @@ jobs:
               if ($LASTEXITCODE) { exit 1 }
               git worktree add -q --detach ../before $hash
               if ($LASTEXITCODE) { exit 1 }
+              # The same measuring of both, whatever the commit before could measure.
+              Copy-Item tests/perf-large.js ../before/tests/perf-large.js
               $code = 0; $lines = @(); $trees = [ordered]@{ before = (Resolve-Path ../before).Path; now = (Get-Location).Path }; $ports = @{ before = 8137; now = 8138 }
               foreach ($tree in $trees.Keys) { Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', $ports[$tree] -WorkingDirectory $trees[$tree] -WindowStyle Hidden }
               Start-Sleep 3
               foreach ($i in 1..2) {
                 foreach ($tree in $trees.Keys) {
+                  # What the browser's processes hold together, several times a second, for the steps that say when they were (minnestid).
+                  $watch = Start-Job { while ($true) { "{0:HH:mm:ss.fff} {1:F0}" -f (Get-Date).ToUniversalTime(), ((Get-Process msedge, firefox -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB); Start-Sleep -Milliseconds 150 } }
                   $out = & "$($trees[$tree])/tools/run-tests.ps1" -Url "http://127.0.0.1:$($ports[$tree])/tests/perf.html?part=large&python=1&$shard" -Browsers $env:BROWSER -TimeoutSec 1500 -Width 1400 -Height 1000
                   if ($LASTEXITCODE) { $code = 1; $out | Out-Host }
-                  $lines += @($out | Select-String -Pattern 'perf:|DATASPATIUM-TESTS' | ForEach-Object { "$tree $i $($_.Line.Trim())" })
+                  Stop-Job $watch; $held = @(Receive-Job $watch); Remove-Job $watch
+                  $lines += @($out | Select-String -Pattern 'perf:|DATASPATIUM-TESTS' | ForEach-Object {
+                    $line = $_.Line.Trim(); "$tree $i $line"
+                    if ($line -match 'minnestid (.+) UTC (\S+) (\S+)') {
+                      $what, $from, $to = $Matches[1..3]; $in = @($held | Where-Object { $t = $_.Split(' ')[0]; $t -ge $from -and $t -le $to } | ForEach-Object { [int]$_.Split(' ')[1] })
+                      if ($in.Count) { "$tree $i perf: processerna $what`: från $($in[0]) som mest $(($in | Measure-Object -Maximum).Maximum) till $($in[-1]) MB ($($in.Count) prov)" }
+                    }
+                  })
                 }
               }
               $lines | Out-Host

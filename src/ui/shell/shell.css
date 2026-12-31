@@ -705,7 +705,13 @@ fieldset > .dm-check span { white-space: normal; }
 .dm-viz-type { display: inline-flex; align-items: center; gap: var(--dm-s-1); padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text-muted); font: inherit; font-size: var(--dm-text-sm); cursor: pointer; }
 .dm-viz-type:hover { border-color: var(--dm-accent); color: var(--dm-text); }
 .dm-viz-type[aria-checked="true"] { background: var(--dm-accent-soft); border-color: var(--dm-accent); color: var(--dm-accent); font-weight: var(--dm-weight-medium); }
-.dm-viz-channel-opts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.dm-viz-pick { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+/* The names in one narrow column, so that a row holds the calculation and its column; a map's names are long and stand over their fields. */
+.dm-viz-pick > dm-select[inline], .dm-viz-measure { display: grid; grid-template-columns: 20% minmax(0, 1fr); align-items: center; gap: var(--dm-s-2); }
+.dm-viz-controls dm-select[inline][data-above] { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+.dm-viz-pick > dm-select[inline] > .dm-label { max-width: none; }
+.dm-viz-measure > .dm-row { min-width: 0; }
+.dm-viz-measure dm-select { flex: 1 1 0; }
 .dm-viz-filter dm-select, .dm-viz-filter dm-input { flex: 1 1 120px; min-width: 0; }
 .dm-viz-spec { max-height: 360px; overflow: auto; font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); white-space: pre-wrap; }
 .dm-viz-r-output { max-height: 200px; overflow: auto; font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); }
