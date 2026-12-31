@@ -55,7 +55,8 @@
     await g.choose(t('viz.type'), types[0]); await settle(g); await g.press(t('common.more'), { inside: '.dm-right .dm-viz-controls' }); await wait(200);
     for (const label of [t('viz.channel.x'), t('viz.channel.y'), t('viz.channel.color'), t('viz.channel.facet')]) {
       const f = await g.field(label); const inner = f.querySelector('select') || f; const list = Array.from(inner.options, (/** @type {any} */ o) => squash(o.textContent));
-      for (const o of list) { try { await g.choose(label, o); await settle(g, 500); g.say(`CHANNEL ${label} = ${o}: ${told(g)}`); } catch (err) { none.push(`${label} ${o}: ${String(/** @type {any} */ (err).message).slice(0, 160)}`); } }
+      // Beside a calculation a column is its name alone, otherwise its name and type.
+      for (const o of list) { try { await g.choose(label, new RegExp('^' + o.replace(/ \([^()]*\)$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( \\(|$)')); await settle(g, 500); g.say(`CHANNEL ${label} = ${o}: ${told(g)}`); } catch (err) { none.push(`${label} ${o}: ${String(/** @type {any} */ (err).message).slice(0, 160)}`); } }
       await g.choose(label, list.find((x) => /^(rum|våning) /.test(x) && label === t('viz.channel.x')) || list.find((x) => /^area/.test(x) && label === t('viz.channel.y')) || list[0]).catch(() => {});
     }
     assert.deepEqual(none, []); return `${types.length} types`;
