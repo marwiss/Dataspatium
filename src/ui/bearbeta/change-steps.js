@@ -23,10 +23,10 @@
       return out;
     }
     const CHECKED = { waiting: 'loader-circle', done: 'check', failed: 'circle-alert', rests: 'link', untried: 'triangle-alert' };
-    /** Where a step is in the queue of checks (ui/bearbeta/step-checks): a sign for one that waits or is checked, words for the others. @param {any} mark @returns {HTMLElement|null} */
-    function checked(mark) {
+    /** Where a step is in the queue of checks (ui/bearbeta/step-checks): a sign for one that waits or is checked, words for the others. @param {any} mark @param {boolean} [brief] what was found is said elsewhere @returns {HTMLElement|null} */
+    function checked(mark, brief = false) {
       if (!mark) return null;
-      const words = mark.state === 'rests' ? t('changes.check.step.rests', { step: i18n.formatNumber(mark.on + 1) }) : mark.state === 'failed' ? t(mark.why ? 'changes.check.step.failed' : 'changes.check.step.failed.plain', { why: mark.why }) : t(mark.state === 'untried' ? 'changes.check.failed' : 'changes.check.' + mark.state);
+      const words = mark.state === 'rests' ? t('changes.check.step.rests', { step: i18n.formatNumber(mark.on + 1) }) : mark.state === 'failed' ? t(mark.why && !brief ? 'changes.check.step.failed' : 'changes.check.step.failed.plain', { why: mark.why }) : t(mark.state === 'untried' ? 'changes.check.failed' : 'changes.check.' + mark.state);
       const sign = D.require('ui/icons').icon(CHECKED[mark.state]); const quiet = mark.state === 'waiting' || mark.state === 'done';
       return h('span', { class: quiet ? 'dm-help' : mark.state === 'untried' ? 'dm-warn' : 'dm-error', 'data-step-check': mark.state, role: quiet ? 'img' : null, 'aria-label': quiet ? words : null, 'data-tip': quiet ? words : null }, sign, quiet ? null : ' ' + words);
     }

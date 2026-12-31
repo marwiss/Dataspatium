@@ -1214,6 +1214,9 @@
           const records = report && Array.isArray(report.steps) ? report.steps.filter((r) => r && typeof r === 'object') : [];
           const byStep = new Map(records.filter((r) => Number(r.step) > 0).map((r) => [s.preview.at ? s.preview.at[Number(r.step) - 1] + 1 : Number(r.step), r]));
           const known = checks.of(cs.ops); const marks = report || known.some((m) => m.state !== 'waiting') ? known : []; const fault = faultText();
+          // A fault is said once: at its step when that is all that was found, and otherwise in the list, with the step only marked.
+          const found = report && Array.isArray(report.findings) ? findingWords.linesOf(report.findings) : []; const atSteps = found.length > 0 && found.every((x) => marks.some((m) => m.state === 'failed' && m.why === x.line));
+          const saidElsewhere = (/** @type {number} */ i) => (!!s.error && s.errorAt === 'changes' && s.failed === i + 1) || (!atSteps && found.some((x) => marks[i] && x.line === marks[i].why));
           const after = records.filter((r) => Number(r.step) === 0).pop();
           return h('div', { class: 'dm-stack-sm', 'data-ai-changeset': '' },
             // Apart the card is the model view's section Ändringar (B-154), whose heading, count and tip say what the card's head did.
@@ -1227,17 +1230,17 @@
             cs.ops.length ? h('ol', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-changes': '' }, stepRows((op, i) => h('li', { value: String(i + 1), class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
               names.line(op, cs.ops), ' ', ...changeSteps.marks(op), changeSteps.whole(op),
               basic.button({ label: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), icon: 'x', 'icon-only': '', size: 'sm', variant: 'ghost', disabled: s.busy || s.previewing || s.approving || s.proposing, title: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), 'data-changes-step-drop': String(i + 1), onClick: () => { dropStep(i).catch((err) => failChange(err)); } }),
-              changeSteps.checked(marks[i]), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
+              changeSteps.checked(marks[i], saidElsewhere(i)), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             cs.ops.length && after ? ifcOf(after, t('changes.ifc.after')) : null,
             options.offers ? options.offers(cs.ops) : null,
             fault ? h('p', { class: faulty() ? 'dm-error dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-fault': atFault().map((i) => i + 1).join(','), text: fault }) : null,
-            report ? h('div', { class: 'dm-stack-sm', 'data-ai-report': '' },
+            report ? h('div', { class: 'dm-stack-sm', 'data-ai-report': '', 'data-ai-findings': report.unfinished ? null : String(errors) },
               h('p', { class: 'dm-small', text: t(none(report) ? 'ai.change.report.other' : 'ai.change.report', { created: i18n.formatNumber((report.created || []).length), changed: i18n.formatNumber((report.changed || []).length), deleted: i18n.formatNumber((report.deleted || []).length) }) }),
-              s.preview.check ? h('p', { class: s.preview.check === 'failed' ? 'dm-warn dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-check': s.preview.check }, icons.icon(CHECK_ICONS[s.preview.check]), ' ', t('changes.check.' + s.preview.check)) : null,
+              s.preview.check && !(s.preview.check === 'done' && (errors || fault)) ? h('p', { class: s.preview.check === 'failed' ? 'dm-warn dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-check': s.preview.check }, icons.icon(CHECK_ICONS[s.preview.check]), ' ', t('changes.check.' + s.preview.check)) : null,
               marksGone(report),
               s.preview.receipt ? h('p', { class: 'dm-small', role: 'status', 'data-type-receipt': '', text: s.preview.receipt }) : null,
-              report.unfinished ? null : h('p', { class: errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-findings': String(errors), text: errors ? t('ai.change.findings', { n: i18n.formatNumber(errors) }) : t('ai.change.findings.none') }),
-              Array.isArray(report.findings) && report.findings.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-finding-list': '' }, findingWords.linesOf(report.findings).map((x) => finding(x.finding))) : null,
+              report.unfinished || atSteps || (!errors && fault) ? null : h('p', { class: errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-findings-said': '', text: errors ? t('ai.change.findings', { n: i18n.formatNumber(errors) }) : t('ai.change.findings.none') }),
+              found.length && !atSteps ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-finding-list': '' }, found.map((x) => finding(x.finding))) : null,
               before ? h('div', { class: 'dm-stack-xs', 'data-ai-findings-before': String(before.errors) }, h('p', { class: 'dm-help dm-xs', text: t('ai.change.findings.before', { n: Number(before.errors) }) }),
                 h('ul', { class: 'dm-list dm-xs dm-help dm-wrap-anywhere' }, findingWords.linesOf(before.findings).map((x) => h('li', { text: x.line }))),
                 // Said with the way to mend it, which stands in the menu of the same view (G448).
