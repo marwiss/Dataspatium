@@ -74,6 +74,13 @@
       const got = await take(datasetId, ops);
       return { steps: steps.map((s, i) => (got[i].gone.length ? Object.assign({}, s, { args: Object.assign({}, s.args, { ids: ops[i].ids }) }) : s)), words: Array.from(new Set(got.map((x) => words(told(x))).filter(Boolean))) };
     }
+    /** The same for the core's own steps as the operation ifc_changeset has them, one object a step; they are as they were when they cannot be read. @param {string} datasetId @param {string} text its `changes` @returns {Promise<{changes: string, words: string[]}>} */
+    async function inText(datasetId, text) {
+      let list; try { list = JSON.parse(text); } catch (_e) { list = null; }
+      if (!Array.isArray(list) || !list.some((x) => x && x.tool === 'delete_elements')) return { changes: text, words: [] };
+      const got = await wide(datasetId, list.map((x) => { const { tool, ...args } = x || {}; return { tool, args }; }));
+      return { changes: JSON.stringify(got.steps.map((s, i) => { const { opening: _o, ...args } = s.args; return s.tool === 'delete_elements' ? { tool: s.tool, ...args } : list[i]; })), words: got.words };
+    }
     const listed = (/** @type {any[]} */ holes) => `${holes.slice(0, 12).map((x) => `${x.name || 'the opening'} ${x.id}${x.wall ? ' in ' + x.wall : ''}`).join(', ')}${holes.length > 12 ? ' …' : ''}`;
     /** What a step's answer says of the holes that go with it, and of those it leaves with the step that takes them. @param {{gone: any[], stay: any[], drawn?: string[]}} got @returns {{note: string, next?: any, holes?: any[], openings_deleted?: any[]}|null} */
     const told = ({ gone, stay, drawn = [] }) => (!gone.length && !stay.length && !drawn.length ? null : Object.assign({ note: [gone.length ? `the hole goes too: ${listed(gone)}; to leave it open, make the step with opening keep` : '',
@@ -83,6 +90,6 @@
     const named = (/** @type {string} */ key, /** @type {any[]} */ holes) => (holes && holes.length ? D.t(key, { n: holes.length, names: D.require('ui/i18n').listOf(Array.from(new Set(holes.map((x) => x.wall || x.of || x.name || x.id))), 5) }) : '');
     /** The same for the person who approves it. @param {any} said what `told` answered, or a step with it @returns {string} */
     const words = (said) => (said ? [named('holes.gone', said.openings_deleted), named('holes.stay', said.holes)].filter(Boolean).join(' ') : '');
-    return { left, take, wide, told, words };
+    return { left, take, wide, inText, told, words };
   });
 })();

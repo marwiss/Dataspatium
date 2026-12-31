@@ -659,9 +659,11 @@
           const op = operation(a.operation);
           const params = operationParams(a);
           for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
+          // A new step on a model, as change_model's: the hole goes with its door or window (data/open-holes). A saved recipe is replayed as it is.
+          const holes = op.id === 'ifc_changeset' ? await openHoles.inText(d.id, params.changes) : null; if (holes) params.changes = holes.changes;
           const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx)));
           const after = await datasets.get(d.id);
-          return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null };
+          return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null, ...(holes && holes.words.length ? { note: holes.words.join(' ') } : {}) };
         },
       });
       define({
@@ -961,9 +963,10 @@
             const said = await named(d.id, await changeSetOf(d.id, typeof a.steps === 'string' ? a.steps : JSON.stringify(a.steps))); const things = said.flatMap((/** @type {any} */ x) => x.things || []);
             const notes = said.map((/** @type {any} */ x) => openHoles.words(x)).filter(Boolean); return { things: Array.from(new Map(things.map((/** @type {any} */ x) => [x.id + x.text, x])).values()), ...(notes.length ? { note: Array.from(new Set(notes)).join('; ') } : {}) };
           }
-          const guids = Array.from(new Set(JSON.stringify(a).match(/(?<![0-9A-Za-z_$])[0-3][0-9A-Za-z_$]{21}(?![0-9A-Za-z_$])/g) || [])); if (!guids.length) return {};
+          const holes = is.name === 'apply_operation' && /^(table\.)?ifc_changeset$/.test(String(a.operation)) ? (await openHoles.inText(d.id, String(operationParams(a).changes))).words : []; const note = holes.length ? { note: holes.join('; ') } : {};
+          const guids = Array.from(new Set(JSON.stringify(a).match(/(?<![0-9A-Za-z_$])[0-3][0-9A-Za-z_$]{21}(?![0-9A-Za-z_$])/g) || [])); if (!guids.length) return note;
           const got = await (await D.ensure(['model-new'], () => D.require('data/element-names'))).read(d.id, guids); const words = D.require('ui/thing-words');
-          return { things: guids.filter((g) => got.has(g)).map((g) => { const x = /** @type {any} */ (got.get(g)); return { text: words.wordsOf({ cls: x.cls, name: x.name || x.type }), id: 'GlobalId ' + g }; }) };
+          return { things: guids.filter((g) => got.has(g)).map((g) => { const x = /** @type {any} */ (got.get(g)); return { text: words.wordsOf({ cls: x.cls, name: x.name || x.type }), id: 'GlobalId ' + g }; }), ...note };
         } catch (err) { D.log('commands', 'the names of a step', err); return {}; }
       }
       /**

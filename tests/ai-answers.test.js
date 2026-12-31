@@ -83,7 +83,7 @@
     return 'ok';
   }, 60000);
 
-  test('ai answers: a saved step that deletes a door gives the core what it was saved with and the same file, taken back, done again and built anew, and only a new step takes the hole along, with its id in the step (P-3253)', async (assert) => {
+  test('ai answers: a saved step that deletes a door gives the core what it was saved with and the same file, taken back, done again and built anew, and only a new step takes the hole along, with its id in the step, also from a saved flow (P-3253)', async (assert) => {
     await D.ensure(['flows', 'import', 'recipes', 'ai']); const commands = D.require('data/commands'); const recipes = D.require('data/recipes'); const models = D.require('data/model'); const { bridge } = D.require('data/python-bridge');
     const s = D.require('tests/fixtures/small-ifc').start({ name: 'sparat.ifc' }); const guid = /** @type {Record<string, string>} */ ({});
     const put = (/** @type {string} */ cls, /** @type {string} */ name, /** @type {string} */ rest, /** @type {number} */ dx) => { guid[name] = s.G(); return s.add(`${cls}('${guid[name]}',$,'${name}',$,$,#${s.place(0)},#${s.box(dx, 0.2, 2)},$,${rest})`); };
@@ -111,6 +111,14 @@
       bridge.state = 'ready'; const next = await open('Nytt'); const done = await commands.run('change_model', { dataset: next.id, steps: old.changes, note: null }, { trusted: true }); assert.ok(done.ok && done.result.done, JSON.stringify(done));
       const now = await recipes.steps(next.id); assert.deepEqual(JSON.parse(now[0].params.changes)[0].ids, [guid.Dorr, guid.Hal]); const whole = await textOf(next.id); assert.ok(!whole.includes(guid.Hal));
       const anew = await open('Nytt om'); assert.ok((await recipes.replay(anew.id, now)).every((/** @type {any} */ x) => x.ok)); assert.equal(await textOf(anew.id), whole);
+      // The other ways that make a new step: a flow saved before the change, and the operation itself by the command; keep holds there too.
+      const flows = D.require('data/flows'); const ids = async (/** @type {string} */ id) => JSON.parse((await recipes.steps(id))[0].params.changes)[0];
+      const command = (/** @type {string} */ name, /** @type {any} */ args) => ({ type: 'command', params: { command: name, args } }); const flowed = await open('Ur flöde'); const operated = await open('Ur flödets åtgärd'); const staying = await open('Hålet kvar');
+      const op = { operation: 'ifc_changeset', params: JSON.stringify(old) }; const asked = JSON.stringify(Object.assign({}, old, { changes: JSON.stringify([Object.assign(JSON.parse(old.changes)[0], { opening: 'keep' })]) }));
+      const ran = await flows.run({ id: 'x-dorren', name: 'Dörren bort', steps: [command('change_model', { dataset: flowed.id, steps: old.changes, note: null }), command('apply_operation', Object.assign({ dataset: operated.id }, op)), command('apply_operation', { dataset: staying.id, operation: 'ifc_changeset', params: asked })] });
+      assert.ok(ran.ok, JSON.stringify(ran.steps)); assert.deepEqual([(await ids(flowed.id)).ids, (await ids(operated.id)).ids, await ids(staying.id)], [[guid.Dorr, guid.Hal], [guid.Dorr, guid.Hal], JSON.parse(old.changes)[0]], 'and the core is not told of keep');
+      assert.deepEqual([await textOf(flowed.id), await textOf(operated.id), await textOf(staying.id)], [whole, whole, after]);
+      const seen = await open('Före ja'); const about = (await commands.explain('create_flow', { name: 'Dörren', steps: JSON.stringify([command('apply_operation', Object.assign({ dataset: seen.id }, op))]) })).steps[0]; assert.equal(about.note, t('holes.gone', { n: 1, names: 'Vagg' }), 'and the person reads it before the yes');
     } finally { bridge.runIfcChangeset = real.run; bridge.state = real.state; for (const id of made) await datasets.remove(id); }
     return 'ok';
   }, 90000);
