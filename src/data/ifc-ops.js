@@ -158,6 +158,7 @@
      * no model open; nothing is asked or fetched, and whatever the person does goes first. @param {string} datasetId @param {{least?: number}} [options] @returns {Promise<boolean>} whether it was opened
      */
     async function openAhead(datasetId, options = {}) {
+      clearTimeout(resting);
       const b = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null; const free = () => !!b && !b.modelsOpen && ['ready', 'busy'].includes(b.state) && datasets.isOpen(datasetId);
       if (!free() || ahead.has(datasetId)) return false;
       ahead.add(datasetId);
@@ -173,14 +174,24 @@
      * @param {string} datasetId @returns {Promise<boolean>} whether the model was opened
      */
     async function startAhead(datasetId) {
+      clearTimeout(resting);
       if (datasets.watched() || !datasets.isOpen(datasetId)) return false;
       try {
         const { engine } = await datasets.ensureOpen(datasetId); const { size } = await model.fileOf(engine);
         if (!sizes.roomAhead(size) || size > sizes.LIMITS.change || (await D.require('platform/consent').state('components')) !== 'granted') return false;
         const b = await bridge(); if (b.state !== 'idle') return openAhead(datasetId);
         if (!(await D.require('engines/python/catalog').cachedPackages(['ifcopenshell'])) || b.state !== 'idle' || datasets.watched() || !datasets.isOpen(datasetId)) return false;
-        await b.start({ ask: false }); return await openAhead(datasetId, { least: 0 });
+        await b.start({ ask: false, ahead: true }); return await openAhead(datasetId, { least: 0 });
       } catch (err) { D.log('ifc-ops', 'Python was not started ahead', err); return false; }
+    }
+    /** How long Python that was started ahead is kept when the tool is let go and nobody has used it, in ms. */ const UNUSED = 120000; let resting = 0;
+    /**
+     * The tool is let go: Python that was started ahead for it, and that nothing has used since, is ended after a while, and its memory (more than 200 MB) with it.
+     * @param {() => boolean} [held] whether steps wait for it, so that it stays @param {number} [after]
+     */
+    function restAhead(held = () => false, after = UNUSED) {
+      clearTimeout(resting); const b = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null; if (!b || !b.unused) return;
+      resting = window.setTimeout(() => { if (held() || !b.endUnused()) restAhead(held, after); }, after);
     }
     /** The datasets that are being opened ahead. @type {Set<string>} */ const ahead = new Set();
     /** What a preview holds for: the model's file as it is, the highest STEP id kept for it, the steps and the change set's id; '' when it never does. @param {any} meta @param {any[]} changes @param {string|null|undefined} id */
@@ -664,6 +675,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { openAhead, startAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { openAhead, startAhead, restAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

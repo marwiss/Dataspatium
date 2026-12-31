@@ -712,7 +712,7 @@
         if (unRemote) { unRemote(); unRemote = null; }
         if (unLinks) { unLinks(); unLinks = null; }
         if (unMarks) { unMarks(); unMarks = null; }
-        slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null; dockEl = null; filterEl = null; toolSection = null; changesSection = null; actions3d = null;
+        toolLeft(); slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null; dockEl = null; filterEl = null; toolSection = null; changesSection = null; actions3d = null;
       }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
@@ -1713,6 +1713,8 @@
         const { userActivation } = /** @type {any} */ (navigator); if (!ds || options.onDraw || isMesh() || isDxf() || !userActivation || !userActivation.isActive) return;
         const { id } = ds; D.ensure(['ai'], () => D.require('data/ifc-ops').startAhead(id)).catch((err) => D.log('model-view', 'starting ahead', err));
       }
+      /** Python that was started for a tool goes after a while when the tool is let go without a change (data/ifc-ops restAhead). */
+      const toolLeft = () => { if (D.has('data/ifc-ops')) D.require('data/ifc-ops').restAhead(() => !!(ai && ai.state && ai.state.changeset.ops.length)); };
       /** A tool chosen or let go: the AI's group loaded for its steps, and the inspector drawn with its options at the top. */
       function onTool(tool) {
         // The first tool reads what it needs: the AI's group, the model's types and the storeys' plans for snapping in 3D. A form
@@ -1727,6 +1729,7 @@
         if (tool === 'grid') showGrid(true);
         if (tool && tool !== s.toolWas) toolAsked = true;
         if (tool) openingFacts();
+        if (!tool || tool === 'measure') toolLeft();
         // What is drawn is soon to be a change: a large model is opened in Python meanwhile.
         if (tool && tool !== 'measure' && !options.onDraw && !isMesh() && !isDxf()) D.ensure(['ai'], () => D.require('data/ifc-ops').openAhead(ds.id)).catch((err) => D.log('model-view', 'opening ahead', err));
         if (tool && !s.toolWas) { loadModelTypes(); readPlanForSnapping(); if (siteStale) loadModelSite(); }

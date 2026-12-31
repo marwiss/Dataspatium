@@ -84,6 +84,7 @@
         /** The reading of a preview's model that is to come (openAgain), and what it gives when done. @type {{}|null} */ this.again = null; /** @type {Promise<any>|null} */ this.opened = null;
         /** Those who stand in line for Python: work that nobody waits for gives way to them (`behind`). */ this.waiting = 0;
         /** When somebody's own work last ended, and whether the job under way is one that nobody waits for (`behind`). */ this.used = 0; this.aside = false;
+        /** Whether Python was started ahead (data/ifc-ops startAhead) and nobody has asked for it since. */ this.unused = false;
         /** The trial of the whole file's rules under way (rulesBehind), and how long Python is to have been left alone before a slice of it, in ms. @type {{}|null} */ this.rules = null; this.rulesRest = 4000;
         this.listeners = new Set();
       }
@@ -165,9 +166,10 @@
        * Start Python (fetching the runtime the first time) and load the Dataspatium helpers (idempotent). `ask: false` (a flow at
        * start): the runtime and the startup wheels come only from the cache or with a consent already kept. A start that may ask
        * and finds one made with `ask: false` under way asks for itself when that one could not.
-       * @param {{ask?: boolean}} [options]
+       * @param {{ask?: boolean, ahead?: boolean}} [options] ahead: nobody has asked for it yet
        */
       start(options = {}) {
+        this.unused = !!options.ahead && (this.unused || !this.ready);
         if (this.ready) return options.ask === false ? this.ready : this.ready.catch((err) => (unattendedRefusal(err) ? this.start(options) : Promise.reject(err)));
         this.setState('starting');
         this.ready = (async () => {
@@ -575,8 +577,17 @@
        */
       endJob() {
         if (this.state !== 'busy' || this.interrupt()) return;
+        this.letGo();
+      }
+      /** The session goes with its memory; the next command starts a new one. */
+      letGo() {
         const engine = this.engine; this.forget(); this.engine = null; this.error = null; this.streams = []; this.setState('idle');
         if (engine) engine.close().catch((err) => D.log('python', 'close', err));
+      }
+      /** Ends a session that was started ahead and that nobody has used. @returns {boolean} false while it is starting or at work, so that it is tried again */
+      endUnused() {
+        if (!this.unused) return true; if (this.state !== 'ready' || this.waiting) return !['starting', 'busy', 'ready'].includes(this.state);
+        this.letGo(); return true;
       }
 
       /**
@@ -1345,7 +1356,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.aiRan = false; this.modelsOpen = false; this.made = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.unused = false; this.aiRan = false; this.modelsOpen = false; this.made = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {

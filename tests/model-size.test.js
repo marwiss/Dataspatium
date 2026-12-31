@@ -102,7 +102,15 @@
       catalog.cachedPackages = async () => cached; consent.state = async () => kept; sizes.roomAhead = () => much;
       kept = null; assert.equal(await ops.startAhead(meta.id), false, 'no consent'); kept = 'denied'; assert.equal(await ops.startAhead(meta.id), false); kept = 'granted'; cached = false; assert.equal(await ops.startAhead(meta.id), false, 'not fetched'); cached = true; much = false; assert.equal(await ops.startAhead(meta.id), false, 'little memory'); much = true;
       const off = datasets.onRead(() => {}); try { assert.equal(await ops.startAhead(meta.id), false, 'an AI at work'); } finally { off(); }
-      assert.deepEqual(did, [], 'nothing was started'); assert.equal(await ops.startAhead(meta.id), true); assert.deepEqual(did, [['start', { ask: false }], ['open']]);
+      assert.deepEqual(did, [], 'nothing was started'); assert.equal(await ops.startAhead(meta.id), true); assert.deepEqual(did, [['start', { ask: false, ahead: true }], ['open']]);
+      // Let go without a change it is ended after a while; not while steps wait, not once it has been used, and not when a tool is taken up again.
+      const own = Object.getPrototypeOf(bridge); let closed = 0; const rest = (/** @type {number} */ ms) => new Promise((x) => setTimeout(x, ms)); const engine = bridge.engine; bridge.letGo = () => { closed++; bridge.unused = false; };
+      try {
+        bridge.state = 'ready'; bridge.unused = true; ops.restAhead(() => true, 20); await rest(120); assert.equal(closed, 0, 'steps wait for it'); ops.restAhead(undefined, 60); await ops.startAhead(meta.id); await rest(150); assert.equal(closed, 0, 'taken up again');
+        bridge.state = 'busy'; ops.restAhead(undefined, 20); await rest(120); assert.equal(closed, 0, 'at work'); bridge.state = 'ready'; await rest(120); assert.equal(closed, 1, 'and ended once it is done');
+        bridge.unused = false; ops.restAhead(undefined, 20); await rest(80); assert.equal(closed, 1, 'one that has been used stays');
+        const ready = bridge.ready; try { bridge.ready = Promise.resolve(); bridge.unused = true; await own.start.call(bridge, { ask: false, ahead: true }); assert.equal(bridge.unused, true); await own.start.call(bridge, { ask: false }); assert.equal(bridge.unused, false, 'whoever asks for Python uses it'); } finally { bridge.ready = ready; }
+      } finally { delete bridge.letGo; bridge.engine = engine; bridge.unused = false; }
     } finally { bridge.start = real.start; bridge.openAhead = real.open; bridge.state = real.state; bridge.modelsOpen = real.models; catalog.cachedPackages = real.cached; consent.state = real.kept; sizes.roomAhead = real.room; await datasets.remove(meta.id); }
     return 'ok';
   });
