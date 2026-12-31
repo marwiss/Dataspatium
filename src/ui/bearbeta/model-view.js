@@ -504,7 +504,8 @@
         const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : '';
         const wrong = work ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
         const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work || !!st.busy || !!st.proposing;
-        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts]);
+        // On a phone the strip would reach over the middle of the plan, where the next point is pressed: only Godkänn keeps its word there.
+        const small = innerWidth < 760; const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts, small]);
         if (said === stripSaid && !stripEl.hidden) return;
         stripSaid = said; stripEl.hidden = false;
         const panel = ai;
@@ -512,8 +513,8 @@
           h('span', { class: wrong ? 'dm-error' : null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || errors > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
-            ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
-            ui.button({ label: t('rita.strip.show'), icon: 'list', size: 'sm', variant: 'ghost', title: t('rita.strip.show.tip'), 'data-model-waits-show': '', onClick: () => { showSteps('changes'); renderInspector(); } })));
+            ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', 'icon-only': small, size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
+            ui.button({ label: t('rita.strip.show'), icon: 'list', 'icon-only': small, size: 'sm', variant: 'ghost', title: t('rita.strip.show.tip'), 'data-model-waits-show': '', onClick: () => { showSteps('changes'); renderInspector(); } })));
       }
       /** What lies over the view's upper left corner: the steps that wait, and the chosen element's measures under them. @type {HTMLElement|null} */
       let overEl = null;
