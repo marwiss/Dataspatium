@@ -72,7 +72,7 @@
         const made = await (await D.ensure(['export'], () => D.require('io/exporters/plan-delivery'))).build(id);
         const sections = await delivery.sectionsOf(id); const words = made.files.filter((x) => /\.docx$/i.test(x.name)); const at = sectionIn(sections, words.map((x) => x.name)); const found = new Set(); const docs = [];
         for (const f of words) {
-          const doc = await word.read(await wordClean.readable(f.bytes)); const own = doc.parts.flatMap((p) => p.names).map((n) => at(f.name, n)).filter(Boolean);
+          const doc = await word.readClean(f.bytes, wordClean); const own = doc.parts.flatMap((p) => p.names).map((n) => at(f.name, n)).filter(Boolean);
           // An appendix without a section of the plan is a file to download, not a part of the text.
           if (f.role !== 'textdokument' && !own.length) continue;
           own.forEach((s) => found.add(s)); docs.push({ name: f.name, role: f.role, doc });
