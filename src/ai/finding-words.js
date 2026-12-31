@@ -41,11 +41,11 @@
     const guidOf = (f) => (/^\S+ ([0-9A-Za-z_$]{22}) has \d+ sets named /.exec(String((f && f.message) || '')) || [])[1] || '';
     /** The object a finding is about: its class and its name, or its number or GlobalId when it has none. @param {any} f @returns {string} */
     const whoOf = (f) => [f && f.ifc_class, f && f.name ? `"${f.name}"` : f && f.id ? '#' + f.id : guidOf(f)].filter(Boolean).join(' ');
-    /** A finding as a line of the preview. @param {any} f @returns {string} */
-    function lineOf(f) {
+    /** A finding as a line of the preview. @param {any} f @param {string} [thing] what it is about; none where that is marked in the drawing @returns {string} */
+    function lineOf(f, thing = whoOf(f)) {
       const wrong = wrongOf(f); const known = wrong !== String((f && f.message) || '').trim();
       const attribute = known || !f || !f.attribute || f.attribute === f.rule ? '' : ' ' + f.attribute;
-      const who = whoOf(f) + attribute;
+      const who = (thing + attribute).trim();
       return (f && f.rule && !known ? f.rule + ' · ' : '') + (who ? who + ': ' : '') + wrong;
     }
     /** The findings as lines, one said twice (by the schema check and with the schema's rules) once. @param {any[]} list @returns {{line: string, finding: any}[]} */

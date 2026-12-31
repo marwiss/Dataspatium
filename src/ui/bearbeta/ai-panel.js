@@ -670,7 +670,7 @@
          * @param {any} preview @param {(() => Promise<{report: any, failed: boolean}>)|null|undefined} later as data/ifc-ops previewChangeset gives it
          */
         function checkOf(preview, later, ops) {
-          const settle = (/** @type {any} */ got) => checks.settle(ops, { errors: Number(got.report.errors) || 0, why: whyOf(got.report), failed: got.failed || !!got.report.unfinished });
+          const settle = (/** @type {any} */ got) => checks.settle(ops, { errors: Number(got.report.errors) || 0, ...whyOf(got.report), failed: got.failed || !!got.report.unfinished });
           if (!later) { checkRun = settle({ report: preview.report, failed: false }); return; }
           // A model too large to be tried says so among the notes, and is not said to be checked.
           checkRun = later().then((got) => { const { clashes } = got.report; preview.report = got.report; preview.kept = !!got.kept; preview.check = got.failed || got.report.unfinished ? 'failed' : clashes && clashes.untried ? '' : 'done'; if (gone || s.preview !== preview) return null; render(); return settle(got); });
@@ -678,13 +678,13 @@
         const CHECK_ICONS = { waiting: 'loader-circle', done: 'check', failed: 'triangle-alert' };
         /** The check under way, or the last. @type {Promise<any>} */ let checkRun = Promise.resolve();
         const unchecked = () => !!s.preview && s.preview.check === 'waiting';
-        /** What the first fault of a report is, in words. @param {any} report */
-        const whyOf = (report) => { const [one] = Number(report.errors) > 0 && Array.isArray(report.findings) ? findingWords.linesOf(report.findings) : []; return one ? String(one.line) : ''; };
+        /** What the first fault of a report is, in words, with the thing it is about and without. @param {any} report */
+        const whyOf = (report) => { const [one] = Number(report.errors) > 0 && Array.isArray(report.findings) ? findingWords.linesOf(report.findings) : []; return one ? { why: String(one.line), cause: findingWords.lineOf(one.finding, '') } : { why: '' }; };
         /** The queue of the steps' checks (B-437, ui/bearbeta/step-checks): which steps are checked, which wait, and which one is at fault. */
         const checks = stepChecks.create({
           changed: () => { if (!gone) render(); }, key: () => `${s.changeset.id}|${datasets.contentMarker(options.datasetId)}`,
           attempt: async (ops) => {
-            try { const { report } = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(Object.assign({}, s.changeset, { ops })), { aside: true, ask: false }); return { errors: Number(report.errors) || 0, why: whyOf(report) }; } catch (err) {
+            try { const { report } = await ifcOps.previewChangeset(options.datasetId, writeTools.toModel(Object.assign({}, s.changeset, { ops })), { aside: true, ask: false }); return { errors: Number(report.errors) || 0, ...whyOf(report) }; } catch (err) {
               const core = coreError(String((err && err.message) || err)); if (core && Number(core.step)) return { errors: 1, step: Number(core.step), why: coreWords.whyOf(core.message) };
               D.log('ai-panel', 'the search for the step at fault', err); return { errors: 0, failed: true };
             }
@@ -696,10 +696,10 @@
           const at = atFault(); const p = s.preview; const steps = at.length && p && p.report && Array.isArray(p.report.steps) ? p.report.steps : [];
           return [...new Set(steps.filter((/** @type {any} */ x) => x && at.includes(p.at ? p.at[Number(x.step) - 1] : Number(x.step) - 1)).flatMap((/** @type {any} */ x) => [...(x.created || []), ...(x.changed || [])]).map(Number))];
         };
-        /** What is said of a change set with a step at fault beside the core's own refusal; empty without one. @param {boolean} [brief] for the strip at the view: which step and what was found, the rest being in the panel */
-        function faultText(brief = false) {
+        /** What is said of a change set with a step at fault beside the core's own refusal; empty without one. @param {boolean} [brief] for the strip at the view: which step and what was found, the rest being in the panel @param {boolean} [marked] without the thing, when that is marked in the drawing */
+        function faultText(brief = false, marked = false) {
           const at = atFault(); if (!at.length) return checks.looking() ? t('changes.check.looking') : ''; const marks = checks.of(s.changeset.ops);
-          if (brief) return s.error && s.errorAt === 'changes' ? s.error : at.length === 1 && marks[at[0]].why ? t('changes.check.fault.why', { step: i18n.formatNumber(at[0] + 1), why: marks[at[0]].why }) : t('changes.check.fault', { n: at.length, steps: at.map((i) => i18n.formatNumber(i + 1)).join(', ') });
+          if (brief) return s.error && s.errorAt === 'changes' ? s.error : at.length === 1 && marks[at[0]].why ? t('changes.check.fault.why', { step: i18n.formatNumber(at[0] + 1), why: (marked && faultIds().length && marks[at[0]].cause) || marks[at[0]].why }) : t('changes.check.fault', { n: at.length, steps: at.map((i) => i18n.formatNumber(i + 1)).join(', ') });
           const others = marks.filter((m) => m.state !== 'failed' && m.state !== 'rests').length;
           return [s.error && s.errorAt === 'changes' ? '' : t('changes.check.fault', stepNumbers(at)), others ? t(marks.some((m) => m.state === 'waiting') ? 'changes.check.others.waiting' : 'changes.check.others', { n: others }) : ''].filter(Boolean).join(' ');
         }

@@ -513,13 +513,13 @@
         overOf(pane).prepend(stripEl);
         const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : st.preview && st.preview.check === 'waiting' ? 'checking' : '';
         const at = work ? [] : ai.atFault(); const seeking = !work && !at.length && ai.looking(); const wrong = work ? '' : at.length && n > 1 ? ai.faultText(true) : seeking ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
-        const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work && work !== 'checking' || !!st.busy || !!st.proposing;
-        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts, at, seeking]);
+        const brief = wrong && at.length && n > 1 ? ai.faultText(true, true) : wrong; const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work && work !== 'checking' || !!st.busy || !!st.proposing;
+        const said = JSON.stringify([n, work, wrong, brief, look, off, !!st.preview, errors, parts, at, seeking]);
         if (said === stripSaid && !stripEl.hidden) return;
         stripSaid = said; stripEl.hidden = false;
         const panel = ai;
         replace(stripEl,
-          h('span', { class: wrong ? 'dm-error' : null, 'data-tip': wrong || null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || seeking && ai.faultText() || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work && !seeking ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
+          brief !== wrong ? h('span', { class: 'dm-error', 'data-tip': wrong, 'data-model-waits-said': 'error' }, h('span', { 'aria-hidden': 'true', text: brief }), h('span', { class: 'dm-visually-hidden', text: wrong })) : h('span', { class: wrong ? 'dm-error' : null, 'data-tip': wrong || null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || seeking && ai.faultText() || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work && !seeking ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
           h('div', { class: 'dm-row-wrap' },
             // With a step at fault among others only that one can be taken away here, and the rest is done in the panel.
             at.length && n > 1 ? null : ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || work === 'checking' || errors > 0 || at.length > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
