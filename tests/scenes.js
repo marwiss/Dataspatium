@@ -561,6 +561,15 @@
         for (let i = 1; i <= 10; i++) await s.file(`lista${i}.csv`, 'a;b\n1;2\n', 'Lista ' + i); await at(ds); await shot('tolv', { before: async () => said('tabell, 12 datamängder') });
         if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
       } },
+      // Söka, Fråga with two conditions: where its button is without scrolling, and what is seen when the answer comes.
+      { name: 'fraga-kor', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('soka', ds); q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'fraga' } })); await wait(900); const qt = D.shell.modes.get('soka').queryTab; const cols = qt.state.metas.get(ds.id).columns;
+        await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: cols.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: cols[2].name, cmp: '>', value: '20' }, { source: 0, column: cols[1].name, cmp: '=', value: 'Plan 1' }] }, orderBy: [], limit: 1000 });
+        const box = q('.dm-center'); const button = () => q('.dm-center dm-button[data-text-key="fraga.run"][variant="primary"]'); const head = () => qt.el.lastElementChild.querySelector('h3');
+        const said = (what) => { const b = box.getBoundingClientRect(); const r = button().getBoundingClientRect(); const x = head() && head().getBoundingClientRect(); console.error(`T1 | fraga ${what} | ${innerWidth} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | the button ${Math.max(0, Math.round(r.bottom - b.bottom))} px under the edge, ${Math.max(0, (r.bottom - b.bottom) / box.clientHeight).toFixed(2)} windows | row ${Math.round(button().parentElement.getBoundingClientRect().height)} px | the answer's heading ${x ? (x.top >= b.top && x.bottom <= b.bottom ? 'in sight' : 'out of sight') : 'none'}`); };
+        await shot('byggd', { before: async () => { box.scrollTop = 0; await wait(200); said('byggd'); } });
+        await shot('svar', { before: async () => { box.scrollTop = 0; await qt.run(); await wait(600); said('svar'); } });
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };

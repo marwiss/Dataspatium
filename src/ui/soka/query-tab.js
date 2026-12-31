@@ -87,8 +87,8 @@
       }
 
       /** The actions follow what is typed, without the fields being drawn again (which would lose the press on a button). */
-      let actionsEl = null;
-      function redrawActions() { markOld(); if (!actionsEl || !actionsEl.isConnected) return; const next = actionsRow(); actionsEl.replaceWith(next); actionsEl = next; }
+      let actionsEl = null; let runEl = /** @type {HTMLElement|null} */ (null);
+      function redrawActions() { markOld(); if (!actionsEl || !actionsEl.isConnected) return; const next = actionsRow(); actionsEl.replaceWith(next); actionsEl = next; const go = runEl && runEl.querySelector('dm-button'); if (go) go.replaceWith(runButton()); }
       let orderEl = null;
       /** The answer shown and the line over it, which tells when the question has been changed since. @type {{card: HTMLElement, line: HTMLElement}|null} */
       let shown = null;
@@ -286,19 +286,28 @@
         const first = spec.orderBy[0] || null;
         const by = select(t('fraga.order'), [{ value: '', label: t('fraga.order.none') }].concat(aliases.map((a) => ({ value: a, label: resultLabel(a) }))), first ? first.alias : '', (v) => { spec.orderBy = v ? [{ alias: v, dir: first ? first.dir : 'asc' }] : []; render(); });
         const dir = select(t('fraga.order.dir'), [{ value: 'asc', label: t('fraga.order.asc') }, { value: 'desc', label: t('fraga.order.desc') }], first ? first.dir : 'asc', (v) => { if (spec.orderBy[0]) spec.orderBy[0].dir = v; });
-        const limit = /** @type {any} */ (h('dm-input', { type: 'number', label: t('fraga.limit'), min: '1' }));
+        return h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('fraga.order.title') }), h('div', { class: 'dm-row-wrap' }, by, first ? dir : null));
+      }
+
+      /** How many rows and the button that asks, on a row that stays at the foot of the view while the question is built over it. */
+      function runRow() {
+        const spec = state.spec;
+        const limit = /** @type {any} */ (h('dm-input', { type: 'number', label: t('fraga.limit'), inline: '', min: '1' }));
         limit.value = String(spec.limit || qb.DEFAULT_LIMIT);
         limit.addEventListener('change', () => { const own = Math.floor(Number(limit.value)); spec.limit = Math.max(1, own || qb.DEFAULT_LIMIT); spec.limitOwn = own ? true : undefined; limit.value = String(spec.limit); });
-        return h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('fraga.order.title') }), h('div', { class: 'dm-row-wrap' }, by, first ? dir : null, limit));
+        return h('div', { class: 'dm-row-wrap dm-row-stuck dm-fraga-run', 'data-fraga-run': '' }, limit, runButton());
+      }
+      function runButton() {
+        const errors = errorsNow();
+        return ui.button({ title: errors[0] || t('tip.query.run'), label: t('fraga.run'), icon: 'play', variant: 'primary', loading: state.running, disabled: !!errors.length, onClick: () => run() });
       }
 
       function actionsRow() {
         const errors = errorsNow();
         // How many rows are kept, when the answer is to the question as it stands.
         const rows = state.result && state.result.asked === asks() && state.result.all !== undefined ? state.result.all : null;
-        const runBtn = ui.button({ title: t('tip.query.run'), label: t('fraga.run'), icon: 'play', variant: 'primary', loading: state.running, disabled: !!errors.length, onClick: () => run() });
         return h('div', { class: 'dm-stack-sm' },
-          h('div', { class: 'dm-row-wrap' }, runBtn,
+          h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('fraga.open.sql'), title: t('tip.open.sql'), icon: 'database', disabled: !!errors.length, onClick: () => openInAnalysera() }),
             ui.button({ label: t('fraga.save.list'), title: t('tip.list.save'), icon: 'list-checks', disabled: !!errors.length, onClick: () => saveAsList() }),
             ui.button({ label: rows === null ? t('fraga.save.dataset') : t('fraga.save.rows', { n: i18n.formatNumber(rows) }), title: t('tip.hits.save'), icon: 'table', 'data-fraga-save': '', disabled: !!errors.length, onClick: () => saveAsDataset() }),
@@ -361,8 +370,8 @@
       function render() {
         if (!state.spec) { replace(el, h('dm-empty-state', { icon: 'filter', heading: t('soka.tabs.fraga'), text: t('shell.no.datasets.hint') }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') }))); return; }
         if (!state.metas.get(state.spec.from.datasetId)) { replace(el, h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: state.error || t('fraga.err.missing') }), h('div', null, ui.button({ label: t('fraga.new'), title: t('tip.fraga.new'), icon: 'plus', 'data-fraga-new': '', onClick: async () => { state.spec = null; state.list = null; state.result = null; state.error = null; await ensureSpec(); render(); } })))); return; }
-        orderEl = orderCard(); actionsEl = actionsRow();
-        replace(el, datasetsCard(), columnsCard(), whereCard(), orderEl, actionsEl, resultCard());
+        orderEl = orderCard(); runEl = runRow(); actionsEl = actionsRow();
+        replace(el, datasetsCard(), columnsCard(), whereCard(), orderEl, runEl, actionsEl, resultCard());
       }
 
       // ---- actions ----

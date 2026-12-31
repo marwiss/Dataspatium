@@ -159,6 +159,16 @@
     await g.write(t('fraga.where.value'), '10'); await g.press(t('fraga.run'), { inside: '.dm-center [data-fraga-old]' }); await waitFor(() => qt.state.result && qt.state.result.values.length === 1 && !line(), 15000, 'the new answer'); assert.equal(tone(), '1');
     await g.write(t('fraga.limit'), '5'); await wait(200); assert.ok(line(), 'the number of rows is part of the question');
   }), 60000);
+  test('fraga: the button and the number of rows stay in sight while the question is built, and the answer is brought into view (S9, F868 a)', (assert) => own(async (g, made) => {
+    const a = await has(g, made, 'rum;area\nKök;14\nHall;8\nBad;6\n', 'a.csv', 'Rum'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); await waitFor(() => qt.state.metas.size, 5000, 'its columns');
+    const item = (/** @type {string} */ value) => ({ source: 0, column: 'area', cmp: '>', value });
+    await qt.setSpec(Object.assign(D.require('analysis/querybuilder').empty(a.id), { columns: [{ source: 0, column: 'rum' }, { source: 0, column: 'area' }], where: { op: 'and', items: [1, 2, 3, 4, 5, 6].map((i) => item(String(i))) } }));
+    const box = g.root.querySelector('.dm-center'); const row = () => box.querySelector('[data-fraga-run]'); const inside = (/** @type {any} */ el) => { const r = el.getBoundingClientRect(); const b = box.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; };
+    assert.ok(box.scrollHeight > box.clientHeight + 200, 'the question is longer than the view'); for (const at of [0, 120]) { box.scrollTop = at; await wait(100); assert.ok(inside(row().querySelector('dm-button')) && inside(row().querySelector('dm-input')), 'in sight at ' + at); }
+    box.scrollTop = 0; await g.press(t('fraga.run'), { inside: '.dm-center [data-fraga-run]' }); await waitFor(() => qt.state.result && !qt.state.running, 15000, 'the answer'); await wait(300);
+    assert.equal(qt.state.result.values.length, 2); assert.ok(inside(qt.el.lastElementChild.querySelector('h3')), 'the answer\'s heading is in sight');
+    const go = row().querySelector('button'); await g.choose(t('fraga.where.cmp'), t('fraga.cmp.gt')); await g.write(t('fraga.where.value'), 'stor'); await wait(200); assert.ok(row().querySelector('button').disabled && go !== row().querySelector('button'), 'what is wrong stops the button that is in sight');
+  }), 60000);
   test('fraga: a place goes along to Analysera, a question whose dataset is gone can be left, and an old answer is not shown under a new question', (assert) => own(async (g, made) => {
     const a = await has(g, made, POINTS, 'p.csv', 'Platser'); const b = await has(g, made, 'x\n1\n', 'x.csv', 'Kortlivad'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); const qb = D.require('analysis/querybuilder');
     const spec = Object.assign(qb.empty(a.id), { columns: [{ source: 0, column: 'namn' }], where: { op: 'and', items: [{ special: 'place', place: { type: 'near', lat: '55,7', lon: '13,2', km: '10' } }] } }); const real = qb.run; let go = () => {};
