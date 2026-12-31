@@ -185,6 +185,38 @@
     return 'ok';
   }, 30000);
 
+  test('panels: a sheet opened while the browser is on its way back, or left open by a link, is closed by the next Back (P-3283)', async (assert) => {
+    await withApp(async (shell) => {
+      const state = () => shell.el.getAttribute('data-left'); const guarded = () => !!(history.state && history.state.dmSheet);
+      const set = async (/** @type {string} */ to) => { shell.el.setAttribute('data-left', to); await wait(0); };
+      const step = (/** @type {() => void} */ go) => new Promise((resolve) => { window.addEventListener('popstate', () => setTimeout(resolve, 30), { once: true }); go(); });
+      const real = history.back; const back = () => step(() => real.call(history));
+      // The app's own steps are held, so that the order is the test's and not the machine's.
+      let held = 0; history.back = () => { held++; };
+      // Nor does the shell's own second of waiting for a step that never comes run out meanwhile.
+      const timer = globalThis.setTimeout; /** @type {any} */ (globalThis).setTimeout = (/** @type {any} */ fn, /** @type {number} */ ms, /** @type {any[]} */ ...rest) => (ms === 1000 ? 0 : timer(fn, ms, ...rest));
+      try {
+        await shell.activate('hantera'); await shell.activate('soka');
+        await set('sheet'); await set('closed'); await back();
+        assert.equal(held, 1, 'no sheet: the app goes on to what lay before'); await set('sheet'); await back();
+        assert.deepEqual([state(), guarded(), shell.store.get().mode], ['sheet', true, 'hantera'], 'opened before the step was taken: it stays, over the mode before');
+        await back(); assert.deepEqual([state(), shell.store.get().mode], ['closed', 'hantera'], 'and Back closes it');
+        // The same with the step that takes the settings' entry away.
+        shell.openSettings(); const page = () => document.querySelector('dialog[open] [data-page="settings"]');
+        for (let i = 0; i < 200 && !(page() && history.state && history.state.dmSettings); i++) await wait(25);
+        /** @type {any} */ (page()).closest('dialog').querySelector('.dm-dialog-actions button').click();
+        for (let i = 0; i < 200 && held < 2; i++) await wait(5);
+        assert.equal(held, 2, 'the settings are closed'); await set('sheet'); await back();
+        assert.deepEqual([state(), guarded()], ['sheet', true], 'opened as the settings closed: it stays'); await back(); assert.equal(state(), 'closed', 'and Back closes it');
+        // A link followed with a sheet open has an entry of its own.
+        await set('sheet'); await step(() => { location.hash = '#/soka'; }); await wait(50);
+        assert.deepEqual([state(), guarded(), shell.store.get().mode], ['sheet', true, 'soka'], 'after a link'); await back();
+        assert.deepEqual([state(), shell.store.get().mode, location.hash], ['closed', 'soka', '#/soka'], 'Back closes the sheet and not the mode');
+      } finally { delete (/** @type {any} */ (history)).back; globalThis.setTimeout = timer; }
+    });
+    return 'ok';
+  }, 30000);
+
   test('panels: ordinary buttons, small ones and fields are 44 px in a narrow window whatever points, and so are the modes at 768 px; a wide window keeps them compact', async (assert) => {
     await withApp(async (shell) => {
       for (const width of [1400, 1000, 768]) {
