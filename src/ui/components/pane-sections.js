@@ -79,6 +79,7 @@
         const first = /** @type {any} */ (nodes[0]);
         if (list[0].tip && first && first.nodeType === 1 && !first.hasAttribute('title') && !first.hasAttribute('data-tip')) first.setAttribute('title', list[0].tip);
         place(container, nodes);
+        forget(container);
         return [];
       }
       const drawn = list.map((s) => {
@@ -98,7 +99,17 @@
         return el;
       });
       place(container, drawn);
+      forget(container);
       return drawn;
+    }
+    /**
+     * The sections that are out of the panel let go of what they held. They are kept for their folds and are given their content each time they
+     * are drawn; until then the last content, and the closed view that it belongs to, would stay in memory (P-3177).
+     * @param {Element} container the panel's slot @param {boolean} [all] also those in it: another mode is about to fill the panel
+     */
+    function forget(container, all = false) {
+      const p = panels.get(container); if (!p) return;
+      for (const kept of p.byMemory.values()) for (const el of kept.values()) if (all || !container.contains(el)) { el.actions = []; if (el.bodyEl) replace(el.bodyEl); }
     }
 
     /**
@@ -108,6 +119,6 @@
     function hint(text, tip) {
       return h('p', { class: 'dm-help', 'data-pane-hint': '', text, title: tip && tip !== text ? tip : null });
     }
-    return { render, host, hint };
+    return { render, forget, host, hint };
   });
 })();

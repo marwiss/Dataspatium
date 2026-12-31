@@ -60,10 +60,11 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
         model += [("perf-large", "edge", size) for size in ("linked=40", "linked=150", "mb=290", "mb=400", "mb=740", "mb=990", "change=300", "change=400", "read=400")]
     for sizes in re.findall(r"\[perf-large=(" + one + "(?:," + one + r")*)\]", message):
         model += [("perf-large", b, re.sub(r"\+(dense|text)", r"&file=\1", re.sub(r"\+(jobs|rest|checks|schema|open)", r"&do=\1", size.replace("-", "=").replace("+trace", "&trace=1")))) for size in sizes.split(",") for b in (BOTH if has("firefox") else ("edge",))]
-    # [before=<full hash>] measures each of the large and the app's at that commit too, in turn on the same machine.
+    # [before=<full hash>] measures each of the large and the app's at that commit too, in turn on the same machine; not what is held after
+    # a removal, which has ceilings that an earlier commit may not meet.
     before = re.search(r"\[before=([0-9a-f]{40})\]", message)
     if before:
-        model = [(p, b, f"{s}&before={before[1]}" if p in ("perf-large", "perf-app") else s) for p, b, s in model]
+        model = [(p, b, f"{s}&before={before[1]}" if p in ("perf-large", "perf-app") and s != "heap" else s) for p, b, s in model]
     since = re.search(r"\[start=([0-9a-f]{40})\]", message)
     start = [("start", "edge", since[1])] if since else []
     only = None if gate else re.search(r"\[files=([a-z0-9][a-z0-9,-]*)\]", message)

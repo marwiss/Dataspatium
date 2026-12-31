@@ -201,7 +201,7 @@
         const begun = kindView.begun && kindView.state && kindView.state.id === id ? kindView.begun() : '';
         if (begun) keptView.tellLost(ctx, begun);
       }
-      function deactivate() { document.removeEventListener('keydown', onTableKey); stopHits(); closeLoose(); keepView(); slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); unmarks(); viewGone(); overlays.detach(); }
+      function deactivate() { document.removeEventListener('keydown', onTableKey); stopHits(); closeLoose(); keepView(); const panes = slots ? [slots.left, slots.right] : []; slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); unmarks(); viewGone(); overlays.detach(); panes.forEach((el) => paneSections.forget(el, true)); }
 
       function current() { const state = store.get(); return state.datasets.find((d) => d.id === state.selectedId) || null; }
 
