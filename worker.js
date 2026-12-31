@@ -29,7 +29,38 @@ async function step(name, work) {
   if (ask.get('place') === '1') py.runPython("import pathlib, shutil, sysconfig\nhome = pathlib.Path(sysconfig.get_path('purelib')) / 'ifcopenshell'\nlaid = pathlib.Path('/ifcopenshell/schemas')\nlaid.mkdir(parents=True, exist_ok=True)\nfor x in home.glob('*.json'): shutil.copy(x, laid)");
   await step('import', () => py.runPython('import ifcopenshell, ifcopenshell.geom, ifcopenshell.api.root, ifcopenshell.api.attribute\nifcopenshell.version'));
   for (const s of ['IFC4', 'IFC4X3_ADD2', 'LARGE']) py.FS.writeFile('/tmp/' + s + '.ifc', new Uint8Array(await (await fetch('/model/' + s)).arrayBuffer()));
-  if (ask.get('place') === '0') { await step('as built', () => py.runPython("import os\ntry:\n    ifcopenshell.schema_by_name('IFC4')\n    out = 'found'\nexcept Exception as e: out = repr(e)\n'%s; search paths %s; there %s' % (out, ifcopenshell.get_plugin_search_paths(), [x for p in ifcopenshell.get_plugin_search_paths() for x in os.listdir(p) if x.endswith('.json')])")); await tell({ at: 'done' }); return; }
+  if (ask.get('place') === '0') { await step('as built', () => py.runPython(`
+import ctypes, os
+said = []
+def attempt(what):
+    try: said.append(what + ': ' + str(len(ifcopenshell.schema_by_name('IFC4').declarations())) + ' declarations')
+    except Exception as e: said.append(what + ': ' + repr(e))
+attempt('as built')
+where = ifcopenshell.get_plugin_search_paths()
+said.append('the wrapper has %s' % (where,))
+plugin = ctypes.CDLL(os.path.join(where[0], 'ifcopenshell_parse_schema_ifc4.so'))
+read = getattr(plugin, '_ZN12ifcopenshell6plugin12search_pathsEv')
+read.restype = None
+def listed():
+    out = (ctypes.c_uint32 * 3)()
+    read(out)
+    return (out[1] - out[0]) // 12
+said.append('the schema plugin has %d paths' % listed())
+# One std::vector<std::string> of the libc++ in Pyodide (its second ABI): where the text is, how long, and the room with the highest bit set.
+text = ctypes.create_string_buffer(where[0].encode())
+one = (ctypes.c_uint32 * 3)(ctypes.addressof(text), len(where[0]), 0x80000000 | (len(where[0]) + 1))
+start = ctypes.addressof(one)
+many = (ctypes.c_uint32 * 3)(start, start + 12, start + 12)
+put = getattr(plugin, '_ZN12ifcopenshell6plugin16set_search_pathsERKNSt3__26vectorINS1_12basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEENS6_IS8_EEEE')
+put.restype = None
+put(many)
+said.append('after the same path is given to the schema plugin it has %d' % listed())
+attempt('then')
+attempt_other = 'IFC4X3_ADD2, whose plugin was given nothing'
+try: said.append(attempt_other + ': ' + str(len(ifcopenshell.schema_by_name('IFC4X3_ADD2').declarations())))
+except Exception as e: said.append(attempt_other + ': ' + repr(e))
+said.append('/ifcopenshell exists: %s' % os.path.exists('/ifcopenshell'))
+' ;; '.join(said)`)); await tell({ at: 'done' }); return; }
   await step('open', () => py.runPython("model = ifcopenshell.open('/tmp/IFC4.ifc')\nlen(model.by_type('IfcWall'))"));
   await step('change', () => py.runPython(`
 wall = model.by_type('IfcWall')[0]

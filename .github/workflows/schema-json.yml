@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [edge, firefox]
+        browser: [edge]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,10 +51,10 @@ jobs:
         with:
           pattern: wheels-*
           path: wheels
-      - run: python -I measure.py ${{ matrix.browser }} wheels --rounds 5
+      - run: python -I measure.py ${{ matrix.browser }} wheels --rounds 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: figures-${{ matrix.browser }}
+          name: probe-${{ matrix.browser }}
           path: figures.json
           retention-days: 3
