@@ -561,6 +561,19 @@
         for (let i = 1; i <= 10; i++) await s.file(`lista${i}.csv`, 'a;b\n1;2\n', 'Lista ' + i); await at(ds); await shot('tolv', { before: async () => said('tabell, 12 datamängder') });
         if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
       } },
+      // Inhämta, geodata: what the ready-made services, a word, the national catalogue, an address and the boundaries cost to look through, and the rows of the group in the left column. A list that scrolls by itself is counted as the height of what it holds.
+      { name: 'geodata-sok', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['sources']); const cost = D.require('tests/task-cost'); const box = q('.dm-center'); const left = q('.dm-left');
+        const said = (what) => { const own = Array.from(box.querySelectorAll('.dm-fill')).filter((x) => x.getClientRects().length); const high = own.reduce((n, x) => n - x.clientHeight + x.scrollHeight, box.scrollHeight); const rows = D.shell.modes.get('inhamta').sourceTree.rows().map((r) => r.id); const at = rows.indexOf('group:geodata');
+          console.error(`I5 | ${what} | ${innerWidth} | windows ${(high / box.clientHeight).toFixed(2)} | height ${high} of ${box.clientHeight} px | words ${cost.wordsIn(box.innerText).length} | services ${Array.from(box.querySelectorAll('.dm-geodata-ready-item')).filter((x) => x.getClientRects().length).length} | rows in Geodatakällor ${rows.indexOf('group:added') - at - 1} | left column ${left.scrollHeight} of ${left.clientHeight} px`); };
+        const to = async (id) => { D.shell.store.set({ pendingImportSource: id }); if (D.shell.store.get().mode !== 'inhamta') await D.shell.activate('inhamta'); await wait(1200); };
+        const write = async (text) => { const field = box.querySelector('dm-input'); field.value = text; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(400); };
+        await to('geodata'); await until(() => box.querySelector('.dm-geodata-ready-item'), 'the services'); await shot('listan', { before: async () => said('listan') });
+        for (const [word, name] of [['vägar', 'vagar'], ['kommun', 'kommun']]) { await write(word); await shot(name, { before: async () => said(word) }); }
+        await write(''); await to('geoportal'); await shot('portalen', { before: async () => said('Geodataportalen') });
+        await to('owngeodata'); await shot('egen', { before: async () => said('egen adress') }); await to('boundaries'); await shot('granser', { before: async () => said('gränser') });
+        if (box.querySelector('[data-geodata-page]')) { await to('geodata'); await write('https://karta.exempel.se/geoserver/ows?service=WFS'); await shot('adress', { before: async () => said('inklistrad adress') }); }
+      } },
       // Söka, Fråga with two conditions: where its button is without scrolling, and what is seen when the answer comes.
       { name: 'fraga-kor', widths: [390], async run() {
         const ds = await s.table(); await s.mode('soka', ds); q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'fraga' } })); await wait(900); const qt = D.shell.modes.get('soka').queryTab; const cols = qt.state.metas.get(ds.id).columns;
