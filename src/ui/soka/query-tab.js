@@ -22,6 +22,17 @@
       let turn = 0;
       /** What an answer answers, to tell when the question has been changed since. */
       const asks = () => JSON.stringify(state.spec);
+      /** The dataset chosen in the list when it was last looked at, and the one offered instead of the question's own. */
+      let seen = /** @type {string|null} */ (null); let offered = /** @type {string|null} */ (null);
+      /** Another dataset chosen: a question nobody has touched follows it, one begun stands and offers it. */
+      function follow() {
+        const id = store.get().selectedId || null; if (id === seen) return; seen = id;
+        const chosen = datasetsNow().find((d) => d.id === id); offered = null;
+        if (!state.spec || !chosen || id === state.spec.from.datasetId) return;
+        if (state.list || asks() !== JSON.stringify(qb.empty(state.spec.from.datasetId))) offered = id; else begin(String(id));
+      }
+      /** A new question of a dataset. @param {string} id */
+      function begin(id) { turn++; offered = null; Object.assign(state, { running: false, spec: qb.empty(id), result: null, error: null, list: null }); }
       const fail = (err) => { state.error = String((err && err.message) || err); shell.log(state.error, 'error'); render(); };
       // Enter in a field asks the question, as in Sök.
       el.addEventListener('keydown', (e) => {
@@ -40,6 +51,7 @@
       const errorsNow = () => (state.spec ? [goneText()].filter(Boolean).concat(qb.validate(state.spec, state.metas)) : [t('fraga.err.nofrom')]);
 
       async function ensureSpec() {
+        follow();
         if (!state.spec) {
           const s = store.get();
           const id = s.selectedId && s.datasets.some((d) => d.id === s.selectedId) ? s.selectedId : (s.datasets[0] ? s.datasets[0].id : null);
@@ -103,7 +115,7 @@
         const all = datasetsNow();
         // Two of the same name are told apart by their short names.
         const named = (d) => ({ value: d.id, label: d.shortName && all.some((x) => x !== d && x.name === d.name) ? `${d.name} (${d.shortName})` : d.name });
-        const primary = select(t('fraga.primary'), all.map(named), spec.from.datasetId, async (v) => { turn++; state.running = false; state.spec = qb.empty(v); state.result = null; state.list = null; await refreshMetas(); render(); });
+        const primary = select(t('fraga.primary'), all.map(named), spec.from.datasetId, async (v) => { begin(v); await refreshMetas(); render(); });
         const joinable = all.filter((d) => d.id !== spec.from.datasetId && d.shortName);
         const primaryMeta = state.metas.get(spec.from.datasetId);
         const joinRows = (spec.joins || []).map((j, ji) => {
@@ -119,8 +131,10 @@
             h('div', { class: 'dm-stack-xs' }, keys),
             h('div', null, ui.button({ title: t('tip.join.key'), label: t('fraga.join.key.add'), icon: 'plus', size: 'sm', onClick: () => { j.on.push({ left: '', right: '' }); render(); } })));
         });
+        const other = all.find((d) => d.id === offered); const own = all.find((d) => d.id === spec.from.datasetId);
         return h('div', { class: 'dm-card dm-stack' },
           h('h3', { text: t('fraga.datasets') }),
+          other && own ? h('div', { class: 'dm-row-wrap', 'data-fraga-other': '' }, h('span', { text: t('fraga.asks', { name: named(own).label }) }), ui.button({ label: t('fraga.asks.instead', { name: named(other).label }), title: t('tip.fraga.new'), size: 'sm', onClick: async () => { begin(other.id); await refreshMetas(); render(); } })) : null,
           primary, goneText() ? h('p', { class: 'dm-warn dm-small', 'data-fraga-trashed': '', text: goneText() }) : null,
           joinRows.length ? h('div', { class: 'dm-stack-sm' }, joinRows) : null,
           h('div', { class: 'dm-row-wrap' },
@@ -399,7 +413,7 @@
           return meta;
         } catch (err) { fail(err); return null; }
       }
-      async function setSpec(spec) { turn++; state.running = false; state.spec = JSON.parse(JSON.stringify(spec)); state.result = null; state.error = null; state.list = null; await refreshMetas(); render(); }
+      async function setSpec(spec) { turn++; offered = null; state.running = false; state.spec = JSON.parse(JSON.stringify(spec)); state.result = null; state.error = null; state.list = null; await refreshMetas(); render(); }
       async function setList(rec) { await setSpec(rec.spec); state.list = rec; return run(); }
 
       return {

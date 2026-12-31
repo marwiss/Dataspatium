@@ -5943,6 +5943,8 @@
     'fraga.inspector': 'Query builds an SQL query from your choices: datasets joined on shared columns, columns with or without a calculation, conditions in groups, sorting and a row count. The SQL it creates is shown below the result and can be opened in Analyse. A saved query becomes a list that can run again and become a dataset.',
     'fraga.datasets': 'Datasets',
     'fraga.primary': 'Query',
+    'fraga.asks': 'The query is about {name}.',
+    'fraga.asks.instead': 'Query {name} instead',
     'fraga.join.dataset': 'Join dataset',
     'fraga.join.type': 'Rows',
     'fraga.join.type.inner': 'Only rows with a match in both',

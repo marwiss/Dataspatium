@@ -5807,6 +5807,8 @@
     'fraga.inspector': 'Die Abfrage erstellt SQL aus den gewählten Angaben: über gemeinsame Spalten verknüpfte Datensätze, Spalten mit oder ohne Berechnung, Bedingungen in Gruppen, Sortierung und Zeilenzahl. Das erstellte SQL steht unter dem Ergebnis und kann in Analysieren geöffnet werden. Eine gespeicherte Abfrage wird zu einer Liste, die erneut ausgeführt und zu einem Datensatz werden kann.',
     'fraga.datasets': 'Datensätze',
     'fraga.primary': 'Abfragen',
+    'fraga.asks': 'Die Abfrage gilt für {name}.',
+    'fraga.asks.instead': 'Stattdessen {name} abfragen',
     'fraga.join.dataset': 'Datensatz verknüpfen',
     'fraga.join.type': 'Zeilen',
     'fraga.join.type.inner': 'Nur Zeilen mit Entsprechung in beiden',

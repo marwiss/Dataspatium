@@ -5965,6 +5965,8 @@
     'fraga.inspector': 'Fråga bygger en SQL-fråga av dina val: datamängder som kopplas på gemensamma kolumner, kolumner med eller utan beräkning, villkor i grupper, sortering och antal. Den SQL som skapas visas under resultatet och kan öppnas i Analysera. En sparad fråga blir en lista som kan köras om och bli en datamängd.',
     'fraga.datasets': 'Datamängder',
     'fraga.primary': 'Fråga i',
+    'fraga.asks': 'Frågan gäller {name}.',
+    'fraga.asks.instead': 'Fråga i {name} i stället',
     'fraga.join.dataset': 'Koppla datamängd',
     'fraga.join.type': 'Rader',
     'fraga.join.type.inner': 'Bara rader med träff i båda',

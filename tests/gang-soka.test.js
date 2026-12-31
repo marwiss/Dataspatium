@@ -130,6 +130,14 @@
     const all = await qt.saveAsDataset('Alla många'); made.push(all.id); assert.equal(all.rowCount, 1234, 'all of them are kept'); await waitFor(() => said() === '1234', 8000, 'the number on the button: ' + g.read());
     await g.write(t('fraga.limit'), '1100'); await g.press(t('fraga.run')); await waitFor(() => said() === '1100', 8000, 'as many as asked for'); const some = await qt.saveAsDataset('Några'); made.push(some.id); assert.equal(some.rowCount, 1100);
   }), 60000);
+  test('fraga: an untouched question follows the dataset chosen, and one begun says what it is about and offers the other (S2, B-441)', (assert) => own(async (g, made) => {
+    const a = await has(g, made, ROOMS, 'a.csv', 'Rum'); const b = await has(g, made, 'ort\nLund\n', 'b.csv', 'Orter'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); await waitFor(() => qt.state.metas.size, 5000, 'its columns');
+    const asked = () => qt.state.spec.from.datasetId; const row = () => g.seen('.dm-center [data-fraga-other]')[0]; const choose = async (/** @type {any} */ d) => { g.shell.store.set({ selectedId: d.id }); await wait(500); };
+    assert.equal(asked(), a.id); await choose(b); assert.equal(asked(), b.id, 'untouched, it follows'); assert.equal((await g.field(t('fraga.primary'))).value, b.id); assert.ok(!row());
+    await g.press(/^Alla kolumner i/); await wait(300); await choose(a); assert.equal(asked(), b.id, 'begun, it stands'); assert.ok(row().textContent.includes(t('fraga.asks', { name: 'Orter' })), g.read());
+    await choose(b); assert.ok(!row(), 'the question\'s own chosen again'); await choose(a); await g.press(t('fraga.asks.instead', { name: 'Rum' })); await wait(400); assert.deepEqual([asked(), qt.state.spec.columns.length, !!row()], [a.id, 0, false], 'a new question of the other');
+    await g.choose(t('fraga.primary'), 'Orter'); await wait(400); await g.press(/^Alla kolumner i/); await wait(300); assert.ok(!row(), 'chosen here by hand: nothing to say');
+  }), 60000);
   test('fraga: a place goes along to Analysera, a question whose dataset is gone can be left, and an old answer is not shown under a new question', (assert) => own(async (g, made) => {
     const a = await has(g, made, POINTS, 'p.csv', 'Platser'); const b = await has(g, made, 'x\n1\n', 'x.csv', 'Kortlivad'); await g.show(a, 'soka'); await tab(g, 'fraga'); const qt = await waitFor(() => g.shell.modes.get('soka').queryTab, 5000, 'Fråga'); const qb = D.require('analysis/querybuilder');
     const spec = Object.assign(qb.empty(a.id), { columns: [{ source: 0, column: 'namn' }], where: { op: 'and', items: [{ special: 'place', place: { type: 'near', lat: '55,7', lon: '13,2', km: '10' } }] } }); const real = qb.run; let go = () => {};
