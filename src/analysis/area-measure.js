@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/area-measure', ['data/datasets', 'data/model', 'engines/ifc', 'analysis/areas', 'analysis/area-core', 'analysis/schedule', 'data/ruleset-choice', 'data/rulesets', 'data/element-standing'], (datasets, model, ifc, areas, core, schedule, choice, rulesets, standing) => {
+  D.define('analysis/area-measure', ['data/datasets', 'data/model', 'engines/ifc-said', 'analysis/areas', 'analysis/area-core', 'analysis/schedule', 'data/ruleset-choice', 'data/rulesets', 'data/element-standing'], (datasets, model, ifc, areas, core, schedule, choice, rulesets, standing) => {
     const WALLS = ['IFCWALL', 'IFCWALLSTANDARDCASE', 'IFCWALLELEMENTEDCASE', 'IFCCURTAINWALL', 'IFCCOLUMN', 'IFCCOLUMNSTANDARDCASE'];
     /** What a glass façade or a wall of elements is made of: read as wall only when it is a part of one. */
     const PARTS = ['IFCPLATE', 'IFCPLATESTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE', 'IFCBUILDINGELEMENTPART', 'IFCBUILDINGELEMENTPROXY'];

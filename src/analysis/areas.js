@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/areas', ['data/datasets', 'analysis/schedule', 'data/model', 'engines/ifc'], (datasets, schedule, model, ifc) => {
+  D.define('analysis/areas', ['data/datasets', 'analysis/schedule', 'data/model', 'engines/ifc-said'], (datasets, schedule, model, ifc) => {
     /** The categories recognised, longest first so that BRA-I is not read as BRA. */
     const CATEGORIES = ['BRA-I', 'BRA-E', 'BRA-B', 'BRA-S', 'BOA', 'BIA', 'LOA', 'OPA', 'BRA'];
     /** Swedish words for the categories, as rooms and zones are often named. */

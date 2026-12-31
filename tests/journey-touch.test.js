@@ -235,7 +235,11 @@
       await show(); await click(t('shell.toggle.right'), '.dm-topbar'); await wait(400);
       assert.deepEqual([state('left'), state('right')], ['closed', 'sheet'], 'the inspector in the object panel\'s place');
       await show(); assert.deepEqual([state('left'), state('right')], ['sheet', 'closed'], 'and the other way');
-      history.back(); await until(() => state('left') !== 'sheet' && state('right') !== 'sheet', 3000, 'closed by Back');
+      const before = JSON.stringify(history.state); history.back();
+      try { await until(() => state('left') !== 'sheet' && state('right') !== 'sheet', 3000, 'closed by Back'); } catch (err) {
+        // What tells a step the browser never took from one the app did not answer (P-3283).
+        throw new Error(`${err.message}: ${state('left')}/${state('right')}, ${before} to ${JSON.stringify(history.state)}, guard ${j.shell.onGuard}, ${document.querySelectorAll('dialog[open]').length} dialogs, ${location.hash}`);
+      }
     });
     p.end();
     return 'ok';

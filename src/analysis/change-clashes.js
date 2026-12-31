@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/change-clashes', ['data/datasets', 'data/model', 'engines/ifc'], (datasets, model, ifc) => {
+  D.define('analysis/change-clashes', ['data/datasets', 'data/model', 'engines/ifc-said'], (datasets, model, ifc) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p);
     /** How far two bodies must lie in each other to be told of (m), how many are told, and the largest file tried (bytes). */
     const DEEP = 0.02; const TOLD = 10; const LARGEST = 40e6;

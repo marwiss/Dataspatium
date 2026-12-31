@@ -1280,7 +1280,7 @@
         sel.addEventListener('change', () => { s.detail = sel.value; if (handle) handle.setDetail(sel.value); });
         return sel;
       }
-      /** Draws the model again with the triangles of the IFC engine or of IfcOpenShell. @param {'engine'|'ifcopenshell'} which */
+      /** Draws the model again with the triangles of the IFC engine, of IfcOpenShell or of one IFC engine by name. @param {any} which */
       function useGeometry(which) {
         draw.setGeometry(ds.id, which);
         letGo();
@@ -1316,7 +1316,7 @@
         const at = `${ds.id} ${ds.updatedAt} ${draw.geometryOf(ds.id)}`; const ids = ((hd.info && hd.info.failedIds) || []).map(Number); if (!ids.length || missedAway === at) return;
         const line = h('span', { class: 'dm-block', 'data-model-missed': String(ids.length) }, h('span', { text: failedText() + ' ' }),
           ui.button({ label: t('model.missed.mark', { n: ids.length }), size: 'sm', title: t('model.missed.mark.tip'), 'data-model-missed-mark': '', onClick: () => markMany(ids) }),
-          draw.geometryOf(ds.id) === 'engine' ? ui.button({ label: t('model.geometry.thorough'), size: 'sm', title: t('model.geometry.thorough.hint'), 'data-model-missed-thorough': '', onClick: () => useGeometry('ifcopenshell') }) : null,
+          draw.geometryOf(ds.id) !== 'ifcopenshell' ? ui.button({ label: t('model.geometry.thorough'), size: 'sm', title: t('model.geometry.thorough.hint'), 'data-model-missed-thorough': '', onClick: () => useGeometry('ifcopenshell') }) : null,
           ui.button({ icon: 'x', size: 'sm', variant: 'ghost', title: t('model.missed.hide'), 'data-model-missed-hide': '', onClick: () => { missedAway = at; const own = line.closest('[data-model-missed-note]'); (own || line).remove(); } }));
         const part = host.querySelector('[data-model-part]'); if (part) part.append(line); else host.appendChild(h('div', { class: 'dm-plan-3d-note', role: 'status', 'data-model-missed-note': '' }, line));
       }
@@ -1326,8 +1326,10 @@
        */
       function geometryPart() {
         const sel = /** @type {any} */ (h('dm-select', { label: t('model.geometry'), title: t('model.geometry.help'), 'data-model-geometry-select': '' }));
-        sel.options = ['engine', 'ifcopenshell'].map((v) => ({ value: v, label: t('model.geometry.' + v) }));
-        sel.value = draw.geometryOf(ds.id);
+        const now = draw.geometryOf(ds.id); sel.options = ['engine', 'ifcopenshell'].map((v) => ({ value: v, label: t('model.geometry.' + v) }));
+        // An engine taken for this model after the app's could not draw it (P-3280).
+        if (!sel.options.some((/** @type {any} */ x) => x.value === now)) sel.options = sel.options.concat({ value: now, label: draw.nameOf(now) });
+        sel.value = now;
         sel.addEventListener('change', () => useGeometry(sel.value));
         return h('div', { class: 'dm-stack-xs' }, sel, mayPart() ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('partopen.button'), icon: 'layers', size: 'sm', title: t('partopen.tip'), 'data-model-part-open': '', onClick: () => quietly(openPart()) })) : null, failedText() ? h('p', { class: 'dm-help dm-xs', 'data-model-geometry-failed': '', text: failedText() }) : null,
           handle && handle.info && handle.info.filled ? h('p', { class: 'dm-help dm-xs', 'data-model-geometry-filled': String(handle.info.filled), text: t('model.geometry.filled', { n: handle.info.filled }) }) : null);
@@ -4798,7 +4800,7 @@
           const halted = stop.signal.aborted;
           s.error = halted ? '' : String((err && err.message) || err);
           still = null; drawnCandidate = null; drawFailed = !handle; letSpare();
-          replace(host, halted ? h('div', { class: 'dm-stack-sm dm-model-stopped', 'data-model-stopped': '' }, h('p', { class: 'dm-help dm-small', role: 'status', text: t('model.loading.stopped') }),
+          replace(host, !halted && err && err.engine ? engineFailed(err) : halted ? h('div', { class: 'dm-stack-sm dm-model-stopped', 'data-model-stopped': '' }, h('p', { class: 'dm-help dm-small', role: 'status', text: t('model.loading.stopped') }),
             h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.loading.again'), icon: 'refresh-cw', size: 'sm', title: t('model.loading.again.hint'), 'data-model-again': '', onClick: () => drawIfc(++seq) }),
               // It is now that a large model may be wanted in part (G541).
               mayPart() ? ui.button({ label: t('partopen.button'), icon: 'layers', size: 'sm', title: t('partopen.tip'), 'data-model-part-open': '', onClick: () => { void quietly(openPart()); } }) : null)) : h('p', { class: 'dm-error dm-small dm-model-stopped', text: s.error }));
@@ -4810,12 +4812,24 @@
         if (plan && my === seq) await drawLinkedPlan();
       }
 
+      /** The engines that could not draw the model as it stands, so that one that has failed is not offered again. @type {{of: string, names: Set<string>}} */
+      const failedWith = { of: '', names: new Set() };
+      /** An engine could not draw the model: what it means and what can be done, with the other engine a press away (P-3280); the app changes engine by itself never. @param {any} err viz/model-draw's */
+      function engineFailed(err) {
+        const of = `${ds.id} ${ds.updatedAt}`; if (failedWith.of !== of) { failedWith.of = of; failedWith.names.clear(); } failedWith.names.add(err.engine);
+        const other = err.other && !failedWith.names.has(err.other) ? err.other : null; const engine = other ? draw.nameOf(other) : '';
+        return h('div', { class: 'dm-stack-sm dm-model-stopped', 'data-model-failed': err.engine }, h('p', { class: 'dm-error dm-small', role: 'alert', text: err.message }),
+          other ? h('p', { class: 'dm-help dm-small', text: t(err.full ? 'model.err.draw.other.full' : 'model.err.draw.other', { engine }) }) : null,
+          h('div', { class: 'dm-row-wrap' }, other ? ui.button({ label: t('model.err.draw.with', { engine }), size: 'sm', title: t('model.err.draw.with.hint', { engine }), 'data-model-other-engine': other, onClick: () => useGeometry(other) }) : null,
+            ui.button({ label: t('model.err.draw.again'), icon: 'refresh-cw', size: 'sm', title: t('model.loading.again.hint'), 'data-model-again': '', onClick: () => drawIfc(++seq) }),
+            mayPart() ? ui.button({ label: t('partopen.button'), icon: 'layers', size: 'sm', title: t('partopen.tip'), 'data-model-part-open': '', onClick: () => { void quietly(openPart()); } }) : null));
+      }
       /** The line over a 3D view with nothing in it, with Tidplan and Kostnader when the file has them (P-734). */
       function nothingDrawn() {
         const has = (names) => (facts().types || []).some((x) => names.includes(String(x.name).toUpperCase()) && x.count > 0);
         const open = (kind, key) => ui.button({ label: t(key), size: 'sm', title: t(key + '.hint'), 'data-model-nothing-open': kind, onClick: () => { if (!strip || strip.kind !== kind) toggleStrip(kind); } });
         return h('div', { class: 'dm-plan-3d-note', role: 'status', 'data-model-nothing': '' }, h('span', { text: failedText() || t('model.nothing') }),
-          failedText() && draw.geometryOf(ds.id) === 'engine' ? ui.button({ label: t('model.geometry.thorough'), size: 'sm', title: t('model.geometry.thorough.hint'), 'data-model-nothing-open': 'ifcopenshell', onClick: () => useGeometry('ifcopenshell') }) : null,
+          failedText() && draw.geometryOf(ds.id) !== 'ifcopenshell' ? ui.button({ label: t('model.geometry.thorough'), size: 'sm', title: t('model.geometry.thorough.hint'), 'data-model-nothing-open': 'ifcopenshell', onClick: () => useGeometry('ifcopenshell') }) : null,
           has(['IFCTASK', 'IFCWORKSCHEDULE']) ? open('schedule4d', 'model.nothing.schedule') : null, has(['IFCCOSTITEM', 'IFCCOSTSCHEDULE']) ? open('costs5d', 'model.nothing.costs') : null);
       }
 
@@ -4913,7 +4927,7 @@
         const mark = id + '/' + fileMark(bytes);
         if (!roomsRead.has(mark)) {
           if (roomsRead.size > 1) roomsRead.delete(roomsRead.keys().next().value);
-          roomsRead.set(mark, D.require('engines/ifc').spaces(bytes, { solid: true }));
+          roomsRead.set(mark, D.require('engines/ifc-said').spaces(bytes, { solid: true }));
           /** @type {Promise<any[]>} */ (roomsRead.get(mark)).catch(() => roomsRead.delete(mark));
         }
         return /** @type {Promise<any[]>} */ (roomsRead.get(mark));

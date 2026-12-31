@@ -525,6 +525,14 @@
       } },
       // What the usability trial changed (P-2383 to P-2394), as a person meets it.
       { name: 'vanligt-smalt', widths: [390], async run() { await s.app(); await s.mode('inhamta'); await shot('inhamta-tom'); const ds = await s.table(); await s.mode('inhamta', ds); await shot('inhamta'); } },
+      // P-3280: what the 3D view says when an engine cannot read the model, when the memory is out, and when the other one failed too.
+      { name: 'motorn-kan-inte', widths: [390], async run() {
+        const ds = await s.house(); const engine = await D.ensure(['draw'], () => D.require('engines/ifc')); const real = engine.meshes; let raw = 'RuntimeError: unreachable'; const box = () => q('[data-model-failed]');
+        try {
+          engine.meshes = async () => { throw new Error(raw); }; D.require('viz/model-draw').clearCache(); D.shell.store.set({ selectedId: ds.id }); await D.shell.activate('bearbeta'); await until(box, 'what is said', 60000); await wait(400); await shot('kan-inte'); raw = 'out of memory'; const again = async (sel) => { const was = box(); box().querySelector(sel + ' button').click(); await until(() => box() && box() !== was, 'it once more', 60000); await wait(400); };
+          await again('[data-model-again]'); await shot('minnet'); await again('[data-model-other-engine]'); await shot('ingen-av-dem');
+        } finally { engine.meshes = real; }
+      } },
       // B-433: Inhämta's sources and Hantera's pages as they are met, on a phone too, with the side panel open and shut.
       { name: 'gang-inhamta', widths: [390], async run() {
         await s.app(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
@@ -541,7 +549,26 @@
       { name: 'gang-dela', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const tabTo = async (id) => { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1500); };
         await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { await tabTo(id); await shot(id); }
-        await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center dm-button[data-text-key="bundle.create"] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
+        await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center [data-bundle-whole] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
+      } },
+      // Dela, Publicera, with what the page costs to look through: rows, buttons, words and windows, with two datasets and with twelve.
+      { name: 'publicera-vald', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const cost = D.require('tests/task-cost');
+        const said = (what) => { const card = q('.dm-center .dm-card:has(dm-button[data-text-key="dela.publish.html"])'); const box = q('.dm-center'); let up = card; while (up && up !== document.body && !(up.scrollHeight > up.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(up).overflowY))) up = up.parentElement; const of = up && up !== document.body ? up : box;
+          console.error(`T1 | publicera ${what} | ${innerWidth} | windows ${(of.scrollHeight / of.clientHeight).toFixed(2)} | rows ${Array.from(card.querySelectorAll('.dm-row')).filter((x) => x.getClientRects().length).length} | buttons ${Array.from(card.querySelectorAll('dm-button')).filter((x) => x.getClientRects().length).length} | words ${cost.wordsIn(card.innerText).length}`); };
+        const at = async (d) => { D.shell.store.set({ delaTab: 'publish', selectedId: null }); D.shell.store.set({ selectedId: d.id }); await until(() => q('.dm-center .dm-card dm-button[data-text-key="dela.publish.html"]'), 'the pages'); await wait(1500); };
+        await s.mode('dela', ds); await at(ds); await shot('tabell', { before: async () => said('tabell, 2 datamängder') }); await at(model); await shot('modell', { before: async () => said('modell, 2 datamängder') });
+        for (let i = 1; i <= 10; i++) await s.file(`lista${i}.csv`, 'a;b\n1;2\n', 'Lista ' + i); await at(ds); await shot('tolv', { before: async () => said('tabell, 12 datamängder') });
+        if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
+      } },
+      // Söka, Fråga with two conditions: where its button is without scrolling, and what is seen when the answer comes.
+      { name: 'fraga-kor', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('soka', ds); q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'fraga' } })); await wait(900); const qt = D.shell.modes.get('soka').queryTab; const cols = qt.state.metas.get(ds.id).columns;
+        await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: cols.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: cols[2].name, cmp: '>', value: '20' }, { source: 0, column: cols[1].name, cmp: '=', value: 'Plan 1' }] }, orderBy: [], limit: 1000 });
+        const box = q('.dm-center'); const button = () => q('.dm-center dm-button[data-text-key="fraga.run"][variant="primary"]'); const head = () => qt.el.lastElementChild.querySelector('h3');
+        const said = (what) => { const b = box.getBoundingClientRect(); const r = button().getBoundingClientRect(); const x = head() && head().getBoundingClientRect(); console.error(`T1 | fraga ${what} | ${innerWidth} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | the button ${Math.max(0, Math.round(r.bottom - b.bottom))} px under the edge, ${Math.max(0, (r.bottom - b.bottom) / box.clientHeight).toFixed(2)} windows | row ${Math.round(button().parentElement.getBoundingClientRect().height)} px | the answer's heading ${x ? (x.top >= b.top && x.bottom <= b.bottom ? 'in sight' : 'out of sight') : 'none'}`); };
+        await shot('byggd', { before: async () => { box.scrollTop = 0; await wait(200); said('byggd'); } });
+        await shot('svar', { before: async () => { box.scrollTop = 0; await qt.run(); await wait(600); said('svar'); } });
       } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
@@ -2262,7 +2289,7 @@
       } },
       { name: 'byggwebb-dialog', async run() {
         const told = /** @type {string[]} */ ([]); const toast = D.require('ui/overlays').toast; const show = toast.show; toast.show = (m, o) => { told.push(String(m)); return show.call(toast, m, o); };
-        const ds = await s.house(); D.require('platform/files').download = () => {}; D.shell.store.set({ delaTab: 'publish' }); await s.mode('dela', ds); await shot('dela', { show: '[data-byggweb-open]' }); press(await until(() => q('[data-byggweb-open]'), 'the row'));
+        const ds = await s.house(); D.require('platform/files').download = () => {}; D.shell.store.set({ delaTab: 'publish' }); await s.mode('dela', ds); await until(() => q('[data-publish-as]'), 'the choice'); await D.require('tests/person').publishAs(document, 'byggweb'); await shot('dela', { show: '[data-byggweb-open]' }); press(await until(() => q('[data-byggweb-open]'), 'the row'));
         const next = () => { const list = all('dialog[open] .dm-dialog-actions dm-button'); press(list[list.length - 1]); }; await until(() => q('dialog[open]'), 'a dialog', 60000); await wait(500); if (!q('dialog[open] [data-byggweb]')) next(); await until(() => q('dialog[open] [data-byggweb]'), 'the choices', 60000).catch((err) => { throw new Error(err.message + '; told: ' + told.join(' | ')); }); await shot('utsidan');
         const scope = q('[data-byggweb-field="scope"]'); scope.value = 'whole'; scope.dispatchEvent(new Event('change')); q('[data-byggweb-field="ifcFile"]').checked = true; await wait(200); await shot('hela', { show: '[data-byggweb-part="facts"]' }); next(); await until(() => !q('dialog[open]') && told.length || q('dialog[open] [data-byggweb-over]'), 'the file or what to look over', 60000); if (q('dialog[open] [data-byggweb-over]')) { await shot('se-over'); next(); await until(() => told.length, 'the file made', 60000); } await wait(500); await shot('klar');
       } },

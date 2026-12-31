@@ -60,7 +60,7 @@
         try {
           const [shape, original] = await Promise.all([kit.shapeOf(id), D.require('data/model').original(kit.datasetId())]);
           const place = shape && shape.placement; const type = String((view.typeOf && view.typeOf(id)) || (shape && shape.type) || '').toUpperCase();
-          const [body] = place && original ? await D.require('engines/ifc').bodies(original.bytes, [type], { ids: [Number(id)] }) : [];
+          const [body] = place && original ? await D.require('engines/ifc-said').bodies(original.bytes, [type], { ids: [Number(id)] }) : [];
           if (s.tool !== 'servicespace' || mine !== turn) return;
           if (!body || !(hit || flat)) s.error = t('model.edit.servicespace.nobody');
           else {

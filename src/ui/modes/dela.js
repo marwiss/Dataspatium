@@ -15,6 +15,8 @@
     const TAB_ICONS = { paket: 'package', github: 'git-branch', devices: 'smartphone', share: 'share-2', publish: 'globe', cde: 'building-2', issues: 'message-square', receive: 'download' };
     /** Whom it is for, in words, and the tab that sends it there (P-2399). */
     const WHO = [['without', 'publish', 'globe'], ['with', 'paket', 'package'], ['own', 'devices', 'smartphone'], ['server', 'cde', 'building-2']];
+    /** The kinds of dataset whose page has a name of its own; the rest are a page with the dataset. */
+    const PAGES = ['table', 'document', 'images', 'plan', 'graph', 'model'];
     /** Formats offered in the share sheet (the ones other apps open directly). */
     const SHARE_FORMATS = ['csv', 'xlsx', 'ods', 'json'];
 
@@ -40,6 +42,7 @@
       let issuesFor = '';
       let issueIds = /** @type {number[]} */ ([]);
       let issuesShow = /** @type {any} */ (null);
+      let paketBody = /** @type {any} */ (null);
       const dropIssues = () => { if (issuesPanel) { issuesPanel.destroy(); issuesPanel = null; } issuesFor = ''; issueIds = []; };
       const dropGithub = () => { if (githubCard) { githubCard.destroy(); githubCard = null; } };
       const dropDevices = () => { if (devicesPanel) { devicesPanel.destroy(); devicesPanel = null; } };
@@ -52,7 +55,9 @@
         slots = s;
         unsubscribe = store.subscribe((_state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) render();
           // Enheter says how many are checked in the list, and those are what it sends.
-          else if (changed.includes('selectedIds') && devicesPanel) devicesPanel.render(); });
+          else if (changed.includes('selectedIds') && devicesPanel) devicesPanel.render();
+          // Paket begins with them.
+          else if (changed.includes('selectedIds') && tab === 'paket' && paketBody) renderPaket(paketBody); });
         render();
       }
       const dropCde = () => { if (cdePanel) { cdePanel.destroy(); cdePanel = null; } };
@@ -92,14 +97,16 @@
       }
       /** A building model, which a logbook can be made of (ui/share/logbook). */
       const isModel = (ds) => { const kinds = D.require('data/kinds'); return !!ds && kinds.of(ds) === kinds.PROFILES.model && !kinds.isDxf(ds); };
+      /** What a package begins with: the datasets checked in the list, or the one chosen there. */
+      const packed = () => { const s = store.get(); const ids = new Set(s.selectedIds || []); const checked = s.datasets.filter((d) => ids.has(d.id)); const ds = selected(); return checked.length ? checked : ds ? [ds] : []; };
       function renderPaket(body) {
-        const ds = selected();
+        paketBody = body; const ds = selected(); const mine = packed();
         replace(body, h('div', { class: 'dm-card dm-stack' },
           h('h3', { text: t('bundle.title') }),
           h('p', { class: 'dm-help', text: t('bundle.card.hint') }),
           h('div', { class: 'dm-row-wrap' },
-            ui.button({ title: t('tip.bundle.all'), label: t('bundle.create'), icon: 'package', variant: 'primary', onClick: () => share.shareBundle(ctx) }),
-            ds ? ui.button({ title: t('tip.bundle.one'), label: t('dela.paket.selected', { name: ds.name }), icon: 'package', onClick: () => share.shareBundle(ctx, { datasetIds: [ds.id] }) }) : null,
+            mine.length ? ui.button({ title: t('tip.bundle.one'), label: mine.length === 1 ? t('dela.paket.selected', { name: mine[0].name }) : t('dela.paket.checked', { n: mine.length }), icon: 'package', variant: 'primary', 'data-bundle-chosen': '', onClick: () => share.shareBundle(ctx, { datasetIds: mine.map((d) => d.id) }) }) : null,
+            ui.button({ title: t('tip.bundle.all'), label: t('bundle.whole'), icon: 'package', variant: mine.length ? 'default' : 'primary', 'data-bundle-whole': '', onClick: () => share.shareBundle(ctx) }),
             ui.button({ label: t('icdd.open'), icon: 'package', title: t('icdd.open.tip'), 'data-icdd-open': '', onClick: () => { D.ensure(['share'], () => D.require('ui/share/icdd')).then((icdd) => icdd.create(ctx, { datasetIds: ds ? [ds.id] : [] })).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })); } }),
             isModel(ds) ? ui.button({ label: t('logbook.open'), icon: 'book-open', title: t('logbook.open.tip'), 'data-logbook-open': '', onClick: () => { D.ensure(['share'], () => D.require('ui/share/logbook')).then((logbook) => logbook.create(ctx, ds)).catch(fail); } }) : null)));
       }
@@ -206,79 +213,80 @@
         for (const item of dash.items || []) { const chart = item.chartId ? await D.require('viz/charts').get(item.chartId) : null; if (chart && chart.datasetId) ids.add(chart.datasetId); }
         return Array.from(ids);
       }
-      /** Standalone HTML files of dashboards and documents (documents are filled with the selected dataset). */
+      /** What the chosen dataset was last made into, kept while it fits, and whether the whole workspace is folded out. */
+      const making = { as: '', many: /** @type {boolean|null} */ (null) };
+      /** A dataset as one page, made of a copy that has been through the review. @param {any} d @param {(id: string) => Promise<Blob>} pageOf @param {(name: string) => string} [fileOf] */
+      async function savePage(d, pageOf, fileOf = (name) => name) {
+        const scan = D.require('data/share-scan'); const reviewed = await D.require('ui/share/review').review(ctx, [d.id], { to: { kind: 'page' } });
+        if (!reviewed) return;
+        const name = await scan.nameOf(d, reviewed.transform[d.id]);
+        const copy = await services.datasets.importBytes(await scan.copy(d.id, reviewed.transform[d.id] || {}), { name }, { quiet: true });
+        try { services.files.download(await pageOf(copy.id), services.files.safeName(fileOf(name), 'html')); } finally { await services.datasets.remove(copy.id, { quiet: true }); }
+        published({ name: d.name });
+      }
+      /** A document template filled with a dataset, as a page. @param {any} d @param {any} doc */
+      async function saveDocument(d, doc) {
+        const review = D.require('ui/share/review'); const ok = doc.context ? await review.handover(ctx, doc, d.id) : (await review.warn(ctx, [d.id])) && {};
+        if (!ok) return;
+        const res = await D.require('docgen/generate').generate(doc, d.id, 'html', ok); services.files.download(res.blob, res.filename); published({ name: doc.name });
+        // What the document could not show is told, as in Exportera: its place in the page is empty.
+        if (toldLost) { toldLost.remove(); toldLost = null; }
+        if (res.problems.length) { const lost = res.problems.join(' '); shell.log(lost, 'warn'); toldLost = ui.toast.show(lost, { kind: 'warn', timeout: 15000 }); }
+      }
+      /**
+       * What a dataset can be made into, and only that: a page in its own form, a website of a plan or a model, an issues report, a plan to the
+       * national geodata platform, and the document templates that it can fill. `mark` is the button's attribute.
+       * @param {any} d @param {any[]} docs @returns {Promise<Array<{id: string, label: string, help: string, make: () => any, button?: string, icon?: string, tip?: string, mark?: string, passport?: boolean}>>}
+       */
+      async function waysOf(d, docs) {
+        const kinds = D.require('data/kinds'); const name = kinds.nameAmong(d, store.get().datasets); const own = Object.keys(kinds.PROFILES).find((k) => kinds.PROFILES[k] === kinds.of(d));
+        const swedish = d.plan && (d.plan.slag === 'oversiktsplan' || d.plan.slag === 'detaljplan') && (!d.plan.land || d.plan.land === 'SE');
+        const site = { button: t('planweb.make'), tip: t('planweb.make.tip', { name }) };
+        const [issues, fitting] = await Promise.all([D.require('data/facets').has(d.id, 'bcf').catch(() => false), D.require('docgen/generate').fitting(docs, d)]);
+        return [
+          { id: 'page', label: t(PAGES.includes(own || '') ? 'dela.publish.page.' + own : 'dela.publish.page'), help: t('dela.publish.datasets.help'), make: () => savePage(d, (id) => D.require('docgen/viewers').pageFor(id)) },
+          // A plan as a folder of pages with its map and text (ui/share/plan-web), and a model with the building in 3D and its drawings
+          // (ui/share/building-web). Each reviews its own copy.
+          swedish || (d.plan && d.plan.slag === 'oversiktsplan') ? { id: 'planweb', label: t('planweb.open'), help: t('planweb.open.help'), ...site, mark: 'data-planweb-open', make: async () => (await D.ensure(['planweb'], () => D.require('ui/share/plan-web'))).create(ctx, d) } : null,
+          isModel(d) ? { id: 'byggweb', label: t('byggweb.open'), help: t('byggweb.open.help'), ...site, mark: 'data-byggweb-open', make: async () => (await D.ensure(['byggwebb'], () => D.require('ui/share/building-web'))).create(ctx, d) } : null,
+          // A Swedish plan to the national geodata platform's test environment (ui/share/ngp-dialog).
+          swedish ? { id: 'ngp', label: t('ngpsend.open'), help: t('ngpsend.open.help'), button: t('ngpsend.make'), icon: 'upload', tip: t('ngpsend.make.tip', { name }), mark: 'data-ngpsend-open', make: async () => (await D.ensure(['ngp'], () => D.require('ui/share/ngp-dialog'))).open(ctx, d) } : null,
+          issues ? { id: 'issues', label: t('dela.publish.issues'), help: t('dela.publish.issues.help'), make: () => savePage(d, (id) => D.require('docgen/issues-report').pageFor(id), (x) => t('issues.report.file', { name: x })) } : null,
+          ...fitting.map((/** @type {any} */ doc) => ({ id: doc.id, label: doc.name, help: doc.description || '', passport: doc.context === 'material-passport', make: () => saveDocument(d, doc) })),
+        ].filter((x) => !!x);
+      }
+      /** The button waits while its page is made: a second press would make the page again. @param {any} e @param {() => any} make */
+      async function pressed(e, make) { const b = e && e.target && e.target.closest('dm-button'); if (b && b.loading) return; if (b) b.loading = true; try { await make(); } catch (err) { fail(err); } finally { if (b) b.loading = false; } }
+      /** What is chosen comes first, with what it can become; the whole workspace is folded in under it (F868 a). */
       async function renderPublish(body) {
-        const dashboards = D.require('viz/dashboards');
-        const documents = D.require('docgen/documents');
-        const [dashes, docs] = await Promise.all([dashboards.list(), documents.list()]);
-        const ds = selected();
-        const row = (label, onClick) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow', text: label }), ui.button({ label: t('dela.publish.html'), icon: 'globe', size: 'sm', title: t('dela.publish.html.tip', { name: label }), onClick: (/** @type {any} */ e) => busy(e, onClick) }));
-        /** The button waits while its page is made: a second press would make the page again. */
-        const busy = async (/** @type {any} */ e, /** @type {() => Promise<any>} */ make) => { const b = e && e.target && e.target.closest('dm-button'); if (b && b.loading) return; if (b) b.loading = true; try { await make(); } finally { if (b) b.loading = false; } };
-        const dashRows = dashes.map((d) => row(d.name, async () => {
-          try { if (!(await D.require('ui/share/review').warn(ctx, await drawnFrom(d)))) return; services.files.download(await dashboards.toHtml(d), services.files.safeName(d.name, 'html')); published({ name: d.name }); } catch (err) { fail(err); }
-        }));
-        // A dataset as a page of its own. It leaves the app, so it goes through the review, on a copy.
-        // The chosen one stands first, so that it is found among many.
-        const every = store.get().datasets;
-        const datasetRows = (ds ? [ds].concat(every.filter((d) => d.id !== ds.id)) : every).map((d) => row(D.require('data/kinds').nameAmong(d, every), async () => {
-          try {
-            const reviewed = await D.require('ui/share/review').review(ctx, [d.id], { to: { kind: 'page' } });
-            if (!reviewed) return;
-            const name = await D.require('data/share-scan').nameOf(d, reviewed.transform[d.id]);
-            const copy = await services.datasets.importBytes(await D.require('data/share-scan').copy(d.id, reviewed.transform[d.id] || {}), { name }, { quiet: true });
-            try { services.files.download(await D.require('docgen/viewers').pageFor(copy.id), services.files.safeName(name, 'html')); } finally { await services.datasets.remove(copy.id, { quiet: true }); }
-            published({ name: d.name });
-          } catch (err) { fail(err); }
-        }));
-        // A comprehensive or a Swedish detailed plan as a folder of pages with its map and text (ui/share/plan-web), which reviews its own copy.
-        const siteRows = store.get().datasets.filter((d) => d.plan && (d.plan.slag === 'oversiktsplan' || (d.plan.slag === 'detaljplan' && (!d.plan.land || d.plan.land === 'SE')))).map((d) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow dm-truncate', text: D.require('data/kinds').nameAmong(d, every) }),
-          ui.button({ label: t('planweb.make'), icon: 'globe', size: 'sm', title: t('planweb.make.tip', { name: D.require('data/kinds').nameAmong(d, every) }), 'data-planweb-open': d.id, onClick: () => D.ensure(['planweb'], () => D.require('ui/share/plan-web')).then((web) => web.create(ctx, d)).catch(fail) })));
+        const dashboards = D.require('viz/dashboards'); const ds = selected();
+        const [dashes, docs] = await Promise.all([dashboards.list(), D.require('docgen/documents').list()]);
+        const ways = ds ? await waysOf(ds, docs) : [];
+        const dashRows = dashes.map((d) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow', text: d.name }), ui.button({ label: t('dela.publish.html'), icon: 'globe', size: 'sm', title: t('dela.publish.html.tip', { name: d.name }), onClick: (/** @type {any} */ e) => pressed(e, async () => {
+          if (!(await D.require('ui/share/review').warn(ctx, await drawnFrom(d)))) return; services.files.download(await dashboards.toHtml(d), services.files.safeName(d.name, 'html')); published({ name: d.name });
+        }) })));
         // All the detailed plans in one map (ui/share/plan-web-many), when there is more than one.
-        const manyPlans = store.get().datasets.filter((d) => d.plan && d.plan.slag === 'detaljplan' && (!d.plan.land || d.plan.land === 'SE')).length > 1 ? h('div', {}, ui.button({ label: t('planweb.many.make'), icon: 'globe', size: 'sm', title: t('planweb.many.make.tip'), 'data-planweb-many': '', onClick: () => D.ensure(['planweb'], () => D.require('ui/share/plan-web-many')).then((web) => web.create(ctx)).catch(fail) })) : null;
-        // A model as a folder of pages with the building in 3D and its drawings (ui/share/building-web), which reviews its own copy.
-        const houseRows = store.get().datasets.filter((d) => d.kind === 'model' && !(d.model && d.model.format === 'dxf')).map((d) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow dm-truncate', text: D.require('data/kinds').nameAmong(d, every) }),
-          ui.button({ label: t('planweb.make'), icon: 'globe', size: 'sm', title: t('planweb.make.tip', { name: D.require('data/kinds').nameAmong(d, every) }), 'data-byggweb-open': d.id, onClick: () => D.ensure(['byggwebb'], () => D.require('ui/share/building-web')).then((web) => web.create(ctx, d)).catch(fail) })));
-        // A Swedish plan to the national geodata platform's test environment (ui/share/ngp-dialog).
-        const sendRows = store.get().datasets.filter((d) => d.plan && (d.plan.slag === 'oversiktsplan' || d.plan.slag === 'detaljplan') && (!d.plan.land || d.plan.land === 'SE')).map((d) => h('div', { class: 'dm-row' }, h('span', { class: 'dm-grow dm-truncate', text: D.require('data/kinds').nameAmong(d, every) }),
-          ui.button({ label: t('ngpsend.make'), icon: 'upload', size: 'sm', title: t('ngpsend.make.tip', { name: D.require('data/kinds').nameAmong(d, every) }), 'data-ngpsend-open': d.id, onClick: () => D.ensure(['ngp'], () => D.require('ui/share/ngp-dialog')).then((m) => m.open(ctx, d)).catch(fail) })));
-        // A dataset of BCF topics as an issues report, on a reviewed copy as the dataset pages are.
-        const bcfIds = (await Promise.all(store.get().datasets.map((d) => D.require('data/facets').has(d.id, 'bcf').catch(() => false)))).map((b, i) => (b ? store.get().datasets[i] : null)).filter(Boolean);
-        const issueRows = bcfIds.map((d) => row(d.name, async () => {
-          try {
-            const reviewed = await D.require('ui/share/review').review(ctx, [d.id], { to: { kind: 'page' } });
-            if (!reviewed) return;
-            const name = await D.require('data/share-scan').nameOf(d, reviewed.transform[d.id]);
-            const copy = await services.datasets.importBytes(await D.require('data/share-scan').copy(d.id, reviewed.transform[d.id] || {}), { name }, { quiet: true });
-            try { services.files.download(await D.require('docgen/issues-report').pageFor(copy.id), services.files.safeName(t('issues.report.file', { name }), 'html')); } finally { await services.datasets.remove(copy.id, { quiet: true }); }
-            published({ name: d.name });
-          } catch (err) { fail(err); }
-        }));
-        const docRows = docs.map((doc) => row(doc.name, async () => {
-          if (!ds) { ui.toast.show(t('dela.publish.needs.dataset'), { kind: 'warn' }); return; }
-          try { const review = D.require('ui/share/review'); const ok = doc.context ? await review.handover(ctx, doc, ds.id) : (await review.warn(ctx, [ds.id])) && {}; if (!ok) return; const res = await D.require('docgen/generate').generate(doc, ds.id, 'html', ok); services.files.download(res.blob, res.filename); published({ name: doc.name });
-            // What the document could not show is told, as in Exportera: its place in the page is empty.
-            if (toldLost) { toldLost.remove(); toldLost = null; }
-            if (res.problems.length) { const lost = res.problems.join(' '); shell.log(lost, 'warn'); toldLost = ui.toast.show(lost, { kind: 'warn', timeout: 15000 }); } } catch (err) { fail(err); }
-        }));
-        // The material passport counts with the climate's categories: the earlier choices of the browser are offered here too (P-2570).
-        const told = h('div', { hidden: '' });
-        if (ds && ds.kind === 'model' && docs.some((d) => d.context === 'material-passport')) D.ensure(['analysera'], () => { replace(told, D.require('ui/analysis/climate-sources').told(ui, ds.id, { about: t('climate.earlier.passport', { name: ds.name }) }, () => {})); told.hidden = false; }).catch((err) => D.log('dela', err));
-        replace(body, h('div', { class: 'dm-card dm-stack' },
-          h('h3', { text: t('dela.publish.title') }),
-          h('p', { class: 'dm-help', text: t('dela.publish.hint') }),
-          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('site.action'), icon: 'globe', title: t('site.action.hint'), onClick: () => publishSite(dashes, docs).catch(fail) })),
-          h('h4', { text: t('shell.datasets') }),
-          h('p', { class: 'dm-help dm-small', text: t('dela.publish.datasets.help') }),
-          datasetRows.length ? h('div', { class: 'dm-stack-sm' }, datasetRows) : h('p', { class: 'dm-help', text: t('dela.publish.none') }),
-          ...(siteRows.length ? [h('h4', { text: t('planweb.open') }), h('p', { class: 'dm-help dm-small', text: t('planweb.open.help') }), h('div', { class: 'dm-stack-sm' }, siteRows), manyPlans] : []),
-          ...(houseRows.length ? [h('h4', { text: t('byggweb.open') }), h('p', { class: 'dm-help dm-small', text: t('byggweb.open.help') }), h('div', { class: 'dm-stack-sm' }, houseRows)] : []),
-          ...(sendRows.length ? [h('h4', { text: t('ngpsend.open') }), h('p', { class: 'dm-help dm-small', text: t('ngpsend.open.help') }), h('div', { class: 'dm-stack-sm' }, sendRows)] : []),
-          ...(issueRows.length ? [h('h4', { text: t('dela.publish.issues') }), h('p', { class: 'dm-help dm-small', text: t('dela.publish.issues.help') }), h('div', { class: 'dm-stack-sm' }, issueRows)] : []),
-          h('h4', { text: t('dela.publish.dashboards') }),
-          dashRows.length ? h('div', { class: 'dm-stack-sm' }, dashRows) : h('p', { class: 'dm-help', text: t('dela.publish.none') }),
-          h('h4', { text: t('dela.publish.documents') }), told,
-          docRows.length ? h('div', { class: 'dm-stack-sm' }, docRows) : h('p', { class: 'dm-help', text: t('dela.publish.none') })));
+        const manyPlans = store.get().datasets.filter((d) => d.plan && d.plan.slag === 'detaljplan' && (!d.plan.land || d.plan.land === 'SE')).length > 1 ? ui.button({ label: t('planweb.many.make'), icon: 'globe', title: t('planweb.many.make.tip'), 'data-planweb-many': '', onClick: () => D.ensure(['planweb'], () => D.require('ui/share/plan-web-many')).then((web) => web.create(ctx)).catch(fail) }) : null;
+        const many = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', open: (making.many === null ? !ds : making.many) ? '' : null, 'data-publish-many': '' }, h('summary', { text: t('dela.publish.many') }), h('div', { class: 'dm-stack-sm' },
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('site.action'), icon: 'globe', title: t('site.action.hint'), onClick: () => publishSite(dashes, docs).catch(fail) }), manyPlans),
+          dashRows.length ? h('h4', { text: t('dela.publish.dashboards') }) : null, dashRows)));
+        many.querySelector('summary')?.addEventListener('click', () => { making.many = !many.open; });
+        replace(body, h('div', { class: 'dm-card dm-stack' }, ds ? chosenPart(ds, ways) : h('p', { class: 'dm-help', text: t('dela.publish.needs.dataset') }), many));
+      }
+      /** The chosen dataset's one row: what it becomes, and the button that makes it. @param {any} ds @param {any[]} ways */
+      function chosenPart(ds, ways) {
+        const name = D.require('data/kinds').nameAmong(ds, store.get().datasets); const as = /** @type {any} */ (h('dm-select', { inline: '', label: t('dela.publish.as'), 'data-publish-as': '' }));
+        as.options = ways.map((w) => ({ value: w.id, label: w.label })); as.value = ways.some((w) => w.id === making.as) ? making.as : 'page';
+        const go = h('span', {}); const help = h('p', { class: 'dm-help dm-small' }); const told = h('div', { hidden: '' });
+        const show = () => {
+          const way = ways.find((w) => w.id === as.value) || ways[0]; help.textContent = way.help;
+          replace(go, ui.button({ label: way.button || t('dela.publish.html'), icon: way.icon || 'globe', variant: 'primary', title: way.tip || t('dela.publish.html.tip', { name }), 'data-publish-make': way.id, ...(way.mark ? { [way.mark]: ds.id } : {}), onClick: (/** @type {any} */ e) => pressed(e, way.make) }));
+          // The material passport counts with the climate's categories: the earlier choices of the browser are offered here too (P-2570).
+          told.hidden = true; replace(told);
+          if (way.passport) D.ensure(['analysera'], () => { replace(told, D.require('ui/analysis/climate-sources').told(ui, ds.id, { about: t('climate.earlier.passport', { name: ds.name }) }, () => {})); told.hidden = false; }).catch((err) => D.log('dela', err));
+        };
+        as.addEventListener('change', () => { making.as = as.value; show(); }); show();
+        return [h('h3', { text: name }), h('div', { class: 'dm-row-wrap' }, as, go), help, told];
       }
 
       /** The workspace or a selection as a site. Datasets go through the review on copies; what dashboards draw is warned about. */
@@ -460,7 +468,7 @@
       // Command palette: every tab, and to create a bundle from anywhere.
       if (ctx.palette) {
         ctx.palette.register(() => TABS.map((id) => ({ id: 'share:' + id, label: t('dela.palette', { tab: t('dela.tabs.' + id) }), lead: t('dela.palette', { tab: '' }), group: t('mode.dela'), icon: TAB_ICONS[id], keywords: [t('mode.dela')], run: () => { store.set({ delaTab: id }); return shell.activate('dela'); } })));
-        ctx.palette.register(() => [{ id: 'bundle', label: t('bundle.title'), hint: t('bundle.create'), group: t('palette.group.actions'), icon: 'package', run: () => share.shareBundle(ctx) }]);
+        ctx.palette.register(() => [{ id: 'bundle', label: t('bundle.title'), hint: t('bundle.create'), group: t('palette.group.actions'), icon: 'package', run: () => { const mine = packed(); return share.shareBundle(ctx, mine.length ? { datasetIds: mine.map((d) => d.id) } : {}); } }]);
       }
 
       return { id: 'dela', activate, deactivate, get devicesPanel() { return devicesPanel; }, get issuesPanel() { return issuesPanel; }, get cdePanel() { return cdePanel; } };

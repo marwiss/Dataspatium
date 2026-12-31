@@ -127,11 +127,11 @@
       const got = [];
       shell.ctx.services.files.download = (blob, name) => { got.push({ blob, name }); };
       try {
+        shell.store.set({ selectedId: meta.id });
         shell.activate('dela');
         const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('dela.tabs.publish')), 3000, 'the tab');
         /** @type {HTMLElement} */ (tab).click();
-        const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-row')).find((r) => r.textContent.includes('Sidans namn')), 3000, 'the row');
-        /** @type {HTMLElement} */ (row.querySelector('dm-button button')).click();
+        (await D.require('tests/person').publishAs(root, 'page', 'Sidans namn')).click();
         // The review opens, since the column looks like personal numbers.
         const dialog = await waitFor(() => document.querySelector('dialog[open]'), 5000, 'the review');
         assert.ok(dialog.textContent.includes('pnr'), 'names the column');
@@ -191,7 +191,7 @@
           await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'the dataset');
           shell.store.set({ selectedId: meta.id, delaTab: 'publish' });
           shell.activate('dela');
-          const create = async () => { const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-row')).find((r) => r.textContent.includes('Mall med uppgifter')), 5000, 'the row'); /** @type {HTMLElement} */ (row.querySelector('dm-button button')).click(); };
+          const create = async () => (await D.require('tests/person').publishAs(root, doc.id)).click();
           await create();
           const first = await waitFor(() => document.querySelector('dialog[open]'), 5000, 'the warning');
           assert.ok(first.textContent.includes('pnr'), 'names the column');
@@ -296,6 +296,40 @@
     });
     return 'ok';
   }, 45000);
+
+  test('bundle: Dela begins with the datasets checked in the list, or the one chosen, says what goes along, and the package holds that (D2, B-441)', async (assert) => {
+    const [a, b, c] = [await make('Paketval A', [['a', 'integer']], [[1]]), await make('Paketval B', [['a', 'integer']], [[2]]), await make('Paketval C', [['a', 'integer']], [[3]])];
+    const [charts, builder] = await D.ensure(['draw'], () => [D.require('viz/charts'), D.require('viz/vega-builder')]); const mine = [];
+    for (const ds of [a, c]) { const x = charts.create('vega', ds, 'Diagram till ' + ds.name); x.vega.state = builder.defaultState('bar', await datasets.columns(ds.id)); mine.push((await charts.save(x)).id); }
+    try {
+      await withApp(async (shell, root) => {
+        const real = shell.ctx.services.files.download; const got = /** @type {Blob[]} */ ([]); shell.ctx.services.files.download = (/** @type {Blob} */ blob) => { got.push(blob); };
+        try {
+          await waitFor(() => [a, b, c].every((x) => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === x.id)), 5000, 'the datasets');
+          const all = shell.store.get().datasets.length; shell.store.set({ delaTab: 'paket', selectedId: c.id, selectedIds: [] }); await shell.activate('dela');
+          const buttons = () => /** @type {any[]} */ (Array.from(root.querySelectorAll('.dm-center .dm-card dm-button'))).filter((x) => !x.closest('[data-share-who]')); const primary = () => buttons().find((x) => x.getAttribute('variant') === 'primary');
+          const press = (/** @type {any} */ el) => el.querySelector('button').click(); const open = () => waitFor(() => document.querySelector('dialog[open]'), 5000, 'the dialog'); const shut = async (/** @type {any} */ d) => { d.close(); await waitFor(() => !document.querySelector('dialog[open]'), 3000, 'the dialog away'); };
+          const ticked = (/** @type {any} */ d) => Array.from(d.querySelectorAll('.dm-stack-sm > .dm-stack-xs > dm-switch:first-child')).filter((/** @type {any} */ x) => x.checked).map((/** @type {any} */ x) => x.getAttribute('label').replace(/ \(.*$/, ''));
+          // The one chosen in the list.
+          await waitFor(primary, 5000, 'the button'); press(primary()); let d = await open(); assert.deepEqual(ticked(d), ['Paketval C'], 'the one chosen alone'); await shut(d);
+          // Those checked go before it, and the button follows the check boxes.
+          shell.store.set({ selectedIds: [a.id, b.id] }); assert.equal(primary().getAttribute('label'), t('dela.paket.checked', { n: 2 }));
+          press(primary()); d = await open(); assert.deepEqual(ticked(d).sort(), ['Paketval A', 'Paketval B'], 'the two checked');
+          const also = d.querySelector('[data-bundle-also]'); const names = () => d.querySelector('[data-bundle-also-names]').textContent;
+          assert.ok(!also.open, 'the rest on one line'); assert.equal(d.querySelector('[data-bundle-going]').textContent, t('bundle.datasets.going', { n: 2, of: all })); assert.ok(names().includes('Diagram till Paketval A') && !names().includes('Paketval C'), 'by name: ' + names());
+          const n = Number(/\d+/.exec(also.querySelector('summary').textContent)[0]); assert.equal(also.querySelector('summary').textContent, t('bundle.also', { n }));
+          press(Array.from(d.querySelectorAll('dm-button')).find((/** @type {any} */ x) => x.textContent.trim() === t('bundle.create')));
+          await waitFor(() => { const next = document.querySelector('dialog[open]'); if (!got.length && next && next !== d) { const go = Array.from(next.querySelectorAll('dm-button')).filter((x) => x.getAttribute('variant') === 'primary').pop(); if (go) press(go); } return got.length; }, 20000, 'the package');
+          const m = (await workspace.inspect(new File([got[0]], 'val.zip'))).manifest; assert.deepEqual(m.datasets.map((/** @type {any} */ x) => x.name).sort(), ['Paketval A', 'Paketval B']);
+          assert.equal(['charts', 'dashboards', 'documents', 'notebooks', 'scripts', 'lists'].reduce((sum, k) => sum + m[k].length, 0), n, 'as many as the line said');
+          // Everything is the other button.
+          await waitFor(() => !document.querySelector('dialog[open]'), 3000, 'the dialog away'); press(buttons().find((x) => x.hasAttribute('data-bundle-whole'))); d = await open(); assert.equal(ticked(d).length, all, 'the whole workspace'); await shut(d);
+          shell.store.set({ selectedId: null, selectedIds: [] }); await waitFor(() => primary() && primary().hasAttribute('data-bundle-whole'), 3000, 'nothing chosen: only the whole workspace');
+        } finally { shell.ctx.services.files.download = real; }
+      });
+    } finally { for (const id of mine) await charts.remove(id); }
+    return 'ok';
+  }, 60000);
 
   test('bundle: a dataset can leave its files behind, and says how large they are', async (assert) => {
     const album = track(await importer.runFiles([await photo('paket.jpg')], { format: 'images' }, 'Paketalbum'));
