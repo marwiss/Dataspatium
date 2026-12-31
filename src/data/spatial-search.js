@@ -32,14 +32,7 @@
       return minX === Infinity ? null : [(minX + maxX) / 2, (minY + maxY) / 2];
     }
     /** Ray casting on one ring. */
-    function inRing(point, ring) {
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [xi, yi] = ring[i]; const [xj, yj] = ring[j];
-        if ((yi > point[1]) !== (yj > point[1]) && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
-    }
+    const { inRing } = geo;
     /** Inside a polygon or multipolygon, holes taken into account. */
     function inGeometry(point, geometry) {
       const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];

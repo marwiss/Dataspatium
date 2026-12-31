@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-cut', [], () => {
+  D.define('data/plan-cut', ['data/geo'], (geo) => {
     /** The height of the cut above the storey's floor, in metres: the drawings' and the phone's plans' (data/photo-plans CUT). */
     const CUT = 1.2;
     /** How long (ms) the cut works before the page gets a turn. */
@@ -203,7 +203,7 @@
           const r = all[i]; const p = within(r);
           for (let j = i - 1; j >= 0; j--) {
             const o = all[j];
-            if (p[0] < o.box[0] || p[0] > o.box[2] || p[1] < o.box[1] || p[1] > o.box[3] || !holds(o.ring, p)) continue;
+            if (p[0] < o.box[0] || p[0] > o.box[2] || p[1] < o.box[1] || p[1] > o.box[3] || !geo.inRing(p, o.ring)) continue;
             r.depth++;
             if (!r.parent) r.parent = o;
           }
@@ -216,15 +216,6 @@
     function within(r) {
       const [a, b] = r.ring; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const s = (r.area > 0 ? 1 : -1) * EXACT * 5 / l;
       return [(a[0] + b[0]) / 2 - (b[1] - a[1]) * s, (a[1] + b[1]) / 2 + (b[0] - a[0]) * s];
-    }
-    /** Whether a ring holds a point. @param {number[][]} ring @param {number[]} p */
-    function holds(ring, p) {
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const a = ring[i]; const b = ring[j];
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
-      }
-      return inside;
     }
 
     return { CUT, planeOf, heights, cut, shapesOf };

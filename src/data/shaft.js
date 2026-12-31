@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/shaft', ['data/arc-outline'], (arcs) => {
+  D.define('data/shaft', ['data/arc-outline', 'data/geo'], (arcs, geo) => {
     const frameOf = (x) => { const f = x && x.frame; return f && Array.isArray(f.origin) ? { x: Number(f.origin[0]) || 0, y: Number(f.origin[1]) || 0, angle: Number(f.angle) || 0 } : { x: 0, y: 0, angle: 0 }; };
     /** A point of one storey's plane in another's. @param {number[]} p @param {any} from @param {any} to */
     function carry(p, from, to) {
@@ -23,15 +23,7 @@
       return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy) < 1e-4;
     };
     /** Whether a point is in a ring or on its edge. @param {number[]} p @param {number[][]} ring */
-    function inside(p, ring) {
-      let hit = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const a = ring[i]; const b = ring[j];
-        if (near(p, a, b)) return true;
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-      }
-      return hit;
-    }
+    const inside = (p, ring) => ring.some((a, i) => near(p, a, ring[(i || ring.length) - 1])) || geo.inRing(p, ring);
     /** 'all' when every corner is in the ring, 'part' when the outlines meet, '' when they do not. @param {number[][]} outline @param {number[][]} ring */
     function covers(outline, ring) {
       const n = outline.filter((p) => inside(p, ring)).length;

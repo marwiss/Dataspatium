@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/roof-gaps', ['data/gable-walls', 'data/wall-follow', 'data/roof-faces', 'data/wall-fits', 'data/roof-forms'], (gables, walls, faces, wallFits, forms) => {
+  D.define('data/roof-gaps', ['data/gable-walls', 'data/wall-follow', 'data/roof-faces', 'data/wall-fits', 'data/roof-forms', 'data/geo'], (gables, walls, faces, wallFits, forms, geo) => {
     /** The height of a wall whose step gives none (the core's own), and the most walls named in words. */
     const HEIGHT = 3; const NAMED = 12;
     const RESHAPES = ['outline', 'pitch', 'lower_pitch', 'break', 'pitches', 'overhang', 'base', 'thickness'];
@@ -58,14 +58,13 @@
     /** A roof of the file by the undersides of its slabs, with its outer sides alone; null for one whose slabs do not say them. @param {any} plan @param {any} r one of the plan's `roofs` */
     function kept(plan, r) {
       const own = (plan.outlines || []).filter((/** @type {any} */ o) => r.parts.some((/** @type {any} */ p) => same(p, o.id))); if (!own.length || own.some((/** @type {any} */ o) => !Array.isArray(o.under) || !(o.rings || []).length)) return null;
-      const holds = (/** @type {number[][]} */ ring, /** @type {number[]} */ p) => { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i][1] > p[1] !== ring[j][1] > p[1] && p[0] < ((ring[j][0] - ring[i][0]) * (p[1] - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) on = !on; return on; };
       const sides = own.flatMap((/** @type {any} */ o) => o.rings[0].map((/** @type {number[]} */ a, /** @type {number} */ i) => [a, o.rings[0][(i + 1) % o.rings[0].length]])).filter(([a, b]) => {
         const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1e-6) return false;
         // A ridge, a valley or a hip has the roof on both of its sides.
         const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; const n = [-(b[1] - a[1]) / l * 0.05, (b[0] - a[0]) / l * 0.05];
-        return ![1, -1].every((s) => own.some((/** @type {any} */ o) => holds(o.rings[0], [m[0] + s * n[0], m[1] + s * n[1]])));
+        return ![1, -1].every((s) => own.some((/** @type {any} */ o) => geo.inRing([m[0] + s * n[0], m[1] + s * n[1]], o.rings[0])));
       });
-      const height = (/** @type {number[]} */ p) => { const at = own.filter((/** @type {any} */ o) => holds(o.rings[0], p)).map((/** @type {any} */ o) => o.under[0] * p[0] + o.under[1] * p[1] + o.under[2]); return at.length ? Math.min(...at) : null; };
+      const height = (/** @type {number[]} */ p) => { const at = own.filter((/** @type {any} */ o) => geo.inRing(p, o.rings[0])).map((/** @type {any} */ o) => o.under[0] * p[0] + o.under[1] * p[1] + o.under[2]); return at.length ? Math.min(...at) : null; };
       return { ring: [], sides, faces: [], height };
     }
 

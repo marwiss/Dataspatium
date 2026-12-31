@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/wall-dims-tool', ['ui/base', 'ui/basic'], (base, basic) => {
+  D.define('ui/bearbeta/wall-dims-tool', ['ui/base', 'ui/basic', 'data/geo'], (base, basic, geo) => {
     const { h, t, i18n } = base;
     const tidy = (/** @type {number} */ v) => Math.round(v * 1e6) / 1e6;
     const isWall = (/** @type {any} */ x) => /^IfcWall/i.test(String(x && x.type || ''));
@@ -23,14 +23,7 @@
     const ALONG = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
     /** Whether a point lies in a ring. @param {number[]} p @param {number[][]} ring */
-    function inside(p, ring) {
-      let is = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [a, b] = [ring[i], ring[j]];
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) is = !is;
-      }
-      return is;
-    }
+    const inside = geo.inRing;
     /** Whether a ray from p along u meets the stretch from a to b. @param {number[]} p @param {number[]} u @param {number[]} a @param {number[]} b */
     function meets(p, u, a, b) {
       const d = [b[0] - a[0], b[1] - a[1]]; const w = [a[0] - p[0], a[1] - p[1]]; const det = d[0] * u[1] - d[1] * u[0];

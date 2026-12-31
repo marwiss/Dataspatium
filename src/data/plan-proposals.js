@@ -18,7 +18,7 @@
     const ALIKE = 26;
     const t = (key, params) => D.t(key, params);
     const areaOf = (r) => { let s = 0; for (let i = 0; i < r.length; i++) { const [p, q] = [r[i], r[(i + 1) % r.length]]; s += p[0] * q[1] - q[0] * p[1]; } return s / 2; };
-    const within = (p, ring) => { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = [ring[i], ring[j]]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
+    const within = geo.inRing;
 
     async function turfOf() { const g = /** @type {any} */ (globalThis); if (!g.turf) await D.assets.loadVendorScript('vendor/turf/turf.min.js'); if (!g.turf) throw new Error(t('geo.err.load')); return clipShapes.safe(g.turf, 1e-5); }
     /** The lines and the texts a program has drawn on a page, in the picture's pixels; null for a page that is a picture. */

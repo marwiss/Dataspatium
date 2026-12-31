@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/sheet-clashes', ['analysis/model-health', 'platform/turns', 'ui/i18n'], (health, turns, i18n) => {
+  D.define('viz/sheet-clashes', ['analysis/model-health', 'platform/turns', 'ui/i18n', 'data/geo'], (health, turns, i18n, geo) => {
     const t = i18n.t;
     const CHECKS = [{ id: 'T01', severity: 'major' }, { id: 'T02', severity: 'minor' }, { id: 'T03', severity: 'major' }, { id: 'T04', severity: 'minor' }, { id: 'T05', severity: 'major' }];
     /** How deep two things must lie in each other to be told of (mm), the shortest piece of a line through a text, and the largest frame of a mark. */
@@ -93,8 +93,7 @@
     /** @param {number[][]} pts */
     function boundsOf(pts) { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of pts) { b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]); } return b; }
     const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-    const within = (/** @type {number[][]} */ ring, /** @type {number[]} */ p) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = [ring[i], ring[j]]; if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) is = !is; } return is; };
-    const covers = (/** @type {any} */ f, /** @type {number[]} */ p) => p[0] >= f.box[0] && p[0] <= f.box[2] && p[1] >= f.box[1] && p[1] <= f.box[3] && (!f.clip || (p[0] >= f.clip[0] && p[0] <= f.clip[2] && p[1] >= f.clip[1] && p[1] <= f.clip[3])) && f.rings.reduce((/** @type {boolean} */ is, /** @type {number[][]} */ r) => is !== within(r, p), false);
+    const covers = (/** @type {any} */ f, /** @type {number[]} */ p) => p[0] >= f.box[0] && p[0] <= f.box[2] && p[1] >= f.box[1] && p[1] <= f.box[3] && (!f.clip || (p[0] >= f.clip[0] && p[0] <= f.clip[2] && p[1] >= f.clip[1] && p[1] <= f.clip[3])) && geo.inRings(p, f.rings);
     /** How deep two four-sided boxes lie in each other, along the side where it is least; 0 apart. @param {number[][]} a @param {number[][]} b */
     function depthOf(a, b) {
       let least = Infinity;
@@ -134,7 +133,7 @@
       // A mark is a text's own frame: the least closed outline round it.
       const frames = page.lines.flatMap((l) => l.rings.filter((/** @type {number[][]} */ r) => r.length > 3 && Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1]) < 0.01).map((/** @type {number[][]} */ r) => ({ l, r, box: boundsOf(r) }))).filter((f) => f.box[2] - f.box[0] <= MARK && f.box[3] - f.box[1] <= MARK && f.box[2] - f.box[0] > 1 && f.box[3] - f.box[1] > 1);
       const byBox = gridOf(frames); const marks = new Map();
-      for (const x of texts) { const own = byBox(x.box).filter((f) => x.ring.every((/** @type {number[]} */ p) => within(f.r, p))).sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))[0]; x.own = own || null; if (own) { if (!marks.has(own)) marks.set(own, []); marks.get(own).push(x); } }
+      for (const x of texts) { const own = byBox(x.box).filter((f) => x.ring.every((/** @type {number[]} */ p) => geo.inRing(p, f.r))).sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))[0]; x.own = own || null; if (own) { if (!marks.has(own)) marks.set(own, []); marks.get(own).push(x); } }
 
       const near = gridOf(texts); const told = new Set();
       for (const x of texts) {
@@ -159,7 +158,7 @@
       }
       const held = Array.from(marks, ([f, list]) => ({ f, box: f.box, s: list.map((/** @type {any} */ x) => x.s).join(' '), clip: f.l.clip })); const other = gridOf(held);
       for (const x of held) for (const y of other(x.box)) {
-        if (held.indexOf(y) <= held.indexOf(x) || (x.f.l === y.f.l && x.s === y.s)) continue; const holds = (/** @type {any} */ a, /** @type {any} */ b) => b.f.r.every((/** @type {number[]} */ p) => within(a.f.r, p)); if (holds(x, y) || holds(y, x)) continue;
+        if (held.indexOf(y) <= held.indexOf(x) || (x.f.l === y.f.l && x.s === y.s)) continue; const holds = (/** @type {any} */ a, /** @type {any} */ b) => b.f.r.every((/** @type {number[]} */ p) => geo.inRing(p, a.f.r)); if (holds(x, y) || holds(y, x)) continue;
         const d = overlapOf(x.f.r, y.f.r); if (d > depth) add('T04', x, y.s, [Math.min(x.box[0], y.box[0]), Math.min(x.box[1], y.box[1]), Math.max(x.box[2], y.box[2]), Math.max(x.box[3], y.box[3])], d);
       }
       return { texts: texts.length - told.size, marks: held.length, found };
