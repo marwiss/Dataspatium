@@ -589,9 +589,17 @@
         const folds = all('.dm-center dm-collapsible > details > summary'); for (const x of folds) x.click(); if (folds.length) { await wait(300); await shot('allt-oppet', { before: async () => { await wait(200); said('allt oppet'); } }); for (const x of all('.dm-center dm-collapsible > details > summary')) x.click(); }
       } },
       // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
+      // Dela's ways in: how many there are to choose among, their words, and where what was chosen begins (X5).
+      { name: 'dela-fragan', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('dela', ds); const cost = D.require('tests/task-cost'); await until(() => q('[data-share-who]'), 'the question'); await wait(900);
+        const said = (what) => async () => { await wait(300); const who = q('[data-share-who]'); const tabs = q('.dm-center > dm-tabs'); const seen = (sel) => all(sel).filter((x) => x.getClientRects().length); const first = seen('.dm-center .dm-card').find((x) => x !== who); const box = q('.dm-center');
+          console.error(`T1 | dela ${what} | ${innerWidth} | ways in ${seen('[data-share-who] button, .dm-center > dm-tabs [role="tab"]').length} | words ${cost.wordsIn(who.innerText + ' ' + (tabs ? tabs.innerText : '')).length} | what was chosen begins ${first ? Math.round((100 * (first.getBoundingClientRect().top - box.getBoundingClientRect().top)) / box.clientHeight) : '-'} % down | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)}`); };
+        await shot('paket', { before: said('paket') }); D.shell.store.set({ delaTab: 'github', selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1200); await shot('github', { before: said('github') });
+        const more = q('[data-share-more] button'); if (more) await shot('fler', { before: async () => { await wait(200); more.click(); await wait(300); } });
+      } },
       { name: 'gang-dela', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const tabTo = async (id) => { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1500); };
-        await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { await tabTo(id); await shot(id); }
+        await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(800); await shot(id); }
         await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center [data-bundle-whole] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
       } },
       // Dela, Publicera, with what the page costs to look through: rows, buttons, words and windows, with two datasets and with twelve.

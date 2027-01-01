@@ -18,7 +18,7 @@
   }
   /** Answers the dialogs on the way with their main button, and tells them. */
   async function through(g, ready, ms, label) { await waitFor(async () => { const d = g.top(); if (d) { await g.keep(d); const yes = d.querySelector('.dm-dialog-actions [variant="primary"] button'); if (yes) { g.say('asked: ' + d.innerText.replace(/\s+/g, ' ').slice(0, 300)); await g.at(yes); await wait(150); } } return ready(); }, ms, label + '; ' + g.read().slice(0, 600)); }
-  const sentTo = async (g) => { await g.show(x.ds, 'dela'); await g.press('Till CDE'); await wait(800); };
+  const sentTo = async (g) => { await g.show(x.ds, 'dela'); await g.press('En projektserver'); await wait(800); };
 
   step('Skicka, sedan Skicka som nytt dokument', async (assert, g) => {
     await world(); await sentTo(g); g.say('Till CDE: ' + g.read().slice(0, 700)); const first = await waitFor(() => g.seen('.dm-center [data-cde-send]')[0], 20000, 'the button; ' + g.read());

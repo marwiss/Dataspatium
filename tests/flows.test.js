@@ -177,11 +177,11 @@
       shell.activate('dela');
       await waitFor(() => toolbar(root, t('bundle.whole')), 5000, 'dela');
       for (const id of D.require('ui/modes/dela').TABS) {
-        /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.' + id)))).click();
+        /** @type {HTMLElement} */ (D.require('tests/person').shareWay(root, id)).click();
         await wait(300);
         area('dela ' + id);
       }
-      /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.paket')))).click();
+      /** @type {HTMLElement} */ (D.require('tests/person').shareWay(root, 'paket')).click();
       await waitFor(() => toolbar(root, t('bundle.whole')), 5000, 'dela paket');
       await dialog('bundle.create', () => press(toolbar(root, t('bundle.whole'))));
       // Visualisera: the kind of chart, then the builder with its axis options open.

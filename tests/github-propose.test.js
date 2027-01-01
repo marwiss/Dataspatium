@@ -349,7 +349,7 @@
     try {
       shell.ctx.store.set({ selectedId: meta.id });
       shell.activate('dela');
-      const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((el) => el.textContent.trim() === t('dela.tabs.github')), 5000, 'the GitHub tab');
+      const tab = await waitFor(() => D.require('tests/person').shareWay(root, 'github'), 5000, 'the GitHub tab');
       /** @type {HTMLElement} */ (tab).click();
       const button = await waitFor(() => root.querySelector('.dm-center [data-github-propose]'), 5000, 'Föreslå på GitHub');
       assert.equal(button.getAttribute('label'), t('github.propose'));

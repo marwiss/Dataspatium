@@ -34,7 +34,7 @@
     let phone = null;
     try {
       shell.activate('dela');
-      const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((el) => el.textContent.trim() === t('dela.tabs.devices')), 5000, 'devices tab');
+      const tab = await waitFor(() => D.require('tests/person').shareWay(root, 'devices'), 5000, 'devices tab');
       /** @type {HTMLElement} */ (tab).click();
       const mode = shell.modes.get('dela');
       const panel = await waitFor(() => mode.devicesPanel, 5000, 'devices panel');
@@ -97,7 +97,7 @@
     const shell = await D.require('app').start(root); const { store } = shell; const { datasets } = shell.ctx.services;
     try {
       shell.activate('dela');
-      const open = async (id) => { const el = /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((x) => x.textContent.trim() === t('dela.tabs.' + id)), 5000, 'the tab ' + id)); el.focus(); el.click(); };
+      const open = async (id) => { const el = /** @type {HTMLElement} */ (await waitFor(() => D.require('tests/person').shareWay(root, id), 5000, 'the tab ' + id)); el.focus(); el.click(); };
       await work({ root, shell, store, datasets, open });
     } finally {
       for (const d of document.querySelectorAll('dialog[open]')) d.remove();
@@ -275,7 +275,7 @@
       // After the start, which sets the app's own asker (a dialog).
       consent.setAsker(async (purpose, info) => { asked.push(purpose + ':' + info.host); return { allow: false, remember: false }; });
       shell.activate('dela');
-      const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((el) => el.textContent.trim() === t('dela.tabs.devices')), 5000, 'devices tab');
+      const tab = await waitFor(() => D.require('tests/person').shareWay(root, 'devices'), 5000, 'devices tab');
       /** @type {HTMLElement} */ (tab).click();
       const panel = await waitFor(() => shell.modes.get('dela').devicesPanel, 5000, 'devices panel');
       await waitFor(() => root.querySelector('[data-devices-stun]'), 3000, 'the STUN field');

@@ -562,7 +562,7 @@
         // Dela: each tab's part alone.
         await shell.activate('dela');
         for (const id of ['paket', 'github', 'share', 'publish', 'cde', 'receive']) {
-          await tabTo(t('dela.tabs.' + id));
+          D.require('tests/person').shareWay(root, id).click(); await settle();
           await check('dela ' + id, () => right.firstElementChild);
         }
         // Analysera: the statistics' tool and dataset, SQL's columns, short names and functions, Regex's syntax.
