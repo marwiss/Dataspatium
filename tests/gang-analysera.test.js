@@ -77,14 +77,6 @@
       await g.mode('analysera'); await tab(g, 'r'); await code(g, 'x'); await g.press(t('analysera.run'), { inside: '.dm-center .dm-page-head dm-button' }); await waitFor(() => g.read('.dm-console').includes('svar 42'), 10000, g.read('.dm-console')); await g.mode('bearbeta'); await wait(300); await g.mode('analysera'); await wait(500); assert.ok(g.read('.dm-console').includes('svar 42'), g.read('.dm-center').slice(0, 300));
     } finally { [bridge.run, bridge.start] = real; await notebooks.remove(book.id); }
   }), 60000);
-  test('analysera: a run that was held back after an AI\'s code says so, with a button that starts R anew', (assert) => own(async (g, made) => {
-    const a = await has(g, made, ROOMS, 'a.csv', 'Efter en AI'); const bridge = D.require('data/r-bridge').bridge; const real = [bridge.run, bridge.start, bridge.restart]; let anew = 0;
-    bridge.start = async () => {}; bridge.restart = async () => { anew++; }; bridge.run = async () => ({ ms: 1, entries: [{ kind: 'stdout', text: 'före\n' }, D.require('data/code-commands').restarts('r', 'code.session.person')] });
-    try {
-      await g.show(a, 'analysera'); await tab(g, 'r'); await code(g, 'x'); await g.press(t('analysera.run'), { inside: '.dm-center .dm-page-head dm-button' }); await waitFor(() => g.seen('[data-console-restart="r"]').length, 10000, g.read('.dm-console'));
-      assert.ok(g.read('.dm-console').includes(t('code.session.person', { language: 'R' })), g.read('.dm-console')); await g.press(t('analysera.restart'), { inside: '[data-console-restart] dm-button' }); await waitFor(() => anew === 1, 5000, 'R started anew');
-    } finally { [bridge.run, bridge.start, bridge.restart] = real; }
-  }), 60000);
   test('analysera: Python compares two groups only when there are two, and puts periods in their order', async (assert) => {
     const stats = D.require('analysis/stats'); const ds = { name: 'a', shortName: 'a' }; const py = (/** @type {string} */ x) => stats.code('test', { test: x, value: 'v', group: 'g' }, ds, 'python');
     assert.deepEqual(['t_two', 'wilcox', 'anova', 'kruskal'].map((x) => /exactly 2 levels/.test(py(x))), [true, true, false, false]); const trend = stats.code('trend', { period: 'm', value: 'v' }, ds, 'python'); assert.ok(/dm_period/.test(trend), trend);

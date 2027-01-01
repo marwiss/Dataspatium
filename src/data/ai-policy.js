@@ -145,8 +145,8 @@
     }
 
     // ---------------------------------------------------------------------------- the commands
-    /** Whoever asks and is not known to run on this computer: not the person's own flow or code (unless an AI's code has run in its session, `after`), nor the app's assistant with a model here. @param {any} options @param {any} by */
-    const outside = (options, by) => !!options.ai && !(by && (by.way === 'flow' || (by.way === 'code' && !by.after) || by.device === true));
+    /** Whoever asks and is not known to run on this computer: not the person's own flow or code, nor the app's assistant with a model here. @param {any} options @param {any} by */
+    const outside = (options, by) => !!options.ai && !(by && (by.way === 'flow' || by.way === 'code' || by.device === true));
     /** Commands about the app itself or the public's data: their words never name a dataset. */
     const OPEN = new Set(['start_python', 'list_operations', 'describe_operation', 'find_place', 'read_section', 'search_bsdd', 'compute_georeference', 'list_sheet_settings', 'list_sources', 'cde_list_sources', 'cde_list_projects']);
     /** Words that are written or looked for and point at nothing; an id in them counts all the same. */

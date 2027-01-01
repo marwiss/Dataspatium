@@ -262,14 +262,9 @@
         const asker = parent ? Object.assign({}, parent.by, { device: aiLog.running().every((e) => e.by.device) }) : options.ai && !options.by && flowEntry ? flowEntry.by : by;
         // Which AI: its connection where the caller says (`who`), what a command it has started is part of, else the way in and the name.
         const who = options.who || (parent && whose.get(parent)) || (by ? by.way + ' ' + (by.name || '') : '');
-        const seen = options.ai ? codeSteps() : null;
-        try { return await (by ? logged(name, args, Object.assign({}, options, { asker, who }), by, parent) : runNow(name, args, options)); } finally {
-          if (seen) for (const [bridge, n] of codeSteps()) if (n !== (seen.get(bridge) || 0)) bridge.aiRan = true;
-        }
+        return by ? logged(name, args, Object.assign({}, options, { asker, who }), by, parent) : runNow(name, args, options);
       }
       /** Which AI a command under way is run for. @type {WeakMap<any, string>} */ const whose = new WeakMap();
-      /** How many recipe steps Python and R have run, so that one of an AI's is known by its session (data/python-bridge aiRan). @returns {Map<any, number>} */
-      const codeSteps = () => new Map(['data/python-bridge', 'data/r-bridge'].filter((n) => D.has(n)).map((n) => { const b = D.require(n).bridge; return [b, b.steps]; }));
       /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
       let flowEnds = /** @type {((r: any) => void)|null} */ (null);
       flows.subscribe((type, x) => {
@@ -1438,7 +1433,7 @@
       async function codeAnswer(res) {
         const entries = (res && res.entries) || [];
         const error = entries.find((e) => e.kind === 'error');
-        if (error) throw new Error(await D.ensure(['engines'], () => D.require('data/code-commands').why(entries, String(error.text || '').slice(0, MAX_TEXT))));
+        if (error) throw new Error(String(error.text || '').slice(0, MAX_TEXT));
         const text = entries.filter((e) => e.kind === 'stdout' || e.kind === 'stderr' || e.kind === 'text').map((e) => e.text).join('');
         return {
           output: text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text, cut: text.length > MAX_TEXT,
