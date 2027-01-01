@@ -53,6 +53,13 @@
       return out;
     }
 
+    /** Which dataset of a chart is no longer in the workspace, in words; '' when all are. @param {any} chart @returns {Promise<string>} */
+    async function goneFrom(chart) {
+      const own = [chart.datasetId, chart.graph && chart.graph.datasetId, chart.model && chart.model.datasetId].filter(Boolean); const layers = ((chart.map && chart.map.layers) || []).map((/** @type {any} */ x) => x.datasetId).filter(Boolean);
+      for (const id of new Set(own.concat(layers))) if (!(await datasets.get(id))) return own.includes(id) && chart.datasetName ? D.t('doc.err.dataset.gone', { name: chart.datasetName }) : D.t('err.dataset.gone');
+      return '';
+    }
+
     /** The table beside its dataset's own a chart reads, if any. @param {any} chart @returns {string} */
     const ownTable = (chart) => (chart.datasetId && chart.vega && chart.vega.table && chart.vega.table !== 'data' ? chart.vega.table : '');
 
@@ -158,23 +165,25 @@
       for (const { chart } of resolved) {
         if (!tier.shows('chart:' + chart.kind)) continue;
         let body = '';
-        // Python charts with a plotly figure stay interactive (plotly.js inlined once); other code charts are their saved image.
-        if (chart.kind === 'python' && chart.python && chart.python.plotly) { plotlyUsed = true; body = await D.require('viz/plotly').htmlFor('plotly-' + sections.length, chart.python.plotly, { width: options.width || 900 }); }
-        // Maps stay interactive too: OpenLayers inlined once (B-122), the features as GeoJSON with their styles.
-        // A detailed plan's map is an SVG picture (viz/plan-chart) and needs no OpenLayers on the page.
-        else if (chart.kind === 'map') { mapUsed = mapUsed || !D.require('viz/leaflet').isPlan(chart.map); body = await D.require('viz/leaflet').htmlFor('map-' + sections.length, chart, { extraFilters: options.extraFilters }); }
-        // Graph charts are drawn as inline SVG from the saved positions (no libraries in the page).
-        else if (chart.kind === 'model') body = await D.require('viz/model-draw').htmlFor('model-' + sections.length, chart, { width: options.width || 900 });
-        else if (chart.kind === 'graph') body = await D.require('viz/graph-draw').htmlFor('graph-' + sections.length, chart, { width: options.width || 900 });
-        // A picture collection: its thumbnails embedded, filtered like the other charts.
-        else if (chart.kind === 'pictures') body = await D.require('viz/pictures').htmlFor('pictures-' + sections.length, chart, { extraFilters: options.extraFilters });
-        else if (codeCharts.isCode(chart.kind)) { const thumb = text.imageSource(chart.thumbnail); body = thumb ? `<img src="${esc(thumb)}" alt="${esc(chart.name)}">` : ''; }
-        // A drawing in the page is cleaned as one a PDF is made from: its texts are data, and a kept chart may hold anything (P-1132).
-        // One that cannot be shown as it is set says why in its place, and the others are there.
-        else {
-          const drawn = await render.toBlob(chart, 'svg', { width: options.width || 900, extraFilters: options.extraFilters, look: 'screen', credit: false }).catch((err) => { if (render.isNotice(err)) return err.message; throw err; });
-          body = typeof drawn === 'string' ? `<p>${esc(drawn)}</p>` : svgClean.inline(await drawn.text());
-        }
+        try {
+          // Python charts with a plotly figure stay interactive (plotly.js inlined once); other code charts are their saved image.
+          if (chart.kind === 'python' && chart.python && chart.python.plotly) { plotlyUsed = true; body = await D.require('viz/plotly').htmlFor('plotly-' + sections.length, chart.python.plotly, { width: options.width || 900 }); }
+          // Maps stay interactive too: OpenLayers inlined once (B-122), the features as GeoJSON with their styles.
+          // A detailed plan's map is an SVG picture (viz/plan-chart) and needs no OpenLayers on the page.
+          else if (chart.kind === 'map') { mapUsed = mapUsed || !D.require('viz/leaflet').isPlan(chart.map); body = await D.require('viz/leaflet').htmlFor('map-' + sections.length, chart, { extraFilters: options.extraFilters }); }
+          // Graph charts are drawn as inline SVG from the saved positions (no libraries in the page).
+          else if (chart.kind === 'model') body = await D.require('viz/model-draw').htmlFor('model-' + sections.length, chart, { width: options.width || 900 });
+          else if (chart.kind === 'graph') body = await D.require('viz/graph-draw').htmlFor('graph-' + sections.length, chart, { width: options.width || 900 });
+          // A picture collection: its thumbnails embedded, filtered like the other charts.
+          else if (chart.kind === 'pictures') body = await D.require('viz/pictures').htmlFor('pictures-' + sections.length, chart, { extraFilters: options.extraFilters });
+          else if (codeCharts.isCode(chart.kind)) { const thumb = text.imageSource(chart.thumbnail); body = thumb ? `<img src="${esc(thumb)}" alt="${esc(chart.name)}">` : ''; }
+          // A drawing in the page is cleaned as one a PDF is made from: its texts are data, and a kept chart may hold anything (P-1132).
+          // One that cannot be shown as it is set says why in its place, and the others are there.
+          else {
+            const drawn = await render.toBlob(chart, 'svg', { width: options.width || 900, extraFilters: options.extraFilters, look: 'screen', credit: false }).catch((err) => { if (render.isNotice(err)) return err.message; throw err; });
+            body = typeof drawn === 'string' ? `<p>${esc(drawn)}</p>` : svgClean.inline(await drawn.text());
+          }
+        } catch (err) { const words = await goneFrom(chart); if (!words) throw err; body = `<p>${esc(words)}</p>`; } // the others follow (P-3324)
         // A drawing of paths and texts is one picture to a reader who does not see it.
         if (/^(<div [^>]*>)?<svg\b/.test(body)) body = `<div role="img" aria-label="${esc(chart.name)}">${body}</div>`;
         // A map says itself whom to credit; beside any other chart it stands with the dataset's name (P-2487).
