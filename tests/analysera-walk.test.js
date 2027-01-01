@@ -85,9 +85,13 @@
       assert.ok(!q('[data-tool-group="recent"]'), 'nothing used yet');
       // A tool by its name in the search field, from a group that is folded; the page is named after it.
       for (const x of Array.from(p.root.querySelectorAll('[data-tool-group="model:climate"] > [aria-expanded="true"][data-part="main"]'))) /** @type {any} */ (x).click();
-      await waitFor(() => !q('[data-tool="model:energy"]'), 2000, 'its group folded'); const field = q('[data-tool-list] input'); field.value = t('model.tool.energy'); field.dispatchEvent(new Event('input', { bubbles: true }));
-      const hit = await waitFor(() => q('[data-tool="model:energy"]'), 3000, 'the hit'); const joined = hit.isConnected; hit.click();
-      await waitFor(() => way.toolNow(p.root) === 'energy', 3000, 'Energi').catch((e) => { throw new Error(`${e.message}: ${way.at(p.root)}, ${way.toolNow(p.root)}; the hit ${joined}, now ${hit.isConnected}; marked ${Array.from(p.root.querySelectorAll('[data-tool-list] [aria-current]'), (x) => x.textContent).join()}; lists ${p.root.querySelectorAll('[data-tool-list]').length}; picks ${p.root.querySelectorAll('[data-tool-pick]').length}; "${field.value}"; ${q('.dm-center h1').textContent}`); }); assert.ok(q('.dm-center h1').textContent.includes(t('model.tool.energy')), q('.dm-center h1').textContent);
+      await waitFor(() => !q('[data-tool="model:energy"]'), 2000, 'its group folded'); const field = q('[data-tool-list] input');
+      const list = p.shell.modes.get('analysera').toolList.tree; const drawn = /** @type {string[]} */ ([]); const was0 = [list.update, list.refresh];
+      list.update = (/** @type {any} */ n) => { drawn.push('update ' + new Error().stack); return was0[0](n); }; list.refresh = () => { drawn.push('refresh ' + new Error().stack); return was0[1](); };
+      field.value = t('model.tool.energy'); field.dispatchEvent(new Event('input', { bubbles: true }));
+      const hit = await waitFor(() => q('[data-tool="model:energy"]'), 3000, 'the hit'); const joined = hit.isConnected; await new Promise((ok) => { setTimeout(ok, 100); }); [list.update, list.refresh] = was0;
+      q('[data-tool="model:energy"]').click(); await waitFor(() => way.toolNow(p.root) === 'energy', 3000, 'Energi'); assert.ok(q('.dm-center h1').textContent.includes(t('model.tool.energy')), q('.dm-center h1').textContent);
+      assert.ok(joined && drawn.length === 1, `drawn once for what is written: ${joined}, ${drawn.length} ${drawn.map((x) => x.replace(/https?:\S*\/(src|tests)\//g, '').split('\n').slice(0, 7).join(' < ')).join(' || ')}`);
       field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true }));
       await waitFor(() => q('[data-tool-recent="model:energy"]'), 3000, 'among the ones used last'); assert.equal(q('[data-tool="model:energy"]').getAttribute('aria-current'), 'true', 'marked in its group, which stands open');
       await way.analysis(p.root, 'model', 'psets'); await way.analysis(p.root, 'model', 'summary'); await way.analysis(p.root, 'model', 'areas');
