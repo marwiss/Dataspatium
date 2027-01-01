@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/map-layers', ['ui/base', 'ui/basic', 'ui/overlays', 'data/site-layers', 'data/plan-underlay', 'ui/consent-way'], (base, basic, overlays, siteLayers, planUnderlay, consentWay) => {
+  D.define('ui/bearbeta/map-layers', ['ui/base', 'ui/basic', 'ui/overlays', 'data/site-layers', 'data/plan-underlay', 'ui/consent-way', 'data/geo'], (base, basic, overlays, siteLayers, planUnderlay, consentWay, geo) => {
     const { h, t, i18n } = base;
     /** The refused choice of each set of chosen layers. @type {WeakMap<any, {err: any, asked: any}>} */
     const refusals = new WeakMap();
@@ -185,12 +185,6 @@
       const k = l2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
       return Math.hypot(a[0] + k * dx - q[0], a[1] + k * dy - q[1]);
     }
-    /** Whether a point lies in an area, its holes taken out. */
-    function holds(rings, q) {
-      let hit = false;
-      for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > q[1]) !== (r[j][1] > q[1]) && q[0] < ((r[j][0] - r[i][0]) * (q[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) hit = !hit;
-      return hit;
-    }
     const sizeOf = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(a / 2); };
     /**
      * The shape of the layers at a point of the model: the nearest point or line within reach, else the smallest area that holds it.
@@ -204,7 +198,7 @@
           let e = item.at ? Math.hypot(item.at[0] - q[0], item.at[1] - q[1]) : Infinity;
           if (!item.at) for (const r of item.rings) for (let i = 1; i < r.length; i++) e = Math.min(e, toSegment(q, r[i - 1], r[i]));
           if (e <= d) { d = e; near = { layer, item }; }
-        } else if (item.rings[0] && holds(item.rings, q)) {
+        } else if (item.rings[0] && geo.inRings(q, item.rings)) {
           const a = sizeOf(item.rings[0]);
           if (a < size) { size = a; area = { layer, item }; }
         }

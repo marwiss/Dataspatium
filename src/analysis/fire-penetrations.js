@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/fire-penetrations', ['data/datasets', 'data/model-links', 'analysis/clash', 'analysis/schedule', 'analysis/model-health', 'analysis/void-provisions', 'analysis/void-provision-core', 'platform/worker-parts', 'engines/ifc', 'data/ifc-places', 'analysis/clash-wholes'],
+  D.define('analysis/fire-penetrations', ['data/datasets', 'data/model-links', 'analysis/clash', 'analysis/schedule', 'analysis/model-health', 'analysis/void-provisions', 'analysis/void-provision-core', 'platform/worker-parts', 'engines/ifc-said', 'data/ifc-places', 'analysis/clash-wholes'],
     (datasets, links, clash, schedule, health, voids, core, workerParts, ifc, places, wholes) => {
       const CHECKS = [{ id: 'B01', severity: 'major' }, { id: 'B02', severity: 'major' }, { id: 'B03', severity: 'minor' }, { id: 'B04', severity: 'minor' }, { id: 'B05', severity: 'info' }];
       const EXAMPLES = 200;

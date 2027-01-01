@@ -30,6 +30,15 @@
           s.url && /^https:\/\//.test(s.url) ? [' · ', h('a', { href: s.url, target: '_blank', rel: 'noopener', text: t('examples.link') })] : null),
         s.attribution ? h('p', { class: 'dm-help dm-small', 'data-attribution': '', text: `${t('examples.attribution')}: ${s.attributionKey ? t(s.attributionKey) : s.attribution}` }) : null);
     }
+    /**
+     * One thing to import as a short row (I6, B-441): what it is called, a few facts and its buttons; what it is, where it comes from and its licence unfold
+     * under it. @param {{attrs: any, key: string, open: Set<string>, name: string, facts: any[], have?: boolean, more: any[], buttons: any[]}} o `open` the keys of the rows unfolded, kept by the page
+     */
+    function offerRow(o) {
+      const about = /** @type {HTMLDetailsElement} */ (h('details', null, h('summary', { 'data-tip': t('examples.about') }, h('strong', { text: o.name }), ' ', h('span', { class: 'dm-help dm-small', 'data-offer-facts': '', text: o.facts.filter(Boolean).join(' · ') }), o.have ? [' ', h('dm-badge', { kind: 'ok', text: t('examples.imported') })] : null), h('div', { class: 'dm-stack-sm' }, o.more)));
+      about.open = o.open.has(o.key); about.addEventListener('toggle', () => { if (about.open) o.open.add(o.key); else o.open.delete(o.key); });
+      return h('div', Object.assign({ class: 'dm-offer' }, o.attrs), about, h('div', { class: 'dm-row' }, o.buttons));
+    }
     /** The dataset the workspace has from a bundled post, the newest first, or null. @param {any} ctx @param {any} p */
     function importedOf(ctx, p) {
       const hits = ctx.store.get().datasets.filter((d) => d.source && d.source.preset === p.id);
@@ -51,7 +60,7 @@
      * @param {any} ctx the mode context
      */
     function examplesView(ctx) {
-      const busy = new Set();
+      const busy = new Set(); const open = /** @type {Set<string>} */ (new Set());
       let target = null;
       async function run(list) {
         const key = list.length > 1 ? '*' : list[0].id;
@@ -64,15 +73,12 @@
         } catch (err) { fail(ctx, err); }
         busy.delete(key); draw();
       }
-      function card(p, i) {
-        const have = importedOf(ctx, p);
-        return h('div', { class: 'dm-card dm-stack-sm', 'data-example': p.id },
-          h('div', { class: 'dm-row' }, h('h3', { class: 'dm-grow', text: nameOf(p) }), have ? h('dm-badge', { kind: 'ok', text: t('examples.imported') }) : null),
-          h('p', { text: descriptionOf(p) }),
-          provenance(p),
-          h('div', { class: 'dm-row-wrap' },
-            basic.button({ label: t('common.import'), icon: 'download', loading: busy.has(p.id), disabled: busy.size > 0 && !busy.has(p.id), title: t('examples.import.hint'), 'data-example-import': p.id, 'data-course': i === 0 ? 'example' : null, onClick: () => run([p]) }),
-            have ? openButton(ctx, have, { 'data-example-open': p.id }) : null));
+      function row(p, i) {
+        const have = importedOf(ctx, p); const { size } = D.assets.info(p.asset) || {};
+        return offerRow({ attrs: { 'data-example': p.id }, key: p.id, open, name: nameOf(p), facts: [String(p.asset).split('.').pop().toUpperCase(), size ? i18n.formatBytes(size) : '', p.source && p.source.license], have: !!have,
+          more: [h('p', { text: descriptionOf(p) }), provenance(p)],
+          buttons: [have ? openButton(ctx, have, { size: 'sm', 'data-example-open': p.id }) : null,
+            basic.button({ label: t('common.import'), icon: 'download', size: 'sm', 'icon-only': have ? '' : null, loading: busy.has(p.id), disabled: busy.size > 0 && !busy.has(p.id), title: t('examples.import.hint'), 'data-example-import': p.id, 'data-course': i === 0 ? 'example' : null, onClick: () => run([p]) })] });
       }
       function draw() {
         if (!target) return;
@@ -81,7 +87,7 @@
           h('div', { class: 'dm-page-head' }, h('h1', null, ctx.ui.icon('sparkles', 20), t('examples.title')),
             list.length ? basic.button({ label: t('examples.import.all', { n: list.length }), icon: 'download', variant: 'primary', loading: busy.has('*'), disabled: busy.size > 0 && !busy.has('*'), title: t('examples.import.all.hint'), 'data-examples-all': '', onClick: () => run(list) }) : null),
           h('p', { class: 'dm-help', text: t('examples.lead') }),
-          h('div', { class: 'dm-stack', 'data-examples': '' }, list.map(card)),
+          h('div', { class: 'dm-offers', 'data-examples': '' }, list.map(row)),
           // More IFC models (F580) are a source of their own beside this one.
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('samples.more'), icon: 'box', variant: 'ghost', title: t('samples.hint'), 'data-open-sample-models': '', onClick: () => ctx.store.set({ pendingImportSource: 'samplemodels' }) })));
       }
@@ -175,6 +181,6 @@
       return body;
     }, 'api.add.file.short', 'api-konfiguration');
 
-    return { examples, boundaries, examplesView, boundariesForm, apiFileForm, provenance, openButton };
+    return { examples, boundaries, examplesView, boundariesForm, apiFileForm, provenance, offerRow, openButton };
   });
 })();

@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '4e0118601f0edb129cf7f81a217e56a0502e003f', sha256: 'fd2d644260cdda1280ee83b3e6633f9fd0116d36203b7c752e392a1c73f8bdee', version: '1.172.0',
+      commit: '05298cf0ea97330cf7e1f5a8e7c1fe339b9366b6', sha256: '8b569cfd0168b08ca6654c5ade1732c2427c19a80f9ee0b74dc75706c391d95d', version: '1.174.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -69,7 +69,7 @@
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
         /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
-        /** An AI's code has run in this session: what it left behind, a task or a changed function, may act in the person's next run, so that files are tried as an AI's until the engine starts anew. */ this.aiRan = false; /** The steps of recipes run, by which data/commands sees that an AI's command ran one. */ this.steps = 0;
+        /** An AI's code has run in this session: what it left behind, a task or a changed function, may act in the person's next run, so that files are tried and commands are answered as an AI's until the engine starts anew. It lives here alone: the code can neither read nor change it. */ this.aiRan = false; /** The steps of recipes run, by which data/commands sees that an AI's command ran one. */ this.steps = 0;
         this.mplReady = false; this.asideSettled = false;
         this.plotlyReady = false;
         /** plotly figures shown this session (key -> figure JSON), exported by viz/plotly on the main thread. */
@@ -214,7 +214,7 @@
             this.setState(quiet ? 'idle' : 'error');
             // A failed start is not replayed forever: the next start() tries again with a fresh engine.
             const failed = this.engine;
-            this.engine = null; this.ready = null; this.mirrored.clear(); this.origin.clear(); this.progress = null;
+            this.engine = null; this.ready = null; this.aiRan = false; this.mirrored.clear(); this.origin.clear(); this.progress = null;
             if (failed) { try { await failed.close(); } catch (_err) { /* already gone */ } }
             throw err;
           }
@@ -368,11 +368,11 @@
        * A code step in a recipe: run `def step(df): ...` on the dataset bytes (a SQLite file) and return the resulting
        * file. Used by data/code-steps; a Python error is thrown with its traceback. `ask: false`: a recipe replayed by a flow at
        * start, which asks for nothing (see run()).
-       * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean}} [options]
+       * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean, ai?: boolean}} [options] ai: an AI's step, after which the session counts as one it has run code in
        * @returns {Promise<{bytes: ArrayBuffer, rows: number, columns: string[], log: Array<{kind: string, text: string}>, read: string[]}>}
        */
       async runStep(code, bytes, options = {}) {
-        await this.take(options); this.userCode = true; this.steps++;
+        await this.take(options); this.userCode = true; this.steps++; if (options.ai) this.aiRan = true;
         this.attend(options);
         try {
           await this.engine.mkdir('/data/step');
@@ -408,7 +408,7 @@
         this.interrupted = false;
         this.streams = []; this.ai = !!options.ai; if (this.ai) this.aiRan = true; this.refused = [];
         const made = /** @type {any[]} */ ([]);
-        const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
+        const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, after: () => this.aiRan, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
         this.calls = calls;
         try {
           const list = await datasets.list();
@@ -443,7 +443,8 @@
         for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
         const sets = await this.changesetEntries(this.ai || this.aiRan);
         entries.push(...sets, ...this.refused.map((name) => ({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' })));
-        if (!options.ai && (this.refused.length || sets.some((e) => e.kind === 'stderr'))) entries.push({ kind: 'stderr', text: D.t('code.session.ai', { language: 'Python' }) + '\n' });
+        if (!options.ai && (this.refused.length || sets.some((e) => e.kind === 'stderr'))) entries.push(codeCommands.restarts('python'));
+        if (calls) entries.push(...calls.told());
         this.ai = false;
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
@@ -593,12 +594,12 @@
       /**
        * The recipe step "Python på modellen": `def step(model): ...` on the model kept in a dataset file; the changed model
        * comes back as IFC bytes with counts for the log (data/ifc-ops). `ask: false`: replayed by a flow at start (see run()).
-       * @param {string} code @param {any} bytes the model as `give` takes it @param {{name?: string, ask?: boolean}} [options]
+       * @param {string} code @param {any} bytes the model as `give` takes it @param {{name?: string, ask?: boolean, ai?: boolean}} [options] ai: as for runStep
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
        */
       async runIfcStep(code, bytes, options = {}) {
         return this.ifcJob(async () => {
-          this.steps++; await this.give(MODEL, bytes); await codeOrigin.bringStep(this, code);
+          this.steps++; if (options.ai) this.aiRan = true; await this.give(MODEL, bytes); await codeOrigin.bringStep(this, code);
           await this.ensurePackages((await this.referencedPackages(code, options)).concat(['ifcopenshell']), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_step(${JSON.stringify(String(code))}, "/data/step/model.in", "/data/step/model-out.ifc", ${JSON.stringify(String(options.name || ''))})`);

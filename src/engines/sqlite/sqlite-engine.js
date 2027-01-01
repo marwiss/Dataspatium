@@ -18,6 +18,12 @@
   /** What a statement writes in: a schema of its own, and the table. */
   const TARGET = /^\s*(?:(?:insert|replace)\s+(?:or\s+\w+\s+)?into|update|delete\s+from|drop\s+table(?:\s+if\s+exists)?)\s+(?:(\w+)\.)?"?(\w+)"?/i;
   const several = (/** @type {string} */ sql) => /;\s*\S/.test(sql);
+  /** Whether a call may alter the files that lie in the dataset (_files): all but one plain SELECT that names them does, and what lays rows back or opens something else. @param {string} op @param {any} args */
+  const onFiles = (op, args) => {
+    if (op === 'open' || op === 'patch' || op === 'mendFile') return true;
+    const texts = !args ? [] : op === 'execMany' ? args.statements.map((/** @type {any} */ x) => (typeof x === 'string' ? x : x.sql)) : [args.table || args.sql || ''];
+    return texts.some((/** @type {any} */ x) => /^\s*rollback\b/i.test(x) || (/_files/i.test(x) && (several(x) || !/^\s*select\b/i.test(x))));
+  };
   /** A model's tables, and what stands in the same names. */ const ROWS = /\b(data|_properties|_quantities|_entities)\b/i;
   D.define('engines/sqlite', ['engines/sqlite/worker-source', 'data/ifc-names', 'data/row-sums'], (workerFn, ifcNames, rowSums) => {
     D.workers.provider('sqljs', { initial: async () => D.assets.names('sqljs/') });
@@ -33,9 +39,10 @@
         this.pending = new Map();
         /** How many times the tables have changed place as a whole (data/whole-tables, another file, a step taken back): data/datasets `whole`. */ this.epoch = 0;
         // Whether something is changed here that the stored file lacks (data/datasets `changing`): told by the calls' own numbers, which the worker answers in order.
-        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
+        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** Another number each time the files in it may have altered, as a call that may do it is sent and as it is answered: as long as it is the same, so are they. */ this.filed = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
         /** The savepoints that are open, with the last change before each. @type {Array<{name: string, was: number}>} */ this.points = [];
         /** The tables that were made for the moment. @type {Set<string>} */ this.moment = new Set();
+        /** When somebody last asked for something, the sums that nobody waits for apart (sums). */ this.asked = 0;
       }
 
       /** Start the worker (idempotent). */
@@ -67,9 +74,11 @@
       /** @returns {Promise<any>} */
       call(op, args, transfer, beside = false) {
         if (!this.worker) throw this.ended || new Error('SqliteEngine not started');
+        if (op !== 'sums') this.asked = performance.now();
         return new Promise((resolve, reject) => {
-          const id = ++this.seq;
-          this.pending.set(id, this.counted(id, op, args, beside, { resolve, reject }));
+          const id = ++this.seq; let answer = { resolve, reject };
+          if (onFiles(op, args)) { this.filed++; answer = { resolve: (/** @type {any} */ v) => { this.filed++; resolve(v); }, reject: (/** @type {any} */ err) => { this.filed++; reject(err); } }; }
+          this.pending.set(id, this.counted(id, op, args, beside, answer));
           this.worker.postMessage({ id, op, args }, transfer || []);
         });
       }
@@ -167,18 +176,21 @@
       changes(from, take = false) { return this.call('changes', { from, take }); }
       /**
        * The sums of some tables by class and column (data/row-sums), a slice at a time so that whoever else asks gets an answer between two.
-       * @param {Record<string, string[]>} tables their columns @param {() => boolean} [going] false to stop @returns {Promise<{tables: any, typeParts: number, longest: number}|null>} null when it was stopped
+       * @param {Record<string, string[]>} tables their columns @param {() => boolean} [going] false to stop
+       * @param {() => boolean} [pressed] whether somebody waits for them. Else they stand still while the dataset is used: a step asks some twenty short questions, and each would wait
+       *   for a slice, which made an approval three quarters of a second longer. Half a minute at the most. @returns {Promise<{tables: any, typeParts: number, longest: number}|null>} null when it was stopped
        */
-      async sums(tables, going = () => true) {
-        let longest = 0;
+      async sums(tables, going = () => true, pressed = () => true) {
+        let longest = 0; const until = performance.now() + 30000;
         for (let first = true; ; first = false) {
+          while (going() && !pressed() && this.worker && performance.now() - this.asked < 200 && performance.now() < until) await new Promise((done) => setTimeout(done, 25));
           if (!going()) return null; const t0 = performance.now(); const got = await this.call('sums', first ? { tables } : {}); longest = Math.max(longest, performance.now() - t0);
           if (got) return Object.assign(got, { longest });
           await new Promise((done) => setTimeout(done, 0));
         }
       }
-      /** A file in the dataset becomes a new version of itself: [where, how many bytes went, what came]. @param {number} rid @param {Array<[number, number, Uint8Array]>} splices @param {Uint8Array} bytes the new version, which they have to give @returns {Promise<boolean>} false when they do not, and nothing is changed */
-      mendFile(rid, splices, bytes) { return this.call('mendFile', { rid, splices, bytes }); }
+      /** A file in the dataset becomes a new version of itself: [where, how many bytes went, what came]. @param {number} rid @param {Array<[number, number, Uint8Array]>} splices @param {Uint8Array} bytes the new version, which they have to give @param {boolean} [given] they are given away: a large file is then neither cloned nor does it hold the page @returns {Promise<boolean>} false when they do not, and nothing is changed */
+      mendFile(rid, splices, bytes, given = false) { return this.call('mendFile', { rid, splices, bytes }, given ? [bytes.buffer] : []); }
       /** Lays a patch on the dataset, all of it or nothing. @param {any} patch @param {string[]} [but] the tables left as they are @param {string[]} [keys] the facts in _meta left as they are */
       patch(patch, but, keys) { this.epoch++; return this.call('patch', { patch, but, keys }); }
       /** @returns {Promise<ArrayBuffer>} the database file */

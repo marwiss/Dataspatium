@@ -293,7 +293,7 @@
             if (line && line.n === 'IFCPOLYLINE') {
               var ids = refs(line.a[0]);
               out.axis = { ids: ids, pts: ids.map(function (p) { return vec(p, [0, 0, 0]).map(function (v) { return tidy(v * L); }); }), flat: ids.length ? (ent(ids[0]).a[0] || []).length === 2 : true, users: ids.map(users) };
-            } else out.axis = { ids: null, pts: [], flat: true, users: [] };
+            } else { out.axis = { ids: null, pts: [], flat: true, users: [] }; var long = line ? lengthOf(line.id, 0) : null; if (long) out.axis.long = tidy(long); }
           } else if (/^body$/i.test(ident) || (!ident && /^(SweptSolid|Clipping|MappedRepresentation|CSG|Brep|AdvancedBrep|Tessellation|SurfaceModel|AdvancedSweptSolid)$/i.test(kind))) refs(rep.a[3]).slice(0, 200).forEach(function (it) { var got = item(it, 0); if (got) out.items.push(got); });
         });
         return out;
@@ -307,8 +307,66 @@
         var xs = it.profile.ring.map(function (q) { return q[0]; }); var ys = it.profile.ring.map(function (q) { return q[1]; });
         return { x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys), z0: it.frame.o[2], z1: it.frame.o[2] + it.depth };
       };
-      /** An opening's place in its wall as the core's opening_frame reads it, for the opening and for what fills it; null for another form. */
+      /** The points an item's extent is read from, in metres in its own coordinates, as the core's drawn_points; null when a part of it cannot be read. */
+      var drawnPoints = function (id, depth) {
+        var e = ent(id); if (!e || depth > 7) return null; var a = e.a; var out = [];
+        var into = function (F, k, p) { return [0, 1, 2].map(function (i) { return F.o[i] + k * (F.x[i] * p[0] + F.y[i] * p[1] + F.z[i] * p[2]); }); };
+        if (e.n === 'IFCMAPPEDITEM') {
+          var map = ent(ref(a[0])); var op = ent(ref(a[1])); var rep = map ? ent(ref(map.a[1])) : null; if (!rep || !op || op.n !== 'IFCCARTESIANTRANSFORMATIONOPERATOR3D') return null;
+          var x = unit(vec(ref(op.a[0]), [1, 0, 0])); var z = unit(vec(ref(op.a[4]), [0, 0, 1])); if (!x || !z) return null; var y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+          var y0 = vec(ref(op.a[1]), y); if (y0[0] * y[0] + y0[1] * y[1] + y0[2] * y[2] < 0) y = y.map(function (v) { return -v; });
+          var to = { o: vec(ref(op.a[2]), [0, 0, 0]).map(function (v) { return v * L; }), x: x, y: y, z: z }; var from0 = frame(ref(map.a[0])); var k = num(op.a[3]) === null ? 1 : num(op.a[3]);
+          var each = refs(rep.a[3]).map(function (r) { return drawnPoints(r, depth + 1); }); if (!each.length || !each.every(Boolean)) return null;
+          each.forEach(function (pts) { pts.forEach(function (p) { out.push(into(to, k, into(from0, 1, p))); }); }); return out;
+        }
+        if (e.n === 'IFCEXTRUDEDAREASOLID') {
+          var it = item(id, 1); if (!it || !it.profile || !it.profile.ring) return null;
+          it.profile.ring.forEach(function (q) { [0, it.depth].forEach(function (d) { out.push(into(it.frame, 1, [q[0] + it.dir[0] * d, q[1] + it.dir[1] * d, it.dir[2] * d])); }); }); return out;
+        }
+        if (e.n === 'IFCTRIANGULATEDFACESET' || e.n === 'IFCPOLYGONALFACESET') { var list = ent(ref(a[0])); return list && Array.isArray(list.a[0]) ? list.a[0].map(function (p) { return p.map(function (v) { return (Number(v) || 0) * L; }); }) : null; }
+        var shells = e.n === 'IFCFACETEDBREP' ? [ref(a[0])] : e.n === 'IFCSHELLBASEDSURFACEMODEL' || e.n === 'IFCFACEBASEDSURFACEMODEL' ? refs(a[0]) : []; var seen = {};
+        var whole = shells.length > 0 && shells.every(function (s) { return refs((ent(s) || { a: [] }).a[0]).every(function (f0) { return refs((ent(f0) || { a: [] }).a[0]).every(function (b) {
+          var loop = ent(ref((ent(b) || { a: [] }).a[0])); if (!loop || loop.n !== 'IFCPOLYLOOP') return false;
+          refs(loop.a[0]).forEach(function (p) { if (!seen[p]) { seen[p] = 1; out.push(vec(p, [0, 0, 0]).map(function (v) { return v * L; })); } }); return true;
+        }); }); });
+        return whole && out.length ? out : null;
+      };
+      /** A shape's points in a wall's frame, in metres; null when it is turned in the wall or cannot be read. */
+      var pointsIn = function (w, shape) {
+        var o = shape && shape.placement; if (!o || !shape.items.length) return null; var dot = function (p, q) { return p[0] * q[0] + p[1] * q[1] + p[2] * q[2]; };
+        if (Math.abs(Math.abs(dot(o.x, w.x)) - 1) > 1e-6 || Math.abs(dot(o.z, w.z) - 1) > 1e-6) return null;
+        var each = shape.items.map(function (it) { return drawnPoints(it.id, 0); }); if (!each.every(Boolean)) return null;
+        return [].concat.apply([], each).map(function (p) { var q = [0, 1, 2].map(function (i) { return o.o[i] + o.x[i] * p[0] + o.y[i] * p[1] + o.z[i] * p[2] - w.o[i]; }); return [dot(q, w.x), dot(q, w.y), dot(q, w.z)]; });
+      };
+      var extent = function (pts, k) { return pts.reduce(function (m, p) { return [Math.min(m[0], p[k]), Math.max(m[1], p[k])]; }, [Infinity, -Infinity]); };
+      /** The body of a wall that stands on one straight-edged outline, wherever its outline is drawn from, as a box in the wall's frame; null for another. */
+      var wallBody = function (shape) {
+        var it = shape && shape.items.length === 1 ? shape.items[0] : null; var c = it && it.kind === 'extrusion' && it.profile && it.profile.ring && (it.profile.kind === 'rectangle' || (it.profile.curve && it.profile.curve.straight));
+        if (!c || Math.abs(it.dir[2] - 1) > 1e-6 || Math.abs(it.frame.z[2] - 1) > 1e-6) return null;
+        var pts = drawnPoints(it.id, 0); if (!pts) return null; var b = [0, 1, 2].map(function (k) { return extent(pts, k); });
+        return { x0: b[0][0], x1: b[0][1], y0: b[1][0], y1: b[1][1], z0: b[2][0], z1: b[2][1] };
+      };
+      /** Why a door or a window in a wall cannot be made another size: its parts are its form, or its form is not read so that what would grow is known; '' when the core tries it (core 1.173.0). */
+      var stiffOf = function (w, fill, x0, x1) {
+        var shape = shapeOf(fill); if (boxOf(shape)) return '';
+        if (shape && !shape.items.length && related(fill, 'IFCRELAGGREGATES', 4, 5).length) return 'parts';
+        var pts = pointsIn(w, shape); if (!pts) return 'fillform'; var b = extent(pts, 0); return Math.min(b[1], x1) - Math.max(b[0], x0) < 0.5 * (x1 - x0) ? 'fillform' : '';
+      };
+      /**
+       * An opening's place in its wall, for the opening and for what fills it: as the core's opening_frame reads it, or, `drawn`, one that another program drew, whose forms together
+       * are one box through a straight wall (the core's drawn_frame); null for another form. `stiff`: why what fills it has the size it has.
+       */
       var openingOf = function (id, name) {
+        var own = ownOpening(id, name); if (own) return own;
+        var opening = /^IFCOPENING/.test(name) ? id : related(id, 'IFCRELFILLSELEMENT', 5, 4)[0]; var wall = opening ? related(opening, 'IFCRELVOIDSELEMENT', 5, 4)[0] : null;
+        if (!wall || !/^IFCWALL/.test((ent(wall) || { n: '' }).n)) return null;
+        var ws = shapeOf(wall); var w = ws.placement; var wb = boxOf(ws) || wallBody(ws); var pts = w && wb ? pointsIn(w, shapeOf(opening)) : null; if (!pts) return null;
+        var x = extent(pts, 0); var z = extent(pts, 2); var off = function (v, b) { return Math.min(v - b[0], b[1] - v) > 1e-4; }; if (pts.some(function (p) { return off(p[0], x) || off(p[2], z); })) return null;
+        var stiff = related(opening, 'IFCRELFILLSELEMENT', 4, 5).map(function (f0) { return stiffOf(w, f0, x[0], x[1]); }).filter(Boolean)[0] || '';
+        return { opening: opening, wall: wall, frame: w, offset: tidy(x[0]), width: tidy(x[1] - x[0]), sill: tidy(z[0]), height: tidy(z[1] - z[0]),
+          x0: tidy(wb.x0), x1: tidy(wb.x1), y0: tidy(wb.y0), y1: tidy(wb.y1), z0: tidy(wb.z0), z1: tidy(wb.z1), stiff: stiff, drawn: true };
+      };
+      var ownOpening = function (id, name) {
         var opening = /^IFCOPENING/.test(name) ? id : related(id, 'IFCRELFILLSELEMENT', 5, 4)[0];
         var wall = opening ? related(opening, 'IFCRELVOIDSELEMENT', 5, 4)[0] : null;
         var host = ent(wall);
@@ -321,12 +379,12 @@
         var at = [dot(d, w.x), dot(d, w.y), dot(d, w.z)];
         var fills = related(opening, 'IFCRELFILLSELEMENT', 4, 5);
         return { opening: opening, wall: wall, frame: w, offset: tidy(at[0] + ob.x0), width: tidy(ob.x1 - ob.x0), sill: tidy(at[2] + ob.z0), height: tidy(ob.z1 - ob.z0),
-          x0: tidy(wb.x0), x1: tidy(wb.x1), y0: tidy(wb.y0), y1: tidy(wb.y1), z0: tidy(wb.z0), z1: tidy(wb.z1), boxes: fills.every(function (x) { return !!boxOf(shapeOf(x)); }) };
+          x0: tidy(wb.x0), x1: tidy(wb.x1), y0: tidy(wb.y0), y1: tidy(wb.y1), z0: tidy(wb.z0), z1: tidy(wb.z1), stiff: fills.map(function (x) { return stiffOf(w, x, at[0] + ob.x0, at[0] + ob.x1); }).filter(Boolean)[0] || '' };
       };
       /** The openings of a wall along its axis, from the axis' first end and up from the wall's foot. In a wall that leans or curves they are about there: the box round the opening, in the wall's own frame, and of a curved wall `chord`, how far it reaches straight between its ends. */
       var wallOpenings = function (id, shape) {
         var x0 = shape.axis && shape.axis.pts.length ? Math.min.apply(null, shape.axis.pts.map(function (p) { return p[0]; })) : 0;
-        return related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(function (o) { var one = openingOf(o, 'IFCOPENINGELEMENT'); return one ? { from: tidy(one.offset - x0), width: one.width, sill: tidy(one.sill - one.z0) } : about(o); }).filter(Boolean);
+        return related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(function (o) { var one = ownOpening(o, 'IFCOPENINGELEMENT'); return one ? { from: tidy(one.offset - x0), width: one.width, sill: tidy(one.sill - one.z0) } : about(o); }).filter(Boolean);
         function about(/** @type {number} */ o) {
           var own = bodyItems(id); var hole = bodyItems(o); if (!own || !hole) return null; var w = bodyOf(own.ids, 'el' + id, 0); var b = bodyOf(hole.ids, 'el' + o, 0); if (!(w.min[0] <= w.max[0]) || !(b.min[0] <= b.max[0])) return null;
           var from = Infinity; var to = -Infinity; var foot = Infinity; var p = own.s.placement; var q = hole.s.placement;
@@ -392,6 +450,17 @@
         var at = f.typeNames.indexOf('IFCPLATETYPE'); var out = [];
         for (var i = 0; at >= 0 && i < f.types.length && out.length < 500; i++) if (f.types[i] === at) { var e = ent(f.ids[i]); var l = layersOf(materialOf(e.id)); out.push({ id: e.id, name: text(e.a[2]), thickness: l ? l.thickness : 0 }); }
         return out;
+      };
+      /** How long a curve of arcs and lines is, in metres; an arc of IFC2X3 is a circle trimmed at two points. Null for another curve, and for one trimmed by parameters alone. */
+      var lengthOf = function (id, depth) {
+        var e = ent(id); if (!e || depth > 4) return null;
+        if (e.n === 'IFCTRIMMEDCURVE') {
+          var circle = ent(ref(e.a[0])); var p1 = refs(e.a[1])[0]; var p2 = refs(e.a[2])[0]; if (!circle || circle.n !== 'IFCCIRCLE' || p1 === undefined || p2 === undefined) return null;
+          var fr = frame(ref(circle.a[0])); var at = function (r) { var p = vec(r, [0, 0, 0]).map(function (v, k) { return v * L - fr.o[k]; }); var on = function (d) { return p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; }; return Math.atan2(on(fr.y), on(fr.x)); };
+          var turn = (at(p2) - at(p1)) * (e.a[3] && e.a[3].e === 'F' ? -1 : 1); while (turn <= 1e-9) turn += 2 * Math.PI; return turn * num(circle.a[1]) * L;
+        }
+        if (e.n === 'IFCCOMPOSITECURVE') return refs(e.a[0]).map(ent).map(function (x) { return x ? lengthOf(ref(x.a[2]), depth + 1) : null; }).reduce(function (n, v) { return n === null || v === null ? null : n + v; }, 0) || null;
+        var pts = cornersOf(id, depth); return pts ? pts.reduce(function (n, p, i) { return i ? n + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) : n; }, 0) : null;
       };
       /** Where a sweep's line begins and ends, in metres in its own frame, or null for a curve this does not follow. */
       var endsOf = function (id, depth) {

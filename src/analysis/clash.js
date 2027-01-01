@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/clash', ['data/datasets', 'data/model', 'engines/ifc', 'data/bcf-xml', 'analysis/clash-triage', 'data/model-links', 'data/federation', 'analysis/clash-sides', 'analysis/clash-coverings', 'analysis/profile-insulation', 'data/element-standing', 'analysis/clash-wholes'], (datasets, model, ifc, bcfXml, triage, links, fed, conditions, coverings, inProfile, standing, wholes) => {
+  D.define('analysis/clash', ['data/datasets', 'data/model', 'engines/ifc-said', 'data/bcf-xml', 'analysis/clash-triage', 'data/model-links', 'data/federation', 'analysis/clash-sides', 'analysis/clash-coverings', 'analysis/profile-insulation', 'data/element-standing', 'analysis/clash-wholes'], (datasets, model, ifc, bcfXml, triage, links, fed, conditions, coverings, inProfile, standing, wholes) => {
     const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
     const KINDS = ['intersection', 'contained', 'clearance', 'twin', 'space'];
     const MODES = ['intersection', 'clearance'];

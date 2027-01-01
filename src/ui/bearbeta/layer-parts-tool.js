@@ -17,8 +17,9 @@
     const CATEGORIES = (catalogue.ENUMS && catalogue.ENUMS.material_categories) || ['wood', 'steel'];
     const is = (/** @type {string} */ name) => Object.prototype.hasOwnProperty.call(NEWER, name);
     const typed = (/** @type {any} */ v) => { const x = String(v === undefined || v === null ? '' : v).replace(/\s/g, '').replace(',', '.'); return x === '' ? null : Number(x); };
-    /** About how long a curved wall is: half the way round its outline, less its thickness. @param {any} item @param {any[]} layers */
-    function alongOf(item, layers) {
+    /** About how long a curved wall is: its axis, else half the way round its outline, less its thickness. @param {any} f @param {any} item @param {any[]} layers */
+    function alongOf(f, item, layers) {
+      if (f.axis.long > 0) return f.axis.long;
       const ring = (item.profile && item.profile.ring) || []; const round = ring.reduce((/** @type {number} */ n, /** @type {number[]} */ p, /** @type {number} */ i) => { const q = ring[(i + 1) % ring.length]; return n + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
       return Math.max(0, round / 2 - layers.reduce((n, l) => n + (l.thickness || 0), 0));
     }
@@ -28,7 +29,7 @@
       const wall = !SLAB.test(String((f && f.type) || '')); const item = (f && f.items && f.items[0]) || {}; const curved = wall && !!(f && f.axis && !f.axis.ids);
       const body = f && SLAB.test(String(f.type || '')) ? ((f.items || [])[0] || {}).profile || {} : null; /** Falls toward drains, which no joist follows. */ const bent = !!body && !body.ring && !(f && f.keptForm);
       const flat = body ? { slab: true, ring: body.ring || null, holes: (f.holes || []).map((/** @type {any} */ x) => ((x.items[0] || {}).profile || {}).ring).filter(Boolean) } : {};
-      const long = curved ? alongOf(item, (f && f.layerRows) || []) : length; const openings = ((f && f.wallOpenings) || []).map((/** @type {any} */ o) => (o.chord > 0 && curved ? Object.assign({}, o, { from: (o.from + o.width / 2) * long / o.chord - o.width / 2 }) : o));
+      const long = curved ? alongOf(f, item, (f && f.layerRows) || []) : length; const openings = ((f && f.wallOpenings) || []).map((/** @type {any} */ o) => (o.chord > 0 && curved ? Object.assign({}, o, { from: (o.from + o.width / 2) * long / o.chord - o.width / 2 }) : o));
       return Object.assign({ id, layers: (f && f.layerRows) || null, length: long, bent, openings, ...(bent && f && f.levelUnder ? { uneven: true } : {}), built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
     }
 

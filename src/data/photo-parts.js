@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/photo-parts', ['ai/many-steps'], (/** @type {any} */ many) => {
+  D.define('data/photo-parts', ['ai/many-steps', 'data/geo'], (/** @type {any} */ many, geo) => {
     const DEG = Math.PI / 180;
     /** What points can be said to be, the fewest points it takes and the most. */
     const KINDS = { room: [3, 40], wall: [2, 40], slab: [3, 40], door: [2, 4], window: [2, 4], opening: [2, 4], roof: [3, 40] };
@@ -22,7 +22,6 @@
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1]]; const len = (a) => Math.hypot(a[0], a[1]); const dot = (a, b) => a[0] * b[0] + a[1] * b[1]; const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
     const mean = (l) => l.reduce((a, b) => a + b, 0) / (l.length || 1); const middle = (l) => { const s = l.slice().sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : NaN; };
     const area = (ring) => ring.reduce((s, p, i) => s + cross(p, ring[(i + 1) % ring.length]), 0) / 2;
-    const inside = (ring, p) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = [ring[i], ring[j]]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) is = !is; } return is; };
     /** Whether a ring's sides cross each other. */
     const crossed = (ring) => { const n = ring.length; const s = (a, b, c) => Math.sign(cross(sub(b, a), sub(c, a))); for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (!i && j === n - 1) continue; const [a, b, c, d] = [ring[i], ring[i + 1], ring[j], ring[(j + 1) % n]]; if (s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0) return true; } return false; };
     /** Where two lines (a point and a direction) meet, or null when they are all but parallel. */
@@ -79,7 +78,7 @@
           if (closed && crossed(line)) { bad(x, 'crossed'); continue; } if (closed && area(line) < 0) line = line.slice().reverse();
           const sides = sidesOf(line, closed, x.square !== false); if (!sides) { bad(x, 'short'); continue; }
           // The points lie on the face that was seen: outside a building, or inside a room. The wall is behind it.
-          const cams = seers(x.points); let face = x.face || ''; if (!face) face = closed ? (cams.filter((c) => inside(line, c)).length * 2 > cams.length ? 'inside' : 'outside') : cams.filter((c) => cross(sides[0].u, sub(c, sides[0].m)) < 0).length * 2 >= cams.length ? 'right' : 'left';
+          const cams = seers(x.points); let face = x.face || ''; if (!face) face = closed ? (cams.filter((c) => geo.inRing(c, line)).length * 2 > cams.length ? 'inside' : 'outside') : cams.filter((c) => cross(sides[0].u, sub(c, sides[0].m)) < 0).length * 2 >= cams.length ? 'right' : 'left';
           const right = face === 'inside' || face === 'left' ? t / 2 : -t / 2; const axis = cornersOf(sides, closed, right); const shown = cornersOf(sides, closed, 0); const off = Math.max(...line.map((p) => Math.min(...shown.map((c) => len(sub(c, p))))), ...pts.map((p) => (closed ? Math.abs(p[2] - floor) : 0)));
           const top = high || topOver(line, floor); const height = mm(x.height || (top ? top.z - floor : 0) || o.height); if (!(height >= LIMITS.height[0] && height <= LIMITS.height[1])) { bad(x, 'height'); continue; }
           sides.forEach((s, i) => { const a = axis[i]; const b = axis[(i + 1) % axis.length]; out.walls.push({ id: `${x.id}-${i + 1}`, part: x.id, start: a, end: b, face: [shown[i], shown[(i + 1) % shown.length]], thickness: t, height, base: floor, measured: !!(x.height || top), side: face, off: Math.max(off, top ? top.off : 0), partition: closed ? false : null }); });

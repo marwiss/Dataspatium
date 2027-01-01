@@ -8,6 +8,8 @@
  * - a command that changes something is approved by the person in the app's own dialog, each one; after a no the run's further changing
  *   commands are refused unasked, and in a run that nobody watches (a flow at start) all of them are;
  * - code an AI started may no more than the AI itself (`ai`), so it never approves or signs in a model;
+ * - after an AI's code the person's own runs in the same session may no more than an AI either, until the engine has started anew: the
+ *   bridge remembers it (`aiRan`) and says so here (`after`), and nothing of it is told to the code. The run's entries tell the person;
  * - the name is looked up and the arguments are checked in data/commands; no text from the worker is ever run here;
  * - one command at a time, and with the end of the run what still waits is cancelled.
  * Python awaits the answer. R is stopped at the command and evaluates its expression again with the answer (r/dataspatium.R).
@@ -71,12 +73,12 @@
     /**
      * The way to the commands for one run of code. `ask` never throws; `around` is told of each command, so that the engine can hand over
      * what the code has written before it and take in what it changed after it.
-     * @param {{unattended?: boolean, ai?: boolean, language?: string, around?: (run: () => Promise<any>, writes: boolean) => Promise<any>}} [options]
-     * @returns {{ask: (name: string, text: string) => Promise<any>, end: () => Promise<void>}} end cancels what waits and is done when nothing of it goes on
+     * @param {{unattended?: boolean, ai?: boolean, after?: () => boolean, language?: string, around?: (run: () => Promise<any>, writes: boolean) => Promise<any>}} [options] after: whether an AI's code has run in the engine since it started, asked for each command
+     * @returns {{ask: (name: string, text: string) => Promise<any>, end: () => Promise<void>, told: () => any[]}} end cancels what waits and is done when nothing of it goes on; told: the entry for the person when something was held back because of `after`
      */
     function session(options = {}) {
       const controller = new AbortController(); const signal = controller.signal;
-      let line = Promise.resolve(); let refused = false;
+      let line = Promise.resolve(); let refused = false; let held = false; const language = LANGUAGES[String(options.language)];
       const stopped = new Promise((resolve) => { signal.addEventListener('abort', () => resolve(failed(D.t('commands.err.cancelled'))), { once: true }); });
       const around = options.around || ((run) => run());
       async function answer(name, text) {
@@ -84,6 +86,7 @@
         if (String(text || '').length > MAX_ARGS) return failed(D.t('commands.err.json'));
         let args; try { args = JSON.parse(text || '{}'); } catch (_e) { return failed(D.t('commands.err.json')); }
         if (!args || typeof args !== 'object' || Array.isArray(args)) return failed(D.t('commands.err.json'));
+        const after = !options.ai && !!options.after && options.after(); const ai = !!options.ai || after;
         const commands = await commandsOf();
         if (name === '?commands') return { ok: true, result: listed(commands) };
         if (name === '?help') return { ok: true, result: await help(commands, args.name ? String(args.name) : null, String(options.language)) };
@@ -93,12 +96,13 @@
         if (cmd) args = fitted(told ? told.ok && told.result.parameters : cmd.parameters, args);
         const approve = options.unattended || !asker || !asker.approve ? undefined : async (c, a) => {
           if (refused || signal.aborted) return false;
-          const yes = (await /** @type {any} */ (asker).approve(c, a, { source: 'code', language: LANGUAGES[String(options.language)], signal })) === true;
+          const yes = (await /** @type {any} */ (asker).approve(c, a, { source: 'code', language, after, signal })) === true;
           if (!yes) refused = true;
           return yes && !signal.aborted;
         };
-        const out = await around(() => commands.run(name, args, Object.assign({ approve, signal, unattended: !!options.unattended, ai: !!options.ai }, options.ai ? {} : { by: { way: 'code', name: LANGUAGES[String(options.language)] } })), !!(cmd && cmd.writes));
-        if (asker && asker.log) asker.log(out.ok ? D.t('code.command.done', { name, language: LANGUAGES[String(options.language)] }) : D.t('code.command.failed', { name, language: LANGUAGES[String(options.language)], error: String(out.error || '') }), out.ok ? 'info' : 'warn');
+        const out = await around(() => commands.run(name, args, Object.assign({ approve, signal, unattended: !!options.unattended, ai }, options.ai ? {} : { by: Object.assign({ way: 'code', name: language }, after ? { after } : {}) })), !!(cmd && cmd.writes));
+        if (after && (out.person || out.held || out.error === D.t('commands.err.approval.file'))) held = true;
+        if (asker && asker.log) asker.log(out.ok ? D.t('code.command.done', { name, language }) : D.t('code.command.failed', { name, language, error: String(out.error || '') }), out.ok ? 'info' : 'warn');
         return out;
       }
       return {
@@ -109,8 +113,13 @@
           return Promise.race([mine, stopped]);
         },
         end() { controller.abort(); return line; },
+        told: () => (held ? [restarts(options.language, 'code.session.person')] : []),
       };
     }
-    return { setAsker, session, fitted };
+    /** An entry that says why an AI's code earlier in the session matters now, with the engine that is to start anew. @param {any} language @param {string} [key] */
+    const restarts = (language, key = 'code.session.ai') => ({ kind: 'stderr', text: D.t(key, { language: LANGUAGES[String(language)] }) + '\n', restart: String(language) });
+    /** Why a run failed, in the words of its error and, when it is so, of an AI's code before it. @param {any[]} entries @param {string} text */
+    const why = (entries, text) => [text, ...entries.filter((e) => e.restart).map((e) => e.text.trim())].join('\n');
+    return { setAsker, session, fitted, restarts, why };
   });
 })();

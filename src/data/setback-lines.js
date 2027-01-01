@@ -192,7 +192,7 @@
       return parts.map((p) => tidyRing(unspiked(p[0].slice(0, -1).map((q) => q.map(mm))))).filter((r) => r.length > 2 && areaOf(r) >= 0.01).map(begun).map((r) => arcsAgain(r, circles)).sort((a, b) => areaOf(b) - areaOf(a));
     }
 
-    /** Whether a point lies in a ring. @param {number[]} p @param {number[][]} ring */
+    /** Whether a point lies in a ring. Its own and not data/geo's: each side is taken from its other end, which rounds otherwise for a point on a slanting side. @param {number[]} p @param {number[][]} ring */
     function inside(p, ring) {
       let is = false;
       ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1])) is = !is; });

@@ -23,8 +23,6 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/plan-basis', ['data/datasets', 'data/plan', 'data/plan-geometry', 'data/plan-check'], (datasets, plan, pg, planCheck) => {
-    /** The bases, from the one that binds most. */
-    const BASES = ['detaljplan', 'omradesbestammelser', 'forslag', 'ingen', 'okand'];
     /** Metres within which a confirmation of no plan holds for the place it was given at. */
     const NEAR = 100;
     /** A status that says a plan does not apply: repealed, replaced, or still in its making. */
@@ -153,6 +151,6 @@
     /** The confirmation taken back. @param {string} modelId */
     async function withdraw(modelId) { await datasets.updateMeta(modelId, { placeBasis: null }); }
 
-    return { BASES, NEAR, GONE, ENDED, notInForce, isRegulation, planFrom, basisAt, planOf, plansIn, basisOf, confirmationOf, confirmNone, withdraw };
+    return { NEAR, GONE, ENDED, notInForce, isRegulation, planFrom, basisAt, planOf, plansIn, basisOf, confirmationOf, confirmNone, withdraw };
   });
 })();

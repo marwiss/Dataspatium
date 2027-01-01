@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/building-shell', [], () => {
+  D.define('data/building-shell', ['data/geo'], (geo) => {
     /** Metres within which corners are the same, and a corner lies on an edge. */
     const SNAP = 0.01;
     /** Metres within which two heights at a corner are the same. */
@@ -52,11 +52,7 @@
     const boxOf = (r) => r.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
     const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     /** Whether a point lies in a ring. */
-    function inRing(p, r) {
-      let inside = false;
-      for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
-      return inside;
-    }
+    const { inRing } = geo;
     const inPoly = (p, poly) => inRing(p, poly[0]) && !poly.slice(1).some((h) => inRing(p, h));
     /** The distance from a point to a segment, and how far along it the nearest point is (0 to 1). */
     function toSegment(p, a, b) {

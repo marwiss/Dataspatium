@@ -497,6 +497,8 @@
           else if (e.kind === 'changeset') node = changesetEntry(e.changeset);
           else if (e.kind === 'dataset') node = h('div', { class: 'dm-console-dataset' }, ui.icon('table', 14), h('span', { text: t(CONSOLE[lang].datasetCreated, { name: e.meta.name, rows: i18n.formatNumber(e.meta.rowCount) }) }), ui.button({ title: t('tip.open.bearbeta'), label: t('analysera.open.bearbeta'), size: 'sm', onClick: () => { D.require('data/open-in').open({ store, shell }, e.meta.id); } }));
           if (node) outputEl.appendChild(node);
+          // What an AI's code earlier in the session holds back is given by a new one.
+          if (e.restart) outputEl.appendChild(h('div', { class: 'dm-row', 'data-console-restart': e.restart }, ui.button({ label: t(CONSOLE[lang].restart), icon: 'refresh-cw', size: 'sm', title: t('code.session.restart'), onClick: () => restart(lang) })));
         }
         outputEl.scrollTop = outputEl.scrollHeight;
       }

@@ -44,14 +44,29 @@
       if (!mark || !unchanged()) return false;
       const files = new Map();
       const plain = (e) => {
-        const out = /** @type {any} */ ({ label: e.label });
-        for (const key of ['inverse', 'forward', 'source', 'meta', 'patch']) if (key in e) out[key] = e[key];
-        if (!e.inverse && !e.forward && !e.meta && !e.patch) { if (!e.file) e.file = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); out.file = e.file; out.size = e.bytes ? e.bytes.byteLength : e.size; files.set(e.file, e.bytes || null); }
+        const out = bare(e);
+        if (isWhole(e)) { if (!e.file) e.file = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); out.file = e.file; out.size = e.bytes ? e.bytes.byteLength : e.size; files.set(e.file, e.bytes || null); }
         return out;
       };
       const [u, r] = lists.map((l) => l.map(plain));
       await idb.putUndo(id, { mark, undo: u, redo: r }, files);
+      for (const e of lists[0].concat(lists[1])) if (isWhole(e)) e.stored = true;
       return true;
+    }
+    /** An entry that stands for a copy of the file. @param {any} e */
+    const isWhole = (e) => !e.inverse && !e.forward && !e.meta && !e.patch;
+    /** @param {any} e @returns {any} */
+    const bare = (e) => { const out = /** @type {any} */ ({ label: e.label }); for (const key of ['inverse', 'forward', 'source', 'meta', 'patch']) if (key in e) out[key] = e[key]; return out; };
+    /**
+     * The same two lists, to be written in one go with the content they belong to (data/datasets withUndo). @param {string} id @param {any[]} undo @param {any[]} redo
+     * @param {() => boolean} unchanged @returns {Promise<any>} null when there are none, a copy of the file is not written yet, or the content has changed: then `keep` does it
+     */
+    async function listOf(id, undo, redo, unchanged) {
+      const [u, r] = [keepable(undo), keepable(redo)]; const all = u.concat(r);
+      if (!all.length || all.some((e) => isWhole(e) && e.bytes && !e.stored)) return null;
+      const mark = await markOf(await datasets.ensureOpen(id)); if (!mark || !unchanged()) return null;
+      const plain = (/** @type {any} */ e) => (isWhole(e) ? Object.assign(bare(e), { file: e.file, size: e.bytes ? e.bytes.byteLength : e.size }) : bare(e));
+      return { mark, undo: u.map(plain), redo: r.map(plain) };
     }
 
     /** The two lists kept for a dataset, empty when there are none or they no longer fit the content. @param {string} id @returns {Promise<{undo: any[], redo: any[], mark?: any}>} */
@@ -71,6 +86,6 @@
       if (!bytes) throw new Error(D.t('recipe.err.undo.file'));
       return bytes;
     }
-    return { keep, read, bytesOf, markOf, fits };
+    return { keep, listOf, read, bytesOf, markOf, fits };
   });
 })();

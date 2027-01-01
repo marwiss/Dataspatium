@@ -16,6 +16,10 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bench  # noqa: E402
 
 BOTH = ("edge", "firefox")
 
@@ -126,7 +130,16 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
             told.append("[bilder] takes pictures instead of the suite in Edge and Firefox; with [files=...] those files run too.")
             parts = [r for r in parts if r[0] == "zip"]
         pictures = [dict(scenes=scenes[2] or "", lang=scenes[1] or "", shard=f"{i}/{n}") for n in [1 if scenes[2] and scenes[2].count(",") < 20 else 4] for i in range(1, n + 1)]
-    if not whole and not tag and not only:
+    # The benchmarks run when it has been decided, never as a part of the gate or of a release (tools/bench.py).
+    asked = bench.parts(message)
+    if asked and (gate or tag):
+        told.append("[bench=...] does nothing on prov/samlad or at a tag: the benchmarks run only on a branch of their own.")
+    elif asked:
+        if not only and not pictures and not has("zip"):
+            parts, webkit = [], []
+        parts += asked[0]
+        told += asked[1]
+    if not whole and not tag and not only and not asked:
         for word in ("firefox", "768", "python"):
             if has(word) and not (word == "firefox" and has("ocr")):
                 told.append(f"[{word}] was dropped: it needs [files=...], the test files to run that way.")
@@ -183,6 +196,11 @@ def examples() -> list[str]:
         ("Release [zip] [bilder=a]", {}, f"{zipped} pictures:1", 1),
         ("Tag [zip]", {"tag": True, "ref": "v1.0.0"}, "", 0),
         ("Tag [webkit]", {"tag": True, "ref": "v1.0.0", "left": ["2/6"]}, "safari:shard=2/6", 0),
+        ("Measure [bench=DS-09]", {}, "bench/edge", 1),
+        ("Measure [bench=core] [firefox]", {}, " ".join(["bench/edge bench/firefox"] * 4), 1),
+        ("Measure [bench=all] [before=" + "a" * 40 + "]", {}, "bench/edge " * 6 + "perf-large/edge perf-large/edge", 0),
+        ("Measure [bench=DS-04,DS-08] [files=a] [python]", {}, "files-python/edge bench/edge", 2),
+        ("Merge [bench=core]", {"tag": True, "ref": "v1.0.0"}, "", 1),
         ("By hand", {"by_hand": True, "safari": True, "ref": "main"}, safari, 0),
     ):
         out = plan(message, **more)
@@ -191,6 +209,8 @@ def examples() -> list[str]:
     whole = plan("Merge [webkit] [files=a]", ref="prov/samlad", left=["1/6"])
     if len(whole["parts"]) != 32 or whole["webkit"] != ["shard=1/6"] or len(whole["told"]) != 1:
         wrong.append(f"prov/samlad: {len(whole['parts'])} parts, {rows(whole)}")
+    if len(plan("Merge [bench=all]", ref="prov/samlad")["parts"]) != 32:
+        wrong.append("prov/samlad runs the benchmarks")
     if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 40:
         wrong.append("prov/samlad with [zip] does not run every part and the ZIP")
     return wrong

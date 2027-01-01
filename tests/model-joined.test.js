@@ -70,4 +70,22 @@
       return 'alike';
     } finally { ifc.meshes = real; draw.clearCache(); await datasets.remove(meta.id).catch(() => {}); }
   }, 120000);
+
+  test('a change drawn by its parts: the view does not sum the file of an approval again, and one that came in another way is summed and drawn whole (P-3179)', async (assert) => {
+    await D.ensure(['draw', 'import', 'engines']); const draw = D.require('viz/model-draw'); const datasets = D.require('data/datasets'); const ops = D.require('data/ifc-ops'); const digest = D.require('platform/digest'); const { bridge } = D.require('data/python-bridge');
+    if (!(await D.require('engines/ifc').engineKey()).startsWith('ifclite')) return 'skipped: another engine draws the whole file';
+    const text = D.require('tests/fixtures/wall-grid').ifcText({ walls: 12, storeys: 2 }); const meta = await D.require('io/import').run(new File([text], 'hus.ifc'), { format: 'model' }, null, 'Hus'); const { after, ids, left } = changed(text); const bytes = bytesOf(after);
+    const real = { run: bridge.runIfcChangeset, sum: digest.sha256Hex }; let counted = 0; digest.sha256Hex = (/** @type {any} */ b, /** @type {any} */ o) => { counted++; return real.sum(b, o); };
+    // The wheel's part played: the changed file, its sum, and what the change reached.
+    bridge.runIfcChangeset = async (/** @type {any} */ _changes, /** @type {any} */ _file, /** @type {any} */ o) => ({ bytes: bytes.slice(), info: { elements: 12, entities: 1, file: 'hus.ifc', operations: 1, created: [], changed: [], deleted: [], findings: [], errors: 0, shape: { ids, file: partOf(after, left) } }, log: [], sums: { was: o.sum || '', now: sum(bytes) } });
+    const changes = [{ tool: 'edit_element', id: ids[0], height: 3.6 }];
+    try {
+      await draw.meshesOf(meta.id, { quick: true }); const got = await ops.previewChangeset(meta.id, changes, { changesetId: 'vy' }); const seen = await draw.meshesOf(meta.id, { bytes: got.bytes, quick: true }); assert.equal(seen.joints, 1, 'laid on what stood there');
+      await D.require('data/recipes').apply(meta.id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: 'vy' }); counted = 0;
+      assert.equal(await draw.meshesOf(meta.id, { quick: true }), seen, 'the approved version is what was drawn of it'); assert.equal(counted, 0, 'and its file is not summed again'); await datasets.saveNow(meta.id); counted = 0;
+      // Another file of the same length in the same row: neither its sum nor its picture is taken for the approved one's.
+      const { engine } = await datasets.ensureOpen(meta.id); const other = bytesOf(after.replace('2.8)', '2.6)')); assert.equal(other.length, bytes.length); await engine.run("update _files set bytes = ? where kind = 'original'", [other]); datasets.scheduleSave(meta.id, 60000);
+      const last = await draw.meshesOf(meta.id, { quick: true }); assert.equal(counted, 1, 'summed'); assert.ok(last !== seen && !last.joints, 'and drawn whole'); return 'alike';
+    } finally { bridge.runIfcChangeset = real.run; digest.sha256Hex = real.sum; ops.forgetPreview(); draw.clearCache(); await datasets.remove(meta.id).catch(() => {}); }
+  }, 120000);
 })();
