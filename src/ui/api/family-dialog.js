@@ -84,7 +84,7 @@
       function draw() {
         const word = state.word.toLowerCase(); const all = state.services || [];
         const sorted = all.filter((s) => s.country === own).concat(all.filter((s) => s.country !== own));
-        const shown = word ? sorted.filter((s) => `${s.name} ${s.publisher} ${aboutOf(s)} ${t('country.' + s.country)} ${s.kind}`.toLowerCase().includes(word)) : sorted;
+        const shown = word ? sorted.filter((s) => `${s.name} ${s.written} ${s.publisher} ${aboutOf(s)} ${t('country.' + s.country)} ${s.kind}`.toLowerCase().includes(word)) : sorted;
         const error = state.error ? h('p', { class: 'dm-error', text: state.error }) : null;
         if (!shown.length) { replace(el, h('p', { class: 'dm-help dm-small', text: state.services ? t('geodata.ready.none') : t('common.loading') }), error); return; }
         if (word) { replace(el, listOf(shown), error); return; }
@@ -123,7 +123,8 @@
         } catch (err) { state.adding = ''; state.error = (err && err.message) || String(err); draw(); }
       }
       draw();
-      services().then((list) => { state.services = list; draw(); });
+      // The names in the page's language, as the presets have them (`i18n`); the word is looked for in the name as written too.
+      services().then((list) => { state.services = list.map((s) => Object.assign({}, connectors.localize(s), { written: s.name })); draw(); });
       return { el, show: (word, fold = false) => { state.word = word.trim(); state.fold = fold; draw(); } };
     }
 
