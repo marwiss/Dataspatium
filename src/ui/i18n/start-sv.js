@@ -1033,6 +1033,8 @@
     'query.err.toomany': 'Högst {n} andra datamängder kan användas i samma fråga.',
     'recipe.way.lost.undo': 'Steget är ångrat, men det kan inte göras om.',
     'recipe.way.lost.redo': 'Steget är gjort igen, men det kan inte ångras.',
+    'recipe.hand.lost.undo': 'Tabellerna lästes ur IFC-filen när steget ångrades. Det du har ändrat för hand i tabellerna är borta. Gör om tar tillbaka det.',
+    'recipe.hand.lost.redo': 'Tabellerna lästes ur IFC-filen när steget gjordes om. Det du har ändrat för hand i tabellerna är borta. Ångra tar tillbaka det.',
     'op.err.same.column': 'Välj två olika kolumner: {name} kan inte vara båda koordinaterna.',
     'doc.builtin.rapport.name': 'Rapport om datamängd',
     'doc.builtin.rapport.description': 'Översikt med kolumner, de första raderna och plats för diagram.',

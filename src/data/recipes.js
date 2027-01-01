@@ -431,6 +431,9 @@
      * read from the file. What takes it back is the whole dataset. @param {string} id @param {any} handle @param {any} entry @param {'undo'|'redo'} action @returns {Promise<any>}
      */
     async function fileBack(id, handle, entry, action) {
+      // What the person has changed in the tables by hand is not in the file. The file is read for it only when the log has such a step; what cannot be tried is said.
+      const [n] = await handle.engine.exec("select count(*) from _log where action = 'op' and details not like '%\"op\":\"ifc\\_%' escape '\\'");
+      const own = Number(n.values[0][0]) > 0 && (await D.ensure(['model'], () => D.require('data/tables-later')).then((later) => later.byHand(id)).catch(() => ['?'])).length > 0;
       const model = await D.ensure(['model'], () => D.require('data/model')); const back = { label: entry.label, bytes: await handle.engine.export() }; const said = { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) }; let laid = false;
       // Nothing is saved in the middle of it.
       handle.stepping = (handle.stepping || 0) + 1; let held = true; const done = () => { if (held) { held = false; handle.stepping -= 1; } };
@@ -440,6 +443,7 @@
         done(); if (laid) await datasets.replaceBytes(id, back.bytes);
         if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
       } finally { done(); }
+      if (own) datasets.notify('hand-lost', { id, action });
       return back;
     }
     /** The whole dataset as it was before the patch just laid, when the journal cannot tell its rows; null when that cannot be made either. @param {any} handle @returns {Promise<ArrayBuffer|null>} */

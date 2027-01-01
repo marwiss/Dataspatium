@@ -85,6 +85,11 @@
       try { await model.rebuildTables(id, file, alone); } catch (err) { if (!err || /** @type {any} */ (err).code !== 'moved') throw err; if (owed.get(id) === x) wait(id); return null; }
       if (owed.get(id) === x && x.turn === turn) forget(id); return { same: false, where: where.concat(other), longest };
     }
+    /** Where the tables say otherwise than the file, as they stand now: what the person has changed in them by hand, when no change waits to be compared. @param {string} id @returns {Promise<string[]>} */
+    async function byHand(id) {
+      if (owed.has(id)) await now(id); const { engine } = await datasets.ensureOpen(id); const file = await model.original(id); if (!file) return [];
+      const [read, mine] = await Promise.all([step.tableSums(file.bytes), engine.sums(model.TABLE_FIELDS)]); return differs(mine, read).where;
+    }
     /** The facts that differ as the file has them, saved by their row. @param {any} handle @param {any} summary @param {string[]} other what `facts` found @param {(own?: number) => boolean} alone @returns {Promise<boolean>} false when a step came between */
     async function told(handle, summary, other, alone) {
       const { id } = handle.meta; const rows = await datasets.follow(handle);
@@ -109,6 +114,6 @@
     }
     // A version is kept of a model whose tables are known to be right, and one from elsewhere brings its own.
     datasets.provedBy(now); datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'replaced' && x) forget(x.id); });
-    return { begin, forget, now, owes: (/** @type {string} */ id) => owed.has(id), restFor: (/** @type {number} */ ms) => { const was = rest; rest = ms; return was; } };
+    return { begin, forget, now, byHand, owes: (/** @type {string} */ id) => owed.has(id), restFor: (/** @type {number} */ ms) => { const was = rest; rest = ms; return was; } };
   });
 })();

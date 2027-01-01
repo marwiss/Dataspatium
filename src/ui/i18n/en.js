@@ -3161,6 +3161,8 @@
     'recipe.err.undo.file': 'The copy from before the step is no longer there, so the step cannot be undone.',
     'recipe.way.lost.undo': 'The step is undone, but it cannot be done again.',
     'recipe.way.lost.redo': 'The step is done again, but it cannot be undone.',
+    'recipe.hand.lost.undo': 'The tables were read from the IFC file when the step was undone. What you have changed by hand in the tables is gone. Redo brings it back.',
+    'recipe.hand.lost.redo': 'The tables were read from the IFC file when the step was done again. What you have changed by hand in the tables is gone. Undo brings it back.',
     'op.err.same.column': 'Choose two different columns: {name} cannot be both coordinates.',
     'recipe.geo_repair.done': ' ({repaired} mended, {removed} emptied)',
     'recipe.redo.prefix': 'Redo: {label}',

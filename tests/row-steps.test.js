@@ -380,6 +380,21 @@
     } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
   }, 180000);
 
+  test('row steps: what the person has changed by hand in a model\'s tables does not go without a word when an older undo reads them from the file, and is brought back (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; let said = /** @type {string[]} */ ([]);
+    const end = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'hand-lost') said.push(x.action); });
+    /** As a cell edited in the table. @param {any} h */
+    const edit = async (h) => { await h.engine.run("update data set beskrivning = 'för hand' where _rowid_ = 3"); await datasets.appendLog(h, 'op', { op: 'edit_cell' }); };
+    try {
+      const x = await renamed('för hand', { old: true, first: edit }); const hand = async () => Number((await x.h.engine.exec("select count(*) from data where beskrivning = 'för hand'"))[0].values[0][0]);
+      assert.equal(await hand(), 1); await recipes.undo(x.id); assert.deepEqual(said, ['undo'], 'said as it happens'); assert.equal(await hand(), 0); assert.ok(await x.file() === x.was); await recipes.redo(x.id); assert.equal(await hand(), 1, 'brought back'); assert.ok(await x.file() === x.now);
+      // An edit that the file agrees with again, and none at all, are nothing to speak of; nor is a step that goes by its rows.
+      said = []; const y = await renamed('för hand, tillbaka', { old: true, first: async (h) => { const [[was]] = (await h.engine.exec('select beskrivning from data where _rowid_ = 3'))[0].values; await edit(h); await h.engine.run('update data set beskrivning = ? where _rowid_ = 3', [was]); } }); await recipes.undo(y.id);
+      const z = await renamed('inget för hand', { old: true }); await recipes.undo(z.id); const w = await renamed('för hand, egna rader', { first: edit }); await recipes.undo(w.id); assert.deepEqual(said, []); assert.equal(Number((await w.h.engine.exec("select count(*) from data where beskrivning = 'för hand'"))[0].values[0][0]), 1, 'kept');
+      for (const k of ['recipe.hand.lost.undo', 'recipe.hand.lost.redo']) assert.ok(D.t(k) !== k); return 'said once';
+    } finally { end(); datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 120000);
+
   test('row steps: when only what is said of a model is wrong, that is put right and no row gets another number (P-3179)', async (assert) => {
     const datasets = D.require('data/datasets'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; const id = await read(house().text, 'bara fakta');
     try {
