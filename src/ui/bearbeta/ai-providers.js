@@ -183,7 +183,7 @@
         own.addEventListener('input', showImages);
         kind.addEventListener('change', () => { fillModels(providers.KINDS[kind.value] ? providers.KINDS[kind.value].model : ''); showImages(); });
         baseUrl.addEventListener('input', showState);
-        preset.addEventListener('change', () => { chosen = preset.value; say(''); const p = providers.PRESETS.find((x) => x.id === chosen); if (!p) { more.open = true; if (providers.PRESETS.some((x) => t(x.nameKey) === name.value)) name.value = ''; return; } kind.value = p.kind; name.value = t(p.nameKey); baseUrl.value = p.baseUrl; values.models = undefined; fillModels(p.model); showImages(); showState(); });
+        preset.addEventListener('change', () => { chosen = preset.value; say(''); const p = providers.PRESETS.find((x) => x.id === chosen); if (!p) { more.open = true; if (providers.PRESETS.some((x) => t(x.nameKey) === name.value)) name.value = ''; return; } kind.value = p.kind; name.value = t(p.nameKey); baseUrl.value = p.baseUrl; if (providers.isLocal(p.baseUrl)) more.open = true; values.models = undefined; fillModels(p.model); showImages(); showState(); });
         // The most tools of a call (B-329): empty is the provider's own limit, 128 for OpenAI and none for the others.
         const most = /** @type {any} */ (h('dm-input', { label: t('ai.tools.most'), type: 'number', min: '1', step: '1', value: values.maxTools ? String(values.maxTools) : '', help: t('ai.tools.most.help'), 'data-ai-form-most': '' }));
         const status = h('p', { class: 'dm-help dm-xs', 'data-ai-form-status': '', role: 'status', 'aria-live': 'polite' });
@@ -220,9 +220,10 @@
         const keyRow = h('div', { class: 'dm-row-wrap' },
           state === 'locked' ? basic.button({ label: t('api.key.unlock'), icon: 'lock', size: 'sm', title: t('ai.key.unlock.hint'), 'data-ai-unlock': '', onClick: again(unlock) }) : null,
           existing && state !== 'missing' && state !== 'local' ? basic.button({ label: t('api.key.forget'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('ai.key.forget.hint'), 'data-ai-forget-key': '', onClick: again(async () => { await providers.forgetKey(existing.id); return true; }) }) : null);
-        // A service that is none of those to choose is the person's own, and what it needs is in sight; so is a field that was wrong.
+        // A service that is none of those to choose is the person's own, and what it needs is in sight; so is a field that was wrong, and
+        // the button that fetches the models of one's own computer: the model chosen beforehand may not be there.
         const ownService = existing ? !providers.PRESETS.some((p) => p.kind === values.kind && p.baseUrl === values.baseUrl) : !chosen;
-        const more = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', 'data-ai-form-more': '', open: ownService || !!values.maxTools || !!error }, h('summary', { text: t('common.more') }),
+        const more = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', 'data-ai-form-more': '', open: ownService || providers.isLocal(baseUrl.value) || !!values.maxTools || !!error }, h('summary', { text: t('common.more') }),
           h('div', { class: 'dm-stack-sm' }, kind, name, baseUrl, keepSel, h('div', null, fetchModels), images, most)));
         key.addEventListener('input', showState); showState();
         const body = (finish) => {
