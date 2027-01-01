@@ -101,7 +101,7 @@
   }
 
   test('photo plan P-2999: Bygg delar says in plain words that the size is unreasonable, and takes the suggested scale only when asked', async (assert) => {
-    await onPlan(photo(), async ({ item, ctl, waitFor, press, dialog }) => {
+    await onPlan(photo(), async ({ item, ctl, waitFor, press, dialog, toasts }) => {
       ctl.openParts(item); const box = await waitFor(dialog, 'the dialog'); const note = () => box.querySelector('[data-plan-scale-note]'); const list = box.querySelector('[data-plan-parts-scale]');
       assert.equal(note().getAttribute('data-plan-scale-note'), 'doors.large', note().textContent); assert.ok(note().textContent.includes(D.t('model.plan.scale.doors.large')) && /1[,.](7[6-9]|8\d?) m/.test(note().textContent), note().textContent);
       assert.deepEqual([Number(list.value), item.scale], [100, 100], 'nothing is changed unasked'); assert.ok(note().querySelector('[data-plan-scale-calibrate]'), 'Kalibrera beside'); assert.equal(box.querySelector('[data-plan-parts-scale-text]').hidden, true, 'said once');
@@ -109,7 +109,7 @@
       press(note().querySelector('[data-plan-scale-use]')); assert.equal(note().getAttribute('data-plan-scale-note'), 'ok'); assert.equal(box.querySelector('[data-plan-parts-scale-text]').hidden, false); assert.ok(Math.abs(Number(list.value) / real - 1) < 0.03);
       await waitFor(() => { const x = box.querySelector('[data-plan-parts-role="' + D.t('model.plan.parts.layer.lines') + '"]'); return x && x.value === 'wall'; }, 'the lines proposed as walls in the new scale'); assert.equal(item.scale, 100, 'the underlay waits for the choice');
       const go = Array.from(document.querySelectorAll('dialog[open] dm-button')).find((b) => /** @type {any} */ (b).label === D.t('model.plan.parts.go') || b.textContent.trim() === D.t('model.plan.parts.go')); press(go);
-      const panel = ctl.state.parts.panel; await waitFor(() => panel.state.step === 'finds', 'the parts'); assert.ok(Math.abs(item.scale / real - 1) < 0.03, String(item.scale));
+      const panel = ctl.state.parts.panel; await waitFor(() => panel.state.step === 'finds', 'the parts').catch((err) => { throw new Error(`${err.message}; the step ${panel.state.step}, told ${JSON.stringify(toasts)}, the scale ${item.scale}, the dialogs ${document.querySelectorAll('dialog[open]').length}`); }); assert.ok(Math.abs(item.scale / real - 1) < 0.03, String(item.scale));
       assert.ok(panel.state.finds.walls.length >= 9 && panel.state.finds.openings.filter((x) => x.kind === 'door').length === 6, JSON.stringify(panel.state.finds.left));
     });
     return 'ok';

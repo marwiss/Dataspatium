@@ -131,17 +131,18 @@
     /**
      * How many rows of a column match: exact when the column has at most `maxDistinct` distinct values,
      * otherwise counted over the most common ones (`sampled`).
-     * @returns {Promise<{rows: number, filled: number, matching: number, distinct: number, sampled: boolean}>}
+     * `counted` is the rows of the values tried, `hit` and `miss` the `keep` most common values that match and that do not.
+     * @returns {Promise<{rows: number, filled: number, matching: number, counted: number, distinct: number, sampled: boolean, hit: Array<[string, number]>, miss: Array<[string, number]>}>}
      */
-    async function stats(target, column, pattern, flags, maxDistinct = 20000) {
+    async function stats(target, column, pattern, flags, maxDistinct = 20000, keep = 0) {
       const engine = await engineOf(target);
       const head = await engine.exec(`select count(*), count(${q(column)}), count(distinct ${q(column)}) from data`);
       const [rows, filled, nDistinct] = head[0].values[0].map(Number);
       const values = await distinct({ engine }, column, maxDistinct);
       const hits = values.length ? await run({ op: 'test', pattern, flags, values: values.map((v) => v[0]) }) : [];
-      let matching = 0;
-      values.forEach((v, i) => { if (hits[i]) matching += v[1]; });
-      return { rows, filled, matching, distinct: nDistinct, sampled: nDistinct > values.length };
+      let matching = 0; let counted = 0; const hit = /** @type {Array<[string, number]>} */ ([]); const miss = /** @type {Array<[string, number]>} */ ([]);
+      values.forEach((v, i) => { counted += v[1]; if (hits[i]) matching += v[1]; const list = hits[i] ? hit : miss; if (list.length < keep) list.push(v); });
+      return { rows, filled, matching, counted, distinct: nDistinct, sampled: nDistinct > values.length, hit, miss };
     }
 
     /**

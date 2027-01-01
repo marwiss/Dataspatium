@@ -712,7 +712,7 @@
        */
       function holdStill(change) {
         settle(); held = true;
-        try { const was = placeNow(); change(); const now = placeNow(); if (kept) stand(); else if (was && now) shift(was, now); place = now || place; } finally { held = false; const size = map.getSize(); if (size && size[0]) { const other = size[0] !== width || size[1] !== height; [width, height] = size; if (byLines && other) fitAgain(); } }
+        try { const was = placeNow(); change(); const now = placeNow(); if (kept) stand(); else if (was && now) shift(was, now); place = now || place; } finally { held = false; ours = stands(); const size = map.getSize(); if (size && size[0]) { const other = size[0] !== width || size[1] !== height; [width, height] = size; if (byLines && other) fitAgain(); } }
       }
       /** Where the plan is on the screen: its middle, its size and the window's; null while it has none (its tab not open). */
       const placeNow = () => { map.updateSize(); const size = map.getSize(); const r = el.getBoundingClientRect(); return size && size[0] && size[1] ? { x: r.left + size[0] / 2, y: r.top + size[1] / 2, w: size[0], h: size[1], page: innerWidth + ' ' + innerHeight } : null; };
@@ -732,7 +732,27 @@
       /** The plan's place when it was last seen to. @type {any} */ let place = null;
       /** A row that came or went by itself, a note, a status or a field in the dock, never moves the plan under the pointer (P-1234). Out of sight it has no size, and what it stood by waits. */
       function settle() {
-        const now = placeNow(); if (!now) return; const was = place; place = now; if (kept && kept.page === now.page && kept.stands === stands()) { stand(); return; } kept = null; if (!was || !byRow(was, now)) return;
+        const now = placeNow(); if (!now) return; const was = place; place = now; remember(was, now); stay(was, now); ours = stands();
+      }
+      /**
+       * A row that has come or gone in this very turn, which the browser tells of only before it paints: seen to before the plan is drawn or pressed on,
+       * so that the picture is never half a row beside what the person sees. @returns {boolean} whether the plan was moved for it
+       */
+      function rowsNow() { if (held) return false; const was = stands(); settle(); return stands() !== was; }
+      /**
+       * The part in view in each size the window has had since the person moved the view last, with the plan's height then. The rows about the
+       * plan come late in one size and go at once in another, so a size that comes back has its own part again (P-3309).
+       * @type {Map<string, {center: number[], resolution: number, height: number}>}
+       */
+      const parts = new Map(); /** Where the view stood when it was last seen to. */ let ours = '';
+      function remember(/** @type {any} */ was, /** @type {any} */ now) {
+        const at = stands(); if (at !== ours || fitted === at) parts.clear();
+        if (!was || was.page === now.page || fitted === at) return;
+        parts.set(was.page, { center: /** @type {number[]} */ (view.getCenter()), resolution: view.getResolution(), height: was.h });
+        const own = parts.get(now.page); if (own) kept = Object.assign({ page: now.page, stands: at }, own);
+      }
+      function stay(/** @type {any} */ was, /** @type {any} */ now) {
+        if (kept && kept.page === now.page && kept.stands === stands()) { stand(); return; } kept = null; if (!was || !byRow(was, now)) return;
         // The rows that come while the plan opens, before the pointer has been over it: the whole storey is fitted into what they left.
         if (unseen && !tool && now.h !== was.h && fitted && fitted === stands()) fit(); else shift(was, now);
       }
@@ -758,21 +778,22 @@
        * Takes the place an earlier plan of the storey had on the screen, when only rows differ, or the part of the storey a view was left with.
        * @param {any} was that one's `placeNow` @param {{center: number[], resolution: number, height: number}|null} [left]
        * @param {boolean} [whole] whether the whole storey was in view there: then it stays so when the width changes
+       * @param {Map<string, any>|null} [others] the parts in the window's other sizes, as `left` gave them
        */
-      function standAs(was, left, whole = false) {
+      function standAs(was, left, whole = false, others = null) {
         unseen = false; const now = placeNow();
         if (left) { view.setResolution(left.resolution); view.setCenter(left.center); kept = Object.assign({ page: innerWidth + ' ' + innerHeight, stands: stands() }, left); stand(); } else if (was && now && byRow(was, now)) shift(was, now);
         if (whole) { fitted = stands(); if (kept) kept.stands = fitted; }
-        place = now;
+        place = now; parts.clear(); if (others) for (const [page, part] of others) parts.set(page, part); ours = stands();
       }
       /**
        * The part in view for the storey's next drawing, once the rows that have come or gone since the last one are seen to: the middle belongs
        * to the height it is given with. As long as the part is the one the view was left with (`own`), it is that one, with the height it had then (P-2094).
-       * @returns {{center: number[], resolution: number, height: number, own: boolean, at: any}}
+       * @returns {{center: number[], resolution: number, height: number, own: boolean, at: any, parts: Map<string, any>}} parts: those of the window's other sizes
        */
       function left() {
         settle(); const own = !!kept && kept.stands === stands(); const size = map.getSize(); const from = /** @type {any} */ (own ? kept : { center: view.getCenter(), height: size && size[1] ? size[1] : place ? place.h : 0 });
-        return { center: from.center, resolution: view.getResolution(), height: from.height, own, at: placeNow() };
+        return { center: from.center, resolution: view.getResolution(), height: from.height, own, at: placeNow(), parts: new Map(parts) };
       }
       /**
        * The window, a panel or the line between two views gives the storey another width: the whole of it stays in view as long as nobody
@@ -787,6 +808,7 @@
       map.on('click', (e) => {
         if (sight.took() || (options.menuTook && options.menuTook())) return; // a finger held still aimed (viz/sight), or opened the menu (ui/bearbeta/view-menu)
         if (pressed) { pressed = false; return; }
+        if (rowsNow()) map.renderSync();
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
         const several = !!(options.many && options.many()); // Markera flera (F879 a): a finger has neither Ctrl nor Shift
         const grabbed = several ? null : handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e));
@@ -1436,9 +1458,9 @@
         return best;
       }
       /** The handles shown, with their pixels (tests). */
-      const handlesShown = () => { map.renderSync(); return handles.getFeatures().map((ft) => ({ id: ft.get('dmId'), end: ft.get('dmEnd'), pixel: map.getPixelFromCoordinate(/** @type {any} */ (ft.getGeometry()).getCoordinates()) })); };
+      const handlesShown = () => { rowsNow(); map.renderSync(); return handles.getFeatures().map((ft) => ({ id: ft.get('dmId'), end: ft.get('dmEnd'), pixel: map.getPixelFromCoordinate(/** @type {any} */ (ft.getGeometry()).getCoordinates()) })); };
       /** Where a point of the storey's plane is on the element, in pixels (tests, exact input). @param {number[]} q */
-      const pixelOf = (q) => { if (!map.getTargetElement()) return null; map.renderSync(); return map.getPixelFromCoordinate(q); };
+      const pixelOf = (q) => { if (!map.getTargetElement()) return null; rowsNow(); map.renderSync(); return map.getPixelFromCoordinate(q); };
       /** Where a point in the model's own coordinates is on the map, in CSS pixels from its top left (the snap's mark). @param {number[]} p */
       const screenOf = (p) => map.getPixelFromCoordinate(toPlan(frame, p));
       /** The elements drawn in the plan, by id, and the wholes their parts are aggregated in. */

@@ -559,6 +559,47 @@
     } finally { view.destroy(); box.remove(); }
   }, 30000);
 
+  test('storey plan: a click that comes in the same turn as a row over or under the plan is where the person pressed, not half the row beside it', async (assert) => {
+    const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:500px;display:flex;flex-direction:column';
+    const el = document.createElement('div'); el.style.cssText = 'flex:1;min-height:0'; box.append(el); document.body.appendChild(box);
+    const wall = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 }, outlines: [], axes: [{ id: 1, pts: [[0, 0], [8, 0]] }, { id: 2, pts: [[8, 0], [8, 6]] }] };
+    const view = await D.require('viz/ol-storey').create(el, wall);
+    try {
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80)))); await frames();
+      el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 300, clientY: 250 })); let got = /** @type {number[]|null} */ (null);
+      view.setTool({ click: (/** @type {number} */ x, /** @type {number} */ y) => { got = view.map.getCoordinateFromPixel([x, y]); }, move() {}, leave() {} });
+      const press = () => { const r = el.getBoundingClientRect(); got = null; view.map.dispatchEvent({ type: 'click', pixel: [200 - r.left, 180 - r.top], originalEvent: new MouseEvent('click', { clientX: 200, clientY: 180 }), stopPropagation() {}, preventDefault() {} }); return (got || []).map((v) => Math.round(v * 1e3) / 1e3); };
+      const row = document.createElement('div'); row.style.cssText = 'flex:none;height:45px'; const first = press(); assert.equal(first.length, 2, 'the tool got the click');
+      for (const [what, change] of /** @type {Array<[string, () => void]>} */ ([['a row under', () => box.append(row)], ['gone', () => row.remove()], ['a row over', () => box.prepend(row)], ['gone again', () => row.remove()]])) { change(); assert.deepEqual(press(), first, what); await frames(); assert.deepEqual(press(), first, what + ', drawn'); }
+      // A tool that asks where a point is draws the plan at once, before the browser has told of the row.
+      const spot = () => { const p = /** @type {number[]} */ (view.pixelOf([8, 0])); const r = el.getBoundingClientRect(); return [r.left + p[0], r.top + p[1]].map(Math.round); };
+      const stood = spot(); box.append(row); assert.deepEqual(spot(), stood, 'asked for in the same turn'); assert.deepEqual(press(), first, 'and pressed then'); await frames(); assert.deepEqual(spot(), stood, 'and drawn');
+    } finally { view.destroy(); box.remove(); }
+  }, 30000);
+
+  test('storey plan: the window made narrow and then wide again leaves the part in view where it was, and what the person moved meanwhile as it was moved (P-3309)', async (assert) => {
+    const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:500px;display:flex;flex-direction:column';
+    const el = document.createElement('div'); el.style.cssText = 'flex:1;min-height:0'; const rows = document.createElement('div'); rows.style.cssText = 'flex:none;height:30px'; box.append(rows, el); document.body.appendChild(box);
+    const wall = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 }, outlines: [], axes: [{ id: 1, pts: [[0, 0], [8, 0]] }, { id: 2, pts: [[8, 0], [8, 6]] }] };
+    const view = await D.require('viz/ol-storey').create(el, wall); const real = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    try {
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80)))); await frames();
+      const look = view.map.getView(); const at = () => [...look.getCenter(), look.getResolution()].map((v) => Math.round(v * 1e6) / 1e6);
+      /** The window in another width: the plan gets its width in the same turn, and the rows over it `late` or at once. */
+      const wide = async (/** @type {number} */ page, /** @type {number} */ high, late = false) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: page }); box.style.width = page / 2 + 'px'; if (late) await frames(); rows.style.height = high + 'px'; await frames(); };
+      el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 300, clientY: 250 })); look.setResolution(look.getResolution() / 1.7); look.setCenter([5, 2.5]); await wide(1200, 31); await wide(1200, 30);
+      const first = at(); await wide(700, 90, true); await wide(1200, 30); assert.deepEqual(at(), first, 'the rows came late and went with the width');
+      await wide(700, 90); await wide(1200, 30, true); assert.deepEqual(at(), first, 'and the other way about');
+      await wide(900, 60, true); await wide(700, 90, true); await wide(900, 60); await wide(1200, 30); assert.deepEqual(at(), first, 'in several steps');
+      // Drawn anew in the narrow window, as when a step is approved or the theme is changed: the next drawing has the parts too.
+      await wide(700, 90, true); const left = view.left(); const other = document.createElement('div'); other.style.cssText = el.style.cssText; el.replaceWith(other); const next = await D.require('viz/ol-storey').create(other, wall);
+      try { const at2 = next.map.getView(); at2.setResolution(left.resolution); at2.setCenter(left.center); next.standAs(left.own ? null : left.at, left.own ? { center: left.center, resolution: left.resolution, height: left.height } : null, false, left.parts); await frames(); await wide(1200, 30);
+        assert.deepEqual([...at2.getCenter(), at2.getResolution()].map((v) => Math.round(v * 1e6) / 1e6), first, 'in a drawing made in the narrow window'); } finally { next.destroy(); other.replaceWith(el); }
+      await frames(); await wide(1200, 30); await wide(700, 90, true); look.setCenter([1, 1]); await wide(1200, 90); assert.deepEqual(at().slice(0, 2), [1, 1], 'moved in the narrow window: that middle is kept');
+    } finally { if (real) Object.defineProperty(window, 'innerWidth', real); view.destroy(); box.remove(); }
+    return 'ok';
+  }, 30000);
+
   test('storey plan: a comparison colours the version\'s elements and draws in what the other added, which is not picked (Jämför versioner in 2D)', async (assert) => {
     const olStorey = D.require('viz/ol-storey');
     const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 },

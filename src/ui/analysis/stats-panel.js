@@ -9,13 +9,15 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models'], (base, datasets, stats, models) => {
+  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models', 'ui/find-field'], (base, datasets, stats, models, findField) => {
     const { h, t, i18n, replace } = base;
     const NUMERIC = ['integer', 'number'];
     const TOOLS = stats.TOOLS.concat(['models']);
     const PREVIEW_ROWS = 2000;
     /** How many columns the sentence over a description speaks of; the table has them all. */
     const SAID_COLUMNS = 3;
+    /** With more columns than this to choose among, the choice is told in one line and its list opens by Ändra (A5). */
+    const FEW_COLUMNS = 6;
 
     /**
      * A plot from a run: R's canvas as it is, Python's SVG (or PNG) as an image from a data: address, as the console shows
@@ -33,7 +35,7 @@
     /** @param {any} ctx shell context @param {{rerenderRight?: () => void}} [options] */
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
-      const s = { tool: 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
+      const s = { tool: 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, /** The lists of columns that stand open, by tool and field. @type {Record<string, boolean>} */ open: {}, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
       let fieldsEl = null; let codeEl = null; let resultEl = null; let tabsEl = null; let seq = 0;
 
       const selected = () => { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; };
@@ -68,7 +70,7 @@
           if (my !== seq || !fieldsEl) return;
           // Changed in another mode: its columns are read again and an answer about what was there is let go, while the form stays when the columns are the same.
           const same = s.columnsFor === ds.id && s.columns.map((c) => c.name).join('\n') === columns.map((c) => c.name).join('\n');
-          s.columns = columns; s.columnsFor = ds.id; s.content = content; if (!same) s.params = {}; s.kept = {}; s.result = null;
+          s.columns = columns; s.columnsFor = ds.id; s.content = content; if (!same) { s.params = {}; s.open = {}; } s.kept = {}; s.result = null;
           s.series = series ? series.columns[0] : '';
           if (!s.chosen) { s.tool = series ? 'trend' : 'describe'; if (tabsEl) tabsEl.active = s.tool; if (options.rerenderRight) options.rerenderRight(); }
         }
@@ -103,13 +105,17 @@
         el.addEventListener('change', () => { p[key] = el.value; afterChange(key); });
         return el;
       }
-      /** Several columns: one switch each. */
+      /** Several columns: one switch each; when there are many, in a list that is opened, with a field to find one and all or none of them. */
       function pick(key, label, list, startAll) {
         const p = paramsOf();
         if (!p[key]) p[key] = startAll ? list.slice(0, 6).map((c) => c.name) : [];
         // Some are left out from the start when there are many: said while not all are chosen (P-3221).
         const count = h('span', { class: 'dm-help dm-small', role: 'status', 'data-stats-picked': '' });
-        const told = () => { count.textContent = p[key].length < list.length ? t('stats.picked', { n: p[key].length, all: list.length }) : ''; };
+        const many = list.length > FEW_COLUMNS; const names = h('span', { class: 'dm-small', 'data-stats-columns': '' });
+        const told = () => {
+          count.textContent = many || p[key].length < list.length ? t('stats.picked', { n: p[key].length, all: list.length }) : '';
+          names.textContent = p[key].slice(0, 2).join(', ') + (p[key].length > 2 ? ` +${p[key].length - 2}` : '');
+        };
         const boxes = list.map((c) => {
           const sw = /** @type {any} */ (h('dm-switch', { label: c.name }));
           sw.checked = p[key].includes(c.name);
@@ -117,7 +123,20 @@
           return sw;
         });
         told();
-        return h('div', { class: 'dm-stack-sm' }, h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-label', text: label }), count), h('div', { class: 'dm-columns-pick' }, boxes));
+        const head = h('span', { class: 'dm-label', text: label }); const grid = h('div', { class: 'dm-columns-pick', role: 'group', 'aria-label': label }, boxes);
+        if (!many) return h('div', { class: 'dm-stack-sm' }, h('div', { class: 'dm-row-wrap' }, head, count), grid);
+        // Nothing chosen yet is something to choose: the list is open from the start.
+        const id = `${s.tool}.${key}`; if (s.open[id] === undefined) s.open[id] = !p[key].length;
+        const seen = () => boxes.filter((sw) => !sw.hidden);
+        const find = findField.create({ label: t('stats.columns.find'), onFind: (q) => { const w = q.toLocaleLowerCase(); for (const sw of boxes) sw.hidden = !!w && !String(sw.getAttribute('label')).toLocaleLowerCase().includes(w); return seen().length; } });
+        /** All those in sight, or none of them. @param {boolean} on */
+        const every = (on) => { const which = new Set(seen().map((sw) => { sw.checked = on; return sw.getAttribute('label'); })); p[key] = list.map((c) => c.name).filter((n) => (which.has(n) ? on : p[key].includes(n))); told(); renderCode(); };
+        const body = h('div', { class: 'dm-stack-sm', 'data-stats-pick': key }, find.el, h('div', { class: 'dm-row-wrap' },
+          ui.button({ label: t('api.picker.all'), size: 'sm', title: t('stats.columns.all.tip'), 'data-stats-every': 'all', onClick: () => every(true) }), ui.button({ label: t('api.picker.none'), size: 'sm', title: t('stats.columns.none.tip'), 'data-stats-every': 'none', onClick: () => every(false) })), grid);
+        const change = ui.button({ label: t('common.edit'), icon: 'pencil', size: 'sm', title: t('stats.columns.edit.tip'), 'data-stats-change': key, onClick: () => { s.open[id] = !s.open[id]; show(); } });
+        const show = () => { body.hidden = !s.open[id]; change.setAttribute('aria-expanded', String(s.open[id])); };
+        show();
+        return h('div', { class: 'dm-stack-sm' }, h('div', { class: 'dm-row-wrap' }, head, names, count, change), body);
       }
       function input(key, label, type, fallback) {
         const p = paramsOf();

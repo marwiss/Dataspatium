@@ -61,6 +61,15 @@
       for (let i = 0; i < 3 && (!best || best.longest >= limit); i++) { const run = await longestPause(fn); runs.push(Math.round(run.longest)); if (!best || run.longest < best.longest) best = run; }
       return Object.assign(best, { runs });
     }
-    return { quiet, longestPause, ownPause };
+    /**
+     * Whether a wait over the limit comes at about the same place in the work every time, as the app's own does. Safari clears the memory of a
+     * page that has run hundreds of tests in stops of 70 to 200 ms, each time at another place; the same work in a page of its own held it
+     * 31 ms at most (P-3121). @param {Array<{held: number[][], took: number}>} runs longestPause's @param {number} [limit] ms
+     */
+    function recurs(runs, limit = 50) {
+      const places = runs.map((r) => r.held.filter((x) => x[1] > limit).map((x) => x[0] / r.took));
+      return places[0].some((x) => places.slice(1).every((list) => list.some((y) => Math.abs(x - y) < 0.1)));
+    }
+    return { quiet, longestPause, ownPause, recurs };
   });
 })();

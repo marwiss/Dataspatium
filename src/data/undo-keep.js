@@ -61,7 +61,7 @@
     /** An entry that stands for a copy of the file. @param {any} e */
     const isWhole = (e) => !e.inverse && !e.forward && !e.meta && !e.patch;
     /** @param {any} e @returns {any} */
-    const bare = (e) => { const out = /** @type {any} */ ({ label: e.label }); for (const key of ['inverse', 'forward', 'source', 'meta', 'patch', 'made']) if (key in e) out[key] = e[key]; return out; };
+    const bare = (e) => { const out = /** @type {any} */ ({ label: e.label }); for (const key of ['inverse', 'forward', 'source', 'meta', 'patch', 'made', 'unproved']) if (key in e) out[key] = e[key]; return out; };
     /**
      * The same two lists, to be written in one go with the content they belong to (data/datasets withUndo). @param {string} id @param {any[]} undo @param {any[]} redo
      * @param {() => boolean} unchanged @returns {Promise<any>} null when there are none, a copy of the file is not written yet, or the content has changed: then `keep` does it
