@@ -681,6 +681,12 @@
         const list = (await D.require('data/model-drawings').read(ds.id)).drawings; for (const [kind, what] of [['plan', 'plan'], ['section', 'sektion']]) { const e = q('[data-drawing-pick]'); e.value = String(list.findIndex((d) => d.kind === kind)); e.dispatchEvent(new Event('change', { bubbles: true })); await drawnSheet(); await wait(1200); await shot(what, { show: '[data-drawing-pick]', before: async () => { await wait(500); said(what); } }); }
         if (q('[data-drawing-more]')) { await shot('fler', { show: '[data-drawing-more]', before: async () => { q('[data-drawing-more]').open = true; await wait(300); said('fler alternativ'); } }); }
       } },
+      // Whether Fler alternativ stays open (P-3310): first with only the window's size changed, then with the theme changed too.
+      { name: 'vikning', widths: [768, 390], async run() {
+        const ds = await s.drawn({ style: true }); await sheets(ds); await wait(1500); const theme = D.require('ui/theme'); const set = theme.set; const more = () => q('[data-drawing-more]'); let was = more();
+        const said = (what) => async () => { await wait(1500); console.error(`T1 | vikning ${what} | ${innerWidth} | ${theme.effective()} | open ${more().open ? 'yes' : 'no'} | the same form ${more() === was ? 'yes' : 'no'}`); was = more(); was.open = true; await wait(100); };
+        was.open = true; await wait(200); theme.set = () => {}; try { await shot('storlek', { before: said('size') }); } finally { theme.set = set; } await shot('tema', { before: said('theme') });
+      } },
       // A dashboard of six charts: the buttons on its cards, what can be reached, and how long it is.
       { name: 'sex-diagram', widths: [390], async run() {
         const ds = await s.table(); const { charts, suggest, dashboards } = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts'), suggest: D.require('viz/suggest'), dashboards: D.require('viz/dashboards') })); const fits = (await suggest.forDataset(ds)).filter((x) => x.chart.kind === 'vega'); const dash = dashboards.create('Rummen');
