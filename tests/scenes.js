@@ -3314,9 +3314,14 @@
         const big = async (v) => { theme.setTextSize(v); D.shell.fitTopbar(); await wait(400); };
         try { await big('largest'); for (const m of ['hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela']) { await s.mode(m, ds); await wait(1200); await shot(m); } await big('large'); await s.mode('kontrollera', ds); await shot('storre-kontrollera'); } finally { theme.setTextSize('normal'); }
       } },
+      // The question when code that an AI has started wants to reach the internet (P-3206).
+      { name: 'ai-kod-internet', widths: [1400, 390], async run() {
+        await s.app(); const done = D.require('ui/consent-dialog').ask({ log() {} }, 'python', { host: 'data.example.org', label: 'https://data.example.org/tabell.csv', perHost: true, ai: true });
+        const body = await until(() => q('dialog[open] [data-consent-question]'), 'the question'); await shot('fragan'); body.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true })); await done;
+      } },
       { name: 'hjalp-karta-internet', async run() {
         await s.app(); const ask = D.require('ui/consent-dialog').ask;
-        for (const [label, purpose, info] of [['ai-kod', 'python', { host: 'data.example.org', label: 'https://data.example.org/tabell.csv', perHost: true, ai: true }], ['komponent', 'components', { host: 'cdn.jsdelivr.net', label: 'Python (Pyodide)', size: 20e6 }], ['ort', 'api', { host: 'geodata.scb.se', sends: 'place' }]]) {
+        for (const [label, purpose, info] of [['komponent', 'components', { host: 'cdn.jsdelivr.net', label: 'Python (Pyodide)', size: 20e6 }], ['ort', 'api', { host: 'geodata.scb.se', sends: 'place' }]]) {
           const done = ask({ log() {} }, purpose, info); const body = await until(() => q('dialog[open] [data-consent-question]'), 'the question'); await shot(label);
           body.querySelector('[data-consent-details] summary').click(); await wait(200); await shot(label + '-detaljer'); body.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true })); await done; await wait(300);
         }
