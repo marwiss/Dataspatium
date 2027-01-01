@@ -587,6 +587,12 @@
           await shot(id.slice(6)); for (const x of all('.dm-toast button')) x.click(); await wait(300);
         }
       } },
+      // A model with a latitude and no height: what Exportera says, and the form its button opens (E6).
+      { name: 'e6-hojd', widths: [390], async run() {
+        const text = D.require('tests/fixtures/drawing-house').ifcText({ style: true }).replace('.ELEMENT.,$,$,$,$,$)', '.ELEMENT.,(59,20,0),(18,4,0),$,$,$)'); const model = await s.model(text, 'Kvarnen A-modell'); await s.mode('exportera', model); await wait(2500);
+        const el = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson')); el.value = 'model-cityjson'; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(1200); console.error(`E6 | height | ${innerWidth} | ${el.options.find((o) => o.value === 'model-cityjson').label} | ${q('[data-export-lacks]') ? q('[data-export-lacks]').textContent.trim() : '-'}`); await shot('exportera');
+        press('[data-export-lacks] dm-button'); await until(() => q('[data-place-map-field="height"]'), 'the form', 60000); await wait(2500); await shot('hojden');
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());
