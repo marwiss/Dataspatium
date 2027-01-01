@@ -411,7 +411,6 @@
       await closed();
       await until(() => one(`[data-chart-frame="${kind}"]`) && one(drawn), 'drawn: ' + kind, 30000);
       write(await until(() => one('[data-chart-name]'), 'the name of the chart'), name);
-      await press('[data-chart-save]');
       return saved(name);
     };
     await mode('visualisera');

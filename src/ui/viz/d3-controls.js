@@ -20,7 +20,9 @@
       let filters = (options.filters || []).slice();
       const el = h('div', { class: 'dm-stack dm-viz-controls' });
       let timer = 0;
-      const emit = (immediate) => { clearTimeout(timer); timer = setTimeout(() => options.onChange(template, params, filters), immediate ? 0 : 250); };
+      const tell = () => { timer = 0; options.onChange(template, params, filters); };
+      const emit = (immediate) => { clearTimeout(timer); timer = setTimeout(tell, immediate ? 0 : 250); };
+      /** A change not told yet is told now, before the chart is left. */ const flush = () => { if (timer) { clearTimeout(timer); tell(); } };
 
       function defaults(tpl) {
         const p = {};
@@ -84,7 +86,7 @@
           filtersEditor());
       }
       render();
-      return { el, get template() { return template; }, get params() { return params; }, get filters() { return filters; }, render };
+      return { el, get template() { return template; }, get params() { return params; }, get filters() { return filters; }, render, flush };
     }
     return { create };
   });

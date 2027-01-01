@@ -277,7 +277,7 @@
     });
   }, 60000);
 
-  test('view head: a chart in Visualisera, Spara as the main action, its tools in the row and its name in the inspector', async (assert) => {
+  test('view head: a chart in Visualisera, saved by itself with Ångra as the one action, its tools in the row and its name in the inspector', async (assert) => {
     const charts = D.require('viz/charts');
     const saved = [];
     const make = async () => [
@@ -291,17 +291,16 @@
         shell.store.set({ openChartId: saved[0].id });
         await waitFor(() => root.querySelector('[data-chart-frame="vega"] .dm-chart-preview canvas'), 30000, 'the chart');
         const tools = [t('viz.export'), t('viz.batch'), t('api.export'), t('common.delete')];
-        await rule(assert, root, 'Huvudprov staplar', { views: [], action: t('viz.save'), tools });
+        await rule(assert, root, 'Huvudprov staplar', { views: [], action: t('common.undo'), tools });
         // The name is written in the inspector and shows in the head at once.
         const name = /** @type {any} */ (root.querySelector('.dm-right [data-chart-name]'));
         name.value = 'Huvudprov nytt namn'; name.dispatchEvent(new Event('input', { bubbles: true }));
         assert.equal(/** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-view-title .dm-truncate')).textContent, 'Huvudprov nytt namn');
-        /** @type {HTMLElement} */ (root.querySelector('.dm-center [data-chart-save] button')).click();
         await waitFor(() => Array.from(root.querySelectorAll('.dm-left .dm-list-item')).some((b) => (b.textContent || '').includes('Huvudprov nytt namn')), 15000, 'saved under the new name');
         // A chart with a view bar of its own has its navigation and the chart's tools in the one row.
         shell.store.set({ openChartId: saved[1].id });
         await waitFor(() => { const b = root.querySelector('[data-chart-frame="graph"]') && barOf(root); return b && b.querySelector('[data-view-tool="fit"]:not([waiting])'); }, 30000, 'the graph drawn');
-        await rule(assert, root, 'Huvudprov nätbild', { views: [], action: t('viz.save'), tools: [...tools, t('viewbar.fit')] });
+        await rule(assert, root, 'Huvudprov nätbild', { views: [], action: t('common.undo'), tools: [...tools, t('viewbar.fit')] });
         assert.equal(root.querySelectorAll('.dm-center dm-view-bar').length, 0, 'no bar of its own under the graph');
         return 'ok';
       });

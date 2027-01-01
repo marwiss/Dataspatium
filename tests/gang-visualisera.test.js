@@ -73,7 +73,7 @@
 
   step('D3-mallarna, R och Python', async (assert, g) => {
     const ds = await table(g); await fresh(g, ds, new RegExp('^' + t('viz.kind.d3'))); const list = ['Rangordning', 'Lutningsdiagram', 'Befolkningspyramid'];
-    for (const name of list) { await g.press(new RegExp('^' + name), { inside: '.dm-right' }); await settle(g); g.say(`D3 ${name}: ${told(g)}; right ${size(panel(g))}`); }
+    for (const name of list) { await g.press(new RegExp('^' + name), { inside: '.dm-right' }); await settle(g); g.say(`D3 ${name}: ${told(g)}; right ${size(panel(g))}`); const x = g.root.querySelector('[data-chart-saved]'); if (/Fyll i/.test(told(g))) assert.equal(x && x.textContent, t('viz.save.waits'), name + ' is not kept before it can be drawn'); }
     for (const name of [t('viz.kind.r'), t('viz.kind.python')]) { await fresh(g, ds, new RegExp('^' + name)); g.say(`${name}: ${g.read().slice(0, 900)} || presses ${g.names('.dm-center').join(' | ')} || right ${g.read('.dm-right').slice(0, 500)}`); }
     assert.ok(true); return 'ok';
   }, 240000);
@@ -81,7 +81,7 @@
   step('Karta av ett lager: färg, etikett, andra lager', async (assert, g) => {
     const ds = kept.map = await has(g, await take(AREAS, 'ytor.geojson', {}, 'Gångens ytor')); await fresh(g, ds, /^Karta \(/); await wait(1500); g.say(`map: ${g.read().slice(0, 700)} || right ${size(panel(g))}: ${g.read('.dm-right').slice(0, 1200)} || presses ${g.names('.dm-center').join(' | ')}`);
     for (const [label, want] of /** @type {[string, RegExp][]} */ ([['Färg efter', /^hojd/], ['Etikett', /^namn/]])) { await g.choose(label, want); await wait(900); g.say(`${label}: ${g.read('.dm-right').slice(-400)}`); }
-    await g.press(/^Spara$/, { inside: '.dm-center' }); await waitFor(() => /är sparat/.test(g.read('.dm-toast')), 15000, 'saved'); assert.ok(chart(g), 'a map'); return g.stopped.length ? 'asked for ' + g.stopped.join(', ').slice(0, 300) : 'nothing fetched';
+    await waitFor(() => { const x = g.root.querySelector('[data-chart-saved]'); return x && x.textContent === t('viz.saved.now'); }, 15000, 'saved by itself'); assert.ok(chart(g), 'a map'); return g.stopped.length ? 'asked for ' + g.stopped.join(', ').slice(0, 300) : 'nothing fetched';
   }, 180000);
 
   step('Modellen i 3D, dess ritningar och dess dashboard', async (assert, g) => {
@@ -89,7 +89,7 @@
     await fresh(g, ds, t('viz.suggest.model')); await wait(2500); g.say(`3D: ${g.read().slice(0, 400)} || right ${size(panel(g))}: ${g.read('.dm-right').slice(0, 900)}`);
     await g.choose('Visning', 'Ritningar'); await wait(3500); g.say(`drawings: ${g.read().slice(0, 500)} || right ${size(panel(g))}: ${g.read('.dm-right').slice(0, 1200)} || presses ${g.names('.dm-center').join(' | ')}`); const f = await g.field('Ritning'); const inner = f.querySelector('select') || f;
     for (const o of Array.from(inner.options, (/** @type {any} */ x) => squash(x.textContent))) { const t0 = performance.now(); await g.choose('Ritning', o); await wait(300); await waitFor(() => g.root.querySelector('.dm-center img, .dm-center svg'), 20000, o); g.say(`DRAWING ${o}: ${Math.round(performance.now() - t0)} ms, ${g.read().slice(0, 200)}`); }
-    await g.press(t('viz.save'), { inside: '.dm-center' }); await waitFor(() => /är sparat/.test(g.read('.dm-toast')), 20000, 'saved'); await g.press(t('modeldash.make')); await waitFor(() => g.root.querySelector('[data-dashboard] .dm-gallery-card'), 60000, 'the dashboard of the model'); await wait(2500); for (const d of g.shell.store.get().datasets) if (d.name === t('modeldash.figures.name', { name: ds.name })) w.at.made.push(d.id); // the figures it wrote are taken away with the rest
+    await waitFor(() => { const x = g.root.querySelector('[data-chart-saved]'); return x && x.textContent === t('viz.saved.now'); }, 20000, 'saved by itself'); await g.press(t('modeldash.make')); await waitFor(() => g.root.querySelector('[data-dashboard] .dm-gallery-card'), 60000, 'the dashboard of the model'); await wait(2500); for (const d of g.shell.store.get().datasets) if (d.name === t('modeldash.figures.name', { name: ds.name })) w.at.made.push(d.id); // the figures it wrote are taken away with the rest
     g.say(`the model's dashboard ${size(g.root.querySelector('.dm-center .dm-view-body'))}: ${g.read().slice(0, 1400)}`); assert.ok(true); return 'ok';
   }, 400000);
 

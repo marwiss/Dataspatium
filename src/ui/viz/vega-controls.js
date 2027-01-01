@@ -40,7 +40,9 @@
       const columns = options.columns;
       const el = h('div', { class: 'dm-stack dm-viz-controls' });
       let timer = 0; const open = changed(state, columns);
-      const emit = (immediate) => { clearTimeout(timer); timer = setTimeout(() => options.onChange(state, customSpec), immediate ? 0 : 250); };
+      const tell = () => { timer = 0; options.onChange(state, customSpec); };
+      const emit = (immediate) => { clearTimeout(timer); timer = setTimeout(tell, immediate ? 0 : 250); };
+      /** A change not told yet is told now, before the chart is left. */ const flush = () => { if (timer) { clearTimeout(timer); tell(); } };
 
       function columnSelect(label, value, onPick, { optional = true, kinds = null, bare = false } = {}) {
         const sel = /** @type {any} */ (h('dm-select', { label, inline: '' }));
@@ -201,7 +203,7 @@
       }
 
       render();
-      return { el, get state() { return state; }, get customSpec() { return customSpec; }, render };
+      return { el, get state() { return state; }, get customSpec() { return customSpec; }, render, flush };
     }
     return { create };
   });

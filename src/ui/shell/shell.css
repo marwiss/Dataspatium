@@ -1520,6 +1520,8 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
 /* A head's actions kept on one line beside the title (G8): what does not fit goes under Fler alternativ (ui/menu overflow). */
 .dm-view-actions.dm-view-actions-fit { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
+/* Sparat and Ångra stand beside a chart's name on a phone too: Ångra is its symbol there, and its word is for who listens. */
+@media (max-width: 759px) { [data-chart-undo] .dm-btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 /* The model view's head (B-144): the tabs always whole, without their icons when even a row of their own is too short; the title takes the room up to its whole width (its count first to go, then
    an ellipsis) and the actions the rest, at least their compact width (ui/menu overflow keepMin); below the title's least width the
    head takes two rows, the title on the first. */

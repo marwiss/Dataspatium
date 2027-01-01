@@ -160,6 +160,11 @@
     ];
 
     function get(id) { return templates.find((t) => t.id === id) || null; }
+    /** What a template still needs before it can be drawn, in words; '' when it has all. @param {string} id @param {any} params */
+    function missing(id, params) {
+      const p = ((get(id) || {}).params || []).find((/** @type {any} */ x) => x.required && [undefined, null, ''].includes((params || {})[x.name]));
+      return p ? D.t('common.err.required', { name: p.label }) : '';
+    }
 
     /**
      * Render a template into a container (which may be detached).
@@ -169,7 +174,7 @@
       const d3 = await ensureD3();
       const tpl = get(templateId);
       if (!tpl) throw new Error(D.t('d3.err.unknown', { template: templateId }));
-      for (const p of tpl.params) if (p.required && (params[p.name] === undefined || params[p.name] === null || params[p.name] === '')) throw new Error(D.t('common.err.required', { name: p.label }));
+      const why = missing(templateId, params); if (why) throw new Error(why);
       const style = theme.d3Style();
       const size = { width: options.width || 720, height: options.height || 0 };
       return tpl.render(d3, container, rows, params, style, size);
@@ -180,6 +185,6 @@
       return new XMLSerializer().serializeToString(clone);
     }
 
-    return { templates, get, render, ensureD3, svgString };
+    return { templates, get, missing, render, ensureD3, svgString };
   });
 })();

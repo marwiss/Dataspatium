@@ -824,6 +824,18 @@
           await shot(name + '-oppen', { before: async () => { await wait(200); const fold = q('[data-model-tools-fold]'); if (fold && !fold.open) { fold.querySelector('summary').click(); await wait(300); } said(name + '-oppen'); } });
         }
       } },
+      // A chart proposed, changed, left and opened again: what it takes to keep it, and what is asked on the way (V3).
+      { name: 'diagram-sparas', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('visualisera', ds); const t = D.t; const { charts } = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts') }));
+        const left = (sel) => D.shell.el.querySelector('.dm-left ' + sel); const settled = async () => { await until(() => q('.dm-chart-preview canvas, .dm-chart-preview svg'), 'the chart'); await wait(1800); };
+        const asked = () => { const d = document.querySelector('dialog[open]'); const text = d ? d.textContent.replace(/\s+/g, ' ').trim() : ''; return { d, words: text ? text.split(' ').length : 0 }; };
+        const said = (what) => async () => { await wait(300); const head = q('.dm-view-head'); console.error(`T1 | diagram ${what} | ${innerWidth} | in the list ${(await charts.list()).length} | question ${asked().words} words | head ${head ? Math.round(head.getBoundingClientRect().height) : 0} px: ${head ? Array.from(head.querySelectorAll('dm-button, [data-chart-saved]')).filter((e) => e.getClientRects().length).map((e) => e.getAttribute('label') || e.textContent).join(', ') : '-'}`); };
+        const propose = async () => { left('[data-course="new-chart"] button').click(); (await until(() => document.querySelector('dialog[open] .dm-suggest'), 'the proposals')).click(); await settled(); };
+        await propose(); await shot('forslag', { before: said('proposed') });
+        const name = q('[data-chart-name]') || D.shell.el.querySelector('[data-chart-name]'); name.value = 'Rum per våning'; name.dispatchEvent(new Event('input', { bubbles: true })); await wait(1800); await shot('andrat', { before: said('changed') });
+        left('[data-viz-gallery]').click(); await wait(900); await shot('lamnat', { before: said('left after a change') }); const { d } = asked(); if (d) { d.querySelector('dm-button[variant="primary"] button').click(); await wait(700); }
+        await propose(); left('[data-viz-gallery]').click(); await wait(900); await shot('bara-tittat', { before: said('left only looked at') });
+      } },
       { name: 'gang-visualisera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('visualisera', ds); await shot('tomt'); const inspect = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
         const shut = () => { for (const x of /** @type {any[]} */ (Array.from(document.querySelectorAll('dialog[open]')))) x.close(); }; q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); await shot('nytt-diagram'); shut();
