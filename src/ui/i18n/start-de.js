@@ -5610,5 +5610,7 @@
     'rulesets.now.latest': 'Die neuesten des Landes',
     'rulesets.now.own': '{n} {n|eigene Wahl|eigene Wahlen}',
     'commands.do.cde_compare_versions': 'Die Versionen {a} und {b} von {file} auf dem Server vergleichen',
+    'downloads.err.broken': '{name}: Die Übertragung wurde unterbrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
+    'downloads.err.silent': '{name}: Die Verbindung ist verstummt, und die Übertragung wurde abgebrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
   }));
 })();

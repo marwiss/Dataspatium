@@ -10,7 +10,5 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'downloads.err.broken': '{name} did not arrive, because the connection broke. Check the network and try again.',
-    'downloads.err.silent': '{name} did not arrive, because the connection fell silent. Check the network and try again.',
   }));
 })();

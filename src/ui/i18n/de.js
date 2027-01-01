@@ -43267,5 +43267,7 @@
     'proposals.err.already.approved': 'Der Vorschlag ist schon freigegeben und konnte nicht abgelehnt werden.',
     'proposals.err.already.rejected': 'Der Vorschlag ist schon abgelehnt.',
     'proposals.err.notready': 'Der Server prüft den Vorschlag noch. Versuchen Sie es erneut, wenn die Prüfung fertig ist.',
+    'downloads.err.broken': '{name}: Die Übertragung wurde unterbrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
+    'downloads.err.silent': '{name}: Die Verbindung ist verstummt, und die Übertragung wurde abgebrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
   }));
 })();
