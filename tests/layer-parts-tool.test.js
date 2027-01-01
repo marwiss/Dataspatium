@@ -27,9 +27,9 @@
 
   /** The tool with a stubbed form around it. @param {Record<string, any>} walls id → facts */
   function toolOf(walls) {
-    const basic = D.require('ui/basic'); const added = /** @type {any[]} */ ([]); const x = /** @type {any} */ ({ added, marked: Object.keys(walls).map(Number), draws: 0, ops: [] }); const s = { tool: 'layerparts', error: '' };
+    const basic = D.require('ui/basic'); const added = /** @type {any[]} */ ([]); const x = /** @type {any} */ ({ added, marked: Object.keys(walls).map(Number), draws: 0, ops: [], asked: [], atHand: false, answer: null }); const s = { tool: 'layerparts', error: '' };
     const input = (/** @type {string} */ label, /** @type {any} */ attrs) => { const el = document.createElement('div'); el.textContent = label; for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v)); return el; };
-    x.tool = D.require('ui/bearbeta/layer-parts-tool').create({ s, marked: () => x.marked, typeOf: () => 'IfcWall', shapeOf: async (/** @type {any} */ id) => walls[id], ops: () => [], allOps: () => x.ops, add: (/** @type {string} */ name, /** @type {any} */ args) => { added.push([name, args]); return true; },
+    x.tool = D.require('ui/bearbeta/layer-parts-tool').create({ s, marked: () => x.marked, typeOf: () => 'IfcWall', shapeOf: async (/** @type {any} */ id) => walls[id], ops: () => [], allOps: () => x.ops, partsOf: async (/** @type {any[]} */ ids, /** @type {any[]} */ layers) => { x.asked.push([ids, layers]); return x.answer; }, partsAtHand: () => x.atHand, add: (/** @type {string} */ name, /** @type {any} */ args) => { added.push([name, args]); return true; },
       render: () => { x.draws++; }, letGo: () => {}, num: (/** @type {string} */ l, /** @type {any} */ _v, /** @type {any} */ a, /** @type {any} */ set) => Object.assign(input(l, a), { set }), textField: (/** @type {string} */ l, /** @type {any} */ _o, /** @type {string} */ _k, /** @type {any} */ a) => input(l, a), optionalNumber: (/** @type {string} */ l, /** @type {any} */ _o, /** @type {string} */ _k, /** @type {any} */ a) => input(l, a) });
     x.s = s; x.draw = () => { x.els = x.tool.fields(); return x.els; }; x.at = (/** @type {string} */ key) => x.els.find((/** @type {Element} */ e) => e.getAttribute('data-model-tools-form') === 'layerparts.' + key) || null;
     x.ready = async () => { x.draw(); for (let i = 0; i < 100 && x.at('reading'); i++) { await wait(10); x.draw(); } }; x.press = (/** @type {string} */ key) => x.at(key).click(); void basic;
@@ -117,16 +117,36 @@
     const x = toolOf({ 5: floor }); await x.ready();
     assert.ok(x.at('direction') && !x.at('plates')); assert.equal(x.at('spacing').textContent, t('model.edit.layerparts.spacing.slab'));
     const rules = x.tool.state.layerparts.rules; assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['sheet', 'frame', 'sheet']); x.press('go'); assert.equal(x.s.error, t('model.edit.layerparts.material.needed.slab'));
-    rules[1].material = 'C24'; rules[1].direction = '90'; x.draw(); assert.ok(x.at('count').textContent.includes('22'), x.at('count').textContent); x.press('go');
+    rules[1].material = 'C24'; rules[1].direction = '90'; x.draw(); x.press('go');
     const frame = x.added[0][1].layers[1]; assert.deepEqual([frame.as, frame.direction, frame.top_plates, frame.spacing], ['frame', 90, null, 0.6]);
     // One that another element or a plane cuts is laid out by what it was before the cut, as the core does it (P-3313).
-    const cut = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'boolean', cuts: ['IfcHalfSpaceSolid'], first: floor.items[0] }] }) }); await cut.ready(); assert.ok(!cut.at('bent') && cut.at('direction') && cut.at('width')); const own = cut.tool.state.layerparts.rules; own[1].material = 'C24'; own[0].width = '1,2'; cut.draw();
-    assert.ok(cut.at('count').textContent.includes(t('model.edit.layerparts.count.sheet', { n: '5' })), cut.at('count').textContent); cut.press('go'); assert.deepEqual(cut.added[0][1].layers.map((/** @type {any} */ l) => [l.as, l.width]), [['sheet', 1.2], ['frame', null], ['sheet', null]]);
-    // One that falls toward drains: no joists and no sheets of a width from this form.
-    const falls = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'brep' }], holes: [] }) }); await falls.ready(); assert.equal(falls.at('bent').textContent, t('model.edit.layerparts.bent')); assert.deepEqual([falls.at('spacing'), falls.at('width')], [null, null]);
+    const cut = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'boolean', cuts: ['IfcHalfSpaceSolid'], first: floor.items[0] }] }) }); await cut.ready(); assert.ok(cut.at('direction') && cut.at('width')); const own = cut.tool.state.layerparts.rules; own[1].material = 'C24'; own[0].width = '1,2'; cut.draw(); cut.press('go'); assert.deepEqual(cut.added[0][1].layers.map((/** @type {any} */ l) => [l.as, l.width]), [['sheet', 1.2], ['frame', null], ['sheet', null]]);
+    // One that falls toward drains: no joists proposed in what follows the fall, and both may be asked for.
+    const falls = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'brep' }], holes: [] }) }); await falls.ready(); assert.ok(!falls.at('spacing') && falls.at('width'));
     falls.press('go'); assert.deepEqual(falls.added[0][1].layers.map((/** @type {any} */ l) => [l.as, l.width]), [['sheet', null], ['insulation', null], ['sheet', null]]);
     const both = toolOf({ 5: floor, 6: whole }); await both.ready(); assert.ok(both.at('kinds'));
     const back = toolOf({ 5: Object.assign({}, floor, { keptForm: true, parts: [1, 2, 3] }) }); await back.ready(); assert.ok(back.at('built') && back.at('back')); assert.equal(back.tool.step(), 'model.edit.layerparts.step.back.slab');
+  }, 30000);
+
+  test('layer-parts-tool: what a slab becomes is counted by the core, and what it refuses is not built (P-3313)', async (assert) => {
+    await ai(); const { t } = D.require('ui/base'); const ring = [[0, 0], [6, 0], [6, 4], [0, 4]]; const floor = { type: 'IfcSlab', items: [{ kind: 'extrusion', profile: { ring } }], holes: [], parts: [], layerRows: [{ name: 'Spånskiva', thickness: 0.022 }, { name: 'Mineralull', thickness: 0.22 }, { name: 'Gips', thickness: 0.013 }] };
+    const x = toolOf({ 5: floor }); x.answer = { slabs: [{ id: 5, name: 'B', refused: null, parts: 17, made: { sheet: 6, frame: 11 }, notes: [] }] }; await x.ready(); const rules = x.tool.state.layerparts.rules; rules[1].material = 'C24';
+    const box = document.createElement('div'); document.body.appendChild(box); const draw = () => { x.draw(); box.replaceChildren(...x.els.filter(Boolean)); }; const at = (/** @type {string} */ key) => /** @type {any} */ (box.querySelector(`[data-model-tools-form="layerparts.${key}"]`));
+    const said = (/** @type {string} */ key) => t('model.edit.layerparts.' + key); const until = async (/** @type {() => any} */ f) => { for (let i = 0; i < 300 && !f(); i++) await wait(10); };
+    try {
+      // Python does not run: nothing is asked until the person asks.
+      draw(); await wait(600); assert.deepEqual([x.asked.length, !!at('countnow'), !!at('count')], [0, true, false]); at('countnow').click(); assert.equal(at('count').textContent, said('counting')); await until(() => at('count').textContent !== said('counting'));
+      const exact = t('model.edit.layerparts.count.slab', { n: '17', walls: '1', kinds: ['sheet', 'frame'].map((k) => t('model.edit.layerparts.count.' + k, { n: k === 'frame' ? '11' : '6' })).join(', ') }); assert.equal(at('count').textContent, exact); assert.ok(!/Ungefär|About|Etwa/.test(exact)); assert.deepEqual([x.asked.length, x.asked[0][0]], [1, [5]]);
+      draw(); assert.deepEqual([at('count').textContent, x.asked.length], [exact, 1], 'the same rules are not counted again');
+      x.press('go'); assert.deepEqual([x.added.length, D.require('data/layer-parts').remembered([{ tool: 'layers_to_parts', ...x.added[0][1] }])], [1, 17], 'the list of changes tells the exact number');
+      // Python runs: what is typed is counted by itself, once for the last of it.
+      x.atHand = true; const width = at('width'); for (const v of ['1', '1,2']) { width.value = v; width.dispatchEvent(new Event('input')); } assert.equal(at('count').textContent, said('counting')); await until(() => x.asked.length > 1 && at('count').textContent === exact); assert.deepEqual([x.asked.length, x.asked[1][1][0].width], [2, 1.2]);
+      // What the core says no to is told before, in the app's words, and no step is made of it.
+      const no = "the geometry kernel makes no solid of a part of slab #5 'B' as it is cut, so the slab cannot be built up in parts"; x.answer = { slabs: [{ id: 5, name: 'B', refused: no, parts: 0, made: {}, notes: [] }] }; rules[0].width = '0,9'; draw(); await until(() => at('count').textContent !== said('counting'));
+      const words = D.require('ai/core-words').refusalOf(no); assert.ok(words !== no); assert.equal(at('count').textContent, words); x.press('go'); assert.deepEqual([x.added.length, x.s.error], [1, words]);
+      // No count hinders no build, and the list of changes then tells no number.
+      x.answer = null; rules[0].width = '0,8'; draw(); await until(() => at('count').textContent !== said('counting')); assert.equal(at('count').textContent, said('count.failed')); x.press('go'); assert.equal(x.added.length, 2); assert.equal(D.require('data/layer-parts').remembered([{ tool: 'layers_to_parts', ...x.added[1][1] }]), null);
+    } finally { box.remove(); }
   }, 30000);
 
   /** A slab of 4 x 4 m and 0.3 m, whose top falls to a drain in its middle; `parallel` lays the underside as far below everywhere. @param {boolean} parallel */
@@ -145,10 +165,10 @@
   test('layer-parts-tool: over a level underside one layer takes up the fall, proposed and chosen (P-2954)', async (assert) => {
     await ai(); const { t } = D.require('ui/base'); const level = await drained(false); const parallel = await drained(true);
     assert.deepEqual([level.levelUnder, parallel.levelUnder, level.layerRows.length], [true, false, 3]);
-    const x = toolOf({ 5: level }); await x.ready(); assert.ok(x.at('taper'), 'the choice is there'); assert.equal(x.at('bent').textContent, t('model.edit.layerparts.bent.level')); const tapers = () => x.added[x.added.length - 1][1].layers.map((/** @type {any} */ l) => l.taper || null);
+    const x = toolOf({ 5: level }); await x.ready(); assert.ok(x.at('taper'), 'the choice is there'); const tapers = () => x.added[x.added.length - 1][1].layers.map((/** @type {any} */ l) => l.taper || null);
     x.press('go'); assert.deepEqual(tapers(), [null, true, null], 'the insulation unless told else'); const st = x.tool.state.layerparts; st.taper = '3'; x.press('go'); assert.deepEqual(tapers(), [null, null, true]);
     st.rules[2].as = 'none'; x.press('go'); assert.deepEqual([x.added.length, x.s.error], [2, t('model.edit.layerparts.taper.needed')], 'a layer that is no part takes up nothing');
-    const even = toolOf({ 5: parallel }); await even.ready(); assert.ok(!even.at('taper') && even.at('bent').textContent === t('model.edit.layerparts.bent')); even.press('go'); assert.ok(even.added[0][1].layers.every((/** @type {any} */ l) => !('taper' in l)));
+    const even = toolOf({ 5: parallel }); await even.ready(); assert.ok(!even.at('taper')); even.press('go'); assert.ok(even.added[0][1].layers.every((/** @type {any} */ l) => !('taper' in l)));
     const both = toolOf({ 5: level, 6: parallel }); await both.ready(); assert.ok(both.at('falls') && !both.at('go'));
   }, 30000);
 
