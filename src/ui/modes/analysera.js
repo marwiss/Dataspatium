@@ -86,7 +86,7 @@
             if (geoFor !== key || !slots) return;
             startAt = next && areaOf(next) === 'tools' ? next : '';
             // A tab chosen while the start tab was being worked out stays.
-            if (next && !userChose && next !== tab && tier.shows('tab:' + next)) { tab = next; renderCenter(); renderLeft(); renderRight(); return; }
+            if (next && !userChose && chosenFor !== ds.id && next !== tab && tier.shows('tab:' + next)) { tab = next; renderCenter(); renderLeft(); renderRight(); return; }
           }
         }
         refreshTabs();
@@ -109,6 +109,7 @@
       let lang = '';
       services.idb.getSetting('analysera.lang', '').then((v) => { if (!lang && CODE_TABS.includes(v)) lang = v; }).catch(() => {});
       /** The tools left for code or the notebook, and the dataset they were open for: they are the ones to come back to. */ let left = { tab: '', id: '' };
+      /** The dataset a tool was last chosen for: its start tools do not take that place when they are known late. */ let chosenFor = '';
       /** The tools the dataset chosen starts with (data/facets), once it is known. */ let startAt = '';
       /** The tab an area opens with. @param {string} area */
       function tabIn(area) {
@@ -152,7 +153,7 @@
 
       /** The workspace that is listened to for a tool chosen. @type {any} */ let toolEvents = null;
       function activate(s) {
-        slots = s; if (toolEvents !== s.center) { toolEvents = s.center; s.center.addEventListener('dm-change', (/** @type {any} */ e) => { if (slots && e.target === pickEl()) { toolsList().used(tab + ':' + e.detail.id); markTool(); } });
+        slots = s; if (toolEvents !== s.center) { toolEvents = s.center; s.center.addEventListener('dm-change', (/** @type {any} */ e) => { if (slots && e.target === pickEl()) { chosenFor = (selectedDataset() || { id: '' }).id; toolsList().used(tab + ':' + e.detail.id); markTool(); } });
           s.center.addEventListener('dm-tool', (/** @type {any} */ e) => { if (slots) goTool(e.detail.at, e.detail.tool); }); }
         // Opens in the dataset's own tool, so R does not start for someone who came to read a document.
         const opening = selectedDataset();
