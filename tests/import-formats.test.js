@@ -138,7 +138,8 @@
       // A table from a spreadsheet, which has a picture of itself beside its text.
       const picture = new File([new Uint8Array(4)], 'image.png', { type: 'image/png' });
       paste('kommun\tantal\nLund\t3\nUmeå\t4\n', [picture]);
-      await waitFor(() => root.querySelector('.dm-center [data-paste-recognised]'), 8000, 'the table'); assert.ok(root.querySelector('.dm-center').textContent.includes('Umeå'));
+      // The line above the preview is there before the preview itself.
+      await waitFor(() => root.querySelector('.dm-center [data-paste-recognised]') && root.querySelector('.dm-center').textContent.includes('Umeå'), 8000, 'the table');
       // Back: the text is in the box, to correct.
       click(await waitFor(() => button(root, t('common.back')), 3000, 'Tillbaka')); await waitFor(zone, 3000, 'the page');
       const box = /** @type {any} */ (root.querySelector('.dm-center dm-input[type="textarea"]')); assert.ok(box.value.includes('Lund\t3') && box.closest('details').open, 'the text to correct');
