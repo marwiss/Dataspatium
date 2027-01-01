@@ -10,6 +10,8 @@ Before the suite a page without the app is asked for a canvas (P-1673): where th
 ?canvas=software (every canvas of the tests in memory) or ?canvas=none; a test that is refused one is told as not run, which is not a pass.
 Safari shows no focus (:focus, :focus-visible, :focus-within) while a question of its own, such as the one for the position, lies over the page, and
 nobody answers it here; so the lines tell when the page loses the keyboard and has it again, and tests/setup.js answers for the person (P-2968).
+Safari lets every timer of a page wait for the next whole second when it takes the page for one that nobody looks at, and a walk of sixty tools then
+takes a quarter of an hour instead of four minutes (P-3318): the display is kept awake, and the lines tell when the timers are held back.
 Only the standard library is used, and nothing outside this computer is called.
 
     python3 -I tools/safari_tests.py "tests/index.html?shard=1/4" [--width 1400] [--height 1000] [--timeout 3600] [--file]
@@ -44,8 +46,14 @@ const lines = globalThis.DATASPATIUM_LINES || [];
 const D = globalThis.Dataspatium;
 let at = null;
 try { at = D.require('tests/harness').progress(); } catch (e) { at = null; }
+// The median of the last waits of 100 ms: one alone is long when a test works.
+if (!globalThis.DATASPATIUM_WAITS) {
+  const waits = globalThis.DATASPATIUM_WAITS = []; let t0 = performance.now();
+  const next = () => setTimeout(() => { const t = performance.now(); waits.push(t - t0); if (waits.length > 9) waits.shift(); t0 = t; next(); }, 100); next();
+}
+const wait = globalThis.DATASPATIUM_WAITS.slice().sort((a, b) => a - b)[4] || 0;
 globalThis.DATASPATIUM_PAGE = globalThis.DATASPATIUM_PAGE || String(Math.random());
-return {opened: globalThis.DATASPATIUM_PAGE, lines: lines.slice(arguments[0]), at: at, active: document.hasFocus()};
+return {opened: globalThis.DATASPATIUM_PAGE, lines: lines.slice(arguments[0]), at: at, active: document.hasFocus(), wait: Math.round(wait), visible: document.visibilityState};
 """
 ABOUT = """
 const gl = document.createElement('canvas').getContext('webgl2');
@@ -248,6 +256,7 @@ def run_page(safari: Safari, url: str, until: float) -> dict:
     seen, opened, at, errors, told = 0, None, None, 0, False
     passed = failed = not_run = 0
     moved = time.monotonic()
+    held = False
     safari.do('POST', 'url', {'url': url})
     active = safari.run('return document.hasFocus();')
     say(f"  keyboard: {'the page has it' if active else 'the page is without it'} at the start")
@@ -280,6 +289,9 @@ def run_page(safari: Safari, url: str, until: float) -> dict:
         if state['active'] != active:
             active = state['active']
             say(f"  keyboard: {'the page has it again' if active else 'the page has lost it'} at {json.dumps((at or {}).get('test'))}")
+        if (state['wait'] > 700) != held:
+            held = not held
+            say(f"  timers: {'held back' if held else 'as they should again'}, a wait of 100 ms takes {state['wait']} ms, the page is {state['visible']}, at {json.dumps((at or {}).get('test'))}")
         for line in state['lines']:
             seen += 1
             moved = time.monotonic()
@@ -325,6 +337,11 @@ def main() -> int:
     except OSError as err:
         say(f'===== safari: not found ({err})')
         return 2
+    # The display stays on, and the Mac takes it that somebody is there (see the top).
+    try:
+        awake = subprocess.Popen(['caffeinate', '-dimsu', '-t', str(options.timeout + 600), '-w', str(os.getpid())])
+    except OSError:
+        awake = None
     passed = failed = not_run = 0
     timed_out = False
     began = time.time()
@@ -361,6 +378,8 @@ def main() -> int:
     finally:
         safari.stop()
         server.shutdown()
+        if awake:
+            awake.terminate()
     crashes(began)
     say(f'  DATASPATIUM-TESTS: pass={passed} fail={failed} notrun={not_run}{' (software canvas)' if 'canvas=software' in url else ''}')
     say(f'===== wall {int(time.monotonic() - started)} s')

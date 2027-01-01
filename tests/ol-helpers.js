@@ -141,6 +141,21 @@
     }
     /** Whether an edit tool under the plan map is pressed and whether it is off. @param {Element} root @param {string} id */
     async function toolStatus(root, id) { return (await editBar(root, id)).status(id); }
-    return { drawnFor, settled, contains, extentOf, pointer, drag, clickAt, hexOf, featuresOf, colorsOf, pick, shows, inView, publishedSpec, editBar, tool, toolStatus };
+    /**
+     * Why nothing is seen on a canvas: whether it still takes a plain square and a copy of another canvas. One that does not is the browser's own fault
+     * (Safari on a machine without a graphics card), and one that does was given nothing by the app. The square stays there: only for an error's words.
+     * @param {HTMLCanvasElement|null} c
+     */
+    function whyBlank(c) {
+      if (!c) return 'no canvas'; const g = /** @type {any} */ (c.getContext('2d')); const says = [];
+      const tried = (/** @type {string} */ what, /** @type {() => void} */ draw) => {
+        try { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, 4, 4); draw(); says.push(`${what} ${g.getImageData(1, 1, 1, 1).data[3] ? 'is seen' : 'is NOT seen'}`); } catch (err) { says.push(`${what} ${String(err)}`); } finally { g.restore(); }
+      };
+      tried('a square', () => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 4, 4); });
+      tried('a circle', () => { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(2, 2, 2, 0, 7); g.fill(); });
+      tried('a copy', () => { const x = document.createElement('canvas'); x.width = x.height = 4; const y = /** @type {any} */ (x.getContext('2d')); y.fillStyle = '#ffffff'; y.fillRect(0, 0, 4, 4); g.drawImage(x, 0, 0); });
+      return `${c.width} x ${c.height}: ${says.join(', ')}`;
+    }
+    return { whyBlank, drawnFor, settled, contains, extentOf, pointer, drag, clickAt, hexOf, featuresOf, colorsOf, pick, shows, inView, publishedSpec, editBar, tool, toolStatus };
   });
 })();
