@@ -50,7 +50,8 @@
           if (list.length) { parts.push(`${ident} in (${list.map(() => '?').join(', ')})`); params.push(...list); }
         } else if (['=', '!=', '>', '>=', '<', '<='].includes(f.op)) {
           if (f.value === undefined || f.value === null || f.value === '') continue;
-          parts.push(`${ident} ${f.op} ?`); params.push(coerce(f.value, col.type));
+          // A missing value is not the one named, as in the questions of Söka (S5).
+          parts.push(f.op === '!=' ? `(${ident} is null or ${ident} != ?)` : `${ident} ${f.op} ?`); params.push(coerce(f.value, col.type));
         }
       }
       return { sql: parts.join(' and '), params };

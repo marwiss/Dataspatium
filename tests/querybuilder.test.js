@@ -132,6 +132,11 @@
       const rows = await D.require('data/commands').run('read_rows', { dataset: a.id, columns: [name], filters: [{ column: material, op: '!=', value: 'Betong' }], order_by: name }); assert.ok(rows.ok, rows.error);
       assert.deepEqual([rows.result.rows.map((r) => r[0]).join(''), rows.result.total, rows.result.empty], ['BCE', 3, 2], 'the command answers as Söka does');
       const plain = await D.require('data/commands').run('read_rows', { dataset: a.id, filters: [{ column: material, op: '=', value: 'Betong' }] }); assert.deepEqual([plain.result.total, 'empty' in plain.result], [2, false]);
+      // The filter of a chart has the same words, in the app and in the code of R and Python.
+      const drawn = await D.ensure(['draw'], () => D.require('viz/data').fetchRows(a.id, { fields: [name], filters: [{ field: material, op: '!=', value: 'Betong' }] })); assert.equal(drawn.rows.map((/** @type {any} */ r) => r[name]).sort().join(''), 'BCE', 'a chart draws what the question finds');
+      const code = D.require('viz/code-charts'); const filter = [{ field: 'm', op: '!=', value: 'Betong' }, { field: 't', op: '!=', value: 2 }];
+      assert.deepEqual(code.filterCode('r', filter), ['df <- df[!is.na(is.na(df[["m"]]) | as.character(df[["m"]]) != "Betong") & (is.na(df[["m"]]) | as.character(df[["m"]]) != "Betong"), , drop = FALSE]', 'df <- df[!is.na(is.na(df[["t"]]) | df[["t"]] != 2) & (is.na(df[["t"]]) | df[["t"]] != 2), , drop = FALSE]']);
+      assert.deepEqual(code.filterCode('python', filter), ['df = df[(df["m"].isna() | (df["m"].astype(str) != "Betong"))]', 'df = df[(df["t"].isna() | (df["t"] != 2))]']);
       const state = { datasets: await datasets.list(), selectedId: a.id }; const ui = { button: D.require('ui/basic').button, toast: D.require('ui/overlays').toast };
       const tab = (await D.ensure(['soka'], () => D.require('ui/soka/query'))).create({ ui, i18n: D.require('ui/i18n'), store: { get: () => state, set: (x) => Object.assign(state, x) }, shell: { log() {}, activate() {} }, services: {} });
       root.appendChild(tab.el); await tab.setSpec(ask([not(material, 'Betong')])); await tab.run();
