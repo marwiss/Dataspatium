@@ -34,11 +34,14 @@
     await D.ensure(['flows', 'engines', 'ai'], () => null); const sessions = D.require('data/ai-engines'); await sessions.end(); const ran = /** @type {string[]} */ ([]); const made = /** @type {any[]} */ ([]); const was = /** @type {any[]} */ ([]);
     const mod = { python: D.require('data/python-bridge'), r: D.require('data/r-bridge') }; const own = { python: mod.python.bridge, r: mod.r.bridge };
     for (const [key, name] of [['python', 'PythonBridge'], ['r', 'RBridge']]) {
-      const m = /** @type {any} */ (mod)[key]; const person = m.bridge; was.push([m, name, m[name], person, ['run', 'runStep', 'engine'].map((k) => [k, Object.getOwnPropertyDescriptor(person, k)])]); person.engine = null;
+      const m = /** @type {any} */ (mod)[key]; const person = m.bridge; was.push([m, name, m[name], person, ['run', 'runStep', 'engine', 'exportPlot'].map((k) => [k, Object.getOwnPropertyDescriptor(person, k)])]); person.engine = null;
       const step = (/** @type {string} */ who) => async (/** @type {string} */ code, /** @type {any} */ bytes) => { ran.push(`${who}${key}: ${code}`); return { bytes, log: [], read: [] }; }; person.runStep = step('');
-      person.run = async (/** @type {string} */ code) => { ran.push(`${key}: ${code}`); return { entries: [], ms: 0 }; };
-      m[name] = class { constructor() { this.state = 'idle'; this.fns = new Set(); made.push(this); this.runStep = step('AI '); } on(/** @type {any} */ f) { this.fns.add(f); return () => this.fns.delete(f); } set(/** @type {string} */ s) { this.state = s; for (const f of this.fns) f('state', { state: s }); }
-        async run(/** @type {string} */ code) { ran.push(`AI ${key}: ${code}`); this.set('busy'); await new Promise((r) => { if (/wait/.test(code)) this.stop = r; else setTimeout(r, 1); }); this.set('ready'); return { entries: [{ kind: 'stdout', text: 'klart' }], ms: 0 }; }
+      // A chart's code comes after the line that reads its dataset, and the picture is asked of the one that drew it.
+      const last = (/** @type {string} */ code) => code.trim().split('\n').pop() || ''; const plot = (/** @type {string} */ code) => (/^rita/.test(last(code)) ? [{ kind: 'plot', key: 1 }] : []);
+      const draw = (/** @type {string} */ who) => async () => { ran.push(`${who}${key}: bilden`); const c = document.createElement('canvas'); c.width = 96; c.height = 60; return new Promise((ok) => c.toBlob(ok, 'image/png')); }; person.exportPlot = draw('');
+      person.run = async (/** @type {string} */ code) => { ran.push(`${key}: ${last(code)}`); return { entries: plot(code), ms: 0 }; };
+      m[name] = class { constructor() { this.state = 'idle'; this.fns = new Set(); made.push(this); this.runStep = step('AI '); this.exportPlot = draw('AI '); } on(/** @type {any} */ f) { this.fns.add(f); return () => this.fns.delete(f); } set(/** @type {string} */ s) { this.state = s; for (const f of this.fns) f('state', { state: s }); }
+        async run(/** @type {string} */ code) { ran.push(`AI ${key}: ${last(code)}`); this.set('busy'); await new Promise((r) => { if (/wait/.test(code)) this.stop = r; else setTimeout(r, 1); }); this.set('ready'); return { entries: [{ kind: 'stdout', text: 'klart' }, ...plot(code)], ms: 0 }; }
         async close() { this.closed = true; if (this.stop) this.stop(); } };
     }
     try { await fn({ ran, made, mod, own }); } finally {
@@ -181,6 +184,26 @@
       assert.equal(await as('En modell', 'assistant', 'cat(exists("fran_ett")); fran_tva <- 2'), 'FALSE'); assert.equal(await as('Claude', 'bridge', 'cat(exists("fran_tva"), exists("fran_ett"))'), 'FALSE FALSE');
     } finally { back(); await sessions.end(); }
   }, 240000);
+
+  test('ai-session: a saved chart\'s code that an AI asks for is drawn in the AI\'s session, in a picture, a batch, a document and a flow, and the person\'s in theirs (P-3328)', (assert) => pretend(async ({ ran, own }) => {
+    await D.ensure(['visualisera', 'docgen', 'draw'], () => null); const commands = D.require('data/commands'); const flows = D.require('data/flows'); const charts = D.require('viz/charts'); const dashboards = D.require('viz/dashboards'); const documents = D.require('docgen/documents'); const sizes = D.require('data/model-size'); const { roomBeside } = sizes;
+    const d = await D.require('data/datasets').create({ name: 'AI-diagram', columns: [{ name: 'a', type: 'text' }], rows: [['1']] }); const made = /** @type {any[]} */ ([]); let dash = /** @type {any} */ (null); let doc = /** @type {any} */ (null); let flow = /** @type {any} */ (null);
+    try {
+      for (const kind of ['r', 'python']) { const c = charts.create(kind, d, 'AI-diagram ' + kind); c[kind].code = 'rita'; made.push(await charts.save(c)); }
+      dash = await dashboards.save(Object.assign(dashboards.create('AI-översikt'), { items: made.map((c) => ({ chartId: c.id, span: 1 })) })); doc = await documents.save(documents.create('AI-rapport', made.map((c) => `{{diagram "${c.name}"}}`).join('\n\n')));
+      flow = await flows.save(Object.assign(flows.blank('AI-diagramflöde'), { steps: [...made.map((c) => ({ type: 'chart', params: { chartId: c.id, format: 'png' } })), { type: 'chart', params: { chartId: made[0].id, format: 'png', groupColumn: 'a' } }, { type: 'dashboard', params: { dashboardId: dash.id } }, { type: 'document', params: { documentId: doc.id, datasetId: d.id, format: 'html' } }, { type: 'document', params: { documentId: doc.id, datasetId: d.id, format: 'html', groupColumn: 'a' } }] }));
+      const drawn = (/** @type {string} */ who, kinds = ['r', 'python']) => kinds.flatMap((k) => [`${who}${k}: rita`, `${who}${k}: bilden`]); const whole = (/** @type {string} */ who) => [...drawn(who), ...drawn(who, ['r']), ...drawn(who), ...drawn(who)];
+      for (const by of [{ way: 'assistant', name: 'En modell' }, { way: 'bridge', name: 'Claude' }, { way: 'command', name: 'dataspatium' }]) {
+        const ask = async (/** @type {string} */ name, /** @type {any} */ args, /** @type {string[]} */ want) => { const out = await commands.run(name, args, { ai: true, approve: async () => true, by }); assert.ok(out.ok && out.result.ok !== false, by.way + ' ' + name + ': ' + JSON.stringify(out)); assert.deepEqual(ran.splice(0), want, by.way + ' ' + name); };
+        for (const c of made) { await ask('render_chart', { chart: c.name, format: 'png' }, drawn('AI ', [c.kind])); await ask('render_chart', { chart: c.name, format: 'png', group_column: 'a' }, drawn('AI ', [c.kind])); }
+        await ask('render_dashboard', { dashboard: dash.name }, []); await ask('generate_document', { document: doc.name, dataset: d.name, format: 'html' }, drawn('AI ')); await ask('generate_document', { document: doc.name, dataset: d.name, format: 'html', group_column: 'a' }, drawn('AI ')); await ask('run_flow', { flow: flow.name }, whole('AI '));
+      }
+      const own_ = await flows.run(flow); assert.ok(own_.ok, JSON.stringify(own_.steps)); assert.deepEqual(ran.splice(0), whole(''), 'the person\'s flow'); await commands.run('render_chart', { chart: made[0].name, format: 'png' }, { trusted: true }); assert.deepEqual(ran.splice(0), drawn('', ['r']), 'the person\'s command');
+      // No memory beside the person's own: a no with the reason, and nothing is run in theirs instead.
+      await D.require('data/ai-engines').end(); own.r.engine = {}; sizes.roomBeside = () => false; const no = await commands.run('render_chart', { chart: made[0].name, format: 'png' }, { ai: true, by: { way: 'bridge', name: 'Claude' } }); assert.deepEqual([no.ok, no.error, ran.splice(0)], [false, D.t('code.ai.memory', { engines: 'R' }), []]);
+      const told = await commands.run('generate_document', { document: doc.name, dataset: d.name, format: 'html' }, { ai: true, by: { way: 'bridge', name: 'Claude' } }); assert.ok(JSON.stringify(told).includes(D.t('code.ai.memory', { engines: 'R' })), JSON.stringify(told)); assert.deepEqual(ran.splice(0), []);
+    } finally { own.r.engine = null; sizes.roomBeside = roomBeside; if (flow) await flows.remove(flow.id); if (doc) await documents.remove(doc.id); if (dash) await dashboards.remove(dash.id); for (const c of made) await charts.remove(c.id); await D.require('data/datasets').remove(d.id); }
+  }), 120000);
 
   test('ai-session: by no way in does code that an AI starts reach the person\'s Python or R: the code of a run, a script, a step, a recipe, a flow, a plan and a source fetched again (P-3206)', (assert) => pretend(async ({ ran }) => {
     await D.ensure(['families', 'draw'], () => null); const commands = D.require('data/commands'); const flows = D.require('data/flows'); const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const made = /** @type {string[]} */ ([]); const scripts = ['r', 'python'].map((language) => ({ id: 'ai-vagar-' + language, name: 'AI-vägar ' + language, language, code: 'skript', updatedAt: new Date().toISOString() })); let flow = /** @type {any} */ (null);
