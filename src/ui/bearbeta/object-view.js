@@ -30,6 +30,7 @@
     function create(host) {
       const quietly = (p) => { Promise.resolve(p).catch(host.log); };
       const st = () => host.state();
+      const tell = (/** @type {string} */ what) => { const g = /** @type {any} */ (globalThis); const s = st(); (g.P3327 = g.P3327 || []).push(`${Math.round(performance.now())} ${what} [id ${s.id} type ${s.type} open ${s.open} chosen ${host.chosen()} read ${!!host.read()}]`); };
       let ix = /** @type {any} */ (null);
       /** The structures' index, made anew when they are read anew; an object that has gone from the file is let go. */
       function index() {
@@ -63,6 +64,7 @@
       // ---- opening, in and out -------------------------------------------------------------------------------
       /** Shows an object, with what of it is chosen: itself, or the part one comes from. @param {number} id @param {number} [chosen] */
       function go(id, chosen) {
+        tell('go ' + id + ' ' + String(new Error().stack).split('\n').slice(1, 5).map((x) => x.trim().replace(/file:.*\//, '')).join(' < '));
         st().id = id; drawLone(); host.clear();
         // The tools draw into the whole one stands in; a part without parts leaves them in the whole that has it.
         host.whole().stand(ix.down.has(id) ? id : ix.up.has(id) ? ix.up.get(id) : null);
@@ -80,7 +82,7 @@
       }
       /** A type opened through its first occurrence that has a shape, or by itself when it has none. @param {number} type */
       async function openType(type) {
-        const x = await ready(); if (!x || !x.usedBy.has(type)) return false;
+        tell('openType asked ' + type); const x = await ready(); tell('openType ready ' + type + ' ' + !!(x && x.usedBy.has(type))); if (!x || !x.usedBy.has(type)) return false;
         const id = parts.occurrenceOf(x, type, host.drawn); if (id !== null) return open(id, type);
         Object.assign(st(), { open: true, id: null, top: null, type, as: asRead(type), await: null }); if (host.flat()) host.setFlat(false);
         host.whole().stand(null); quietly(host.choose([])); host.clear(); host.show(); drawLone(); draw(); host.left(); host.changed(); host.focus();
@@ -94,7 +96,7 @@
       }
       /** The tab pressed: the element chosen alone, unless it is one of the object last shown; else that object; else what there is to choose. */
       async function enter() {
-        const s = st(); s.open = true; draw(); host.left(); host.changed();
+        tell('enter'); const s = st(); s.open = true; draw(); host.left(); host.changed();
         const x = await ready(); if (!s.open || st() !== s) return;
         const chosen = host.chosen(); const last = s.id; const one = chosen.length === 1 && x && x.nodes[chosen[0]] && x.nodes[chosen[0]].x ? chosen[0] : null;
         if (one !== null && !(last !== null && parts.within(x, last).includes(one))) { await open(one); return; }
@@ -223,7 +225,7 @@
       }
       /** The structures were read anew, or the view was drawn anew: what is shown follows. */
       function refresh() {
-        const s = st(); if (!s.open) return;
+        const s = st(); if (!s.open) return; tell('refresh');
         const had = ix; const x = index();
         if (!x) { quietly(ready().then((got) => { if (got && st().open) refresh(); })); return; }
         if (s.await !== null) { const made = host.madeOf(s.await); if (made !== null && x.usedBy.has(made)) { quietly(openType(made)); return; } }
