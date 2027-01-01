@@ -241,6 +241,9 @@
       // At 1400 px with both panels the title keeps its row with the tabs (the view keeps its height); narrower it has a row of its own.
       if (innerWidth >= 1400) assert.ok(Math.abs(title.top + title.height / 2 - (tabs.top + tabs.height / 2)) < 4, 'one row at ' + innerWidth);
       assert.ok(title.width >= 100, 'the title keeps some room: ' + Math.round(title.width));
+      // In Bearbeta too, with two views more, Ritningar beside them and Rita at the end.
+      shell.activate('bearbeta'); const draw = await waitFor(() => root.querySelector('[data-model-head] [data-model-draw]'), 30000, 'Rita in the head'); await wait(300); const whole = root.querySelector('[data-model-head]'); checkTabs(assert, whole, name);
+      const r = draw.getBoundingClientRect(); const row = whole.querySelector('.dm-view-title').getBoundingClientRect(); if (innerWidth >= 1400) assert.ok(Math.abs(r.top + r.height / 2 - (row.top + row.height / 2)) < 4, `Rita on the row of the name: ${r.top} and ${row.top}, the head ${whole.getBoundingClientRect().height} px`);
       return 'ok';
     } finally {
       root.remove();
