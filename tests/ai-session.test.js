@@ -117,4 +117,26 @@
       const mine = made[made.length - 1]; own.r.emit('state', { state: 'starting' }); assert.ok(!mine.closed, 'there is room'); room = false; own.r.emit('state', { state: 'starting' }); assert.ok(mine.closed && !sessions.session());
     } finally { sizes.roomBeside = real; await datasets.remove(m.id); }
   }));
+
+  // ---- the internet
+  test('ai-session: the internet is asked about anew for an AI\'s code, the person\'s saved yes does not count, and a no or no answer is a no (P-3206)', async (assert) => {
+    await D.ensure(['flows', 'engines'], () => null); const consent = D.require('platform/consent'); const sessions = D.require('data/ai-engines'); await sessions.end(); const { PythonEngine } = D.require('engines/python'); const HOST = 'ai-session.example.invalid'; const at = `https://${HOST}/a`;
+    const switched = localStorage.getItem('dataspatium.consent'); localStorage.removeItem('dataspatium.consent'); const back = roomy(); const asked = /** @type {any[]} */ ([]); let answer = /** @type {any} */ (null);
+    const engineOf = async () => { const e = (await sessions.of('python', true)).createEngine(); e.worker = { postMessage() {} }; return e; }; const command = (/** @type {any} */ e) => { void e.request({ type: 'run', code: '' }); };
+    try {
+      consent.setAsker(async (/** @type {string} */ purpose, /** @type {any} */ info) => { asked.push([purpose, info.host, !!info.ai]); return answer; }); await consent.setHost('python', HOST, 'granted');
+      const person = new PythonEngine(); assert.equal(await person.allowNet(at), true); assert.equal(asked.length, 0, 'the person\'s own code has the saved yes');
+      const ai = await engineOf(); assert.equal(await ai.allowNet(at), false, 'no answer'); assert.deepEqual(asked.splice(0), [['python', HOST, true]]); assert.equal(await ai.allowNet(at), false); assert.equal(asked.length, 0, 'not asked again by the same code');
+      command(ai); answer = { allow: false, remember: true }; assert.equal(await ai.allowNet(at), false, 'a no'); assert.equal(await consent.hostState('python', HOST), 'granted', 'the person\'s own answer stands');
+      command(ai); answer = { allow: true, remember: true }; asked.length = 0; assert.deepEqual([await ai.allowNet(at), await ai.allowNet(at + '/b')], [true, true]); assert.equal(asked.length, 1, 'one question for what runs');
+      assert.equal(await ai.allowNet('https://annan.example.invalid/'), true); assert.deepEqual(asked[1], ['python', 'annan.example.invalid', true], 'another host'); assert.deepEqual((await consent.hosts('python')).filter((/** @type {any} */ h) => /annan/.test(h.host)), [], 'nothing is kept');
+      asked.length = 0; assert.equal(await ai.allowNet('https://pypi.org/simple/x/'), true); assert.deepEqual(asked, [['python', 'pypi.org', true]], 'also an address that the person\'s yes for components covers');
+      command(ai); answer = null; asked.length = 0; assert.equal(await ai.allowNet(at), false, 'the next code asks again'); assert.equal(asked.length, 1);
+      // A new session, and one after the other language, asks as the first did.
+      await sessions.end(); asked.length = 0; assert.equal(await (await engineOf()).allowNet(at), false); await sessions.of('r', true); assert.equal(await (await engineOf()).allowNet(at), false); assert.equal(asked.length, 2);
+      const more = await engineOf(); answer = { allow: true }; asked.length = 0; more.unattended = true; assert.equal(await more.allowNet(at), false, 'a run nobody watches'); more.unattended = false; command(more); await consent.setHost('python', HOST, 'denied'); assert.equal(await more.allowNet(at), false, 'the person\'s no counts'); assert.equal(asked.length, 0);
+      await consent.setHost('python', HOST, null); command(more); consent.setAsker(/** @type {any} */ (null)); assert.equal(await more.allowNet(at), false, 'nobody to ask');
+      const words = D.require('ui/consent-dialog').words('python', { host: HOST, perHost: true, ai: true }); assert.deepEqual([words.lead, words.service, words.scope], [D.t('consent.lead.python.ai'), HOST, D.t('consent.ai.once', { host: HOST })]);
+    } finally { back(); consent.setAsker(/** @type {any} */ (null)); await consent.setHost('python', HOST, null); if (switched !== null) localStorage.setItem('dataspatium.consent', switched); await sessions.end(); }
+  });
 })();

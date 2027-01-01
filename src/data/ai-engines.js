@@ -42,6 +42,8 @@
       for (const [, b] of bridgesOf()) b.on((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'state' && x.state === 'starting' && mine && !sizes.roomBeside(mine.model)) void end(); });
     }
     /** A model's dataset is this many times its IFC file (data/model-size). */ const FILE = 2.55;
+    /** A Python whose questions about the internet say that the code is an AI's (platform/consent); R reaches none. */
+    const engine = () => Object.assign(new (D.require('engines/python').PythonEngine)(), { forAi: true });
     /** The bytes of the largest model that Python code may open: of those it names, else of all there are; 0 for code without models. @param {any} bridge @param {string} code */
     async function modelIn(bridge, code) {
       if (!/ifc/i.test(code)) return 0; const list = (await datasets.list()).filter((/** @type {any} */ d) => d.kind === 'model'); const ids = bridge.resolveIds(bridge.referencedNames(code), list);
@@ -63,7 +65,7 @@
       follow(); const model = await fits(language, what);
       while (mine && mine.language !== language) { if (working()) throw new Error(D.t('code.ai.other', { language: mine.language === 'r' ? 'R' : 'Python' })); await end(); }
       if (!mine) {
-        const own = mine = { language, model, bridge: new (module.PythonBridge || module.RBridge)() };
+        const own = mine = { language, model, bridge: module.PythonBridge ? new module.PythonBridge({ createEngine: engine }) : new module.RBridge() };
         Object.defineProperty(own.bridge, 'called', { value: AI }); own.bridge.on((/** @type {string} */ type) => { if (type === 'state' && mine === own) { tell(); rest(); } });
       }
       if (!tasks) outside = true;

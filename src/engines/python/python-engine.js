@@ -299,6 +299,7 @@
          * kept and never asked, also for tasks the command leaves running. data/python-bridge keeps one command at a time.
          */
         this.unattended = false;
+        /** Its code is an AI's (data/ai-engines): every address it wants is asked about as such, also the pinned ones, and a yes holds for the host while that code runs. */ this.forAi = false; /** @type {Set<string>} */ this.allowed = new Set();
         this.handlers = {
           stdout: (/** @type {string} */ _text) => {},
           stderr: (/** @type {string} */ _text) => {},
@@ -417,8 +418,8 @@
         if (this.netRefused) { D.log('python', 'internet access refused, as earlier in this command', url); return false; }
         // The one place that says which consent covers Python's internet (F102 a): components for the pinned addresses only, and
         // otherwise Python code reaching the internet, asked and remembered per host.
-        const purpose = catalog.pinnedNet(url) ? 'components' : 'python';
-        try { await consent.require(purpose, { host: consent.hostOf(url), label: String(url), wanted: options.wanted, ask: this.unattended ? false : undefined }); return true; }
+        const purpose = catalog.pinnedNet(url) && !this.forAi ? 'components' : 'python'; const host = consent.hostOf(url); const { allowed } = this; if (this.forAi && allowed.has(host)) return true;
+        try { await consent.require(purpose, { host, label: String(url), wanted: options.wanted, ask: this.unattended ? false : undefined, ai: this.forAi }); allowed.add(host); return true; }
         catch (err) {
           if (err && err.name === 'ConsentError') this.netRefused = true;
           D.log('python', 'internet access refused', url, (err && err.message) || err);
@@ -432,7 +433,7 @@
        */
       request(msg, transfer, options = {}) {
         if (!this.worker) return Promise.reject(new Error(D.t('python.err.closed')));
-        if ((msg.type === 'run' || msg.type === 'eval') && !options.sameCommand) this.netRefused = false;
+        if ((msg.type === 'run' || msg.type === 'eval') && !options.sameCommand) { this.netRefused = false; this.allowed = new Set(); }
         const id = ++this.seq;
         return new Promise((resolve, reject) => {
           this.pending.set(id, { resolve, reject });
@@ -519,7 +520,7 @@
       /** Stop the worker; a new start() boots a fresh session (and re-reads cached components). */
       async close() {
         const w = this.worker;
-        this.worker = null; this.ready = null; this.turn++;
+        this.worker = null; this.ready = null; this.turn++; this.allowed = new Set();
         const err = new Error(D.t('python.err.closed'));
         for (const p of this.pending.values()) p.reject(err);
         this.pending.clear();

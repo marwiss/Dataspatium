@@ -17,6 +17,9 @@
  * started (`during`, K41, J171), and ends with it; a no in an errand refuses the same purpose and host for the rest of it, unasked.
  * A source whose address came from a catalogue is asked per host, and names itself (`source`): in an errand its yes holds for its own
  * requests to that host and for no other content's (P-2170).
+ *
+ * Code that an AI has started is another matter than the person's own (`ai`, P-3206): its question says so and is asked per host, the
+ * person's kept yes does not count for it but their no does, its answer is never kept, and without anybody who answers it is a no.
  */
 (function () {
   'use strict';
@@ -181,14 +184,15 @@
      * @returns {Promise<boolean>} whether the question was allowed
      */
     function ask(purpose, info, check, keep) {
+      const line = purpose + (info.ai ? ' ai' : ''); // an AI's code waits for its own questions, and its no is not the person's
       // A question about several hosts is the same question only for the same hosts, whatever its shortened text says.
-      const id = purpose + '\n' + (info.perHost ? 'host' : '') + '\n' + (Array.isArray(info.hosts) ? info.hosts.join(' ') : info.host || '') + '\n' + (info.label || '');
+      const id = line + '\n' + (info.perHost ? 'host' : '') + '\n' + (Array.isArray(info.hosts) ? info.hosts.join(' ') : info.host || '') + '\n' + (info.label || '');
       const same = openQuestions.get(id);
       if (same) return same;
-      const seq = (queuedCount.get(purpose) || 0) + 1;
-      queuedCount.set(purpose, seq);
-      const answer = (queues.get(purpose) || Promise.resolve()).then(async () => {
-        if (seq <= (refusedThrough.get(purpose) || 0)) return false;
+      const seq = (queuedCount.get(line) || 0) + 1;
+      queuedCount.set(line, seq);
+      const answer = (queues.get(line) || Promise.resolve()).then(async () => {
+        if (seq <= (refusedThrough.get(line) || 0)) return false;
         const v = await check();
         if (v === 'granted') return true;
         if (v === 'denied') return false;
@@ -198,7 +202,7 @@
         const told = Object.assign({}, info); delete told.openView; delete told.source;
         const a = await asker(purpose, told);
         if (!a || !a.allow) {
-          refusedThrough.set(purpose, queuedCount.get(purpose));
+          refusedThrough.set(line, queuedCount.get(line));
           if (a && a.remember) await keep('denied');
           return false;
         }
@@ -206,11 +210,11 @@
         return true;
       });
       const settled = answer.then(() => {}, () => {});
-      queues.set(purpose, settled);
+      queues.set(line, settled);
       openQuestions.set(id, answer);
       settled.then(() => {
         if (openQuestions.get(id) === answer) openQuestions.delete(id);
-        if (queues.get(purpose) === settled) queues.delete(purpose);
+        if (queues.get(line) === settled) queues.delete(line);
       });
       return answer;
     }
@@ -251,18 +255,33 @@
     }
 
     /**
+     * An AI's code wants to reach a host: asked about each time, whatever the person has kept but a no. Nothing is kept: who asks remembers
+     * the yes for as long as the code runs. @param {string} purpose @param {any} info @returns {Promise<true>}
+     */
+    async function requireAi(purpose, info) {
+      if (override()) return true;
+      const one = Object.assign({}, info, { ai: true, perHost: true, host: hostName(info.host) }); const no = (/** @type {string} */ reason) => new ConsentError(purpose, reason);
+      const refused = async () => (await state(purpose)) === 'denied' || (await hostState(purpose, one.host)) === 'denied';
+      if (!one.host || await refused()) throw no('denied');
+      if (info.ask === false) throw no('unattended');
+      if (!asker || !(await ask(purpose, one, async () => (await refused() ? 'denied' : null), async () => {})) || (typeof one.wanted === 'function' && !one.wanted())) throw no('denied');
+      return true;
+    }
+
+    /**
      * Make sure a purpose is allowed; asks through the registered asker, one question per purpose at a time. Rejects with
      * ConsentError when the user has said no (now or earlier), or when the question is no longer wanted. With `ask: false`
      * (the marker a flow at start carries down to every fetch it makes) nothing is asked: only a consent already kept for good
      * lets it through, and otherwise it rejects with reason 'unattended'. A request asked per host (`perHost`, or a purpose such
      * as python) is settled by its host's answer instead, and a request without a host is then refused.
      * @param {string} purpose
-     * @param {{host?: string, label?: string, size?: number, wanted?: () => boolean, ask?: boolean, perHost?: boolean, source?: string, openView?: object}} [info] shown
-     *   in the question; `wanted` is asked right before the question is shown; `openView` is the open map's element, where a one-time yes
+     * @param {{host?: string, label?: string, size?: number, wanted?: () => boolean, ask?: boolean, perHost?: boolean, source?: string, openView?: object, ai?: boolean}} [info] shown
+     *   in the question; `ai`: for code that an AI has started (requireAi); `wanted` is asked right before the question is shown; `openView` is the open map's element, where a one-time yes
      *   holds for the same host until it is closed, or another object that stands for what is open (the steering through the bridge,
      *   api/remote): the yes is found only by the requests that name the same object
      */
     async function require(purpose, info = {}) {
+      if (info.ai) return requireAi(purpose, info);
       if (perHost(purpose, info)) {
         if (override()) return true;
         if (!hostName(info.host)) throw new ConsentError(purpose, 'denied');
