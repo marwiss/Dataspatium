@@ -270,7 +270,7 @@
           await datasets.updateMeta(id, { description: check }); list = [await datasets.get(id), list[1]]; anew = card(); const buttons = (/** @type {any} */ el) => Array.from(el.querySelectorAll('dm-button')).filter((/** @type {any} */ b) => b.loading).length;
           assert.ok(buttons(was) === 1 && buttons(anew) === 1 && !anew.querySelector(sign), `${check}: the new card says that it goes on: ${buttons(was)}, ${buttons(anew)}`);
           const follows = anew.check.run(); go(); assert.deepEqual([await run, await follows], ['', ''], check + ': ' + errors.join());
-          assert.ok(buttons(was) === 0 && buttons(anew) === 0 && was.querySelector(sign) && anew.querySelector(sign), check + ': the answer in both: ' + anew.textContent.slice(0, 300)); assert.equal(anew.querySelector(sign).outerHTML, was.querySelector(sign).outerHTML, check);
+          assert.ok(buttons(was) === 0 && buttons(anew) === 0 && was.querySelector(sign) && anew.querySelector(sign), check + ': the answer in both: ' + anew.textContent.slice(0, 300)); const drawn = (/** @type {any} */ el) => el.querySelector(sign).outerHTML.replace(/"(inp|sel|list|dm)-\d+"/g, '"$1"'); assert.equal(drawn(anew), drawn(was), check); // but for the number each field gets for its label
           assert.equal(kept, 1, check + ': kept once'); const r = validation.latestOf(await validation.results(id), check); assert.equal(r.sum, await sumOf(id), check + ': as of the file it was read from');
         } catch (err) { failed.push(check + ': ' + String((err && err.message) || err)); } finally { validation.fileSum = sumOf; go(); off(); was.remove(); if (anew) anew.remove(); }
       }
@@ -279,6 +279,21 @@
     } finally { validation.fileSum = sumOf; await naming.save(rules); await clean(); }
     return 'ok';
   }, 240000);
+
+  test('check list: an answer of another workspace is not shown, and a press while it is being kept is a run of its own', async (assert) => {
+    await D.ensure(['kontrollera']); const memory = D.require('ui/kinds/check-memory'); const validation = D.require('data/ifc-validation'); const keepAnswer = validation.keepAnswer; let letGo = () => {};
+    try {
+      const ds = await model('Planhuset'); const list = (/** @type {string[]} */ ...ids) => [ds, { id: 'bin', kind: 'plan', trashed: true }, { id: 'table', kind: 'table' }, ...ids.map((x) => ({ id: x, kind: 'plan' }))]; let reads = 0;
+      const card = (/** @type {any[]} */ datasets) => { const s = /** @type {any} */ ({ busy: '', error: '', result: null }); const el = document.createElement('div'); document.body.appendChild(el);
+        return { s, el, memo: memory.of(el, ds, 'egen', { state: s, draw() {}, basis: () => memory.workspace(ds, datasets), read: async () => { reads++; return { of: memory.workspace(ds, datasets), n: reads }; }, found: () => ({ state: 'ok', count: 0 }) }) }; };
+      const a = card(list()); await a.memo.ready; validation.keepAnswer = async (/** @type {any[]} */ ...args) => { await new Promise((ok) => { letGo = () => ok(undefined); }); return keepAnswer(...args); };
+      const first = a.memo.run(); await waitFor(() => a.s.result, 5000, 'the first answer'); await new Promise((r) => setTimeout(r, 50)); validation.keepAnswer = keepAnswer;
+      const b = card(list('plan-1')); const second = b.memo.start(); await waitFor(() => reads === 2, 5000, 'a run of its own'); letGo(); await first; await second; assert.deepEqual([b.s.result.of, b.s.result.n, b.s.busy], ['plan-1', 2, '']);
+      const c = card(list()); await c.memo.ready; assert.equal(c.s.result, null, 'the answer is of a workspace with a plan'); const d = card(list('plan-1')); await d.memo.ready; assert.equal(d.s.result.n, 2, 'shown for the workspace it is of');
+      for (const x of [a, b, c, d]) x.el.remove();
+    } finally { validation.keepAnswer = keepAnswer; letGo(); await clean(); }
+    return 'ok';
+  }, 60000);
 
   test('check list: a card made meanwhile hears how far a run has come and can stop it, and what the run is given, leaves and answers for another file is right', async (assert) => {
     await D.ensure(['kontrollera']); const memory = D.require('ui/kinds/check-memory'); const validation = D.require('data/ifc-validation');
