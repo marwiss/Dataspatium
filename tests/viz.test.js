@@ -255,6 +255,30 @@
     return `${result.count} files in batch ZIP`;
   }, 60000);
 
+  test('app: a chart is saved by itself once it is changed, a proposal only looked at is not, and Ångra goes back a step', async (assert) => {
+    const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root); const made = /** @type {string[]} */ ([]);
+    const one = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel)); const dialogs = () => document.querySelectorAll('dialog[open]').length; const q = () => one('[data-chart-saved]').textContent;
+    const field = (/** @type {string} */ v) => { const f = one('.dm-viz-controls [data-viz-field="type"]'); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); };
+    try {
+      const shell = await D.require('app').start(root); shell.store.set({ selectedId: id }); await shell.activate('visualisera'); const had = (await charts.list()).length; const mine = async () => (await charts.list()).filter((/** @type {any} */ c) => c.datasetId === id && !chartIds.includes(c.id));
+      const open = async () => { one('.dm-left [data-course="new-chart"] button').click(); await waitFor(() => document.querySelector('dialog .dm-op-tile[data-kind="vega"]'), 5000, 'the dialog'); /** @type {HTMLElement} */ (document.querySelector('dialog .dm-op-tile[data-kind="vega"]')).click(); await waitFor(() => one('.dm-chart-preview canvas') && !dialogs(), 20000, 'drawn'); };
+      const gallery = async () => { one('.dm-left [data-viz-gallery]').click(); await waitFor(() => one('.dm-gallery, dm-empty-state') && !one('[data-chart-frame]'), 10000, 'the gallery'); };
+      // Only looked at: Spara is there, nothing is kept and nothing asked.
+      await open(); assert.ok(!one('[data-chart-save]').hidden && one('[data-chart-undo]').hidden && q() === '', 'Spara for one that is not kept'); await wait(900); await gallery(); assert.deepEqual([dialogs(), (await charts.list()).length], [0, had], 'not kept, and not asked about');
+      // Changed: kept without a press, with Sparat and Ångra in the place of Spara.
+      await open(); const was = one('.dm-viz-controls [data-viz-field="type"]').value; field('line'); await waitFor(() => q() === t('viz.saved.now'), 20000, 'saved by itself'); assert.ok(one('[data-chart-save]').hidden && !one('[data-chart-undo]').hidden, 'Ångra in its place');
+      const [kept] = await mine(); made.push(kept.id); assert.deepEqual([kept.vega.state.type, !!kept.thumbnail], ['line', true], 'with its picture');
+      one('[data-chart-undo] button').click(); for (let i = 0; i < 200 && (await charts.get(kept.id)).vega.state.type !== was; i++) await wait(100); assert.equal((await charts.get(kept.id)).vega.state.type, was, 'as it was'); await waitFor(() => one('.dm-viz-controls [data-viz-field="type"]').value === was && one('[data-chart-undo]').disabled, 10000, 'shown so, and nothing more to undo');
+      // Left at once after a change: it is kept, and nothing is asked.
+      field('area'); await gallery(); assert.deepEqual([dialogs(), (await charts.get(kept.id)).vega.state.type, (await mine()).length], [0, 'area', 1], 'kept on the way out');
+      // What cannot be drawn is not saved: the person is asked before leaving it, and Ångra goes back.
+      shell.store.set({ openChartId: kept.id }); await waitFor(() => one('.dm-chart-preview canvas'), 20000, 'opened again');
+      const builderMod = D.require('viz/vega-builder'); const validate = builderMod.validate; try { builderMod.validate = () => ['påhittat fel']; field('bar'); await waitFor(() => q() === t('viz.save.waits'), 10000, 'says that it waits'); one('.dm-left [data-viz-gallery]').click(); await waitFor(() => dialogs() === 1, 10000, 'asked'); /** @type {any} */ (document.querySelector('dialog[open]')).close(); await wait(200); } finally { builderMod.validate = validate; }
+      assert.equal((await charts.get(kept.id)).vega.state.type, 'area', 'the fault is not kept');
+      one('[data-chart-undo] button').click(); await waitFor(() => one('.dm-viz-controls [data-viz-field="type"]').value === 'area' && q() === t('viz.saved.now'), 20000, 'back to what was'); await gallery(); return 'ok';
+    } finally { for (const x of made) await charts.remove(x).catch(() => {}); for (const dlg of document.querySelectorAll('dialog')) dlg.remove(); history.replaceState(null, '', location.pathname + location.search); root.remove(); }
+  }, 120000);
+
   test('app: Visualisera builds and saves a chart, shows it in the gallery and lists it in Exportera', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
@@ -286,7 +310,6 @@
       if (was) pane.setAttribute('data-right', was);
       const nameInput = /** @type {any} */ (root.querySelector('.dm-right [data-chart-name]'));
       nameInput.value = 'UI-diagram'; nameInput.dispatchEvent(new Event('input', { bubbles: true }));
-      button('.dm-view-head', t('viz.save')).querySelector('button').click();
       let list = [];
       for (let i = 0; i < 100; i++) { list = await charts.list(); if (list.some((c) => c.name === 'UI-diagram')) break; await wait(100); }
       const saved = list.find((c) => c.name === 'UI-diagram');

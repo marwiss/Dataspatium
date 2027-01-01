@@ -82,9 +82,9 @@
           output.hidden = !texts;
           if (plots.length) {
             const last = plots[plots.length - 1];
-            plotKey = last.key; plotPng = last.png || null; plotly = last.plotly || null;
+            plotKey = last.key; if (!filters) { plotPng = last.png || null; plotly = last.plotly || null; }
             await showPlot(last);
-            options.onChange(editor.value, plotly);
+            if (!filters) options.onChange(editor.value, plotly); // a group of Batch per grupp is not the chart's own figure
           } else if (!filters) {
             replace(preview, h('p', { class: 'dm-help', text: t('viz.code.no.plot') }));
           }
