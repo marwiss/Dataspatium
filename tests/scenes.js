@@ -571,6 +571,14 @@
         for (let i = 1; i <= 10; i++) await s.file(`lista${i}.csv`, 'a;b\n1;2\n', 'Lista ' + i); await at(ds); await shot('tolv', { before: async () => said('tabell, 12 datamängder') });
         if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
       } },
+      // The handbook's search, with what its hits cost to look through: windows, height and words; also the last hit, with all of them.
+      { name: 'hjalp-traffar', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const cost = D.require('tests/task-cost'); const p = await D.shell.showHelp(); const box = p.el.querySelector('.dm-help-content');
+        const said = (what) => console.error(`J2 | ${what} | ${innerWidth} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | height ${box.scrollHeight} of ${box.clientHeight} px | hits ${box.querySelectorAll('.dm-help-hit').length} | words ${cost.wordsIn(box.innerText).length}`);
+        p.search('spara'); await until(() => box.querySelector('.dm-help-hit'), 'the hits'); await wait(1500); await shot('spara', { before: async () => said('spara') });
+        p.search('vägg'); await wait(800); await shot('vagg', { before: async () => said('vägg') });
+        const more = box.querySelector('[data-help-all] button'); if (more) { more.click(); await wait(400); await shot('alla', { before: async () => said('vägg, alla') }); }
+      } },
       // Söka, Fråga with two conditions: where its button is without scrolling, and what is seen when the answer comes.
       { name: 'fraga-kor', widths: [390], async run() {
         const ds = await s.table(); await s.mode('soka', ds); q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'fraga' } })); await wait(900); const qt = D.shell.modes.get('soka').queryTab; const cols = qt.state.metas.get(ds.id).columns;
