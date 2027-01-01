@@ -229,7 +229,8 @@
         assert.ok(btn.querySelector('button').getAttribute('data-tip'), 'the group has a tip');
         assert.ok(center.querySelector('[data-model-group-items="data"] [data-model-sheet]'), 'Kalkylark in the group');
         /** @type {HTMLElement} */ (btn.querySelector('button')).click();
-        const list = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('.dm-menu'), 3000, 'the menu'));
+        /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('.dm-menu [data-menu-item="sheet"]'), 3000, 'Kalkylark in the menu')).click();
+        const list = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('.dm-menu [data-menu-item="model-sheet-export"]')?.closest('.dm-menu'), 3000, 'the menu'));
         for (const item of ['model-sheet-export', 'model-sheet-export-csv', 'model-sheet-export-ods', 'model-sheet-schedule-' + saved.id, 'model-sheet-import']) assert.ok(list.querySelector(`[data-menu-item="${item}"]`), item);
         /** @type {HTMLElement} */ (list.querySelector('[data-menu-item="model-sheet-import"]')).click();
         const dialog = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('[data-model-sheet-dialog]'), 5000, 'the dialog'));

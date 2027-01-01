@@ -8,6 +8,10 @@
  * hit never means no national interest. The address is the preset boverket-riksintressen's, whose `held` keeps the source from being
  * offered until Boverket has answered on its licence (api/connectors). Asked only on the person's press, after the consent for the
  * purpose api and the host.
+ *
+ * What Boverket does offer for a program of one's own is its viewing service (WMS): "Informationen går att titta på i ditt eget system,
+ * men du kan inte bearbeta den" (its page Kartor riksintressen, read 2027-01-01). So `picture` shows one kind round the building as the
+ * service draws it: nothing is read out of it, and it is not kept.
  */
 (function () {
   'use strict';
@@ -34,6 +38,57 @@
     const LINKS = ['OBJEKTLANK', 'Länk till funktionsbeskrivning', 'Lank'];
     /** The most corners of an outline sent in the address. */
     const CORNERS = 60;
+    /** The viewing service, as Boverket's page gives its address; the name says 2025, the page that it was brought up to date in 2026. */
+    const VIEW = 'https://gis2.boverket.se/arcgis/services/Riksintressen___Februari_2025_WMS/MapServer/WMSServer';
+    /** The picture's side in metres and in pixels. */
+    const SIDE = 2000; const PIXELS = 800;
+    /** What the service calls each kind, in the titles of a layer and of the groups it lies in; the layers' names are numbers that move when it is changed. */
+    const TITLES = /** @type {Record<string, RegExp>} */ ({ yrkesfiske: /yrkesfiske/i, rennaring: /rennäring/i, friluftsliv: /naturvårdsverket.*friluftsliv/i, naturvard: /naturvårdsverket.*naturvård 6/i, kulturmiljo: /kulturmiljövård/i,
+      amnen: /värdefulla ämnen/i, vindbruk: /vindbruk/i, luftfart: /riksintresse luftfart/i, sjofart: /riksintresse sjöfart/i, jarnvag: /riksintresse järnväg/i, vag: /riksintresse väg/i, slutforvar: /slutförvaring/i, industri: /industriell produktion/i,
+      forsvar: /försvarsmakten/i, civilforsvar: /civilt försvar/i, turism: /turism och friluftsliv/i, obrutenkust: /obruten kust/i, exploateradkust: /högexploaterad kust/i, fjall: /obrutet fjäll/i, vattendrag: /skyddade vattendrag/i,
+      nationalstadspark: /nationalstadspark/i, natura2000: /natura 2000 8/i });
+    let view = VIEW; /** @type {Map<string, Array<{name: string, titles: string}>>} */ const services = new Map();
+    /** Another address of the viewing service (tests); null restores Boverket's. @param {string|null} url */
+    function setView(url) { view = url || VIEW; services.clear(); }
+    /** The layers that can be drawn in a viewing service's capabilities, each with its own title after its groups'. Pure. @param {string} xml */
+    function drawable(xml) {
+      const doc = new DOMParser().parseFromString(String(xml || ''), 'text/xml'); const out = /** @type {Array<{name: string, titles: string}>} */ ([]);
+      const child = (/** @type {Element} */ el, /** @type {string} */ name) => Array.from(el.children).filter((c) => c.localName === name);
+      const walk = (/** @type {Element} */ el, /** @type {string[]} */ above) => {
+        const said = child(el, 'Title')[0]; const titles = above.concat(said ? String(said.textContent || '').trim() : ''); const below = child(el, 'Layer'); const name = child(el, 'Name')[0];
+        if (!below.length && name) out.push({ name: String(name.textContent || '').trim(), titles: titles.join(' / ') });
+        for (const c of below) walk(c, titles);
+      };
+      for (const cap of Array.from(doc.documentElement ? doc.documentElement.children : [])) if (cap.localName === 'Capability') for (const l of child(cap, 'Layer')) walk(l, []);
+      return out.filter((l) => l.name && !/\(TOM\)/.test(l.titles));
+    }
+    /** The names of the layers of a kind. Pure. @param {Array<{name: string, titles: string}>} layers @param {string} kind */
+    const layersOf = (layers, kind) => { const re = TITLES[kind]; return re ? layers.filter((l) => re.test(l.titles)).map((l) => l.name) : []; };
+    /** The square round a building, its middle rounded to ten metres so that the address says no more than it must. @param {number[][]} ring */
+    function boxOf(ring) {
+      const mid = (/** @type {number} */ k) => { const v = ring.map((p) => p[k]); return Math.round((Math.min(...v) + Math.max(...v)) / 20) * 10; };
+      const [e, n] = [mid(0), mid(1)]; return [e - SIDE / 2, n - SIDE / 2, e + SIDE / 2, n + SIDE / 2];
+    }
+    /**
+     * One kind of national interest round a building, as the viewing service draws it. @param {number[][]} ring in SWEREF 99 TM
+     * @param {string} kind one of KINDS @param {{signal?: AbortSignal}} [options]
+     * @returns {Promise<{blob: Blob, box: number[], side: number, kind: string, section: string, authority: string}>}
+     */
+    async function picture(ring, kind, options = {}) {
+      const known = KINDS.find((k) => k[0] === kind); if (!known) throw new Error(D.t('interests.err.answer'));
+      const ask = async (/** @type {Record<string, any>} */ q, /** @type {string} */ type) => {
+        const res = await http.request({ url: view + '?' + Object.entries(q).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'), method: 'GET', responseType: type, rateKey: CONNECTOR, rateLimit: { requests: 5, perSeconds: 1 }, signal: options.signal });
+        if (!res.ok) throw http.httpError(res, D.t('interests.service')); return res;
+      };
+      let layers = services.get(view);
+      if (!layers) { layers = drawable((await ask({ SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetCapabilities' }, 'text')).text); if (layers.length) services.set(view, layers); }
+      const names = layersOf(layers, kind); if (!names.length) throw new Error(D.t('interests.err.layer'));
+      const box = boxOf(ring);
+      const res = await ask({ SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap', LAYERS: names.join(','), STYLES: '', SRS: 'EPSG:3006', BBOX: box.join(','), WIDTH: PIXELS, HEIGHT: PIXELS, FORMAT: 'image/png', TRANSPARENT: 'FALSE' }, 'arraybuffer');
+      // A viewing service tells its errors in a good answer too.
+      const bytes = new Uint8Array(res.buffer || new ArrayBuffer(0)); if (bytes[0] !== 0x89 || bytes[1] !== 0x50) throw new Error(D.t('interests.err.answer'));
+      return { blob: new Blob([bytes], { type: 'image/png' }), box, side: SIDE, kind, section: String(known[1]), authority: String(known[2]) };
+    }
     /** @type {any} */ let override = null;
     /** Another connector instead of the preset (tests point it at a virtual address); null restores the preset. @param {any} connector */
     function setConnector(connector) { override = connector || null; }
@@ -84,6 +139,6 @@
       if (!data || data.error || !Array.isArray(data.results)) throw new Error(D.t('interests.err.answer'));
       return read(data);
     }
-    return { CONNECTOR, KINDS, NOT_MAPPED, source, setConnector, read, urlOf, at };
+    return { CONNECTOR, KINDS, NOT_MAPPED, VIEW, setView, drawable, layersOf, boxOf, picture, source, setConnector, read, urlOf, at };
   });
 })();

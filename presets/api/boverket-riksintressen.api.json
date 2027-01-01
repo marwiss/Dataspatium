@@ -6,7 +6,7 @@
   "description": "De riksintressen enligt 3 och 4 kap. miljöbalken som är kartlagda, samlade av Boverket från de myndigheter som svarar för dem. Kartorna kan vara inaktuella.",
   "docs": "https://www.boverket.se/sv/PBL-kunskapsbanken/riksintressen/kartor/",
   "license": {
-    "name": "Inte angiven; Boverket är tillfrågat",
+    "name": "Visning i egna system är tillåten, bearbetning inte; Boverket är tillfrågat om uttag av ytor",
     "url": "https://www.boverket.se/sv/PBL-kunskapsbanken/riksintressen/kartor/"
   },
   "held": "licence",

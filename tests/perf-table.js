@@ -112,7 +112,7 @@
         lines.push(`långa uppgifter: ${observer ? (long.length ? long.join(', ') + ' ms' : 'inga') : 'mäts inte här'}`);
       };
       const cell = (el, column) => { const tr = el.querySelector('.dm-tr'); const td = tr && tr.querySelectorAll('.dm-td:not(.dm-rownum)')[columns.indexOf(column)]; return td ? td.textContent.replace(/\s/g, '') : ''; };
-      const head = (column) => /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-center dm-table button.dm-th'))[columns.indexOf(column)]);
+      const head = (column) => /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-center dm-table .dm-th-sort'))[columns.indexOf(column)]);
       await step('sortera på v1', () => head('v1').click(), (el) => cell(el, 'v1') === '0');
       await step('och åt andra hållet', () => head('v1').click(), (el) => cell(el, 'v1') === '99999');
       const el = await table();
