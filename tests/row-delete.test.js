@@ -63,9 +63,9 @@
       await count(2); assert.deepEqual(shown().map((r) => r[0]), ['Kök', 'Kök'], 'the value itself, not a part of it'); assert.equal(list().value, '__cell'); const said = t('bearbeta.cell.is', { column: 'Rum', value: '”Kök”' }); assert.ok(list().options.some((/** @type {any} */ o) => o.value === '__cell' && o.label === said), 'the list says what is shown');
       // On top of what is shown already, a number as the file has it.
       await menu(D.require('ui/i18n').formatNumber(12.5), 1, 'cell-hide'); await count(1); assert.equal(shown()[0][0], 'Kök'); assert.ok(list().options.find((/** @type {any} */ o) => o.value === '__cell').label.startsWith(said + ', '), 'both are said');
-      const s = list(); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); await count(6);
+      const s = list(); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); await count(6); assert.ok(!list().options.some((/** @type {any} */ o) => o.value === '__cell'), 'what is no longer shown cannot be chosen');
       // Empty: null and a text without a letter.
-      await menu('', 0, 'cell-hide'); await count(4); const back = await until(() => Array.from(document.querySelectorAll('.dm-toast button')).filter((b) => b.textContent.trim() === t('bearbeta.list.none')).pop(), 'the way back'); /** @type {HTMLElement} */ (back).click(); await count(6); assert.equal(list().value, '');
+      await menu('', 0, 'cell-hide'); await count(4); const back = await until(() => Array.from(document.querySelectorAll('.dm-toast button')).filter((b) => b.textContent.trim() === t('bearbeta.list.none')).pop(), 'the way back'); /** @type {HTMLElement} */ (back).click(); await count(6); assert.equal(list(), null, 'without lists and narrowing there is nothing to choose');
       await menu('Kök', 0, 'cell-replace'); const dialog = await until(() => document.querySelector('dialog[open]'), 'Ersätt värde'); const typed = Array.from(dialog.querySelectorAll('dm-input, input'), (x) => /** @type {any} */ (x).value); assert.ok(typed.includes('Kök'), 'the value is in the field: ' + typed.join('|')); assert.equal(await datasets.count(ds.id), 6, 'nothing is changed yet');
     } finally {
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();

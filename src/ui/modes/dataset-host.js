@@ -434,7 +434,9 @@
         listSel.value = cellWords ? '__cell' : activeList ? activeList.id : (usingSelection && chosen ? '__selection' : '');
         listSel.addEventListener('change', async () => {
           if (listSel.value === '__cell') return;
-          cellWords = ''; usingSelection = listSel.value === '__selection';
+          // What a cell's menu narrowed to is gone when another is chosen, so it is not among the choices either.
+          if (cellWords) { const to = listSel.value; cellWords = ''; listSel.options = listSel.options.filter((/** @type {any} */ o) => o.value !== '__cell'); listSel.value = to; }
+          usingSelection = listSel.value === '__selection';
           activeList = myLists.find((l) => l.id === listSel.value) || null;
           const chosenList = activeList;
           const where = usingSelection ? selectionMod.whereOf(ds.id) : activeList ? await listsMod.conditionOf(activeList, cols, kinds.shown(ds) ? kinds.of(ds).sideSearch || null : null) : null;
@@ -480,7 +482,7 @@
         sayWaiting(ds, waitingLine).catch((err) => D.log('bearbeta', 'the steps that wait were not read', err));
         const wrap = h('div', { class: 'dm-table-wrap dm-center-fill' }, table);
         // What narrows the rows: the inspector's first section until a column is chosen.
-        rowsSection = { id: 'rows', title: t('bearbeta.filter'), content: [fileSelect(ds, { label: t('bearbeta.table.file') }), searchInput, !linked && (myLists.length || chosen) ? listSel : null] };
+        rowsSection = { id: 'rows', title: t('bearbeta.filter'), content: [fileSelect(ds, { label: t('bearbeta.table.file') }), searchInput, !linked && (myLists.length || chosen || cellWords) ? listSel : null] };
         replace(slots.center, viewBar.frame({
           attrs: { 'data-table-frame': '' },
           head: viewBar.head({
@@ -911,18 +913,20 @@
             const sel = /** @type {any} */ (slots.right.querySelector('[data-table-list]')); const before = cellWords || (listWhere && sel ? (sel.options.find((/** @type {any} */ o) => o.value === sel.value) || { label: '' }).label : '');
             const said = t(out ? 'bearbeta.cell.isnot' : 'bearbeta.cell.is', { column: col.label, value: d.text ? `”${short}”` : t('table.cell.empty') });
             listWhere = { sql: `${listWhere ? `(${listWhere.sql}) and ` : ''}${out ? 'not ' : ''}(${own.sql})`, params: (listWhere ? listWhere.params || [] : []).concat(own.params) };
-            cellWords = [before, said].filter(Boolean).join(', '); activeList = null; usingSelection = false; if (loose) await refresh(current()); else await renderTable(current());
+            cellWords = [before, said].filter(Boolean).join(', '); activeList = null; usingSelection = false; await renderTable(current());
             const n = await services.datasets.count(ds.id, { search, nulls: wantsEmpty(), where: listWhere });
             ui.toast.show(t('bearbeta.cell.shown', { n: i18n.formatNumber(n), what: cellWords }), { kind: 'ok', timeout: 9000, action: { label: t('bearbeta.list.none'), onClick: () => { const now = current(); if (!now || now.id !== ds.id) return; cellWords = ''; activeList = null; usingSelection = false; listWhere = null; if (loose) refresh(now); else drawTable(now); } } });
           } catch (err) { fail(err); }
         };
         const replaceIt = async () => { try { const from = await cell(`cast(${c} as text)`); dialogs.run(dialogCtx(current(), await services.datasets.columns(ds.id)), 'replace_value', { column: col.key, from }); } catch (err) { fail(err); } };
+        // A loosened table has no list beside it to come back by, so it is not narrowed from here.
+        const narrows = !loose;
         return [
-          { id: 'cell-only', label: t(d.text ? 'bearbeta.cell.only' : 'bearbeta.cell.only.empty', words), icon: 'filter', onSelect: () => narrow(false) },
-          { id: 'cell-hide', label: t(d.text ? 'bearbeta.cell.hide' : 'bearbeta.cell.hide.empty', words), icon: 'eye-off', onSelect: () => narrow(true) },
+          narrows ? { id: 'cell-only', label: t(d.text ? 'bearbeta.cell.only' : 'bearbeta.cell.only.empty', words), icon: 'filter', onSelect: () => narrow(false) } : null,
+          narrows ? { id: 'cell-hide', label: t(d.text ? 'bearbeta.cell.hide' : 'bearbeta.cell.hide.empty', words), icon: 'eye-off', onSelect: () => narrow(true) } : null,
           d.text ? { id: 'cell-copy', label: t('common.copy'), icon: 'copy', onSelect: () => { D.require('platform/files').copyText(d.text).then(() => ui.toast.show(t('common.copied'), { kind: 'ok' }), fail); } } : null,
           d.text && col.type !== 'boolean' ? { id: 'cell-replace', label: t('bearbeta.cell.replace', words), icon: 'pencil', onSelect: () => replaceIt() } : null,
-          { separator: true, label: '' },
+          narrows || d.text ? { separator: true, label: '' } : null,
         ].filter(Boolean);
       }
 
