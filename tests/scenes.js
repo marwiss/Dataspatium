@@ -648,6 +648,10 @@
         const cols = Array.from({ length: 40 }, (_x, i) => 'Mätvärde ' + (i + 1)); const wide = await s.file('matvarden.csv', [cols].concat(Array.from({ length: 30 }, (_x, r) => cols.map((_y, c) => String(20 + (r * 7 + c * 3) % 50)))).map((r) => r.join(';')).join('\n'), 'Mätvärden, 40 kolumner');
         await s.mode('analysera', wide); await go('stats'); await go('stats.tool.describe'); await until(() => all('.dm-columns-pick dm-switch').length === 40, 'forty columns to choose from'); await shot('manga-kolumner'); await run(); await shot('manga-kolumner-svar');
       } },
+      { name: 'ids-simba', widths: [390], async run() {
+        const ds = await s.house(); await D.require('data/country').set('NO'); await D.ensure(['analysera']);
+        try { D.shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'ids' } }); await D.shell.activate('analysera'); await until(() => q('[data-ifc-ids-elsewhere]'), 'the way to SIMBA', 60000); await shot('lanken', { show: '[data-ifc-ids-elsewhere]' }); } finally { await D.require('data/country').set(null); }
+      } },
       { name: 'gang-ram', widths: [390], async run() {
         const ds = await s.table(); const shell = D.shell; await s.mode('hantera', ds); await D.ensure(['ai', 'ai-tools', 'flows', 'share', 'help']); const top = () => Array.from(document.querySelectorAll('dialog[open]')).pop();
         const people = await D.require('data/datasets').create({ name: 'Boende', columns: [{ name: 'namn', type: 'text' }, { name: 'e-post', type: 'text' }, { name: 'rum', type: 'integer' }], rows: [['Anna Provsson', 'anna@exempel.invalid', 1], ['Bo Provman', 'bo@exempel.invalid', 2]] });

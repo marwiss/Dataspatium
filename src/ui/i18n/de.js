@@ -18839,6 +18839,8 @@
     'model.tool.about.clash': 'Findet Bauteile, die sich durchdringen oder zu nahe kommen, innerhalb des Modells, gegen ein anderes Modell oder zwischen den verbundenen Modellen, in der Lage der 3D-Ansicht.',
     'model.ids.pick': 'IDS-Datei wählen',
     'model.ids.file': 'IDS-Datei: {name}',
+    'model.ids.simba': 'SIMBA von Statsbygg holen (IDS)',
+    'model.ids.simba.hint': 'Öffnet die Seite von Statsbygg in einem neuen Tab. Die Dateien liegen dort in einer ZIP-Datei: Entpacken Sie sie und wählen Sie hier eine der IDS-Dateien. Statsbygg nennt sie einen Versuch, der nicht alle Anforderungen von SIMBA abdeckt.',
     'model.ids.none': 'Keine IDS-Datei gewählt.',
     'model.ids.run': 'Prüfen',
     'model.ids.empty': 'Eine IDS-Datei (.ids) wählen, gegen die das Modell geprüft wird. Die Datei bleibt im Browser.',

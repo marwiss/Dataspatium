@@ -19694,6 +19694,8 @@
     'model.tool.about.clash': 'Hittar element som går in i varandra eller kommer för nära varandra, inom modellen, mot en annan modell eller mellan de länkade modellerna, placerade som i 3D-vyn.',
     'model.ids.pick': 'Välj IDS-fil',
     'model.ids.file': 'IDS-fil: {name}',
+    'model.ids.simba': 'Hämta Statsbyggs SIMBA (IDS)',
+    'model.ids.simba.hint': 'Öppnar Statsbyggs sida i en ny flik. Filerna ligger där i en ZIP: packa upp den och välj en av IDS-filerna här. Statsbygg kallar dem ett försök som inte täcker alla krav i SIMBA.',
     'model.ids.none': 'Ingen IDS-fil vald.',
     'model.ids.run': 'Kontrollera',
     'model.ids.empty': 'Välj en IDS-fil (.ids) att kontrollera modellen mot. Filen stannar i webbläsaren.',
