@@ -743,6 +743,9 @@
         async function knowServer(connector) {
           s.opsForm = await opencde.opsForm(connector).catch(() => null);
           s.opsTools = await opencde.opsTools(connector).catch(() => null); s.mostCopies = (await opencde.mostCopies(connector).catch(() => null)) || s.mostCopies; s.opsRefused = ''; s.opsRefusedStep = null;
+          // An older core knows an operation by name and not all it does now: the forms of the slabs built up tell which steps those are (P-3319).
+          s.catalogue = await opencde.opsCatalogue(connector).catch(() => null); s.slabForms = null; const needs = D.require('ai/op-needs');
+          if (needs.behind(s.catalogue)) { const ds = await datasets.get(options.datasetId); const id = options.datasetId; s.slabForms = await needs.formsOf(s.changeset.ops, (/** @type {number} */ x) => D.require('data/ifc-step').shape(id + ':' + ((ds && ds.updatedAt) || '') + datasets.waits(id), async () => ((await D.require('data/model').original(id)) || {}).bytes || null, x)); }
         }
         /** The server's precheck of the candidate, for a model fetched from a Dataregium the user is signed in to; its failure is a line, not an error. */
         async function precheckOf(bytes) {
@@ -800,15 +803,16 @@
         }).join(', ') });
         /**
          * Why the steps cannot go to the server as operations, in words: it names the operations it can run (`ops_tools`) and lacks one
-         * of the steps', a step takes a type from a library that is only in the app (SA-338) or makes more copies than the server's
+         * of the steps', its catalogue is older than what a step asks of its operation (ai/op-needs), a step takes a type from a library that is only in the app (SA-338) or makes more copies than the server's
          * steps may (P-894), or it has refused them already. Empty
          * when nothing holds them back.
          * @returns {string[]}
          */
         function heldBack() {
           const ops = s.changeset.ops; const out = [];
-          if (s.opsForm && s.opsTools) {
-            const { left } = forServer(); const missing = ops.map((op, i) => (s.opsTools.includes(op.tool) || left.includes(i) ? -1 : i)).filter((i) => i >= 0);
+          if (s.opsForm && (s.opsTools || s.catalogue)) {
+            const { left } = forServer(); const old = D.require('ai/op-needs').beyond(ops, s.catalogue, s.slabForms);
+            const missing = ops.map((op, i) => (left.includes(i) || ((!s.opsTools || s.opsTools.includes(op.tool)) && !old.includes(i)) ? -1 : i)).filter((i) => i >= 0);
             if (missing.length) out.push(t('ai.change.propose.held.tools', stepNumbers(missing)));
           }
           const types = D.require('data/type-library');

@@ -22,7 +22,7 @@
   const OPS = 'dataspatium-asset://tests/ai-proposals-ops';
   /** A server with an older core: it names the operations it can run, takes whole files, and refuses a proposal as `old.refuse` says. */
   const OLD = 'dataspatium-asset://tests/ai-proposals-old';
-  const old = { tools: ['create_storeys_and_grid', 'create_wall', 'set_properties', 'append_type'], refuse: null };
+  const old = { tools: ['create_storeys_and_grid', 'create_wall', 'set_properties', 'append_type'], refuse: null, catalogue: '' };
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const http = D.require('api/http');
   const writeTools = D.require('ai/write-tools');
@@ -55,7 +55,7 @@
         if (withOps) changes.ops_form = 'dataspatium-tools/1';
         if (base === OPS) changes.made_by = ['hand', 'code', 'ai'];
         if (base === OLD) Object.assign(changes, { ops_tools: old.tools, file_snippet_type: 'DataregiumIfcFile', tried: false }, old.copies ? { max_copies: old.copies } : {});
-        const extensions = { ifc_changes: changes };
+        const extensions = /** @type {any} */ ({ ifc_changes: changes }); if (base === OLD && old.catalogue) extensions.model_ops = { enabled: true, catalogue: old.catalogue };
         if (withOps) extensions.ai_policy = { enabled: true, url: '/documents/1.0/projects/{project_id}/ai-policy', default: 'local' };
         return Promise.resolve(json({ server: { name: 'Dataregium', version: '3.0.0' }, apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, extensions }));
       }
@@ -357,6 +357,30 @@
     } finally { document.querySelectorAll('dialog[open]').forEach((x) => /** @type {any} */ (x).close()); reviewModule.review = realReview; panel.destroy(); panel.el.remove(); }
     return 'ok';
   }, 60000);
+
+  test('proposals: what a server\'s older catalogue does not take of an operation it has is said before the sending, and nothing else is held (P-3319)', async (assert) => {
+    const needs = D.require('ai/op-needs'); const layers = (/** @type {any[]} */ ...rules) => rules.map((r, i) => Object.assign({ layer: i + 1 }, r)); const whole = layers({ as: 'solid' }, { as: 'insulation' }); const wide = layers({ as: 'sheet', width: 1.2 }, { as: 'insulation' }); const joists = layers({ as: 'sheet' }, { as: 'frame' });
+    const extrusion = (/** @type {any} */ profile) => ({ kind: 'extrusion', profile }); const straight = extrusion({ kind: 'arbitrary', curve: { straight: true } }); const facts = /** @type {Record<string, any>} */ ({ 11: { type: 'IfcSlab', items: [straight] }, 12: { type: 'IfcSlab', items: [{ kind: 'boolean', first: straight }] }, 13: { type: 'IfcSlab', items: [extrusion({ kind: 'arbitrary', curve: { straight: false } })] }, 14: { type: 'IfcSlab', items: [{ kind: 'brep' }] }, 15: { type: 'IfcWall', items: [{ kind: 'boolean', first: extrusion({ kind: 'arbitrary', curve: { straight: false } }) }] } });
+    const op = (/** @type {number|string} */ id, /** @type {any} */ rules) => ({ tool: 'layers_to_parts', ids: [id], layers: rules }); const all = [11, 12, 13, 14, 15]; const forms = await needs.formsOf(all.map((id) => op(id, whole)), async (/** @type {number} */ id) => facts[id]);
+    assert.deepEqual([whole, wide, joists].map((r) => all.map((id) => needs.needs(op(id, r), [], forms))), [[null, '1.143.0', null, null, null], [null, '1.143.0', '1.144.0', '1.144.0', null], [null, '1.143.0', '1.144.0', '1.144.0', null]], 'by the slab and by what is laid in it; a wall needs none of it');
+    const drains = { drains: [[1, 1]], fall: 2, depth: null, underside: null }; assert.equal(needs.needs(op('new-1', wide), [{ tool: 'create_slab', ref: 'new-1', outline: [[0, 0], [4, 0], [4, 4]], falls: drains }], forms), '1.144.0', 'one made by an earlier step');
+    assert.equal(needs.needs(op(14, wide), [{ tool: 'edit_element', id: 14, level: true }], forms), null, 'and one that a step has made level'); assert.deepEqual([needs.older('1.9.0', '1.10.0'), needs.older('1.144.0', '1.144.0'), needs.older('2.0.0', '1.144.0'), needs.older(null, '1.144.0')], [true, false, false, false]);
+    const was = old.tools; old.tools = was.concat(['layers_to_parts', 'parts_to_layers']);
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log() {} } }, { datasetId: ds.id, preview: () => {} }); document.body.appendChild(panel.el); const line = () => { const el = panel.el.querySelector('[data-ai-propose-held]'); return el ? el.textContent : ''; };
+    try {
+      panel.setMode('change'); panel.state.cde = (await datasets.get(ds.id)).source.cde;
+      for (const catalogue of ['1.141.0', '1.144.0', '']) {
+        old.catalogue = catalogue; const server = await olderServer(); await opencde.capabilities(server, { force: true });
+        Object.assign(panel.state, { opsForm: await opencde.opsForm(server), opsTools: await opencde.opsTools(server), takesFiles: true, catalogue: await opencde.opsCatalogue(server), slabForms: forms }); assert.equal(panel.state.catalogue, catalogue || null);
+        for (const [list, at] of /** @type {Array<[any[], number]>} */ ([[[['parts_to_layers', { ids: [11] }], ['layers_to_parts', { ids: [11], layers: null }]], 1], [[['layers_to_parts', { ids: [14], layers: wide }]], 0], [[['layers_to_parts', { ids: [11], layers: wide }]], -1]])) {
+          panel.state.changeset = writeTools.create(ds.id); for (const [tool, args] of list) { const out = writeTools.call(panel.state.changeset, tool, args); assert.ok(out.ok, out.error); }
+          panel.state.proposed = null; panel.state.opsRefused = ''; panel.state.preview = { bytes: new Uint8Array([1]), report: { proposal: { changes: [], instances: 0, unexpressed: { created: 1, deleted: 0, relations: 0 } }, created: [], changed: [], deleted: [], findings: [], errors: 0 } }; panel.attach([]);
+          const words = at < 0 ? '' : panel.stepText(panel.state.changeset.ops[at]); const text = `${at + 1} (${words.length > 80 ? words.slice(0, 79) + '\u2026' : words})`;
+          assert.equal(line(), at >= 0 && catalogue === '1.141.0' ? t('ai.change.propose.held.tools', { n: 1, steps: text }) + ' ' + t('ai.change.propose.held.way.file') : '', `${catalogue || 'says nothing'}: ${JSON.stringify(list)}`);
+        }
+      }
+    } finally { old.tools = was; old.catalogue = ''; panel.destroy(); panel.el.remove(); await opencde.capabilities(older, { force: true }); }
+  }, 30000);
 
   test('proposals: steps an older server cannot run, or a type of a library only in the app, go as the model\'s file, said in a line; a refusal offers the file (P-306)', async (assert) => {
     await olderServer();
