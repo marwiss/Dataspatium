@@ -44,7 +44,7 @@ from ifc_model_ops import (
     _topo_outward, _topo_pairs, _topo_plan, _topo_point, _topo_settings, _topo_snap, _topo_thickness, CS_COMPOUND,
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
     TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, __version__ as _CORE_VERSION, facts, georeference_report, named_in, new_model, _kernel_scale, header_facts, migrate_schema, set_header, to_view,
-    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, read_library_information, suspect_classes, volumes_along, _read_place,
+    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, compare_versions, find_elements, list_rooms, read_element, read_library_information, suspect_classes, volumes_along, _read_place,
     Known, Touched, _packed_value as _ifc_packed, _there as _ifc_there, _named_by as _ifc_named_by,
 )
 
@@ -3017,7 +3017,6 @@ def dm_ifc_geometry(model, ifc_class=None, elements=None):
     m = _ifc_of(model)
     settings = ifcopenshell.geom.settings()
     scale = _shape_scale(m)
-    along = _solids_along(m)
     drawn = _csg_copy(m)
     rows = []
     for e in _ifc_items(m, ifc_class, elements):
@@ -3029,8 +3028,8 @@ def dm_ifc_geometry(model, ifc_class=None, elements=None):
             geometry = ifcopenshell.geom.create_shape(settings, e if drawn is m else drawn.by_id(e.id())).geometry
             verts = shape_util.get_vertices(geometry) * scale
             lo, hi = shape_util.get_bbox(verts)
-            corners, faces, keep = _shape_faces(geometry, along)
-            rows.append(base + [round(_mesh_volume(corners, faces[keep]) * scale ** 3, 4), round(_mesh_area(corners, faces[keep]) * scale ** 2, 4),
+            corners, faces = _shape_faces(geometry)
+            rows.append(base + [round(_mesh_volume(corners, faces) * scale ** 3, 4), round(_mesh_area(corners, faces) * scale ** 2, 4),
                                 round(float(hi[0] - lo[0]), 4), round(float(hi[1] - lo[1]), 4), round(float(hi[2] - lo[2]), 4), int(len(verts))])
         except Exception:
             rows.append(base + [None, None, None, None, None, 0])
@@ -7696,19 +7695,10 @@ def _shape_scale(model):
     return _kernel_scale(projects[0]) if projects else 1.0
 
 
-def _shape_faces(geometry, along):
-    """A shape's corners and triangles as rows, and which triangles to keep: all but the stray faces of the solids `along` names."""
+def _shape_faces(geometry):
+    """A shape's corners and triangles as rows. The browser's kernel leaves no faces inside a solid along an alignment; the core, which runs with older ones too, takes those away."""
     import numpy as np
-    verts = np.asarray(geometry.verts, dtype=np.float64).reshape(-1, 3)
-    faces = np.asarray(geometry.faces, dtype=np.int64).reshape(-1, 3)
-    keep = np.ones(len(faces), dtype=bool)
-    if along and len(faces) and len(geometry.item_ids) == len(faces):
-        items = np.asarray(geometry.item_ids)
-        for item in np.unique(items):
-            if int(item) in along:
-                rows = np.flatnonzero(items == item)
-                keep[rows] = ~_stray_caps(verts, faces[rows])
-    return verts, faces, keep
+    return np.asarray(geometry.verts, dtype=np.float64).reshape(-1, 3), np.asarray(geometry.faces, dtype=np.int64).reshape(-1, 3)
 
 
 def _part_colour(material, element):
@@ -7775,7 +7765,6 @@ def _ifc_meshes(in_file, out_file):
     skip = _IFC_GEOMETRY_SKIP
     elements, failed, empty, verts, index = [], [], [], [], []
     scale = _shape_scale(model)
-    along = _solids_along(model)
     for e in model.by_type("IfcProduct"):
         if getattr(e, "Representation", None) is None or any(e.is_a(c) for c in skip):
             continue
@@ -7784,12 +7773,12 @@ def _ifc_meshes(in_file, out_file):
         except Exception:
             failed.append(e.id())
             continue
-        v, faces, keep = _shape_faces(g, along)
+        v, faces = _shape_faces(g)
         if not len(faces):
             empty.append(e.id())
             continue
         ids = np.asarray(g.material_ids, dtype=np.int64) if len(g.material_ids) == len(faces) else np.full(len(faces), -1)
-        ids, faces = ids[keep], faces[keep].astype(np.uint32)
+        faces = faces.astype(np.uint32)
         parts = []
         for k in np.unique(ids):
             colour, alpha = (0.75, 0.75, 0.75), 1.0
@@ -7832,7 +7821,6 @@ def _ifc_export(in_file, out_file, kind):
     settings.set("use-world-coords", True)
     shapes, failed = [], []
     scale = _shape_scale(model)
-    along = _solids_along(model)
     for e in model.by_type("IfcProduct"):
         if getattr(e, "Representation", None) is None or any(e.is_a(c) for c in _IFC_GEOMETRY_SKIP):
             continue
@@ -7841,12 +7829,11 @@ def _ifc_export(in_file, out_file, kind):
         except Exception:
             failed.append(e.id())
             continue
-        verts, faces, keep = _shape_faces(g, along)
+        verts, faces = _shape_faces(g)
         verts = verts * scale
         if not len(faces) or not len(verts):
             continue
         ids = np.asarray(g.material_ids, dtype=np.int64) if len(g.material_ids) == len(faces) else np.full(len(faces), -1)
-        ids, faces = ids[keep], faces[keep]
         parts = []
         for k in np.unique(ids):
             colour, alpha, name = (0.75, 0.75, 0.75), 1.0, "Standard"
