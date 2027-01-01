@@ -272,7 +272,9 @@
           await datasets.updateMeta(id, { description: check }); list = [await datasets.get(id), list[1]]; anew = card(); const buttons = (/** @type {any} */ el) => Array.from(el.querySelectorAll('dm-button')).filter((/** @type {any} */ b) => b.loading).length;
           assert.ok(buttons(was) === 1 && buttons(anew) === 1 && !anew.querySelector(sign), `${check}: the new card says that it goes on: ${buttons(was)}, ${buttons(anew)}`);
           const follows = anew.check.run(); go(); assert.deepEqual([await run, await follows], ['', ''], check + ': ' + errors.join());
-          assert.ok(buttons(was) === 0 && buttons(anew) === 0 && was.querySelector(sign) && anew.querySelector(sign), check + ': the answer in both: ' + anew.textContent.slice(0, 300)); const drawn = (/** @type {any} */ el) => el.querySelector(sign).outerHTML.replace(/"(inp|sel|list|dm)-\d+"/g, '"$1"'); assert.equal(drawn(anew), drawn(was), check); // but for the number each field gets for its label
+          assert.ok(buttons(was) === 0 && buttons(anew) === 0 && was.querySelector(sign) && anew.querySelector(sign), check + ': the answer in both: ' + anew.textContent.slice(0, 300)); const drawn = (/** @type {any} */ el) => el.querySelector(sign).outerHTML.replace(/"(inp|sel|list|dm)-\d+"/g, '"$1"'); // A card may fill in a part after its answer (the sources of a place): both are given the time to.
+          const t0 = performance.now(); while (drawn(anew) !== drawn(was) && performance.now() - t0 < 5000) await new Promise((ok) => setTimeout(ok, 50));
+          assert.equal(drawn(anew), drawn(was), check); // but for the number each field gets for its label
           assert.equal(kept, 1, check + ': kept once'); const r = validation.latestOf(await validation.results(id), check); assert.equal(r.sum, await sumOf(id), check + ': as of the file it was read from');
         } catch (err) { failed.push(check + ': ' + String((err && err.message) || err)); } finally { validation.fileSum = sumOf; go(); off(); was.remove(); if (anew) anew.remove(); }
       }
