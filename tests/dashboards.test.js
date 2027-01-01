@@ -151,6 +151,20 @@
     return 'ok';
   }, 60000);
 
+  test('dashboards: a chart whose dataset has been removed says so in its box in the HTML file, and the others follow (P-3324)', async (assert) => {
+    const make = async (/** @type {string} */ name) => { const d = await datasets.create({ name, columns: [{ name: 'ort', type: 'text' }, { name: 'antal', type: 'integer' }, { name: 'lat', type: 'number' }, { name: 'lon', type: 'number' }], rows: [['Hamnen', 3, 62.1, 14.2], ['Torget', 5, 62.2, 14.3]] }); created.push(d.id); return d; };
+    const [stays, goes] = [await make('Kvar'), await make('Borttagen <b>')]; const columns = await datasets.columns(stays.id); const kept = /** @type {any[]} */ ([]);
+    const chart = async (/** @type {string} */ kind, /** @type {any} */ ds, /** @type {string} */ name) => {
+      const c = charts.create(kind, ds, name); if (kind === 'vega') c.vega.state = builder.defaultState('bar', columns); if (kind === 'd3') c.d3.params = { category: 'ort', value: 'antal', aggregate: 'sum', top: 10, order: 'desc', format: ',.0f' }; if (kind === 'map') c.map = D.require('viz/leaflet').defaultMap(columns, ds);
+      const saved = await charts.save(c); chartIds.push(saved.id); kept.push(saved);
+    };
+    await chart('vega', stays, 'Den första'); for (const kind of ['vega', 'd3', 'map', 'pictures']) await chart(kind, goes, 'Utan data ' + kind); await chart('d3', stays, 'Den sista');
+    const dash = await dashboards.save(Object.assign(dashboards.create('Med luckor'), { items: kept.map((c) => ({ chartId: c.id, span: 1 })) })); dashIds.push(dash.id); await datasets.remove(goes.id);
+    const page = new DOMParser().parseFromString(await (await dashboards.toHtml(dash, {})).text(), 'text/html'); const boxes = Array.from(page.querySelectorAll('section')); assert.deepEqual(boxes.map((x) => x.querySelector('h2').textContent), kept.map((c) => c.name), 'every chart has its box, in order');
+    const gone = D.t('doc.err.dataset.gone', { name: 'Borttagen <b>' }); boxes.forEach((x, i) => assert.deepEqual([!!x.querySelector('svg'), x.textContent.includes(gone)], kept[i].datasetId === stays.id ? [true, false] : [false, true], `${kept[i].name}: ${x.textContent.slice(0, 200)}`));
+    return 'ok';
+  }, 60000);
+
   test('dashboards: one removed just after a change stays removed, and so it does when its charts are read as it closes', async (assert) => {
     const rename = (/** @type {any} */ view, /** @type {string} */ to) => { const name = /** @type {any} */ (view.inspector()[0].content[0]); name.value = to; name.dispatchEvent(new Event('change')); };
     const open = async (/** @type {any[]} */ items = []) => { const dash = await dashboards.save(Object.assign(dashboards.create('Kort liv'), { items })); dashIds.push(dash.id); const view = dashboardView.create({ dashboard: dash, onOpenChart() {}, onDeleted() {}, log() {} }); document.body.appendChild(view.el); await view.start(); return { id: dash.id, view }; };
