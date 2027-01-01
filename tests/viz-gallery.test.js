@@ -80,6 +80,34 @@
     return 'ok';
   }, 90000);
 
+  test('viz types: one list of what can be drawn, and the columns, titles and filters go along to a ready-made chart and back (V4)', async (assert) => {
+    await D.ensure(['visualisera']); const types = D.require('viz/chart-types'); const builder = D.require('viz/vega-builder'); const columns = [{ name: 'rum', type: 'text' }, { name: 'plan', type: 'text' }, { name: 'hyra', type: 'number' }, { name: 'area', type: 'number' }];
+    const ids = (/** @type {any} */ o) => types.list(o).map((/** @type {any} */ x) => x.value); const plain = ids({ value: 'bar' });
+    assert.deepEqual(plain.filter((/** @type {string} */ x) => /^(map|pointmap)$|:/.test(x)), ['d3:lollipop', 'd3:slopegraph', 'd3:pyramid'], 'no map without a place'); assert.deepEqual(ids({ value: 'bar', located: true }).slice(-2), ['map:map', 'map:pointmap']);
+    assert.ok(!ids({ value: 'bar', located: true, others: false }).some((/** @type {string} */ x) => x.includes(':')), 'the builder\'s alone'); assert.ok(ids({ value: 'pointmap', located: true }).includes('pointmap') && !ids({ value: 'map', located: true }).includes('map:map'), 'a map drawn by the builder before keeps its types');
+    const filters = [{ field: 'plan', op: '=', value: '1' }]; const chart = { id: 'a', name: 'Ytor', kind: 'vega', datasetId: 'x', options: {}, vega: { type: 'bar', state: Object.assign(builder.defaultState('bar', columns), { x: builder.channel(columns[1]), y: builder.channel(columns[3], { aggregate: 'sum' }), title: 'Area', filters }), customSpec: null } };
+    const rank = types.to(chart, 'd3:lollipop', columns); assert.deepEqual([rank.id, rank.kind, rank.vega, rank.d3.params.category, rank.d3.params.value, rank.d3.params.title, rank.options.filters], ['a', 'd3', undefined, 'plan', 'area', 'Area', filters]); assert.equal(chart.kind, 'vega', 'the one given is as it was');
+    const back = types.to(rank, 'line', columns); assert.deepEqual([back.kind, back.d3, back.vega.state.type, back.vega.state.y.field, back.vega.state.title, back.vega.state.filters, back.options.filters], ['vega', undefined, 'line', 'area', 'Area', filters, undefined]); assert.equal(types.to(rank, 'bar', columns).vega.state.x.field, 'plan');
+    assert.deepEqual([types.to(chart, 'map:map', columns).kind, types.to(chart, 'map:map', columns).map], ['map', null]);
+    return 'ok';
+  });
+
+  test('viz types: Rangordning is two presses away in an open chart, a map is offered only where there is a place, and Ångra goes back (V4)', async (assert) => {
+    await D.ensure(['visualisera']); const p = await D.require('tests/person').start(); const charts = D.require('viz/charts'); const datasets = D.require('data/datasets'); const made = /** @type {any[]} */ ([]); const q = (/** @type {string} */ sel) => /** @type {any} */ (p.root.querySelector(sel));
+    try {
+      made.push(await datasets.create({ name: 'Rum utan läge', columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'number' }], rows: [['Kök', 12], ['Sal', 30]] }));
+      made.push(await datasets.create({ name: 'Platser', columns: [{ name: 'namn', type: 'text' }, { name: 'latitude', type: 'number' }, { name: 'longitude', type: 'number' }, { name: 'antal', type: 'number' }], rows: [['A', 55.7, 13.2, 3], ['B', 55.8, 13.3, 5]] })); await p.shell.reloadDatasets();
+      const kinds = async (/** @type {any} */ ds) => { p.shell.store.set({ selectedId: ds.id }); await p.shell.activate('visualisera'); (await waitFor(() => q('.dm-left [data-course="new-chart"] button'), 10000, 'Nytt diagram')).click(); await waitFor(() => document.querySelector('dialog .dm-op-tile[data-kind="vega"]'), 10000, 'the dialog'); return Array.from(document.querySelectorAll('dialog .dm-op-tile'), (/** @type {any} */ x) => x.dataset.kind); };
+      const pick = () => /** @type {any} */ (document.querySelector('dialog .dm-op-tile[data-kind="vega"]')).click(); const field = () => q('.dm-right .dm-viz-controls [data-viz-field="type"]'); const set = (/** @type {string} */ v) => { const f = field(); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); }; const has = (/** @type {string} */ v) => field().options.some((/** @type {any} */ o) => o.value === v);
+      const without = await kinds(made[0]); assert.ok(!without.includes('d3') && !without.includes('map'), without.join(', ')); pick(); await waitFor(() => field() && q('.dm-chart-preview canvas'), 20000, 'drawn'); assert.ok(has('d3:lollipop') && !has('map:map') && !has('map'), 'only what can be drawn');
+      set('d3:lollipop'); await waitFor(() => q('.dm-center [data-chart-frame="d3"] .dm-chart-preview svg'), 20000, 'the ranking'); assert.equal(field().value, 'd3:lollipop'); await waitFor(() => q('[data-chart-saved]').textContent === t('viz.saved.now'), 20000, 'saved by itself'); assert.equal((await charts.list(made[0].id))[0].kind, 'd3');
+      set('bar'); await waitFor(() => q('.dm-center [data-chart-frame="vega"] .dm-chart-preview canvas'), 20000, 'bars'); await waitFor(() => q('[data-chart-saved]').textContent === t('viz.saved.now'), 20000, 'saved'); q('[data-chart-undo] button').click(); await waitFor(() => q('.dm-center [data-chart-frame="d3"]') && field().value === 'd3:lollipop', 20000, 'Ångra goes back to the ranking');
+      assert.ok((await kinds(made[1])).includes('map'), 'a map where there is a place'); pick(); await waitFor(() => field() && has('map:pointmap'), 20000, 'and among the types'); set('map:pointmap'); await waitFor(() => q('.dm-center [data-chart-frame="map"]'), 20000, 'the map itself'); await waitFor(() => q('[data-chart-saved]').textContent === t('viz.saved.now'), 20000, 'the map saved');
+      const old = charts.create('vega', made[1], 'Gammal karta'); old.vega.state = D.require('viz/vega-builder').defaultState('pointmap', await datasets.columns(made[1].id)); old.vega.state.basemap = 'none'; const keptOld = await charts.save(old); p.shell.store.set({ openChartId: keptOld.id }); await waitFor(() => q('.dm-center [data-chart-frame="vega"] .dm-chart-preview canvas') && field() && field().value === 'pointmap', 20000, 'a map kept from before opens as before');
+    } finally { for (const d of document.querySelectorAll('dialog[open]')) /** @type {any} */ (d).close(); await p.leave(); for (const d of made) { for (const c of await charts.list(d.id)) await charts.remove(c.id); await datasets.remove(d.id).catch(() => {}); } }
+    return 'ok';
+  }, 150000);
+
   test('viz gallery: a model\'s drawings only looked at are left without a question, and changed ones are kept (P-3223)', async (assert) => {
     const p = await D.require('tests/person').start(); let id = ''; const charts = D.require('viz/charts'); const mine = async () => (await charts.list()).filter((/** @type {any} */ c) => c.datasetId === id);
     try {

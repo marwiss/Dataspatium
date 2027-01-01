@@ -33,7 +33,7 @@
     }
 
     /**
-     * @param {{columns: any[], state: any, customSpec: string|null, onChange: (state: any, customSpec: string|null) => void}} options
+     * @param {{columns: any[], state: any, customSpec: string|null, onChange: (state: any, customSpec: string|null) => void, datasetId?: string, types?: (state: any, own: boolean) => Array<{value: string, label: string}>, onType?: (type: string) => void}} options types: those to choose among (viz/chart-types), onType: one that is not the builder's was chosen
      */
     function create(options) {
       let { state, customSpec } = options;
@@ -187,7 +187,7 @@
 
       function render() {
         const type = builder.typeOf(state.type); const at = document.activeElement && el.contains(document.activeElement) ? /** @type {Element} */ (document.activeElement).closest('[data-viz-field]') : null;
-        const kind = smallSelect(t('viz.type'), builder.CHART_TYPES.map((ct) => ({ value: ct.id, label: ct.label })), type.id, (v) => chooseType(v)); kind.setAttribute('data-viz-field', 'type');
+        const kind = smallSelect(t('viz.type'), options.types ? options.types(state, customSpec !== null) : builder.CHART_TYPES.map((ct) => ({ value: ct.id, label: ct.label })), type.id, (v) => { if (options.onType && !builder.CHART_TYPES.some((ct) => ct.id === v)) options.onType(v); else chooseType(v); }); kind.setAttribute('data-viz-field', 'type');
         const maxRows = /** @type {any} */ (h('dm-input', { type: 'number', label: t('viz.maxrows'), min: '100', max: '1000000' })); maxRows.value = String(state.maxRows || 50000); maxRows.addEventListener('change', () => { state.maxRows = Number(maxRows.value) || 50000; emit(); });
         const customSwitch = /** @type {any} */ (h('dm-switch', { label: t('viz.custom') })); customSwitch.checked = customSpec !== null;
         const customEditor = /** @type {any} */ (h('dm-code', { language: 'json' }));

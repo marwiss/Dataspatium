@@ -2795,7 +2795,6 @@
     'viz.rows.aggregated': 'aggregerat i SQL',
     'viz.rows.truncated': 'begränsat till {rows} {rows|rad|rader}; höj gränsen under Fler alternativ eller filtrera',
     'viz.type': 'Typ',
-    'viz.template': 'Mall',
     'viz.channel.x': 'Längs',
     'viz.channel.y': 'Visar',
     'viz.of': 'av',
