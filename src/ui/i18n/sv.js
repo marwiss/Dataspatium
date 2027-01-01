@@ -22160,7 +22160,7 @@
     'model.edit.layerparts.width.none.slab': 'Hela ytan',
     'model.edit.layerparts.width.tip': 'Skiktet delas i så breda skivor från väggens början. Tomt: en skiva längs hela väggen.',
     'model.edit.layerparts.width.tip.slab': 'Skiktet delas i så breda skivor tvärs över bjälkarna. Tomt: en skiva över hela ytan.',
-    'model.edit.layerparts.bent': 'Här läggs inga bjälkar och inga skivor av en viss bredd när bjälklaget är skuret eller har fall mot brunnar. AI-assistenten kan dela skikten i skivor av en viss bredd.',
+    'model.edit.layerparts.bent': 'Här läggs inga bjälkar och inga skivor av en viss bredd när bjälklaget har fall mot brunnar. AI-assistenten kan dela skikten i skivor av en viss bredd.',
     'model.edit.layerparts.falls': 'Några av de markerade har plan undersida under fallet och andra inte. Markera det ena eller det andra.',
     'model.edit.layerparts.taper': 'Skiktet som tar upp fallet',
     'model.edit.layerparts.taper.tip': 'Det skiktet blir tunnare mot brunnarna, till exempel fallisolering. Skikten över följer fallet och de under är plana.',

@@ -21271,7 +21271,7 @@
     'model.edit.layerparts.as.membrane': 'Abdichtungsbahn',
     'model.edit.layerparts.as.solid': 'Ein massives Teil',
     'model.edit.layerparts.as.none': 'Kein Teil',
-    'model.edit.layerparts.bent': 'Hier werden keine Balken und keine Platten einer bestimmten Breite verlegt, wenn die Decke geschnitten ist oder Gefälle zu Abläufen hat. Der KI-Assistent kann die Schichten in Platten einer bestimmten Breite teilen.',
+    'model.edit.layerparts.bent': 'Hier werden keine Balken und keine Platten einer bestimmten Breite verlegt, wenn die Decke Gefälle zu Abläufen hat. Der KI-Assistent kann die Schichten in Platten einer bestimmten Breite teilen.',
     'model.edit.layerparts.bent.level': 'Hier werden keine Balken und keine Platten einer bestimmten Breite verlegt, wenn die Decke Gefälle zu Abläufen hat. Ihre Unterseite ist waagerecht, daher wird eine der Schichten zu den Abläufen hin dünner.',
     'model.edit.layerparts.falls': 'Einige der markierten Decken haben unter dem Gefälle eine waagerechte Unterseite, andere nicht. Nur die einen oder die anderen markieren.',
     'model.edit.layerparts.taper': 'Schicht, die das Gefälle aufnimmt',

@@ -119,7 +119,10 @@
     const rules = x.tool.state.layerparts.rules; assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['sheet', 'frame', 'sheet']); x.press('go'); assert.equal(x.s.error, t('model.edit.layerparts.material.needed.slab'));
     rules[1].material = 'C24'; rules[1].direction = '90'; x.draw(); assert.ok(x.at('count').textContent.includes('22'), x.at('count').textContent); x.press('go');
     const frame = x.added[0][1].layers[1]; assert.deepEqual([frame.as, frame.direction, frame.top_plates, frame.spacing], ['frame', 90, null, 0.6]);
-    // One that is cut or falls toward drains: no joists and no sheets of a width from this form.
+    // One that another element or a plane cuts is laid out by what it was before the cut, as the core does it (P-3313).
+    const cut = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'boolean', cuts: ['IfcHalfSpaceSolid'], first: floor.items[0] }] }) }); await cut.ready(); assert.ok(!cut.at('bent') && cut.at('direction') && cut.at('width')); const own = cut.tool.state.layerparts.rules; own[1].material = 'C24'; own[0].width = '1,2'; cut.draw();
+    assert.ok(cut.at('count').textContent.includes(t('model.edit.layerparts.count.sheet', { n: '5' })), cut.at('count').textContent); cut.press('go'); assert.deepEqual(cut.added[0][1].layers.map((/** @type {any} */ l) => [l.as, l.width]), [['sheet', 1.2], ['frame', null], ['sheet', null]]);
+    // One that falls toward drains: no joists and no sheets of a width from this form.
     const falls = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'brep' }], holes: [] }) }); await falls.ready(); assert.equal(falls.at('bent').textContent, t('model.edit.layerparts.bent')); assert.deepEqual([falls.at('spacing'), falls.at('width')], [null, null]);
     falls.press('go'); assert.deepEqual(falls.added[0][1].layers.map((/** @type {any} */ l) => [l.as, l.width]), [['sheet', null], ['insulation', null], ['sheet', null]]);
     const both = toolOf({ 5: floor, 6: whole }); await both.ready(); assert.ok(both.at('kinds'));

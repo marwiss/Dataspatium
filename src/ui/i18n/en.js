@@ -22138,7 +22138,7 @@
     'model.edit.layerparts.width.none.slab': 'The whole area',
     'model.edit.layerparts.width.tip': 'The layer is divided into sheets this wide from the start of the wall. Empty: one sheet along the whole wall.',
     'model.edit.layerparts.width.tip.slab': 'The layer is divided into sheets this wide across the joists. Empty: one sheet over the whole face.',
-    'model.edit.layerparts.bent': 'No joists and no sheets of a width are laid here when the floor is cut or falls toward drains. The AI assistant can divide the layers into sheets of a width.',
+    'model.edit.layerparts.bent': 'No joists and no sheets of a width are laid here when the floor falls toward drains. The AI assistant can divide the layers into sheets of a width.',
     'model.edit.layerparts.falls': 'Some of the marked have a level underside below the falls and others do not. Mark one kind or the other.',
     'model.edit.layerparts.taper': 'The layer that takes up the fall',
     'model.edit.layerparts.taper.tip': 'That layer gets thinner toward the drains, such as tapered insulation. The layers over it follow the fall and those under it are level.',

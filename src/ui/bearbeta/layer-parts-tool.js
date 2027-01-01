@@ -27,8 +27,8 @@
     /** What data/layer-parts takes of a wall, from its shape's facts (data/ifc-shape). @param {any} id @param {any} f */
     function wallOf(id, f) {
       const pts = (f && f.axis && f.axis.pts) || []; const length = pts.length > 1 ? Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) : 0;
-      const wall = !SLAB.test(String((f && f.type) || '')); const item = (f && f.items && f.items[0]) || {}; const curved = wall && !!(f && f.axis && !f.axis.ids);
-      const body = f && SLAB.test(String(f.type || '')) ? ((f.items || [])[0] || {}).profile || {} : null; /** Falls toward drains, which no joist follows. */ const bent = !!body && !body.ring && !(f && f.keptForm);
+      const wall = !SLAB.test(String((f && f.type) || '')); const own = (f && f.items && f.items[0]) || {}; /** What a cut body was before the cut, by which its parts are laid out and then cut (core 1.176.0). */ const item = own.kind === 'boolean' && own.first ? own.first : own; const curved = wall && !!(f && f.axis && !f.axis.ids);
+      const body = f && SLAB.test(String(f.type || '')) ? item.profile || {} : null; /** Falls toward drains, which no joist follows. */ const bent = !!body && !body.ring && !(f && f.keptForm);
       const flat = body ? { slab: true, ring: body.ring || null, holes: (f.holes || []).map((/** @type {any} */ x) => ((x.items[0] || {}).profile || {}).ring).filter(Boolean) } : {};
       const long = curved ? alongOf(f, item, (f && f.layerRows) || []) : length; const openings = ((f && f.wallOpenings) || []).map((/** @type {any} */ o) => (o.chord > 0 && curved ? Object.assign({}, o, { from: (o.from + o.width / 2) * long / o.chord - o.width / 2 }) : o));
       return Object.assign({ id, layers: (f && f.layerRows) || null, length: long, bent, openings, ...(bent && f && f.levelUnder ? { uneven: true } : {}), built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
