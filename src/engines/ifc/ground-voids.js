@@ -7,8 +7,8 @@
  * times, which no engine draws, in the engine's own copy of the bytes, never in the file. Every byte keeps its place.
  *
  * In the same copy a solid swept along a line with a cant (IfcSectionedSolidHorizontal on an IfcSegmentedReferenceCurve), which
- * IFClite 19.0.0 draws as a straight bar, is laid on the line the cant lies on (P-832): in its place, without the lean. A line
- * whose number is longer than the cant's has no room there, and stays. IfcOpenShell follows a cant, so it gets the solid as it is.
+ * IFClite 20.0.0 makes nothing of (19.0.0 drew a straight bar), is laid on the line the cant lies on (P-832): in its place, without
+ * the lean. A line whose number is longer than the cant's has no room there: its solid is named as missing. IfcOpenShell follows a cant, so it gets the solid as it is.
  *
  * The code is a named function without outer references, since it runs in the IFC worker (engines/ifc puts its source first).
  */

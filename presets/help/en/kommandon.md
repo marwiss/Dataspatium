@@ -4454,6 +4454,37 @@ await dm_run("cde_list_versions", source="Dataregium", project="Bygglov", file="
 dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", limit = 10)
 ```
 
+### cde_compare_versions
+
+Compares two versions of an IFC model on the server.
+
+Reads; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
+- `project` (text): the project's id or exact name (cde_list_projects).
+- `file` (text): the file's exact name or document id.
+- `a` (whole number): the earlier version, by its number in cde_list_versions.
+- `b` (whole number): the later version, in the same way.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `file`, `document_id`, `a`, `b`, `counts`, `added`, `removed`, `changed`, `new_guids`, `apart`, `withheld`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_compare_versions --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "a": 3, "b": 4, "limit": null}'
+```
+
+```python
+await dm_run("cde_compare_versions", source="Dataregium", project="Bygglov", file="hus.ifc", a=3, b=4, limit=None)
+```
+
+```r
+dm_run("cde_compare_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", a = 3, b = 4, limit = NULL)
+```
+
 ### cde_fetch_file
 
 Fetches a file from the server as a dataset: the latest version or an older one.
@@ -5592,6 +5623,8 @@ For the kinds: `model`.
 - `bridges` (number, may be left out): the loss of the thermal bridges (W/K).
 - `heated_area` (number, may be left out): the heated area for number (m²); left out, measured.
 - `category` (text, may be left out): the use of the building, for number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `table` (whole number, may be left out): the table of limits, for number: 1 a new building, 2 a new zero-emission building, 3 an altered or existing one, 7 an existing building of premises from 2030: `1`, `2`, `3`, `7`.
+- `publicly_owned` (yes or no, may be left out): whether a public body owns the building, for number.
 - `municipality` (text, may be left out): the municipality, for number.
 - `electricity` (number, may be left out): electricity bought in a year (kWh), for number.
 - `district_heating` (number, may be left out): district heating in a year (kWh), for number.

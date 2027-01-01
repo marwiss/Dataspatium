@@ -33,7 +33,7 @@
     const OPTIONAL = ['work'];
     /** What the app names and never tries, by country and subject: its criteria are free to read but may not be used in a product without the owner's leave. @type {Record<string, Record<string, string[]>>} */
     const UNTRIED = { DE: { lifecycle: ['QNG (Qualitätssiegel Nachhaltiges Gebäude)'] } };
-    const bfs = (/** @type {string} */ no, /** @type {string} */ from) => ({ id: 'BFS' + no.replace(':', '-'), name: 'BFS ' + no, from, url: `https://rinfo.boverket.se/BFS${no.replace(':', '-')}/pdf/BFS${no.replace(':', '-')}.pdf` });
+    const bfs = (/** @type {string} */ no, /** @type {string} */ from, of = no) => ({ id: 'BFS' + no.replace(':', '-'), name: 'BFS ' + no, from, url: `https://rinfo.boverket.se/BFS${of.replace(':', '-')}/pdf/BFS${no.replace(':', '-')}.pdf` }); // an amendment lies with the regulation it amends, `of`
     /** Boverket's rules of 2025 and the older ones that may still be used for a case from before 2026-07-01 (BFS 2024:14 points 1–3). */
     const NEW = '2025-07-01'; const OLD = '2026-07-01';
     const bbr = (/** @type {string} */ subject, /** @type {string} */ part, /** @type {Record<string, any>} */ values) => ({ id: `se-${subject}-bbr`, key: 'bbr', country: 'SE', subject, name: `BBR 30 avsnitt ${part}`, before: OLD, cases: 'bbr', together: 'bbr', terms: 'act', read: '2026-12-23',
@@ -218,10 +218,19 @@
       { id: 'se-energy-bbr29', key: 'bbr29', country: 'SE', subject: 'energy', name: 'BBR 29', before: '2027-10-01', cases: 'bbr29', terms: 'act', read: '2026-12-20', acts: [{ id: 'BFS2020-4', name: 'BFS 2020:4', from: '', url: '' }],
         // Tables 9:2a (Um by kind of building) and 9:92 (U per part of an alteration).
         values: { um: { house1: 0.30, house2: 0.30, multi: 0.40, premises: 0.50, small: 0.33 }, alter: { roof: 0.13, wall: 0.18, floor: 0.15, window: 1.2, door: 1.2 } } },
-      { id: 'se-energy-bfs2026', key: 'bfs2026', country: 'SE', subject: 'energy', name: 'BFS 2026:9', from: '2026-10-01', terms: 'act', read: '2026-12-20', acts: [bfs('2026:9', '2026-10-01'), bfs('2026:13', '2027-01-01')],
+      { id: 'se-energy-bfs2026', key: 'bfs2026', country: 'SE', subject: 'energy', name: 'BFS 2026:9', from: '2026-10-01', terms: 'act', read: '2026-12-20', acts: [bfs('2026:9', '2026-10-01'), ...[['13', '2027-01-01'], ['14', '2028-01-01'], ['15', '2029-01-01'], ['16', '2030-01-01'], ['17', '2033-01-01']].map(([no, from]) => bfs('2026:' + no, from, '2026:9'))],
         values: {
           // 2 kap. 10 § (BFS 2026:13): solar technology in a new building whose premises have more than so many m² of temperature-controlled area; `must`: the day from which no case may leave it out.
           solar: { area: 1500, from: '2027-01-01', must: '2027-10-01' },
+          // 2 kap. 3 §: from these days a case's new building follows table 2 and not table 1, one owned by a public body (BFS 2026:14) and every one (BFS 2026:16); older provisions hold for a case from before the day.
+          zero: { owned: '2028-01-01', all: '2030-01-01' },
+          // 3 kap. 3 b § (BFS 2026:14): solar technology at a larger alteration, over `solar.area` of premises. 4 kap. 3 § (BFS 2026:14 and 2026:15): in a standing building of premises owned by a public body, over so many m² from each day. No transition. From 2030 dwellings with comfort cooling count in 2 kap. 10 § (BFS 2026:16).
+          solarAltered: '2028-01-01', solarOwned: [['2028-01-01', 2000, 'BFS 2026:14'], ['2029-01-01', 1500, 'BFS 2026:15']], solarCooled: '2030-01-01',
+          // 4 kap. 1 a § with annex 2 table 7 (BFS 2026:16 and, lower, 2026:17): Etal's limit for a standing building of premises, no dwelling house; `home`: dwellings under half of it.
+          standing: [
+            { from: '2030-01-01', home: [51, 93], office: [62, 142], education: [68, 161], hospital: [118, 120], lodging: [116, 185], sport: [75, 185], retail: [95, 122], other: [54, 185] },
+            { from: '2033-01-01', home: [48, 79], office: [53, 114], education: [59, 124], hospital: [102, 89], lodging: [104, 144], sport: [66, 145], retail: [82, 94], other: [44, 143] },
+          ],
           // Annex 2, tables 4 and 6.
           um: { house1: 0.30, house2: 0.40, multi: 0.40, premises: 0.50, small: null }, alter: { roof: 0.13, wall: 0.18, floor: 0.15, window: 1.1, door: 1.1 },
           // 1 kap. 3 §: the least area the rules hold for, m²; 1 kap. 5 §: a space heated to more than so many °C is part of Atemp; annex 1 table 1: the weights per carrier.
@@ -507,9 +516,18 @@
       { id: 'se-works-2025', key: 'sfs2025-974', country: 'SE', before: '2027-01-01', read: '2026-12-23', acts: [PBL, PBF], lift: { new: 3, altered: 3 } },
       { id: 'se-works-2026-746', key: 'sfs2026-746', country: 'SE', from: '2027-01-01', read: '2026-12-23', acts: [Object.assign({}, PBL, { amended: 'SFS 2026:746', amendedFrom: '2027-01-01' }), Object.assign({}, PBF, { amended: 'SFS 2026:1265', amendedFrom: '2027-01-01' })], lift: { new: 3, altered: 4 } },
     ];
+    /**
+     * A permit for what departs from a plan, 9 kap. 60 § PBL (P-367), read in the act as amended up to SFS 2026:2154 at data.riksdagen.se
+     * 2027-01-01. Point 2 gets the words "eller bebyggas" on 2027-03-01 by Lag (2026:2154), whose original has no transitional provision for it:
+     * the day is therefore the decision's and not the application's, and the app goes by today.
+     */
+    const DEVIATION = [
+      { id: 'se-deviation-2025', key: 'sfs2025-974', country: 'SE', before: '2027-03-01', read: '2027-01-01', acts: [PBL] },
+      { id: 'se-deviation-2026-2154', key: 'sfs2026-2154', country: 'SE', from: '2027-03-01', read: '2027-01-01', acts: [Object.assign({}, PBL, { amended: 'SFS 2026:2154', amendedFrom: '2027-03-01' })] },
+    ];
     /** An act by the name the statute book's service gives it (BFS2024-12). @param {string} id */
     function act(id) { for (const s of SETS) for (const a of s.acts || []) if (a.id === id) return a; throw new Error('No act in the register: ' + id); }
 
-    return { SUBJECTS, OPTIONAL, UNTRIED, SETS, WORKS, of, valuesOf, measuresOf, list, has, countriesOf, namesOf, at, act };
+    return { SUBJECTS, OPTIONAL, UNTRIED, SETS, WORKS, DEVIATION, of, valuesOf, measuresOf, list, has, countriesOf, namesOf, at, act };
   });
 })();

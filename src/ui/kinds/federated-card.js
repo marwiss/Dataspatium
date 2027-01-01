@@ -30,28 +30,7 @@
       if (others().length === 1) s.with.add(others()[0].id);
       const inspect = (x) => { if (options.inspect) options.inspect(x); };
 
-      async function run() {
-        if (s.busy) return;
-        const chosen = others().filter((d) => s.with.has(d.id)).map((d) => d.id);
-        if (!chosen.length) { s.error = t('kontrollera.federated.pick'); draw(); return; }
-        s.busy = true; s.error = ''; s.result = null; s.progress = t('kontrollera.federated.progress.start');
-        inspect(null); draw();
-        try {
-          s.result = await federated.run({ datasetIds: [ds.id].concat(chosen), threshold: s.threshold / 100 }, { onProgress: (p) => {
-            s.progress = p.phase === 'geometry' ? t('clash.progress.geometry', { n: fmt(p.done) })
-              : p.total ? t('kontrollera.federated.progress.pairs', { done: fmt(p.done), total: fmt(p.total) }) : t('kontrollera.federated.progress.start');
-            const bar = el.querySelector('[data-federated-progress]');
-            if (bar) bar.setAttribute('label', s.progress);
-          } });
-          shell.log(t('kontrollera.federated.done', { n: fmt(s.result.findings.length), models: fmt(s.result.models.length), s: fmt(s.result.seconds) }), 'ok');
-          memo.keep();
-        } catch (err) {
-          s.error = String((err && err.message) || err);
-          shell.log(s.error, 'error');
-        }
-        s.busy = false; draw();
-      }
-
+      const run = () => memo.start();
       function draw() {
         const list = others();
         shown = list.map((d) => d.id).join('|');
@@ -71,7 +50,7 @@
           list.length ? h('div', { class: 'dm-stack-xs' }, h('strong', { class: 'dm-small', text: t('kontrollera.federated.with') }), switches)
             : h('p', { class: 'dm-help dm-small', 'data-federated-none': '', text: t('kontrollera.federated.none') }),
           list.length ? h('div', { class: 'dm-row-wrap' }, amount, ui.button({ label: t('kontrollera.federated.run'), icon: 'copy', size: 'sm', loading: s.busy, title: t('kontrollera.federated.run.hint'), 'data-federated-run': '', onClick: run })) : null,
-          s.busy ? h('dm-progress', { indeterminate: true, label: s.progress, 'data-federated-progress': '' }) : null,
+          s.busy ? h('dm-progress', { indeterminate: true, label: s.progress || t('kontrollera.federated.progress.start'), 'data-federated-progress': '' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-federated-error': '', text: s.error }) : null,
           s.result && !s.busy ? resultView(s.result) : null);
       }
@@ -185,7 +164,15 @@
       const createDataset = (r) => checkList.saveTable(ctx, ds, { title: t('kontrollera.federated'), ...rowsOf(r), description: t('kontrollera.federated.help'), source: { kind: 'derived', beside: true } });
 
       draw();
-      const memo = memory.of(el, ds, 'federated', { run, get: () => s.result, error: () => s.error, found: (r) => memory.counted(r.findings.length, triedOf(r)), set: (r) => { if (!s.busy) { s.result = r; draw(); } } });
+      const memo = memory.of(el, ds, 'federated', { state: s, draw, shell, found: (r) => memory.counted(r.findings.length, triedOf(r)),
+        read: async ({ tell }) => {
+          const chosen = others().filter((d) => s.with.has(d.id)).map((d) => d.id); if (!chosen.length) throw new Error(t('kontrollera.federated.pick'));
+          return federated.run({ datasetIds: [ds.id].concat(chosen), threshold: s.threshold / 100 }, { onProgress: (p) => tell(p.phase === 'geometry' ? t('clash.progress.geometry', { n: fmt(p.done) })
+            : p.total ? t('kontrollera.federated.progress.pairs', { done: fmt(p.done), total: fmt(p.total) }) : t('kontrollera.federated.progress.start')) });
+        },
+        told: (x) => { s.progress = x; const bar = el.querySelector('[data-federated-progress]'); if (bar) bar.setAttribute('label', x); },
+        show: (r) => { s.result = r; s.progress = ''; if (!r && el.isConnected) inspect(null); },
+        done: (r) => shell.log(t('kontrollera.federated.done', { n: fmt(r.findings.length), models: fmt(r.models.length), s: fmt(r.seconds) }), 'ok') });
       return { el, state: s, run, refresh };
     }
     return { create };

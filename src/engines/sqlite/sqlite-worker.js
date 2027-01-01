@@ -34,8 +34,38 @@
       importScripts('dataspatium-asset://sqljs/sql-wasm.js');
       var wasm = dm.get('sqljs/sql-wasm.wasm');
       if (!wasm) throw new Error('sqljs/sql-wasm.wasm was not provided to the worker');
-      return self.initSqlJs({ wasmBinary: wasm.data, locateFile: function (file) { return 'dataspatium-asset://sqljs/' + file; } });
+      return new Promise(function (resolve, reject) {
+        var memory = null;
+        self.initSqlJs({
+          locateFile: function (file) { return 'dataspatium-asset://sqljs/' + file; },
+          instantiateWasm: function (imports, done) {
+            WebAssembly.instantiate(wasm.data, imports).then(function (got) {
+              Object.keys(got.instance.exports).forEach(function (k) { if (got.instance.exports[k] instanceof WebAssembly.Memory) memory = got.instance.exports[k]; });
+              done(got.instance);
+            }).catch(reject);
+            return {};
+          },
+        }).then(function (module) { wholeBlobs(module, memory); resolve(module); }).catch(reject);
+      });
     }).then(function (module) { SQL = module; });
+    /**
+     * A blob is taken out of SQLite's memory in one go. sql.js takes it a byte at a time, which for a model of 26 MB is 26 million turns: 30 ms when the browser
+     * has made the loop fast, and half a second now and then when it has not, which every preview of a change then waits for (P-3179). Where sql.js keeps a
+     * statement's address is found by asking one; when the answer is not the one it should be, sql.js does it as before.
+     */
+    function wholeBlobs(module, memory) {
+      if (!memory || !module._sqlite3_column_blob || !module._sqlite3_column_bytes) return;
+      var d = new module.Database(); var st = d.prepare("select x'00ff10'");
+      try {
+        st.step(); var at = Object.keys(st).filter(function (k) { return typeof st[k] === 'number' && st[k] > 1000; }); if (at.length !== 1) return;
+        var own = function (i) {
+          var size = module._sqlite3_column_bytes(this[at[0]], i) >>> 0; var from = module._sqlite3_column_blob(this[at[0]], i) >>> 0;
+          return new Uint8Array(memory.buffer.slice(from, from + size));
+        };
+        if (Array.from(own.call(st, 0)).join() !== '0,255,16') return;
+        var proto = Object.getPrototypeOf(st); var was = proto.getBlob; proto.getBlob = function (i) { return i === undefined || i === null ? was.call(this, i) : own.call(this, i); };
+      } finally { d.close(); }
+    }
 
     // ---- helper functions available in SQL -----------------------------------------------------
     // Patterns are JavaScript (ECMAScript) regular expressions. A leading inline flag group such as (?i), as

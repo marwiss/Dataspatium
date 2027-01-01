@@ -164,18 +164,7 @@
       void drawDay(); let touched = false;
       for (const k of Object.keys(fields)) fields[k].addEventListener('change', () => { touched = true; const v = String(fields[k].value || '').trim(); /** @type {any} */ (facts)[k] = words.includes(k) ? v : v === '' || !(Number(v) >= 0) ? null : Number(v); idb.setSetting(KEPT + ds.id, facts).catch((/** @type {any} */ err) => D.log('germany-check', err)); });
 
-      /** @param {boolean} [fetch] */
-      async function press(fetch = false) {
-        if (st.busy) return;
-        const near = st.result && st.result.near && st.result.version === ds.updatedAt ? st.result.near : null; st.busy = true; st.error = ''; st.result = null; draw();
-        try {
-          st.result = Object.assign(await run(ds.id, Object.assign({ fetch, near, list: ctx.store.get().datasets || [] }, facts)), { version: ds.updatedAt });
-          const fails = st.result.findings.filter((/** @type {any} */ f) => f.status === 'fail');
-          for (const p of st.result.plans) checked.keep(ctx.store, st.result.building, { planId: p.id, modelId: ds.id, name: ds.name || '', failed: fails.length > 0, fails: fails.map((/** @type {any} */ f) => t('germany.check.' + f.check) + ' (' + f.rule + ')') });
-          delete st.result.building; memo.keep();
-        } catch (err) { st.error = String((err && /** @type {any} */ (err).message) || err); }
-        st.busy = false; draw();
-      }
+      const press = (/** @type {boolean} */ fetch = false) => memo.start(fetch);
       const badge = (/** @type {string} */ s) => h('dm-badge', { text: t('germany.status.' + s), kind: /** @type {any} */ (BADGE)[s] });
       /** @param {any} x */
       const lineOf = (x) => h('li', { class: 'dm-small', 'data-germany-facade': x.what === 'facade' ? String(x.extra.bearing) : null, 'data-germany-beside': x.what === 'beside' ? x.extra.name : null, 'data-germany-apart': x.what === 'apart' ? '' : null, 'data-germany-line': ['facade', 'beside', 'apart'].includes(x.what) ? null : x.what, 'data-status': x.status },
@@ -209,7 +198,14 @@
       }
       draw();
       // Without a plan the use of the plot, the heights and the building area are not tried: the list says so and gives no clean bill.
-      const memo = memory.of(el, ds, 'germany-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (/** @type {any} */ r) => memory.counted(r.findings.filter((/** @type {any} */ f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plans.length ? 0 : 1) + (r.othersLeft ? 1 : 0) + (r.housesLeft || (r.housesMay || []).length ? 1 : 0) }), set: (/** @type {any} */ r) => { if (!st.busy) { st.result = r; draw(); } } });
+      const memo = memory.of(el, ds, 'germany-check', { state: st, draw,
+        read: async (/** @type {any} */ { before }, fetch = false) => Object.assign(await run(ds.id, Object.assign({ fetch, near: before && before.near && before.version === ds.updatedAt ? before.near : null, list: ctx.store.get().datasets || [] }, facts)), { version: ds.updatedAt }),
+        done: (/** @type {any} */ r) => {
+          const fails = r.findings.filter((/** @type {any} */ f) => f.status === 'fail');
+          for (const p of r.plans) checked.keep(ctx.store, r.building, { planId: p.id, modelId: ds.id, name: ds.name || '', failed: fails.length > 0, fails: fails.map((/** @type {any} */ f) => t('germany.check.' + f.check) + ' (' + f.rule + ')') });
+          delete r.building;
+        },
+        found: (/** @type {any} */ r) => memory.counted(r.findings.filter((/** @type {any} */ f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plans.length ? 0 : 1) + (r.othersLeft ? 1 : 0) + (r.housesLeft || (r.housesMay || []).length ? 1 : 0) }) });
       factsOf(ds.id).then((/** @type {any} */ kept) => { if (!kept || touched) return; for (const k of Object.keys(fields)) { /** @type {any} */ (facts)[k] = kept[k] ?? (words.includes(k) ? '' : null); fields[k].value = kept[k] === null || kept[k] === undefined ? '' : String(kept[k]); } }).catch((/** @type {any} */ err) => D.log('germany-check', err));
       return el;
     }

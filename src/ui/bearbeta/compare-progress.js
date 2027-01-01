@@ -16,8 +16,8 @@
       const say = (/** @type {string} */ text) => { if (!stopping || !stopping.signal.aborted) line.textContent = text; };
       return {
         say,
-        /** A comparison begins. @returns {AbortSignal} aborted by Avbryt */
-        begin() { stopping = new AbortController(); line.textContent = ''; return stopping.signal; },
+        /** A comparison begins. @param {(() => void)|null} [stop] what Avbryt calls, for a comparison with a signal of its own @returns {AbortSignal} aborted by Avbryt */
+        begin(stop) { stopping = new AbortController(); if (stop) stopping.signal.addEventListener('abort', stop); line.textContent = ''; return stopping.signal; },
         end() { stopping = null; line.textContent = ''; },
         stop() { if (!stopping) return; say(t('compare.stopping')); stopping.abort(); },
         /** data/model-diff's onProgress. @param {any} p */

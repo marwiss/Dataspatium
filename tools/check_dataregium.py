@@ -12,7 +12,7 @@ tests/opencde-geo-live.test.js, and with a second server under a name that is no
 administration is tried in Firefox, which blocks a window nobody pressed for (P-1432, tests/opencde-again-live.test.js). Never point it at a server that others use: it takes no address.
 
   python tools/check_dataregium.py                 every part (Docker, Chrome, httpx and websocket-client)
-  python tools/check_dataregium.py --only tasks    one of them: tasks, clash, geo, homes, names, runs, bcf21, again, patch, history
+  python tools/check_dataregium.py --only tasks    one of them: tasks, clash, geo, homes, names, runs, bcf21, again, patch, history, signin
   python tools/check_dataregium.py --large 300     only a model of 300 MB, changed and checked on the server (P-2108)
   python tools/check_dataregium.py --graph         instead what belongs to tier 3, with Neo4j
 
@@ -54,6 +54,8 @@ GRAPH = base.IMAGES["neo4j"][0]
 CDE = "http://127.0.0.1:8000"
 APP = "http://127.0.0.1:8080"
 HELPER = "http://127.0.0.1:8094"
+# The same page to the server on 127.0.0.1 from another site, as a browser counts sites.
+ELSEWHERE = "http://localhost:8080"
 DEBUG = 9333
 BIDI = 9334
 # The second server, which the app is to take for one on the net: over TLS, as the app's own policy asks of every server that is not this
@@ -231,6 +233,45 @@ FILL = """(() => {
 })()"""
 
 
+class Visitor(Popup):
+    """A person whose browser is not signed in at the server: signs in at its own page too, saves on the upload page what is chosen there, and remembers where it was."""
+
+    def __init__(self, user, password):
+        super().__init__(user, password)
+        self.did = []
+
+    def look(self):
+        import websocket  # type: ignore
+        for page in json.loads(base.good("GET", "http://127.0.0.1:%d/json/list" % DEBUG, timeout=5)):
+            if page.get("type") != "page" or not str(page.get("url", "")).startswith(CDE + "/"):
+                continue
+            ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=10, suppress_origin=True)
+            try:
+                ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"returnByValue": True, "expression": VISIT % (json.dumps(self.user), json.dumps(self.password))}}))
+                while True:
+                    got = json.loads(ws.recv())
+                    if got.get("id") == 1:
+                        break
+                value = ((got.get("result") or {}).get("result") or {}).get("value") or "nothing"
+            finally:
+                ws.close()
+            self.last = "the page %s said %r" % (urllib.parse.urlsplit(page["url"]).path[:40], value)
+            if not value.startswith("waiting"):
+                self.did.append(value)
+                self.filled += 1
+
+
+VISIT = r"""(() => {
+  const q = (x) => document.querySelector(x), name = q('input[name="username"]'), word = q('input[name="password"]'), allow = q('button[name="decision"][value="allow"]'), save = q('button[name="action"][value="save"]');
+  const press = allow || save || (word && word.form.querySelector('button')), at = location.pathname;
+  if (!press && /^\/projects\/./.test(at) && document.body && !document.body.dataset.seen) { document.body.dataset.seen = '1'; return 'at the project ' + document.querySelector('h1').textContent.trim(); }
+  if (!press || document.readyState === 'loading' || press.dataset.pressed) return 'waiting at ' + at;
+  if (name && word) { name.value = %s; word.value = %s; }
+  press.dataset.pressed = '1'; const project = q('#project_id'), said = allow ? 'allowed' : save ? 'saved in ' + (project ? project.selectedOptions[0].textContent.trim() : '-') : at === '/signin' ? 'signed in' + (new URLSearchParams(location.search).get('own') === 'true' ? ' after the page that asks once more' : ' at once') : 'pressed at ' + at;
+  press.click(); return said;
+})()"""
+
+
 # What Firefox gets beside the runner's own settings: no settings for the sake of the remote control, which would let every window open.
 FIREFOX_PREFS = """user_pref("remote.prefs.recommended", false);
 user_pref("dom.disable_open_during_load", true);"""
@@ -293,9 +334,28 @@ class Person(threading.Thread):
         return "ok"
 
 
-def page(query, client, need, popup=None, flags=(), seconds=2400, browser="chromium"):
+def signin(people):
+    """The windows the app opens from another site, in a browser with no session at the server; gives what the person did in them."""
+    project("Aktuellt prov")
+    chosen = project("Det valda provet")
+    made = base.docker("exec", "dm-cde", "dataregium", "client", "create", "Dataspatium annanstans", "--public", "--redirect-uri", ELSEWHERE + "/oauth-callback.html")[1]
+    found = re.search(r"client_id (\S+)", made)
+    if not found:
+        raise RuntimeError("the client was not made: " + made[-300:])
+    status, text = base.ask("GET", CDE + "/signin?next=/projects", headers={"Sec-Fetch-Site": "cross-site"})
+    if status != 200 or "own=true" not in text or 'name="password"' in text:
+        raise AssertionError("the first answer to a visitor from another site is not the page that asks once more: %d" % status)
+    person = Visitor("officer", people)
+    said = page("files=opencde-signin-live&cdesignin=1", found.group(1), 2, person, origin=ELSEWHERE, chosen=chosen)
+    want = ["allowed", "signed in after the page that asks once more", "saved in " + chosen, "saved in " + chosen, "at the project " + chosen]
+    if person.did != want:
+        raise AssertionError("the person did %r, not %r" % (person.did, want))
+    return said + ": " + ", ".join(person.did)
+
+
+def page(query, client, need, popup=None, flags=(), seconds=2400, browser="chromium", origin=APP, chosen="Building permit"):
     """A part of the tests in Chrome, served over http; `need` is how many have to pass, so that a part left out is no pass."""
-    env = dict(os.environ, DATASPATIUM_CDE_URL=CDE, DATASPATIUM_CDE_HELPER=HELPER, DATASPATIUM_CDE_CLIENT=client, DATASPATIUM_CDE_USER="officer", DATASPATIUM_CDE_PROJECT="Building permit")
+    env = dict(os.environ, DATASPATIUM_CDE_URL=CDE, DATASPATIUM_CDE_HELPER=HELPER, DATASPATIUM_CDE_CLIENT=client, DATASPATIUM_CDE_USER="officer", DATASPATIUM_CDE_PROJECT=chosen)
     if flags:
         env["DATASPATIUM_CHROME_FLAGS"] = " ".join([env.get("DATASPATIUM_CHROME_FLAGS", ""), *flags]).strip()
     if popup and browser == "firefox":
@@ -306,7 +366,7 @@ def page(query, client, need, popup=None, flags=(), seconds=2400, browser="chrom
         popup.start()
     before = time.time()
     try:
-        done = subprocess.run(["bash", "tools/run-tests.sh", "--browsers", browser, "--timeout", str(seconds), "--url", APP + "/tests/index.html?" + query], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        done = subprocess.run(["bash", "tools/run-tests.sh", "--browsers", browser, "--timeout", str(seconds), "--url", origin + "/tests/index.html?" + query], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     finally:
         if popup:
             popup.stopped = True
@@ -337,7 +397,7 @@ def played(server, address, people, cert=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--only", choices=("tasks", "clash", "geo", "homes", "names", "runs", "bcf21", "again", "patch", "history"))
+    p.add_argument("--only", choices=("tasks", "clash", "geo", "homes", "names", "runs", "bcf21", "again", "patch", "history", "signin"))
     p.add_argument("--large", type=int, metavar="MB", help="only the measurement of a model of that size, changed and checked on the server (P-2108)")
     p.add_argument("--graph", action="store_true", help="a server of tier 3 with Neo4j, and only what needs its graph")
     args = p.parse_args()
@@ -365,7 +425,7 @@ def main():
                 for browser in ("chromium", "firefox"):
                     base.check("a conflict's values in Dela, the receipt and the version's message, in " + browser, lambda: page("files=opencde-clash-live&cdeclash=1", client, 1, browser=browser))
             if not args.graph and args.only in (None, "tasks"):
-                base.check("several people at the server", lambda: page("files=opencde-tasks-live&cdetasks=1", client, 51, Popup("officer", people)))
+                base.check("several people at the server", lambda: page("files=opencde-tasks-live&cdetasks=1", client, 55, Popup("officer", people)))
             if not args.graph and args.only in (None, "names"):
                 base.check("change proposals with names of persons, which stay in the app", lambda: page("files=opencde-tasks-live&cdetasks=1&cdenames=1&python=1", client, 7, Popup("officer", people)))
             if not args.graph and args.only in (None, "runs"):
@@ -373,7 +433,9 @@ def main():
             if not args.graph and args.only in (None, "bcf21"):
                 base.check("the BCF API of version 2.1, one person at the server", lambda: page("files=opencde-live&cdebcf=2.1&cdeuser=officer&cdeproject=" + urllib.parse.quote(project("Dataspatium-prov")), client, 25))
             if not args.graph and args.only in (None, "geo"):
-                base.check("the project's geodata, a GeoPackage among it", lambda: page("files=opencde-geo-live&cdegeo=1", client, 4))
+                base.check("the project's geodata, a GeoPackage among it", lambda: page("files=opencde-geo-live&cdegeo=1", client, 5))
+            if not args.graph and args.only in (None, "signin"):
+                base.check("the server's own sign-in page before the page the app opened, from another site", lambda: signin(people))
             if not args.graph and args.only in (None, "again"):
                 base.check("an old sign-in asked for anew in the administration, in Firefox", lambda: page("files=opencde-again-live&cdeagain=1", client, 1, Person("admin", people), browser="firefox"))
             if not args.graph and args.only in (None, "patch"):

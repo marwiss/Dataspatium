@@ -23,6 +23,7 @@
     assert.deepEqual([open('building', '2025-06-30'), open('building', '2025-07-01'), open('building', '2026-06-30'), open('building', '2026-07-01')], [['bbr'], ['bbr', 'bfs2024'], ['bbr', 'bfs2024'], ['bfs2024']]);
     assert.deepEqual([open('application', '2027-02-28'), open('application', '2027-03-01')], [['sfs2026-712'], ['sfs2026-2154']], 'a list of its own for a preliminary decision (Lag 2026:2154)');
     assert.deepEqual(['2026-12-23', '2026-12-31', '2027-01-01', '2027-10-01'].map((day) => open('works', day).join(' ')), ['sfs2025-974', 'sfs2025-974', 'sfs2026-746', 'sfs2026-746'], 'one wording of PBL chapter 8 to a case, the new one from its day (P-366)');
+    assert.deepEqual([open('deviation', '2027-02-28'), open('deviation', '2027-03-01')], [['sfs2025-974'], ['sfs2026-2154']], 'what 9 kap. 60 § PBL allows, by the day of the decision (P-367)');
     assert.deepEqual([isDay('2026-02-28'), isDay('2026-02-31'), isDay('2026-2-1'), isDay('')], [true, false, false, false]);
     return 'ok';
   });

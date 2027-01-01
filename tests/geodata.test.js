@@ -557,7 +557,7 @@
     return 'ok';
   });
 
-  test('ui: Egen geodatakälla is a source of its own in Geodatakällor whose form saves an address as a source, and Geodatakälla lists only the ready-made services', async (assert) => {
+  test('ui: one search field finds the ready-made services and takes an address of one\'s own, whose form saves it as a source (I5)', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     document.body.appendChild(root);
@@ -566,32 +566,44 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       serve('tests/geo/own-wfs', (u) => (u.searchParams.get('request') === 'GetCapabilities' ? CAPS : { type: 'FeatureCollection', features: ALL }));
-      familyDialog.setServices([{ id: 'test-listed', name: 'Testverkets listade WFS', publisher: 'Testverket', country: 'NO', kind: 'wfs', url: BASE + '/listed-wfs', about: { sv: 'Prov.' } }]);
+      familyDialog.setServices([{ id: 'test-listed', name: 'Testverkets listade WFS', publisher: 'Testverket', country: 'NO', kind: 'wfs', url: BASE + '/listed-wfs', about: { sv: 'Prov.' } }, { id: 'test-own', name: 'Vägar i testlandet', publisher: 'Testverket', country: D.require('data/country').current(), kind: 'wfs', url: BASE + '/roads-wfs', about: { sv: 'Prov.' } }]);
       const shell = await D.require('app').start(root);
       shell.activate('inhamta');
       const pane = root.querySelector('.dm-left');
       const center = root.querySelector('.dm-center');
       const item = (id) => /** @type {HTMLElement} */ (pane.querySelector(`[data-source="${id}"]`));
-      await waitFor(() => item('owngeodata'), 5000, 'Egen geodatakälla in the column');
+      await waitFor(() => item('geodata'), 5000, 'Geodatakälla in the column');
       const rows = shell.modes.get('inhamta').sourceTree.rows();
       const at = rows.findIndex((r) => r.id === 'group:geodata');
-      assert.deepEqual(rows.slice(at + 1, at + 5).map((r) => r.id), ['geodata', 'owngeodata', 'geoportal', 'boundaries'], 'in Geodatakällor, right after Geodatakälla');
-      assert.equal(item('owngeodata').querySelector('.dm-tree-label').textContent, t('geodata.own.short'));
-      // Geodatakälla: the ready-made services, and no fields for an address.
+      assert.deepEqual(rows.slice(at + 1, at + 3).map((r) => r.id), ['geodata', 'group:added'], 'one row in Geodatakällor');
+      // The ready-made services, the own country's open and the others' folded, and no fields for an address.
       item('geodata').click();
-      const listed = await waitFor(() => center.querySelector('[data-source-form="geodata"] [data-family-form="geodata-ready"] .dm-geodata-ready-item'), 8000, 'the ready-made services');
-      assert.ok(listed.textContent.includes('Testverkets listade WFS'));
+      const listed = await waitFor(() => center.querySelector('[data-source-form="geodata"] .dm-geodata-ready-item'), 8000, 'the ready-made services');
+      assert.ok(listed.textContent.includes('Vägar i testlandet'), 'the own country first');
+      const countries = () => /** @type {any[]} */ (Array.from(center.querySelectorAll('[data-ready-country]')));
+      assert.deepEqual(countries().map((x) => [x.getAttribute('data-ready-country'), x.open]), [[D.require('data/country').current(), true], ['NO', false]], 'the other countries folded');
       assert.ok(!center.querySelector('[data-family-field]'), 'no address of one\'s own there');
-      // Egen geodatakälla: the families and the address, without the list.
-      item('owngeodata').click();
+      const field = /** @type {any} */ (center.querySelector('[data-geodata-search]')); const write = (/** @type {string} */ text) => { field.value = text; field.dispatchEvent(new Event('input', { bubbles: true })); };
+      const names = () => Array.from(center.querySelectorAll('.dm-geodata-ready-item')).map((x) => x.querySelector('.dm-truncate').textContent); const borders = () => /** @type {any} */ (center.querySelector('[data-source-form="boundaries"]'));
+      const portal = () => center.querySelector('[data-geodata-portal-search]');
+      assert.ok(portal(), 'the way to Geodataportalen under them');
+      countries()[1].querySelector('summary').click(); write('listade'); assert.deepEqual(names(), ['Testverkets listade WFS'], 'a word finds in every country'); assert.ok(!countries().length && borders().hidden && portal(), 'without groups, and without boundaries that lack it');
+      write('fylke'); assert.ok(!borders().hidden && /** @type {any} */ (borders().querySelector('[data-boundaries-pick]')).value === 'fylker-no', 'the boundaries found by the word, with the set that has it chosen'); assert.ok(center.textContent.includes(t('geodata.ready.none')));
+      write(''); assert.deepEqual(countries().map((x) => x.open), [true, true], 'a country unfolded by hand stays so');
+      // An address is a service of one's own: the families and the address, in place of the list.
+      write('https://karta.exempel.invalid/arcgis/rest/services'); assert.equal(/** @type {any} */ (center.querySelector('[data-source-form="owngeodata"] dm-select')).value, 'arcgis', 'known by its address');
+      write('vägar'); assert.ok(!center.querySelector('[data-source-form="owngeodata"]') && names().length === 1, 'a word again: the hits');
+      write(BASE + '/own-wf');
       const form = await waitFor(() => center.querySelector('[data-source-form="owngeodata"] [data-family-form="geodata"]'), 8000, 'the form');
-      assert.equal(center.querySelector('.dm-page-head h1').textContent.trim(), t('geodata.own.short'), 'its own heading');
       assert.equal(center.querySelector('[data-source-lead="owngeodata"]').textContent, t('geodata.own.lead'));
-      assert.ok(!form.querySelector('.dm-geodata-ready'), 'no list of ready-made services');
+      assert.ok(center.querySelector('.dm-geodata-ready').closest('[hidden]'), 'the list gives way');
       assert.deepEqual(/** @type {any} */ (form.querySelector('dm-select')).options.map((o) => o.value), geodata.FAMILIES.map((f) => f.id), 'the geodata families');
       const address = /** @type {any} */ (form.querySelector('[data-family-field="baseUrl"]'));
-      address.value = BASE + '/own-wfs'; address.dispatchEvent(new Event('input'));
-      /** @type {HTMLElement} */ (Array.from(form.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === t('families.add')).querySelector('button')).click();
+      write(BASE + '/own-wfs'); assert.ok(center.querySelector('[data-family-field="baseUrl"]') === address && address.value === BASE + '/own-wfs', 'the form follows the field');
+      // The way back to the hits, and the empty form by its command.
+      /** @type {HTMLElement} */ (center.querySelector('[data-geodata-back] button')).click(); assert.ok(!center.querySelector('[data-family-field]') && field.value === '' && names().length === 2, 'the services again');
+      write(BASE + '/own-wfs');
+      /** @type {HTMLElement} */ (Array.from(center.querySelectorAll('[data-source-form="owngeodata"] dm-button')).find((b) => b.textContent.trim() === t('families.add')).querySelector('button')).click();
       await waitFor(() => pane.querySelector(`[data-added="api:${ID}"]`) && root.querySelectorAll('.dm-center .dm-geo-layer').length === 3, 15000, 'saved, among the added sources and opened with its layers');
       const made = await connectors.get(ID);
       assert.ok(made && made.baseUrl === BASE + '/own-wfs' && made.family.kind === 'wfs', 'the address saved as a source: ' + JSON.stringify(made && made.baseUrl));
@@ -688,7 +700,7 @@
       const dialog = await waitFor(() => { const d = dialogs().pop(); return d && d.querySelectorAll('.dm-geodata-ready-item').length === 2 ? d : null; }, 5000, 'dialog with two services');
       const items = () => Array.from(dialog.querySelectorAll('.dm-geodata-ready-item'));
       assert.ok(items()[0].textContent.includes('SCB öppna geodata') && items()[1].textContent.includes('Testverket'), 'names shown');
-      const filter = /** @type {any} */ (dialog.querySelector('.dm-geodata-ready dm-input'));
+      const filter = /** @type {any} */ (dialog.querySelector('[data-family-form="geodata-ready"] dm-input'));
       filter.value = 'testverket'; filter.dispatchEvent(new Event('input', { bubbles: true }));
       await waitFor(() => items().length === 1, 3000, 'filtered to one');
       const addBtn = /** @type {any} */ (items()[0].querySelector('dm-button'));

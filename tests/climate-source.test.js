@@ -90,17 +90,19 @@
 
   test('climate source: Norway counts Boverket\'s values with the 25 per cent they lack, and every view says so', async (assert) => {
     const source = await load(); const country = D.require('data/country'); const boverket = D.require('api/klimatdatabas'); const choice = D.require('data/ruleset-choice');
-    await apart(async () => {
+    // The stamp of a figure opens its model, so the model is a real one.
+    const datasets = D.require('data/datasets'); const { id } = await D.require('io/import').run(new File([D.require('tests/fixtures/drawing-house').ifcText({})], 'norge.ifc'), { format: 'model' }, null, 'Kvarnen N-modell');
+    try { await apart(async () => {
       const r = (/** @type {string} */ id, /** @type {number} */ typical, /** @type {number} */ conservative) => ({ id, name: id, nameEn: '', synonyms: '', unit: 'kg', density: 1, areal: null, waste: null, category: '', group: '', a1a3: { typical, conservative }, a4: 0.1, a5: 0.1, transport: [] });
       await boverket.store({ version: '9.9', published: '', fetchedAt: '2026-05-04T00:00:00Z', resources: [r('has', 1, 1.25), r('rounded', 0.105, 0.131), r('lacks', 1, 1), r('higher', 1, 1.6)], energy: [] });
-      await country.set('SE'); assert.deepEqual([(await source.current('m')).db.margin, source.own()], [undefined, null]);
-      await country.set('NO'); if (!choice.ruledBy('climate', 'NO')) return 'other rules are chosen here'; const { basis, db } = await source.current('m');
+      await country.set('SE'); assert.deepEqual([(await source.current(id)).db.margin, source.own()], [undefined, null]);
+      await country.set('NO'); if (!choice.ruledBy('climate', 'NO')) return 'other rules are chosen here'; const { basis, db } = await source.current(id);
       assert.deepEqual([basis, db.margin, db.raised, db.resources.map((/** @type {any} */ x) => x.a1a3.conservative), db.resources.map((/** @type {any} */ x) => x.a1a3.typical)], ['', 1.25, 1, [1.25, 0.131, 1.25, 1.6], [1.25, 0.131, 1.25, 1.6]]); assert.equal(source.raised(db), db, 'never twice'); assert.equal((await boverket.cached()).resources[2].a1a3.conservative, 1, 'the kept database is as it was');
       assert.ok(/25/.test(source.shortText(db)) && /17-1/.test(source.sourceText(db, '')) && !/climate\./.test(source.sourceText(db, '')));
-      const no = await source.stamp('m'); await country.set('SE'); assert.ok(no !== await source.stamp('m'), 'a figure is counted again when the country changes');
-      await country.set('FI'); assert.deepEqual([(await source.current('m')).basis, source.own().BASIS], ['', 'co2data'], 'Boverket\'s until a file is taken in'); await D.require('analysis/climate-co2data').take([file()]); assert.equal((await source.current('m')).basis, 'co2data'); await country.set('DK'); assert.equal((await source.current('m')).basis, '', 'Finland\'s values are Finland\'s');
+      const no = await source.stamp(id); await country.set('SE'); assert.ok(no !== await source.stamp(id), 'a figure is counted again when the country changes');
+      await country.set('FI'); assert.deepEqual([(await source.current(id)).basis, source.own().BASIS], ['', 'co2data'], 'Boverket\'s until a file is taken in'); await D.require('analysis/climate-co2data').take([file()]); assert.equal((await source.current(id)).basis, 'co2data'); await country.set('DK'); assert.equal((await source.current(id)).basis, '', 'Finland\'s values are Finland\'s');
       return 'ok';
-    });
+    }); } finally { await datasets.remove(id).catch(() => {}); }
   });
 
   test('climate source: a generic value out of the German database counts in Norway only, with what its margin lacks of 25 per cent (P-1767)', async (assert) => {
