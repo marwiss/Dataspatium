@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/plan-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/plan', 'data/plan-catalog', 'analysis/plan-tables', 'platform/files'], (base, basic, datasets, plan, catalog, planTables, files) => {
+  D.define('ui/analysis/plan-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/plan', 'data/plan-catalog', 'analysis/plan-tables', 'platform/files', 'ui/analysis/tool-list'], (base, basic, datasets, plan, catalog, planTables, files, toolList) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['summary', 'provisions', 'areas', 'catalog', 'search']; const { slagOf, toolsFor, inCatalog } = planTables;
     const PREVIEW_ROWS = 2000;
@@ -29,7 +29,7 @@
       function center() {
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('layers', 20), t('plan.tool.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = toolList.pick();
         const list = toolsFor(selected());
         if (!list.includes(s.tool)) s.tool = 'summary';
         tabs.tabs = list.map((id) => ({ id, label: t('plan.tool.' + id) }));

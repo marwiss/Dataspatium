@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier', 'analysis/geo-tables'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier, tables) => {
+  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier', 'analysis/geo-tables', 'ui/analysis/tool-list'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier, tables, toolList) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['measure', 'points', 'nearest', 'buffer', 'overlay', 'dissolve', 'simplify', 'terrain'];
     /** The tools the tier in effect shows. */
@@ -68,7 +68,7 @@
       function center() {
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('map', 20), t('geo.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = toolList.pick();
         const tools = shownTools();
         // A tool the tier hides (the first open, or after the tier was lowered) gives way to the first it shows.
         if (!tools.includes(s.tool)) { s.tool = tools[0] || 'points'; last = null; }

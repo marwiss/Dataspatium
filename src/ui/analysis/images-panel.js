@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/images-panel', ['ui/base', 'ui/basic', 'analysis/images', 'data/datasets', 'data/dataset-files', 'analysis/tool-tables'], (base, basic, imageAnalysis, datasets, dsFiles, tables) => {
+  D.define('ui/analysis/images-panel', ['ui/base', 'ui/basic', 'analysis/images', 'data/datasets', 'data/dataset-files', 'analysis/tool-tables', 'ui/analysis/tool-list'], (base, basic, imageAnalysis, datasets, dsFiles, tables, toolList) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['overview', 'duplicates'];
     const BREAKDOWNS = ['type', 'camera', 'year', 'month'];
@@ -49,7 +49,7 @@
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('images', 20), t('images.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
         if (!usable(selected())) return { head, body: [h('dm-empty-state', { icon: 'image', heading: t('images.no.dataset'), text: t('images.intro') })] };
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = toolList.pick();
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('images.tool.' + id) }));
         tabs.active = s.tool;
         tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; renderFields(); schedule(0); if (options.rerenderRight) options.rerenderRight(); });
