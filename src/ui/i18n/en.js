@@ -4384,6 +4384,7 @@
     'export.palette': 'Save as {format}',
     'doc.palette': 'Create document: {name}',
     'dela.palette': 'Share: {tab}',
+    'hantera.more': 'More in the workspace',
     'hantera.palette': 'Dataset: {page}',
     'datasets.trash.hint.palette': 'Deleted datasets, to restore or delete for good',
     'soka.scope.app': 'The app\'s functions',

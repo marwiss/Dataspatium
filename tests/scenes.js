@@ -908,6 +908,10 @@
         const m = q('[data-model-tools-storey]'); console.error(`R4 | ${innerWidth} | the button says "${m.hasAttribute('icon-only') ? '' : m.labelEl.textContent}", ${Math.round(m.getBoundingClientRect().width)} px, row ${q('.dm-toolrow dm-view-bar').scrollWidth} of ${q('.dm-toolrow dm-view-bar').clientWidth}`); await shot('raden');
         press('[data-model-tools-group="build"]'); await until(() => q('[data-menu-item="storey"]'), 'Ny våning'); q('[data-menu-item="storey"]').scrollIntoView({ block: 'center' }); await wait(300); console.error(`R4 | ${innerWidth} | in Lägg till ${all('[data-menu-item]').length}`); await shot('lagg-till');
       } },
+      // The rows below Hantera's tree for one who has fetched nothing (H4).
+      { name: 'h4-rader', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await wait(800); if (innerWidth < 760) { D.shell.showPanel('left'); await wait(400); } const list = all('.dm-left .dm-list-item').filter((x) => x.getClientRects().length && !x.closest('details:not([open])')); const left = q('.dm-left'); console.error(`H4 | ${innerWidth} | rows ${list.length + all('.dm-left [data-more-pages]').length}, words ${left.innerText.split(/\s+/).filter(Boolean).length}`); await shot('rader');
+      } },
       { name: 'gang-visualisera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('visualisera', ds); await shot('tomt'); const inspect = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
         const shut = () => { for (const x of /** @type {any[]} */ (Array.from(document.querySelectorAll('dialog[open]')))) x.close(); }; q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); await shot('nytt-diagram'); shut();

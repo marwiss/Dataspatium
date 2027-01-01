@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'data/kinds', 'platform/tier', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches', 'ui/datasets/server-send', 'ui/pane-sections', 'ui/view-bar', 'data/ruleset-choice', 'platform/turns', 'ui/settings/rows'], (base, watches, folder, share, batch, kinds, tier, connectors, newDataset, savedFetches, serverSend, paneSections, viewBar, ruleChoice, turns, settingRows) => {
+  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'data/kinds', 'platform/tier', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches', 'ui/datasets/kept-pages', 'ui/datasets/server-send', 'ui/pane-sections', 'ui/view-bar', 'data/ruleset-choice', 'platform/turns', 'ui/settings/rows'], (base, watches, folder, share, batch, kinds, tier, connectors, newDataset, savedFetches, keptPages, serverSend, paneSections, viewBar, ruleChoice, turns, settingRows) => {
     const { h, t, i18n, replace } = base;
     /** The folds of the inspector's sections in Hantera (B-154). */
     const RIGHT = 'pane.right.hantera';
@@ -118,20 +118,17 @@
       const actionsHere = () => treeActions || (treeActions = Object.assign({}, batch.treeActions(ctx), { remove: async (/** @type {any} */ units) => (changing ? false : batch.removeUnits(ctx, units)) }));
       /** A page of its own that is read first: one that fails is said, and the page before is not left held. @param {Promise<any>} coming @param {string} name */
       function comes(coming, name) { if (shell.awaitView) void shell.awaitView(coming, name, () => render()); coming.catch((err) => D.require('ui/overlays').failed(shell, err)); }
-      function render() {
-        if (!slots) return;
-        const my = ++drawn;
-        const state = store.get();
-        // The page of what was chosen before works on that: it answers nothing until the next one stands.
-        if (state.selectedId !== shownId && slots.center.firstChild) { shell.holdView('hantera'); changing = true; }
-        shownId = state.selectedId;
-        if (!state.datasets.some((d) => d.id === shownId)) changing = false;
-        const selectedIds = state.selectedIds || [];
+      /** Which of the pages below the tree have something in them; the others stand folded under Mer i arbetsytan (H4). */
+      let filled = /** @type {Record<string, boolean>} */ ({});
+      const countPages = () => { keptPages.filled().then((now) => { if (JSON.stringify(now) === JSON.stringify(filled)) return; filled = now; if (slots) renderList(); }).catch((err) => D.log('hantera', 'pages', err)); };
+      /** The datasets' tree and the pages below it. */
+      function renderList() {
+        const state = store.get(); const selectedIds = state.selectedIds || []; const fetched = savedFetches.datasetsOf(state.datasets).length;
         ui.datasetList.render(slots.left, {
           datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }),
           // The tree's place and Arbetsyta open the workspace's page (storage, backup, the portable folder).
           workspaceId: WORKSPACE,
-          extra: [{ id: SAVED, label: t('api.saved.title'), icon: 'refresh-cw', sub: t('api.saved.hint', { n: savedFetches.datasetsOf(state.datasets).length }) }, { id: FLOWS, label: t('flows.title'), icon: 'play', sub: t('flows.sub') }, { id: LIBRARY, label: t('library.title'), icon: 'book-open', sub: t('library.sub') }, { id: SERVERS, label: t('servers.title'), icon: 'network', sub: t('servers.sub') }],
+          more: t('hantera.more'), extra: [{ id: SAVED, label: t('api.saved.title'), icon: 'refresh-cw', sub: t('api.saved.hint', { n: fetched }), more: !fetched }, { id: FLOWS, label: t('flows.title'), icon: 'play', sub: t('flows.sub'), more: !filled.flows }, { id: LIBRARY, label: t('library.title'), icon: 'book-open', sub: t('library.sub'), more: !filled.library }, { id: SERVERS, label: t('servers.title'), icon: 'network', sub: t('servers.sub'), more: !filled.servers }],
           // Several datasets at once: check boxes, the batch actions, and the folders changed here alone: the tools above the tree,
           // their keys and the snabbmeny, and drag and drop into folders.
           multi: true, selectedIds, onToggle: (ids) => store.set({ selectedIds: ids }),
@@ -144,6 +141,16 @@
             ui.button({ label: t('datasets.batch.clear'), variant: 'ghost', size: 'sm', title: t('datasets.batch.clear.tip'), onClick: () => store.set({ selectedIds: [] }) }),
           ] : [],
         });
+      }
+      function render() {
+        if (!slots) return;
+        const my = ++drawn;
+        const state = store.get();
+        // The page of what was chosen before works on that: it answers nothing until the next one stands.
+        if (state.selectedId !== shownId && slots.center.firstChild) { shell.holdView('hantera'); changing = true; }
+        shownId = state.selectedId;
+        if (!state.datasets.some((d) => d.id === shownId)) changing = false;
+        renderList(); countPages();
         const selected = state.datasets.find((d) => d.id === state.selectedId);
         const newId = newDataset.idOfPage(state.selectedId);
         if (state.selectedId !== FLOWS && flowsUi) { flowsUi.destroy(); flowsUi = null; }

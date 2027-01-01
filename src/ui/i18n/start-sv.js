@@ -1610,6 +1610,7 @@
     'shell.log.clear.tip': 'Tar bort raderna här; datamängdernas egna loggar står kvar',
     'shell.log.copy.failed': 'Loggen kunde inte kopieras. Markera raderna och kopiera dem med Ctrl+C.',
     'palette.more': '{n} till visas inte. Skriv mer för att hitta dem.',
+    'hantera.more': 'Mer i arbetsytan',
     'hantera.palette': 'Datamängden: {page}',
     'datasets.trash.hint.palette': 'Borttagna datamängder, att återställa eller ta bort för gott',
     'soka.scope.app': 'Appens funktioner',

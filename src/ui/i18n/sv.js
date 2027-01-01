@@ -4406,6 +4406,7 @@
     'export.palette': 'Spara som {format}',
     'doc.palette': 'Skapa dokument: {name}',
     'dela.palette': 'Dela: {tab}',
+    'hantera.more': 'Mer i arbetsytan',
     'hantera.palette': 'Datamängden: {page}',
     'datasets.trash.hint.palette': 'Borttagna datamängder, att återställa eller ta bort för gott',
     'soka.scope.app': 'Appens funktioner',

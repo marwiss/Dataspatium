@@ -337,7 +337,7 @@
 
     /**
      * @param {HTMLElement} container
-     * @param {{datasets: any[], selectedId: string|null, onSelect: (id: string) => void, extra?: Array<{id: string, label: string, icon: string, sub?: string}>, emptyHint?: string,
+     * @param {{datasets: any[], selectedId: string|null, onSelect: (id: string) => void, extra?: Array<{id: string, label: string, icon: string, sub?: string, more?: boolean}>, more?: string, emptyHint?: string,
      *   multi?: boolean, selectedIds?: string[], onToggle?: (ids: string[]) => void, onMove?: (ids: string[], folder: string) => void, tools?: Node[]|((ids: string[], o: {clear: () => void}) => Array<Node|null>), onVersion?: (id: string, n: number) => void,
      *   actions?: {remove: (units: any) => Promise<any>, paste: (clip: any, target: string) => Promise<string[]>, rename: (unit: any, name: string) => Promise<any>},
      *   itemTrailing?: (d: any) => (Node|null), host?: HTMLElement}} options `host`: where the list is drawn when the panel has
@@ -962,7 +962,14 @@
       if (status || tools.length) items.push(h('div', { class: 'dm-list-foot' }, status, tools.length ? h('div', { class: 'dm-list-actions', role: 'group', 'aria-label': t('datasets.batch.tools') }, tools) : null));
       if (options.extra && options.extra.length) {
         items.push(h('hr'));
-        items.push(h('div', { class: 'dm-list' }, options.extra.map((x) => item(Object.assign({ current: x.id === options.selectedId, onSelect: options.onSelect }, x)))));
+        const rows = (/** @type {any[]} */ list) => h('div', { class: 'dm-list' }, list.map((x) => item(Object.assign({ current: x.id === options.selectedId, onSelect: options.onSelect }, x))));
+        // Those marked `more` stand folded under one row (`options.more`), open while one of them is shown (H4).
+        const front = options.extra.filter((x) => !x.more); const rest = options.extra.filter((x) => x.more);
+        if (front.length) items.push(rows(front));
+        if (rest.length) {
+          const shown = rest.some((x) => x.id === options.selectedId);
+          items.push(D.require('ui/collapsible').create({ heading: options.more || '', tip: rest.map((x) => x.label).join(', '), attrs: { 'data-more-pages': '' }, ...(shown ? {} : { memory: 'pane.left.pages', fold: 'more', closed: true }) }, rows(rest)));
+        }
       }
       // The rows below the tree (Sparade hämtningar, Bibliotek …) are drawn anew by the press on them, and keep the focus.
       base.keepFocus(container, () => placeAround(container, items, view.el));
