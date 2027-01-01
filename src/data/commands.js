@@ -246,7 +246,8 @@
        *   `ask: false`), and a command that may have to ask (`attended`) is refused; saved: a step of a saved flow, which does what
        *   it did when it was saved (see `laid`); ai: an AI asked for it, or a program from outside, which may be one: approving and
        *   signing in a model are the person's, so such steps are refused before anyone is asked, in what it starts too;
-       *   by: who it is run for (`way`: bridge, assistant), for the log of what an AI does (data/ai-log);
+       *   by: who it is run for (`way`: bridge, assistant), for the log of what an AI does (data/ai-log); who: which AI, one for each
+       *   connection or run, for the session that its code has of its own (data/ai-engines);
        *   pictures: a caller that takes a picture in the answer, once the person has said yes (data/picture-answers); others get the file's name
        * @returns {Promise<{ok: boolean, result?: any, error?: string, refused?: boolean}>}
        */
@@ -257,11 +258,14 @@
         const by = options.by || (parent ? parent.by : options.ai ? { way: 'program' } : null);
         // For whom it runs in the end, for what the projects let an AI read: one that a model on this computer started stays with it.
         const asker = parent ? Object.assign({}, parent.by, { device: aiLog.running().every((e) => e.by.device) }) : options.ai && !options.by && flowEntry ? flowEntry.by : by;
+        // Which AI: its connection where the caller says (`who`), what a command it has started is part of, else the way in and the name.
+        const who = options.who || (parent && whose.get(parent)) || (by ? by.way + ' ' + (by.name || '') : '');
         const seen = options.ai ? codeSteps() : null;
-        try { return await (by ? logged(name, args, Object.assign({}, options, { asker }), by, parent) : runNow(name, args, options)); } finally {
+        try { return await (by ? logged(name, args, Object.assign({}, options, { asker, who }), by, parent) : runNow(name, args, options)); } finally {
           if (seen) for (const [bridge, n] of codeSteps()) if (n !== (seen.get(bridge) || 0)) bridge.aiRan = true;
         }
       }
+      /** Which AI a command under way is run for. @type {WeakMap<any, string>} */ const whose = new WeakMap();
       /** How many recipe steps Python and R have run, so that one of an AI's is known by its session (data/python-bridge aiRan). @returns {Map<any, number>} */
       const codeSteps = () => new Map(['data/python-bridge', 'data/r-bridge'].filter((n) => D.has(n)).map((n) => { const b = D.require(n).bridge; return [b, b.steps]; }));
       /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
@@ -287,7 +291,7 @@
         const asked = resolve(name, args); const cmd = registry.get(asked.name); const a = asked.args && typeof asked.args === 'object' ? asked.args : {};
         const writes = !!(cmd && cmd.writes); const ref = a.dataset || a.to || (cmd && cmd.group === 'model' ? a.a : null);
         const ds = ref ? await dataset(String(ref)).catch(() => null) : null;
-        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, ds && a.dataset ? Object.assign({}, a, { dataset: ds.name }) : a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent });
+        const entry = aiLog.begin({ name: asked.name, operation: asked.address || a.operation || a.check || a.analysis || a.tool || '', title: D.require('data/step-words').title(asked.name, ds && a.dataset ? Object.assign({}, a, { dataset: ds.name }) : a), args: a, by, writes, mode: aiLog.modeOf(asked.name, a, ds), dataset: ds, parent }); whose.set(entry, options.who);
         const stopped = /** @type {AbortSignal} */ (aiLog.signalOf(entry)); const own = new AbortController(); const abort = () => own.abort();
         for (const s of [stopped, options.signal]) { if (s && s.aborted) abort(); else if (s) s.addEventListener('abort', abort, { once: true }); }
         let was = /** @type {any} */ (null); const touched = new Map(); const made = /** @type {any[]} */ ([]); const nested = /^(run_flow|run_plan|run_script|run_r|run_python)$/.test(asked.name);
@@ -421,7 +425,7 @@
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
           const progress = (/** @type {{done: number, total: number}} */ how) => { if (options.entry) aiLog.far(options.entry, how); };
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, who: options.who, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -666,7 +670,7 @@
           for (const p of op.params || []) if (params[p.name] === undefined && p.default !== undefined && !p.later) params[p.name] = p.default;
           // A new step on a model, as change_model's: the hole goes with its door or window (data/open-holes). A saved recipe is replayed as it is.
           const holes = op.id === 'ifc_changeset' ? await openHoles.inText(d.id, params.changes) : null; if (holes) params.changes = holes.changes;
-          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai) }, askOf(ctx))); await stand(d);
+          const result = await recipes.apply(d.id, op.id, params, Object.assign({ ai: !!(ctx && ctx.ai), who: ctx && ctx.who }, askOf(ctx))); await stand(d);
           const after = await datasets.get(d.id);
           return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null, ...(holes && holes.words.length ? { note: holes.words.join(' ') } : {}) };
         },
@@ -1034,7 +1038,7 @@
           name, step: { type, toParams },
           async run(a, ctx) {
             const params = await toParams(a); const from = await madeOf(type, params);
-            const out = await flows.STEPS[type].run(params, { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai }).catch((/** @type {any} */ err) => { throw withHint(err); });
+            const out = await flows.STEPS[type].run(params, { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai, who: ctx.who }).catch((/** @type {any} */ err) => { throw withHint(err); });
             const shown = picture ? await picture(params, out, ctx) : {}; const made = keep(out.files, from);
             return Object.assign({ done: out.message || '' }, made.length ? { files: made } : {}, out.problems && out.problems.length ? { problems: out.problems } : {}, shown);
           },
@@ -1107,7 +1111,7 @@
           const flow = await flows.get((await item('flows', a.flow, 'flow')).id);
           // A yes is to the steps that were shown: a flow changed since then is asked about anew.
           if (!ctx.trusted && (!ctx.approved || ctx.approved.mark !== markOf(flow))) throw Object.assign(new Error(t('commands.err.flow.changed', { name: flow.name })), { refused: true });
-          const r = await flows.run(flow, { signal: ctx.signal, unattended: !!ctx.unattended, ai: !!ctx.ai, asks: ctx.trusted ? false : 'unseen', approve: ctx.approve });
+          const r = await flows.run(flow, { signal: ctx.signal, unattended: !!ctx.unattended, ai: !!ctx.ai, who: ctx.who, asks: ctx.trusted ? false : 'unseen', approve: ctx.approve });
           halted(r, ctx.signal);
           const out = await flows.output(flow.id);
           return { ok: r.ok, steps: r.steps.map((s) => ({ type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
@@ -1123,7 +1127,7 @@
           if (problem) throw new Error(problem);
           // A plan is a flow that is never stored: its own id keeps its files apart, and run() writes nothing back for it.
           const flow = Object.assign(flows.blank(String(a.name || '')), { id: 'plan_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), steps });
-          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, asks: options.trusted ? false : 'unseen', approve: options.approve });
+          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, who: options.who, asks: options.trusted ? false : 'unseen', approve: options.approve });
           halted(r, options.signal);
           const out = await flows.output(flow.id);
           return { ok: r.ok, stopped: r.stopped || null, steps: r.steps.map((s) => ({ path: s.path, type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
@@ -1442,7 +1446,7 @@
       }
       define({
         name: 'run_r',
-        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('r', !!ctx.ai, { code: String(a.code) })).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('r', !!ctx.ai, { code: String(a.code), who: ctx.who })).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai, who: ctx.who }, askOf(ctx)))); },
       });
       define({
         name: 'start_python',
@@ -1451,7 +1455,7 @@
       });
       define({
         name: 'run_python',
-        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('python', !!ctx.ai, { code: String(a.code) })).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('python', !!ctx.ai, { code: String(a.code), who: ctx.who })).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai, who: ctx.who }, askOf(ctx)))); },
       });
 
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).

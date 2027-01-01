@@ -51,6 +51,7 @@
     }
     /** A tool's answer as the message the provider gets: JSON, clipped, and marked as data. */
     /** What a yes to pictures is kept with (data/picture-answers): this page, for each AI service and model. */
+    /** How many runs there have been: each is an AI of its own (data/ai-engines). */ let runs = 0;
     const SESSION = {};
     /** The commands that change nothing but make a file. */
     const FILES = /^render_/;
@@ -99,7 +100,7 @@
       const usage = { input: 0, output: 0 };
       const steps = [];
       let plan = null; let answer = ''; let stopped = 'answered';
-      const lang = language(); const over = D.require('data/ai-engines').task(); // its code's variables last the whole task, and no longer
+      const lang = language(); const who = 'assistant ' + (++runs); const over = D.require('data/ai-engines').task(who); // its code's variables last the whole task, and no longer
       try {
         for (let turn = 0; turn < budget.turns; turn++) {
           if (signal.aborted) { stopped = 'cancelled'; break; }
@@ -128,7 +129,7 @@
               steps.push({ command: call.name, args: { name: call.args && call.args.name }, ok: !p.error, error: p.error || null, writes: false, ms: Math.round(performance.now() - t0) });
             } else {
               const cmd = commands.get(call.name);
-              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true, pictures: input.picture && providers.seesImages(input.provider) ? { view: SESSION, session: JSON.stringify([input.provider.id, input.provider.baseUrl, input.provider.model]), to: [input.provider.name, input.provider.model].filter(Boolean).join(' · '), ask: input.picture } : null, by: { way: 'assistant', device: providers.isLocal(input.provider.baseUrl), name: [input.provider && input.provider.name, input.provider && input.provider.model].filter(Boolean).join(' · ') } });
+              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true, who, pictures: input.picture && providers.seesImages(input.provider) ? { view: SESSION, session: JSON.stringify([input.provider.id, input.provider.baseUrl, input.provider.model]), to: [input.provider.name, input.provider.model].filter(Boolean).join(' · '), ask: input.picture } : null, by: { way: 'assistant', device: providers.isLocal(input.provider.baseUrl), name: [input.provider && input.provider.name, input.provider && input.provider.model].filter(Boolean).join(' · ') } });
               result = out.ok ? out.result : { error: out.error, refused: !!out.refused };
               // A picture goes beside the words of the answer, not in them.
               if (out.ok && result && result.image) { image = { mediaType: result.image.mime_type, data: result.image.base64 }; result = Object.assign({}, result, { image: 'attached' }); }

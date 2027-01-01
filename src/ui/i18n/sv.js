@@ -6334,6 +6334,7 @@
     'code.approve.text': 'Koden som du kör i {language} vill göra det här:',
     'code.command.none': 'Appens kommandon nås bara från kod som du kör själv: i konsolen, i en anteckningsbok eller som ett sparat skript. Ett steg i ett recept och ett diagrams kod når dem inte.',
     'code.ai.memory': 'AI:ns kod kördes inte: datorns minne räcker inte till en egen session för den bredvid din egen {engines}. Ladda om sidan, så stängs {engines} och minnet blir ledigt; datamängderna finns kvar, men inte variablerna. Låt sedan AI:n försöka igen.',
+    'code.ai.taken': 'En annan AI använder Python eller R just nu. Vänta tills den är klar och försök igen: varje AI har en egen session, och det finns en i taget.',
     'code.ai.other': 'AI:n använder redan {language}. Vänta tills den koden är klar och försök igen: en AI har en egen session i taget, i Python eller i R.',
     'code.session.ai': 'En AI har kört kod i den här sessionen, och det den lämnade kan ha gjort detta. Starta om {language} och kör din kod igen.',
     'code.session.person': 'En AI har kört kod i den här sessionen. Därför får din kod här bara göra och läsa det som en AI får. Starta om {language} och kör koden igen, så gäller dina egna rättigheter. Variablerna i sessionen försvinner.',

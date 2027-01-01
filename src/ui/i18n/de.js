@@ -6097,6 +6097,7 @@
     'code.approve.text': 'Der Code, den Sie in {language} ausführen, möchte dies tun:',
     'code.command.none': 'Die Befehle der App sind nur für Code erreichbar, den Sie selbst ausführen: in der Konsole, in einem Notizbuch oder als gespeichertes Skript. Ein Schritt in einem Rezept und der Code eines Diagramms erreichen sie nicht.',
     'code.ai.memory': 'Der Code der KI wurde nicht ausgeführt: Der Arbeitsspeicher reicht nicht für eine eigene Sitzung neben Ihrem eigenen {engines}. Laden Sie die Seite neu, dann wird {engines} geschlossen und der Speicher frei; die Datensätze bleiben, die Variablen nicht. Lassen Sie es die KI danach erneut versuchen.',
+    'code.ai.taken': 'Eine andere KI verwendet gerade Python oder R. Warten Sie, bis sie fertig ist, und versuchen Sie es noch einmal: Jede KI hat eine eigene Sitzung, und es gibt immer nur eine.',
     'code.ai.other': 'Die KI verwendet bereits {language}. Warten Sie, bis dieser Code fertig ist, und versuchen Sie es noch einmal: Eine KI hat jeweils eine eigene Sitzung, in Python oder in R.',
     'code.session.ai': 'Eine KI hat in dieser Sitzung Code ausgeführt, und was davon übrig ist, kann das getan haben. Starten Sie {language} neu und führen Sie Ihren Code noch einmal aus.',
     'code.session.person': 'Eine KI hat in dieser Sitzung Code ausgeführt. Ihr Code darf hier deshalb nur tun und lesen, was eine KI darf. Starten Sie {language} neu und führen Sie den Code noch einmal aus, dann gelten Ihre eigenen Rechte. Die Variablen der Sitzung gehen verloren.',

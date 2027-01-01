@@ -3316,7 +3316,7 @@
       } },
       { name: 'hjalp-karta-internet', async run() {
         await s.app(); const ask = D.require('ui/consent-dialog').ask;
-        for (const [label, purpose, info] of [['komponent', 'components', { host: 'cdn.jsdelivr.net', label: 'Python (Pyodide)', size: 20e6 }], ['ort', 'api', { host: 'geodata.scb.se', sends: 'place' }]]) {
+        for (const [label, purpose, info] of [['ai-kod', 'python', { host: 'data.example.org', label: 'https://data.example.org/tabell.csv', perHost: true, ai: true }], ['komponent', 'components', { host: 'cdn.jsdelivr.net', label: 'Python (Pyodide)', size: 20e6 }], ['ort', 'api', { host: 'geodata.scb.se', sends: 'place' }]]) {
           const done = ask({ log() {} }, purpose, info); const body = await until(() => q('dialog[open] [data-consent-question]'), 'the question'); await shot(label);
           body.querySelector('[data-consent-details] summary').click(); await wait(200); await shot(label + '-detaljer'); body.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true })); await done; await wait(300);
         }

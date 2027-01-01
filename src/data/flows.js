@@ -165,10 +165,10 @@
             const runner = await D.ensure(['families'], () => D.require('api/runner'));
             if (p.datasetId) {
               const ds = await datasetOf(p.datasetId);
-              const res = await runner.refreshDataset(ds.id, Object.assign({ signal: ctx.signal, fetch: ctx.fetch }, askOf(ctx)));
+              const res = await runner.refreshDataset(ds.id, Object.assign({ signal: ctx.signal, fetch: ctx.fetch, ai: !!ctx.ai, who: ctx.who }, askOf(ctx)));
               return { message: t('flows.done.refresh', { name: ds.name, rows: D.require('ui/i18n').formatNumber(res.rows) }) };
             }
-            const results = await runner.refreshAll(Object.assign({ signal: ctx.signal, fetch: ctx.fetch }, askOf(ctx)));
+            const results = await runner.refreshAll(Object.assign({ signal: ctx.signal, fetch: ctx.fetch, ai: !!ctx.ai, who: ctx.who }, askOf(ctx)));
             const failed = results.filter((r) => !r.ok);
             if (failed.length) throw new Error(failed.map((f) => `${f.name}: ${f.error}`).join('; '));
             return { message: t('flows.done.refresh.all', { n: results.length }) };
@@ -190,7 +190,7 @@
               if (await personOnly.check(to.id, changes.flatMap((s) => personOnly.stepsIn(s.params)))) throw new Error(t('commands.err.person'));
             }
             // A step that fails (one the tier hides among them) stops the replay, and the flow says why.
-            const failed = (await recipes.replay(to.id, steps, Object.assign({ ai: !!ctx.ai }, askOf(ctx)))).find((r) => !r.ok);
+            const failed = (await recipes.replay(to.id, steps, Object.assign({ ai: !!ctx.ai, who: ctx.who }, askOf(ctx)))).find((r) => !r.ok);
             if (failed) throw new Error(failed.error);
             // The next step reads a model's file as it is now: what is read of it is kept by when it was saved.
             if (to.kind === 'model') await datasets.saveNow(to.id);
@@ -207,8 +207,8 @@
           async run(p, ctx) {
             const script = need(p.scriptId && (await idb.getScript(p.scriptId)), t('flows.err.script'));
             if (script.language !== 'r' && script.language !== 'python') throw new Error(t('flows.err.script'));
-            const bridge = await D.require('data/ai-engines').of(script.language, !!ctx.ai, { code: String(script.code) });
-            const res = await bridge.run(script.code, Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)));
+            const bridge = await D.require('data/ai-engines').of(script.language, !!ctx.ai, { code: String(script.code), who: ctx.who });
+            const res = await bridge.run(script.code, Object.assign({ commands: true, ai: !!ctx.ai, who: ctx.who }, askOf(ctx)));
             const failed = res.entries.find((e) => e.kind === 'error');
             if (failed) throw new Error(D.require('data/code-commands').why(res.entries, failed.text));
             const made = res.entries.filter((e) => e.kind === 'dataset').map((e) => e.meta.name);
@@ -327,7 +327,7 @@
           async run(p, ctx) {
             const commands = D.require('data/commands');
             const args = conditions.fill(argsOf(p.args), ctx.scope || {});
-            const out = await commands.run(String(p.command || ''), args, Object.assign({ trusted: true, saved: true, signal: ctx.signal, unattended: !!(ctx && ctx.unattended), ai: !!(ctx && ctx.ai) }, ctx && ctx.approve ? { trusted: false, approve: ctx.approve } : {}));
+            const out = await commands.run(String(p.command || ''), args, Object.assign({ trusted: true, saved: true, signal: ctx.signal, unattended: !!(ctx && ctx.unattended), ai: !!(ctx && ctx.ai), who: ctx && ctx.who }, ctx && ctx.approve ? { trusted: false, approve: ctx.approve } : {}));
             if (!out.ok) throw Object.assign(new Error(out.error), { refused: !!out.refused });
             const made = ((out.result && out.result.files) || []).map((name) => commands.take(name)).filter(Boolean);
             return { message: D.require('data/step-words').title(String(p.command || ''), args), value: out.result, files: made, problems: (out.result && out.result.problems) || [] };
@@ -458,6 +458,7 @@
        * @param {any} flow a stored flow
        * @param {{fetch?: Function, signal?: AbortSignal, unattended?: boolean, ai?: boolean, asks?: boolean|'unseen', approve?: (cmd: any, args: any) => Promise<boolean>}} [options] fetch is injectable for tests; signal stops the flow from outside, as Stoppa does;
        *   unattended (a run at start): no step asks for anything, so charts and code get only the consents already kept;
+       *   who: which AI (data/ai-engines), else the flow itself;
        *   ai: an AI started it, so no step approves or signs in a model (data/commands)
        *   asks: every step that changes something, sends or runs code asks `approve` (the app's dialog when there is none) when it runs, as a flow made by a command always does;
        *   'unseen' for a run approved as a whole: only the steps that send something, and those whose arguments an earlier step fills in
@@ -472,8 +473,8 @@
         if (D.has('data/commands')) D.require('data/commands');
         running = { flow: working, index: 0, controller };
         const result = { flowId: working.id, name: working.name, ok: true, aborted: false, startedAt: new Date().toISOString(), endedAt: '', steps: [], files: [] };
-        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai || !!working.ai, approve: options.asks || working.asks ? asking(options) : null, every: options.asks === true || !!working.asks };
-        const over = frame.ai ? D.require('data/ai-engines').task() : null;
+        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai || !!working.ai, who: options.who || 'flow ' + working.id, approve: options.asks || working.asks ? asking(options) : null, every: options.asks === true || !!working.asks };
+        const over = frame.ai ? D.require('data/ai-engines').task(frame.who) : null;
         notify('start', current());
         try {
           await runSteps(working.steps, frame, '');
@@ -562,7 +563,7 @@
             }
             const approve = frame.approve && (frame.every || D.require('data/step-words').asksAlone(step)) ? frame.approve : null;
             if (approve && step.type !== 'command') await approveStep(step, approve);
-            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended, ai: frame.ai, approve });
+            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended, ai: frame.ai, who: frame.who, approve });
             for (const f of out.files || []) { frame.made.push(f); frame.result.files.push(f.name); }
             if (step.id) frame.scope[step.id] = out.value !== undefined ? out.value : { message: out.message || '', files: (out.files || []).map((f) => f.name) };
             logLine(frame, { type: step.type, name: nameOf(step), path: at, ok: true, ms: ms(), message: out.message || '' });

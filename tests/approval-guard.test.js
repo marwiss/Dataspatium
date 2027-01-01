@@ -107,10 +107,10 @@
     try {
       const d = await D.require('io/import').run(new File([was], 'vakt.ifc'), { format: 'model' }, null, 'Vakthuset'); const status = async () => /'KO-1'[^;]*?'(Not approved|Approved)'/.exec(new TextDecoder().decode((await model.original(d.id)).bytes))[1];
       // A step in Python writes in the file itself: an AI's is refused and nothing is left to undo, the person's own is taken.
-      let next = signed; both(async () => ({ bytes: bytes(next), info: {}, log: '' })); const commands = D.require('data/commands'); const step = { dataset: d.id, operation: 'ifc_python', params: { code: 'def step(model): pass' } }; const n = recipes.undoMarks(d.id).length;
+      let next = signed; const inOwn = /** @type {boolean[]} */ ([]); both(async function () { inOwn.push(/** @type {any} */ (this) === python.bridge); return { bytes: bytes(next), info: {}, log: '' }; }); const commands = D.require('data/commands'); const step = { dataset: d.id, operation: 'ifc_python', params: { code: 'def step(model): pass' } }; const n = recipes.undoMarks(d.id).length;
       const bad = await commands.run('apply_operation', step, { ai: true, approve: async () => true }); assert.ok(!bad.ok && bad.error === t('commands.err.approval.file'), JSON.stringify(bad)); assert.deepEqual([await status(), recipes.undoMarks(d.id).length], ['Not approved', n]);
       next = was.replace("'Vägg 1.1'", "'Vägg A'"); const good = await commands.run('apply_operation', step, { ai: true, approve: async () => true }); assert.ok(good.ok, good.error);
-      next = signed; const own = await commands.run('apply_operation', step, { trusted: true }); assert.ok(own.ok, own.error); assert.equal(await status(), 'Approved');
+      next = signed; const own = await commands.run('apply_operation', step, { trusted: true }); assert.ok(own.ok, own.error); assert.equal(await status(), 'Approved'); assert.deepEqual(inOwn, [false, false, true], 'only the person\'s code in the person\'s Python');
       // What code leaves: a file and a dataset of its own, for an AI and for the person.
       const left = async (/** @type {string} */ text, /** @type {boolean} */ ai, /** @type {string} */ from) => {
         const b = new python.PythonBridge(); b.ai = ai; b.mirrored.set(d.id, '1'); const files = new Map([['a.ifc', bytes(text)], ['a.ifc.json', bytes(JSON.stringify({ name: 'Lämnad', from }))]]);

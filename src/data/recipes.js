@@ -235,7 +235,7 @@
      * @param {string} id dataset id
      * @param {string} opId
      * @param {Record<string, any>} params
-     * @param {{ai?: boolean|{own: any[]}, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
+     * @param {{ai?: boolean|{own: any[]}, who?: string, noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
      *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
      *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
      */
@@ -258,6 +258,7 @@
       ctx.datasetId = id;
       ctx.ask = options.ask;
       ctx.replay = options.replay;
+      ctx.who = options.who || 'recipe'; // which AI's session its code has (data/ai-engines)
       ctx.ai = options.ai || false; // an AI's change of a model leaves its approvals alone (data/approval-guard)
       const guard = D.has('data/protected-columns') ? D.require('data/protected-columns') : null;
       const guarded = guard ? guard.list(handle.meta, handle.columns) : [];
@@ -557,7 +558,7 @@
      */
     const onOneRow = (step) => step.op === 'edit_cell' || step.op === 'add_row' || step.op === 'delete_row';
 
-    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean, ai?: boolean}} [options] `ask` and `ai` as for apply() */
+    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean, ai?: boolean, who?: string}} [options] `ask`, `ai` and `who` as for apply() */
     const replay = (targetId, recipeSteps, options = {}) => step(targetId, async () => { await recall(targetId); return replayNow(targetId, recipeSteps, options); });
     /** An error of a step in words a person can act on: the core's own refusal without its traceback (ai/core-words, of the group ai). @param {any} err @returns {Promise<string>} */
     async function saidOf(err) {
@@ -570,9 +571,9 @@
       const done = [];
       // Several steps are taken back together, by a copy from before the first; one alone has its own way back.
       const together = recipeSteps.length > 1; let entry = null;
-      const over = recipeSteps.some(byAi) ? D.require('data/ai-engines').task() : null;
+      const over = recipeSteps.some(byAi) ? D.require('data/ai-engines').task(options.who || 'recipe') : null;
       const chain = /** @type {any} */ ({ steps: recipeSteps }); // what the steps on a model tell one another (data/ifc-ops toldOf)
-      for (const step of recipeSteps) {
+      try { for (const step of recipeSteps) {
         try {
           const op = ops.get(step.op);
           const missing = ((op && op.params) || []).filter((p) => p.secret && step.params && step.params[p.name] === '***');
@@ -583,11 +584,10 @@
             entry = { bytes: await handle.engine.export(), label: '' };
           }
           chain.step = step;
-          await apply(targetId, step.op, step.params, { ask: options.ask, ai: options.ai || byAi(step), noUndo: together, replay: chain }); done.push({ step, ok: true });
+          await apply(targetId, step.op, step.params, { ask: options.ask, ai: options.ai || byAi(step), who: options.who, noUndo: together, replay: chain }); done.push({ step, ok: true });
         }
         catch (err) { done.push({ step, ok: false, error: await saidOf(err) }); break; }
-      }
-      if (over) await over();
+      } } finally { if (over) await over(); }
       const n = done.filter((x) => x.ok).length;
       if (entry && n) { entry.label = D.t('recipe.run.label', { n }); if (done.some((x) => x.ok && hidesSecret(ops.get(x.step.op)))) entry.secret = true; pushUndo(targetId, entry); redoStacks.delete(targetId); }
       return done;

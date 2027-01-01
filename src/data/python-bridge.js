@@ -413,7 +413,7 @@
         this.interrupted = false;
         this.streams = []; this.ai = !!options.ai; if (this.ai) this.aiRan = true; this.refused = [];
         const made = /** @type {any[]} */ ([]);
-        const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, after: () => this.aiRan, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
+        const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, who: options.who, after: () => this.aiRan, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
         this.calls = calls;
         try {
           const list = await datasets.list();

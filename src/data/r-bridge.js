@@ -302,7 +302,7 @@
       async inTurn(code, options, made) {
         const engine = this.engine; const out = /** @type {any[]} */ ([]); let line = '';
         if (this.jsonlite !== engine) { await engine.installPackages(['jsonlite']); this.jsonlite = engine; }
-        const calls = codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, after: () => this.aiRan, language: 'r', around: (run, writes) => this.lend(run, writes, made) });
+        const calls = codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, who: options.who, after: () => this.aiRan, language: 'r', around: (run, writes) => this.lend(run, writes, made) });
         this.calls = calls; this.told = calls.told;
         const capture = async (r) => (await engine.capture(r, { captureConditions: false })).output;
         try {

@@ -124,7 +124,7 @@
        * its recipe, so that cleaned, renamed and computed columns come back. Name, metadata, rules and log are
        * kept. Nothing changes when the fetch or a recipe step fails.
        * @param {string} id
-       * @param {{fetch?: (source: any) => Promise<any>, signal?: AbortSignal, ask?: boolean}} [options] fetch is injectable for tests;
+       * @param {{fetch?: (source: any) => Promise<any>, signal?: AbortSignal, ask?: boolean, ai?: boolean, who?: string}} [options] fetch is injectable for tests; `ai`, `who`: an AI asks, so that the recipe's code runs as its (data/recipes);
        *   `ask: false` (a flow at start): the fetch and the replayed recipe ask for nothing
        * @returns {Promise<{rows: number, steps: number}>}
        */
@@ -151,7 +151,7 @@
         else await datasets.aside(id, async (copyId) => {
           await datasets.rebuild(copyId, fresh); let done = 0;
           try {
-            for (const step of steps) { await recipes.apply(copyId, step.op, JSON.parse(JSON.stringify(step.params || {}).replaceAll(id, copyId)), { noUndo: true, noLog: true, ask: options.ask, ai: recipes.byAi(step) }); done++; }
+            for (const step of steps) { await recipes.apply(copyId, step.op, JSON.parse(JSON.stringify(step.params || {}).replaceAll(id, copyId)), { noUndo: true, noLog: true, ask: options.ask, ai: options.ai || recipes.byAi(step), who: options.who }); done++; }
           } catch (err) { throw new Error(D.t('api.refresh.replay.failed', { step: steps[done].description, message: (err && err.message) || String(err) })); }
         });
         const handle = await datasets.ensureOpen(id);
@@ -182,7 +182,7 @@
       /** Re-run the fetch recorded in a dataset's source. Returns a table. */
       /**
        * Fetch every API-sourced dataset again, in turn, replacing its rows (a saved fetch job run by hand).
-       * @param {{fetch?: (source: any) => Promise<any>, mode?: string, signal?: AbortSignal, onProgress?: Function, ask?: boolean}} [options] fetch is injectable for tests
+       * @param {{fetch?: (source: any) => Promise<any>, mode?: string, signal?: AbortSignal, onProgress?: Function, ask?: boolean, ai?: boolean, who?: string}} [options] fetch is injectable for tests
        * @returns {Promise<Array<{id: string, name: string, ok: boolean, rows?: number, error?: string}>>}
        */
       async function refreshAll(options = {}) {
