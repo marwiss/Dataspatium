@@ -239,6 +239,9 @@
      *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
      *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
      */
+    /** The steps that are code. One that an AI wrote is marked in the log (`ai`) and runs as an AI's whenever it is run again (data/ai-engines), by whoever; a step from before 2027 has no mark. */
+    const CODE = new Set(['python_step', 'r_step', 'ifc_python']);
+    const byAi = (/** @type {any} */ step) => !!(step && step.ai && CODE.has(step.op));
     const apply = (id, opId, params, options = {}) => step(id, async () => { await recall(id); return applyNow(id, opId, params, options); });
     /** @param {string} id @param {string} opId @param {Record<string, any>} params @param {any} options */
     async function applyNow(id, opId, params, options) {
@@ -302,7 +305,7 @@
         if (ctx.zones) await datasets.setZones(handle, ctx.zones);
         const description = options.description || describe(opId, params, result);
         // A recipe replayed on the same dataset (an API update) is already in its log.
-        if (!options.noLog) await datasets.appendLog(handle, options.logAction || 'op', { op: opId, params: redactSecrets(op, ctx.logged || params), result: result || {}, description });
+        if (!options.noLog) await datasets.appendLog(handle, options.logAction || 'op', { op: opId, params: redactSecrets(op, ctx.logged || params), result: result || {}, description, ...(byAi({ op: opId, ai: options.replay ? options.replay.step.ai : options.ai }) ? { ai: true } : {}) });
         // What the step took in from other datasets stays written with the data (data/project-ties).
         tied = await datasets.tieHandle(handle, (JSON.stringify(params).match(/\bds_[a-z0-9]{8,}\b/g) || []).concat(ctx.readFrom || []));
         await datasets.refreshCounts(handle);
@@ -532,9 +535,9 @@
       }
       return kept;
     }
-    /** Recipe steps (operations) recorded in the dataset's log; `from` is the dataset, where a replay looks up what an old step named. */
+    /** Recipe steps (operations) recorded in the dataset's log, `ai` on the code an AI wrote; `from` is the dataset, where a replay looks up what an old step named. */
     async function steps(id) {
-      return (await standing(id)).filter((e) => e.action !== 'refresh').map((e) => ({ from: id, ts: e.ts, op: e.details.op, params: e.details.params, description: e.details.description || describe(e.details.op, e.details.params, e.details.result) }));
+      return (await standing(id)).filter((e) => e.action !== 'refresh').map((e) => ({ from: id, ts: e.ts, op: e.details.op, params: e.details.params, description: e.details.description || describe(e.details.op, e.details.params, e.details.result), ...(byAi(e.details) ? { ai: true } : {}) }));
     }
 
     /** Replay recipe steps on another dataset. Stops at the first failing step. */
@@ -567,6 +570,7 @@
       const done = [];
       // Several steps are taken back together, by a copy from before the first; one alone has its own way back.
       const together = recipeSteps.length > 1; let entry = null;
+      const over = recipeSteps.some(byAi) ? D.require('data/ai-engines').task() : null;
       const chain = /** @type {any} */ ({ steps: recipeSteps }); // what the steps on a model tell one another (data/ifc-ops toldOf)
       for (const step of recipeSteps) {
         try {
@@ -579,10 +583,11 @@
             entry = { bytes: await handle.engine.export(), label: '' };
           }
           chain.step = step;
-          await apply(targetId, step.op, step.params, { ask: options.ask, ai: options.ai, noUndo: together, replay: chain }); done.push({ step, ok: true });
+          await apply(targetId, step.op, step.params, { ask: options.ask, ai: options.ai || byAi(step), noUndo: together, replay: chain }); done.push({ step, ok: true });
         }
         catch (err) { done.push({ step, ok: false, error: await saidOf(err) }); break; }
       }
+      if (over) await over();
       const n = done.filter((x) => x.ok).length;
       if (entry && n) { entry.label = D.t('recipe.run.label', { n }); if (done.some((x) => x.ok && hidesSecret(ops.get(x.step.op)))) entry.secret = true; pushUndo(targetId, entry); redoStacks.delete(targetId); }
       return done;
@@ -607,11 +612,11 @@
     }
 
     function exportJson(recipeSteps, name) {
-      return JSON.stringify({ app: 'Dataspatium', kind: 'recipe', version: D.version, name: name || D.t('recipe.default.name'), created: new Date().toISOString(), steps: recipeSteps.map((s) => ({ op: s.op, params: s.params, description: s.description })) }, null, 2);
+      return JSON.stringify({ app: 'Dataspatium', kind: 'recipe', version: D.version, name: name || D.t('recipe.default.name'), created: new Date().toISOString(), steps: recipeSteps.map((s) => ({ op: s.op, params: s.params, description: s.description, ...(byAi(s) ? { ai: true } : {}) })) }, null, 2);
     }
 
     /** The copies from before the last steps that Ångra holds, newest first; `bytes` reads one, the whole dataset as a file. @param {string} id @returns {Promise<Array<{label: string, bytes: () => Promise<ArrayBuffer>}>>} */
     async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse && !x.meta).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => (x.patch ? wholeBefore(id, x) : undoKeep.bytesOf(id, x)) })); }
-    return { apply, together, beside, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
+    return { apply, byAi, together, beside, copies, preview, onCopy, undo, redo, recall, canUndo, canRedo, undoMark, undoMarks, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
   });
 })();

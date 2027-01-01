@@ -151,7 +151,7 @@
         else await datasets.aside(id, async (copyId) => {
           await datasets.rebuild(copyId, fresh); let done = 0;
           try {
-            for (const step of steps) { await recipes.apply(copyId, step.op, JSON.parse(JSON.stringify(step.params || {}).replaceAll(id, copyId)), { noUndo: true, noLog: true, ask: options.ask }); done++; }
+            for (const step of steps) { await recipes.apply(copyId, step.op, JSON.parse(JSON.stringify(step.params || {}).replaceAll(id, copyId)), { noUndo: true, noLog: true, ask: options.ask, ai: recipes.byAi(step) }); done++; }
           } catch (err) { throw new Error(D.t('api.refresh.replay.failed', { step: steps[done].description, message: (err && err.message) || String(err) })); }
         });
         const handle = await datasets.ensureOpen(id);

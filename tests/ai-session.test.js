@@ -139,4 +139,19 @@
       const words = D.require('ui/consent-dialog').words('python', { host: HOST, perHost: true, ai: true }); assert.deepEqual([words.lead, words.service, words.scope], [D.t('consent.lead.python.ai'), HOST, D.t('consent.ai.once', { host: HOST })]);
     } finally { back(); consent.setAsker(/** @type {any} */ (null)); await consent.setHost('python', HOST, null); if (switched !== null) localStorage.setItem('dataspatium.consent', switched); await sessions.end(); }
   });
+
+  // ---- the recipe's steps
+  test('ai-session: a step of code that an AI wrote is marked, and runs in the AI\'s session whenever the recipe is run again (P-3206)', (assert) => pretend(async ({ ran }) => {
+    await D.ensure(['families'], () => null); const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets'); const made = /** @type {string[]} */ ([]); const sessions = D.require('data/ai-engines');
+    const table = async (/** @type {string} */ name) => { const d = await datasets.create({ name, columns: [{ name: 'a', type: 'text' }], rows: [['1']], source: { kind: 'api' } }); made.push(d.id); return d; };
+    try {
+      const d = await table('AI-steg'); await recipes.apply(d.id, 'r_step', { code: 'ai' }, { ai: true }); await recipes.apply(d.id, 'r_step', { code: 'egen' }); await recipes.apply(d.id, 'rename_column', { column: 'a', name: 'b' }, { ai: true });
+      const steps = await recipes.steps(d.id); assert.deepEqual(steps.map((/** @type {any} */ s) => !!s.ai), [true, false, false], 'only code is marked'); assert.deepEqual(ran.splice(0), ['AI r: ai', 'r: egen']);
+      const two = await table('AI-steg två'); assert.ok((await recipes.replay(two.id, steps)).every((/** @type {any} */ x) => x.ok)); assert.deepEqual(ran.splice(0), ['AI r: ai', 'r: egen'], 'run again by the person'); assert.deepEqual((await recipes.steps(two.id)).map((/** @type {any} */ s) => !!s.ai), [true, false, false], 'the mark goes along'); assert.equal(sessions.session(), null, 'and the session is over with it');
+      const file = JSON.parse(recipes.exportJson(steps, 'x')); const three = await table('AI-steg tre'); await recipes.replay(three.id, file.steps); assert.deepEqual(ran.splice(0), ['AI r: ai', 'r: egen'], 'from a file');
+      // The person's step that an AI runs again is still the person's.
+      const four = await table('AI-steg fyra'); await recipes.replay(four.id, steps, { ai: true }); assert.deepEqual(ran.splice(0), ['AI r: ai', 'AI r: egen']); assert.deepEqual((await recipes.steps(four.id)).map((/** @type {any} */ s) => !!s.ai), [true, false, false]);
+      await D.require('api/runner').refreshDataset(d.id, { fetch: async () => ({ columns: ['a'], rows: [['2']] }) }); assert.deepEqual(ran.splice(0), ['AI r: ai', 'r: egen'], 'a source fetched again');
+    } finally { for (const id of made) await datasets.remove(id); }
+  }));
 })();
