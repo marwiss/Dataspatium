@@ -771,6 +771,9 @@
       assert.ok(box().bottom <= panel.el.querySelector('.dm-viz-side').getBoundingClientRect().top, 'the settings under it');
       size().click();
       assert.ok(!panel.el.classList.contains('dm-viz-wide'), 'and beside again');
+      // Another theme is no reason to begin the form again: what was folded out, and a field half written, stay (P-3310).
+      const more = panel.el.querySelector('[data-drawing-more]'); more.open = true; panel.redraw(); await new Promise((r) => setTimeout(r, 300));
+      assert.ok(panel.el.querySelector('[data-drawing-more]') === more && more.open && !!sheet(), 'the same form, as it was left');
     } finally {
       drawings.inModel = realInModel;
       if (panel) panel.destroy();
