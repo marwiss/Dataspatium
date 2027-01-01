@@ -712,7 +712,7 @@
        */
       function holdStill(change) {
         settle(); held = true;
-        try { const was = placeNow(); change(); const now = placeNow(); if (kept) stand(); else if (was && now) shift(was, now); place = now || place; } finally { held = false; const size = map.getSize(); if (size && size[0]) { const other = size[0] !== width || size[1] !== height; [width, height] = size; if (byLines && other) fitAgain(); } }
+        try { const was = placeNow(); change(); const now = placeNow(); if (kept) stand(); else if (was && now) shift(was, now); place = now || place; } finally { held = false; ours = stands(); const size = map.getSize(); if (size && size[0]) { const other = size[0] !== width || size[1] !== height; [width, height] = size; if (byLines && other) fitAgain(); } }
       }
       /** Where the plan is on the screen: its middle, its size and the window's; null while it has none (its tab not open). */
       const placeNow = () => { map.updateSize(); const size = map.getSize(); const r = el.getBoundingClientRect(); return size && size[0] && size[1] ? { x: r.left + size[0] / 2, y: r.top + size[1] / 2, w: size[0], h: size[1], page: innerWidth + ' ' + innerHeight } : null; };
@@ -732,7 +732,22 @@
       /** The plan's place when it was last seen to. @type {any} */ let place = null;
       /** A row that came or went by itself, a note, a status or a field in the dock, never moves the plan under the pointer (P-1234). Out of sight it has no size, and what it stood by waits. */
       function settle() {
-        const now = placeNow(); if (!now) return; const was = place; place = now; if (kept && kept.page === now.page && kept.stands === stands()) { stand(); return; } kept = null; if (!was || !byRow(was, now)) return;
+        const now = placeNow(); if (!now) return; const was = place; place = now; remember(was, now); stay(was, now); ours = stands();
+      }
+      /**
+       * The part in view in each size the window has had since the person moved the view last, with the plan's height then. The rows about the
+       * plan come late in one size and go at once in another, so a size that comes back has its own part again (P-3309).
+       * @type {Map<string, {center: number[], resolution: number, height: number}>}
+       */
+      const parts = new Map(); /** Where the view stood when it was last seen to. */ let ours = '';
+      function remember(/** @type {any} */ was, /** @type {any} */ now) {
+        const at = stands(); if (at !== ours || fitted === at) parts.clear();
+        if (!was || was.page === now.page || fitted === at) return;
+        parts.set(was.page, { center: /** @type {number[]} */ (view.getCenter()), resolution: view.getResolution(), height: was.h });
+        const own = parts.get(now.page); if (own) kept = Object.assign({ page: now.page, stands: at }, own);
+      }
+      function stay(/** @type {any} */ was, /** @type {any} */ now) {
+        if (kept && kept.page === now.page && kept.stands === stands()) { stand(); return; } kept = null; if (!was || !byRow(was, now)) return;
         // The rows that come while the plan opens, before the pointer has been over it: the whole storey is fitted into what they left.
         if (unseen && !tool && now.h !== was.h && fitted && fitted === stands()) fit(); else shift(was, now);
       }
