@@ -5397,6 +5397,8 @@
     'api.saved.failed': 'Die letzte Aktualisierung ist fehlgeschlagen: {message}',
     'boundaries.right.short': 'Die Grenzen werden zu einem Datensatz mit Code, Name und Geometrie.',
     'import.form.right.short': 'Das Formular ausfüllen und „Quelle hinzufügen“ wählen.',
+    'opencde.form.right': 'Die Adresse des Servers eingeben und „Verbinden“ wählen. Der Server erscheint unter „Hinzugefügte Quellen“ und öffnet sich hier.',
+    'opencde.form.right.short': 'Die Adresse des Servers eingeben und „Verbinden“ wählen.',
     'geodata.ready.right.short': 'Neben einem Dienst „Hinzufügen“ wählen.',
     'geoportal.right.short': 'Jeder Eintrag zeigt, wohin er verweist.',
     'api.catalog.hint.short': 'Offene APIs von Behörden in den nordischen Ländern und der EU.',
