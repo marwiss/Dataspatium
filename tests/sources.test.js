@@ -200,7 +200,7 @@
       // The first start: an empty workspace points at the examples from the files.
       const kept = shell.store.get().datasets;
       shell.store.set({ datasets: [] });
-      /** @type {HTMLElement} */ (await waitFor(() => pane.querySelector('[data-source="paste"]'), 5000, 'the tree')).click();
+      /** @type {HTMLElement} */ (await waitFor(() => pane.querySelector('[data-source="opencde"]'), 5000, 'the tree')).click();
       /** @type {HTMLElement} */ (pane.querySelector('[data-source="file"]')).click();
       const first = await waitFor(() => center.querySelector('[data-first]'), 3000, 'the first page');
       // What the app is good for, four ways to begin, and nothing over it (P-2396).

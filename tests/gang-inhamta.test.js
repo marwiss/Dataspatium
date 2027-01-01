@@ -14,7 +14,7 @@
   const csv = (/** @type {string} */ name, text = 'ort;kronor\nLund;1,5\nUmeå;3\n') => new File([text], name, { type: 'text/csv' });
   /** The drop zone, whatever the walk left before. @param {any} g */
   async function zone(g) {
-    await g.mode('inhamta'); await g.press(/^Filer/, { inside: '.dm-left' }); await g.press(/^Filer/, { inside: '.dm-left' });
+    await g.mode('inhamta'); await g.press(/^Fil,/, { inside: '.dm-left' }); await g.press(/^Fil,/, { inside: '.dm-left' });
     return waitFor(() => g.seen('.dm-center dm-dropzone')[0], 10000, 'the drop zone');
   }
   const drop = async (/** @type {any} */ g, /** @type {File[]} */ files) => { (await zone(g)).dispatchEvent(new CustomEvent('dm-files', { detail: { files }, bubbles: true })); };
@@ -124,7 +124,7 @@
       await picked(file, async () => {
         await zone(g); await g.press(t('linked.pick')); await ready(g);
         importer.run = async (/** @type {any[]} */ ...a) => { await new Promise((r) => { go = () => r(null); }); const m = await run(...a); made.push(m.id); return m; };
-        await g.press(t('common.import')); await wait(200); await g.press(/^Webbadress/, { inside: '.dm-left' }); await wait(200); go();
+        await g.press(t('common.import')); await wait(200); await g.press(/^OpenCDE/, { inside: '.dm-left' }); await wait(200); go();
         await waitFor(() => made.length && g.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === made[0]), 20000, 'the dataset'); await wait(800);
         assert.ok(links.includes(made[0]), 'the file is still linked to it');
       });
@@ -136,7 +136,7 @@
     try {
       await drop(g, [csv('gammal.csv')]); await ready(g);
       importer.preview = async (/** @type {any[]} */ ...a) => { await new Promise((r) => { go = () => r(null); }); return real(...a); };
-      await g.press(t('import.how')); await g.choose(t('import.delimiter'), t('import.delimiter.comma')); await wait(500); await g.press(/^Filer/, { inside: '.dm-left' }); await wait(100); go(); await wait(800);
+      await g.press(t('import.how')); await g.choose(t('import.delimiter'), t('import.delimiter.comma')); await wait(500); await g.press(/^Fil,/, { inside: '.dm-left' }); await wait(100); go(); await wait(800);
       assert.ok(g.seen('.dm-center dm-dropzone').length, 'the drop zone stays; ' + g.read().slice(0, 300));
     } finally { importer.preview = real; go(); await g.leave(); }
     return 'ok';
