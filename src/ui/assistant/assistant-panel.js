@@ -25,7 +25,7 @@
       /** @param {any} ctx shell context */
       function open(ctx) {
         if (current) { current.panel.collapse(false); current.panel.focus(); return current; }
-        const s = { providers: [], providerId: '', task: '', busy: false, error: '', exchanges: [], messages: [], earlier: [], question: null, controller: null };
+        const s = { providers: [], providerId: '', task: '', busy: false, error: '', exchanges: [], messages: [], earlier: [], question: null, controller: null, loaded: false };
         // What the run does now, above the conversation, and the question brought forward once when it comes (B-83).
         const run = aiRun.create({ onChange: () => render() });
         let shownQuestion = null;
@@ -37,7 +37,7 @@
         const log = (msg, kind) => { if (ctx && ctx.shell && ctx.shell.log) ctx.shell.log(msg, kind || 'ok'); };
 
         async function load() {
-          s.providers = await providers.list();
+          s.providers = await providers.list(); s.loaded = true;
           // The earlier conversation only: one begun here goes along by itself.
           if (!s.exchanges.length) s.earlier = await assistant.recall().catch(() => []);
           const last = await idb.getSetting(LAST_SETTING, '');
@@ -109,10 +109,12 @@
         function render() {
           const provider = s.providers.find((p) => p.id === s.providerId);
           const body = [];
+          // Without an AI there is nothing to send to: two ways to add one, and no field but for a task that is written already (C1).
+          const none = s.loaded && !s.providers.length; const empty = none && !s.busy && !String(s.task || '').trim();
           // A question from the AI comes first, marked, while the run waits for the answer (B-83).
           if (s.question) body.push(questionView());
-          if (!s.providers.length) {
-            body.push(h('p', { class: 'dm-help', text: t('ai.providers.none') }));
+          if (none) {
+            body.push(aiProviders.choose(() => load().then(render)));
           } else if (s.providers.length > 1) {
             body.push(basic.select(t('ai.provider'), s.providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` })), s.providerId, (v) => { s.providerId = v; keys.refresh().then(render); }));
           }
@@ -120,23 +122,23 @@
           if (notice) body.push(notice);
           // The run's status above the conversation.
           body.push(run.view());
-          if (!s.exchanges.length) body.push(h('p', { class: 'dm-help dm-small', text: t('assistant.intro', { n: commands.list().length }) }));
+          if (!s.exchanges.length && !empty) body.push(h('p', { class: 'dm-help dm-small', text: t('assistant.intro', { n: commands.list().length }) }));
           if (s.earlier.length) body.push(h('p', { class: 'dm-help dm-small', 'data-assistant-memory': String(s.earlier.length), text: t('assistant.memory', { n: s.earlier.length, name: t('assistant.title') }) }));
           for (const ex of s.exchanges) body.push(exchangeView(ex));
           const input = /** @type {any} */ (h('dm-input', { label: t('assistant.task'), type: 'textarea', rows: '3', placeholder: t('assistant.task.placeholder') }));
           input.value = s.task;
           input.addEventListener('input', () => { s.task = input.value; });
           input.addEventListener('keydown', (e) => { const k = /** @type {KeyboardEvent} */ (e); if (k.key === 'Enter' && (k.ctrlKey || k.metaKey)) { k.preventDefault(); send(); } });
-          if (!s.busy) body.push(input);
+          if (!s.busy && !empty) body.push(input);
           panel.update({
             title: t('assistant.title'),
             // The provider and the model it runs, chosen in the providers' dialog or the model's panel.
             meta: provider ? `${provider.name} · ${provider.model}` : '',
             body,
             actions: [
-              s.busy ? basic.button({ label: t('flows.cancel'), icon: 'octagon-x', title: t('assistant.stop.hint'), onClick: () => { if (s.controller) s.controller.abort(); } })
-                : basic.button({ label: t('assistant.send'), icon: 'sparkles', variant: provider ? 'primary' : undefined, title: t(provider ? 'assistant.send.hint' : 'ai.providers.none'), disabled: !provider, onClick: send }),
-              basic.button({ label: t('ai.providers.manage'), icon: 'settings', variant: provider ? 'ghost' : 'primary', title: t('ai.providers.title'), onClick: async () => { await aiProviders.manage(ctx); await load(); render(); } }),
+              empty ? null : s.busy ? basic.button({ label: t('flows.cancel'), icon: 'octagon-x', title: t('assistant.stop.hint'), onClick: () => { if (s.controller) s.controller.abort(); } })
+                : basic.button({ label: t('assistant.send'), icon: 'sparkles', variant: provider ? 'primary' : undefined, title: t(provider ? 'assistant.send.hint' : 'ai.choose'), disabled: !provider, onClick: send }),
+              none ? null : basic.button({ label: t('ai.providers.manage'), icon: 'settings', variant: 'ghost', title: t('ai.providers.title'), onClick: async () => { await aiProviders.manage(ctx); await load(); render(); } }),
               (s.exchanges.length || s.earlier.length) && !s.busy ? basic.button({ label: t('assistant.new'), icon: 'plus', variant: 'ghost', title: t('assistant.new.hint'), onClick: () => { s.exchanges = []; s.messages = []; s.earlier = []; assistant.forget().catch((err) => console.error('[assistant] memory', err)); render(); } }) : null,
             ].filter(Boolean),
           });

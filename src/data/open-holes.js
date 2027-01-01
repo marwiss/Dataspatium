@@ -12,10 +12,10 @@
   D.define('data/open-holes', ['data/datasets', 'analysis/schedule'], (datasets, schedule) => {
     const refOf = (/** @type {any} */ v) => (v && v.r !== undefined ? Number(v.r) : null);
     /**
-     * @param {string} datasetId @param {any[]} ops the steps in order
-     * @returns {Promise<Array<Array<{id: string, name: string, of: string, wall: string, fits: boolean}>>>} per step the openings it leaves: `id` the GlobalId, `of` what was in it, `wall` the element it goes through, `fits` whether a door or a window was in it
+     * @param {string} datasetId @param {any[]} ops the steps in order @param {boolean} [withNamed] also those the step itself names with what was in them, with `goes`
+     * @returns {Promise<Array<Array<{id: string, name: string, of: string, wall: string, fits: boolean, goes?: boolean}>>>} per step the openings it leaves: `id` the GlobalId, `of` what was in it, `wall` the element it goes through, `fits` whether a door or a window was in it
      */
-    async function left(datasetId, ops) {
+    async function left(datasetId, ops, withNamed = false) {
       const none = ops.map(() => /** @type {any[]} */ ([])); const goes = (/** @type {any} */ op) => op.tool === 'delete_elements';
       if (!ops.some(goes)) return none;
       const { engine } = await datasets.ensureOpen(datasetId); const all = async (/** @type {string} */ sql) => { const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
@@ -31,22 +31,27 @@
       const named = (/** @type {any} */ v, /** @type {string} */ guid, /** @type {number} */ id) => { const seen = (/** @type {any} */ x) => (x && typeof x === 'object' ? Object.values(x).some(seen) : typeof x === 'string' && (x === guid || x === '#' + id)); return seen(v) || [v.id, v.opening, v.into, ...(Array.isArray(v.ids) ? v.ids : [])].some((x) => typeof x === 'number' && x === id); };
       return ops.map((op, i) => (!goes(op) ? [] : (op.ids || []).flatMap((/** @type {any} */ v) => {
         const id = idOf(v); const fill = id === null ? null : fills.find((/** @type {any} */ x) => x.fill === id); const o = fill ? openings.get(fill.opening) : null; if (!o || !o.id) return [];
-        const host = hosts.get(fill.opening); if (gone.has(fill.opening) || gone.has(host) || ops.slice(i + 1).some((x) => named(x, o.id, fill.opening))) return [];
+        const host = hosts.get(fill.opening); const itself = withNamed && op.ids.some((/** @type {any} */ x) => idOf(x) === fill.opening); if (gone.has(fill.opening) && !itself || gone.has(host) || !itself && ops.slice(i + 1).some((x) => named(x, o.id, fill.opening))) return [];
         // Another door or window in the same opening keeps it in use; a piece of wall in it goes with the last of them (P-2546).
         if (fills.some((/** @type {any} */ x) => x.opening === fill.opening && !gone.has(x.fill) && !/^IfcWall/i.test(classes.get(x.fill) || ''))) return [];
-        return [{ id: o.id, name: o.name, of: names.get(/** @type {number} */ (id)) || '', wall: names.get(host) || '', fits: /^Ifc(Door|Window)/i.test(classes.get(/** @type {number} */ (id)) || '') }];
+        return [{ id: o.id, name: o.name, of: names.get(/** @type {number} */ (id)) || '', wall: names.get(host) || '', fits: /^Ifc(Door|Window)/i.test(classes.get(/** @type {number} */ (id)) || ''), ...(itself ? { goes: true } : {}) }];
       })));
     }
     /**
      * The doors and windows that a step draws, with their hole, and a later one deletes: their ref names what stands in the hole and
-     * nothing names the hole, so it stays. @param {any[]} ops @returns {string[][]} per step the refs it deletes so
+     * nothing names the hole, so it stays, unless its wall goes too. One step may name the wall by its number and another by its
+     * GlobalId (P-3278). @param {string} datasetId @param {any[]} ops @returns {Promise<string[][]>} per step the refs it deletes so
      */
-    function drawn(ops) {
-      const walls = new Map(); const none = /** @type {string[]} */ ([]); const all = new Set(ops.flatMap((op) => (op.tool === 'delete_elements' ? (op.ids || []).map(String) : none)));
-      return ops.map((op) => {
-        if (op.tool === 'create_opening' && op.ref && (op.fill || op.type)) walls.set(String(op.ref), String(op.wall_id));
-        return op.tool === 'delete_elements' ? (op.ids || []).map(String).filter((/** @type {string} */ x) => walls.has(x) && !all.has(/** @type {string} */ (walls.get(x)))) : none;
-      });
+    async function drawn(datasetId, ops) {
+      const walls = new Map(); const bare = (/** @type {any} */ v) => String(v).replace(/^#/, ''); const idsOf = (/** @type {any} */ op) => /** @type {string[]} */ (op.tool === 'delete_elements' ? (op.ids || []).map(bare) : []);
+      const hits = ops.map((op) => { if (op.tool === 'create_opening' && op.ref && (op.fill || op.type)) walls.set(String(op.ref), bare(op.wall_id)); return idsOf(op).filter((x) => walls.has(x)); });
+      if (!hits.some((x) => x.length)) return hits;
+      const all = new Set(ops.flatMap(idsOf)); const asked = new Set(hits.flat().map((x) => /** @type {string} */ (walls.get(x))).filter((x) => !all.has(x) && !walls.has(x) && !/^new-/.test(x)));
+      if (asked.size) {
+        const { engine } = await datasets.ensureOpen(datasetId);
+        for (const wall of asked) { const r = await engine.exec('select id, guid from data where guid = ? or id = ?', [wall, /^\d+$/.test(wall) ? Number(wall) : -1]); if (r[0] && r[0].values.flat().some((/** @type {any} */ x) => all.has(String(x)))) all.add(wall); }
+      }
+      return hits.map((x) => x.filter((ref) => !all.has(/** @type {string} */ (walls.get(ref)))));
     }
     /**
      * The holes named in the steps that delete what stood in them, the last of them when there are several. A step whose call said keep
@@ -56,7 +61,7 @@
     async function take(datasetId, ops, only) {
       const lists = await left(datasetId, ops); const most = D.has('ai/model-ops') ? Number(D.require('ai/model-ops').LIMITS.max_ids) || 500 : 500;
       const kept = new Set(ops.flatMap((op, i) => (op.app && op.app.opening === 'keep' ? lists[i].map((x) => x.id) : []))); const seen = new Set();
-      const made = drawn(ops); const out = ops.map((_op, i) => ({ gone: /** @type {any[]} */ ([]), stay: /** @type {any[]} */ ([]), drawn: made[i] }));
+      const made = await drawn(datasetId, ops); const out = ops.map((_op, i) => ({ gone: /** @type {any[]} */ ([]), stay: /** @type {any[]} */ ([]), drawn: made[i] }));
       for (let i = ops.length - 1; i >= 0; i--) {
         if (only && ops[i] !== only) continue;
         for (const x of lists[i]) {
@@ -90,6 +95,12 @@
     const named = (/** @type {string} */ key, /** @type {any[]} */ holes) => (holes && holes.length ? D.t(key, { n: holes.length, names: D.require('ui/i18n').listOf(Array.from(new Set(holes.map((x) => x.wall || x.of || x.name || x.id))), 5) }) : '');
     /** The same for the person who approves it. @param {any} said what `told` answered, or a step with it @returns {string} */
     const words = (said) => (said ? [named('holes.gone', said.openings_deleted), named('holes.stay', said.holes), (said.openings_drawn || []).length ? D.t('holes.drawn', { n: said.openings_drawn.length }) : ''].filter(Boolean).join(' ') : '');
-    return { left, take, wide, inText, told, words };
+    /** What the person reads at each step of a change set as it stands, in the approval's own words, '' where no hole is concerned; the steps are not changed (P-3277). @param {string} datasetId @param {any[]} ops @returns {Promise<string[]>} */
+    async function said(datasetId, ops) {
+      const lists = await left(datasetId, ops, true); const made = await drawn(datasetId, ops); const seen = new Set();
+      const own = lists.map((list) => list.filter((x) => !seen.has(x.id) && seen.add(x.id)));
+      return own.map((list, i) => words(told({ gone: list.filter((x) => x.goes), stay: list.filter((x) => !x.goes), drawn: made[i] })));
+    }
+    return { left, take, wide, inText, told, words, said };
   });
 })();

@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/cloud-checks', ['data/datasets', 'data/model', 'data/geo', 'analysis/model-health', 'engines/ifc', 'analysis/cloud-core', 'platform/worker-parts'], (datasets, model, geo, health, ifc, core, workerParts) => {
+  D.define('analysis/cloud-checks', ['data/datasets', 'data/model', 'data/geo', 'analysis/model-health', 'engines/ifc-said', 'analysis/cloud-core', 'platform/worker-parts'], (datasets, model, geo, health, ifc, core, workerParts) => {
     const CHECKS = [{ id: 'C01', severity: 'major' }, { id: 'C02', severity: 'minor' }, { id: 'C03', severity: 'minor' }];
     const STATUS = { C01: ['outside'], C02: ['warning'], C03: ['none', 'few'] };
     /** The app's own values in metres: within, a warning up to, and how far from an element a point still is of it. */

@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/near-floors', ['data/near-shapes'], (shapes) => {
+  D.define('data/near-floors', ['data/near-shapes', 'data/geo'], (shapes, geo) => {
     /** The widest gap between two slabs that is taken for a mistake, the share of the smaller one that two beside each other may have in common, and the least length that lies open (m). */
     const NEAR = 0.3; const SHARED = 0.1; const OPEN = 0.3;
     /** How close along a wall's line it is tried, and how far outside its faces a room is looked for (m). */
@@ -16,7 +16,7 @@
     const num = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
     const tidy = (/** @type {number} */ v) => Math.round(v * 1e6) / 1e6 + 0;
     const far = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const within = (/** @type {number[]} */ p, /** @type {number[][][]} */ rings) => { let on = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
+    const within = geo.inRings;
     const open = (/** @type {number[][]} */ r) => { const pts = r.map((p) => [num(p[0]), num(p[1])]); if (pts.length > 1 && far(pts[0], pts[pts.length - 1]) < 1e-9) pts.pop(); return pts; };
     const boxOf = (/** @type {number[][]} */ r) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))];
     const areaOf = (/** @type {number[][]} */ r) => Math.abs(r.reduce((n, p, i) => { const q = r[(i + 1) % r.length]; return n + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;

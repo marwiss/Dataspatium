@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/ways', ['data/datasets', 'data/model', 'data/federation', 'engines/ifc', 'analysis/areas', 'analysis/design-checks', 'analysis/room-core', 'platform/worker-parts', 'platform/turns', 'data/rulesets', 'data/wall-parts'], (datasets, model, fed, ifc, areas, design, core, workerParts, turns, rulesets, wallParts) => {
+  D.define('analysis/ways', ['data/datasets', 'data/model', 'data/federation', 'engines/ifc-said', 'analysis/areas', 'analysis/design-checks', 'analysis/room-core', 'platform/worker-parts', 'platform/turns', 'data/rulesets', 'data/wall-parts'], (datasets, model, fed, ifc, areas, design, core, workerParts, turns, rulesets, wallParts) => {
     /** How many times the level difference counts against the longest distance (22 §). */
     const STEEP = rulesets.valuesOf('se-fire-bfs2024').level;
     /** The least free width a way between two places is looked for with, in metres: the app's own value and no requirement. */

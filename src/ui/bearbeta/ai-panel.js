@@ -248,7 +248,7 @@
           // The scan for text that looks like instructions to an AI, when one of this version is kept; a question runs it otherwise.
           s.injection = meta && meta.kind === 'model' ? await injection.latest(options.datasetId, meta).catch(() => null) : null;
           s.idsTitles = Object.fromEntries((await idsPresets.list().catch(() => [])).map((x) => [x.file, x.title]));
-          s.providers = list;
+          s.providers = list; s.loaded = true;
           await keys.refresh();
           server.know().then(() => { if (server.state.offered && !gone) render(); });
         }
@@ -1194,8 +1194,20 @@
           }).catch((err) => D.log('ai-panel', 'the expected time', err));
           return el;
         }
+        /** What each step does to the holes in the walls, in the approval's words (data/open-holes, P-3277), read when a step deletes something. @type {{key: string, words: string[], lines: Map<number, HTMLElement>}} */
+        const holes = { key: '', words: [], lines: new Map() };
+        function readHoles(/** @type {any[]} */ ops) {
+          holes.lines.clear(); if (!ops.some((op) => op.tool === 'delete_elements')) { holes.key = ''; holes.words = []; return; }
+          const key = datasets.contentMarker(options.datasetId) + JSON.stringify(ops); if (key === holes.key) return;
+          holes.key = key; holes.words = [];
+          D.ensure(['flows'], () => D.require('data/open-holes')).then((x) => x.said(options.datasetId, ops)).then((words) => {
+            if (gone || holes.key !== key) return;
+            holes.words = words; for (const [i, line] of holes.lines) { line.textContent = words[i] || ''; line.hidden = !words[i]; }
+          }).catch((err) => D.log('ai-panel', 'the holes', err));
+        }
+        const holeLine = (/** @type {any} */ op, /** @type {number} */ i) => { if (op.tool !== 'delete_elements') return null; const line = h('p', { class: 'dm-help dm-xs', 'data-ai-step-holes': '', hidden: !holes.words[i], text: holes.words[i] || '' }); holes.lines.set(i, line); return line; };
         function renderChanges() {
-          const cs = s.changeset;
+          const cs = s.changeset; readHoles(cs.ops);
           if (namesFor !== cs) { names.forget(); namesFor = cs; }
           const report = s.preview && s.preview.report;
           const errors = report ? Number(report.errors) || 0 : 0;
@@ -1230,7 +1242,7 @@
             cs.ops.length ? h('ol', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-changes': '' }, stepRows((op, i) => h('li', { value: String(i + 1), class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
               names.line(op, cs.ops), ' ', ...changeSteps.marks(op), changeSteps.whole(op),
               basic.button({ label: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), icon: 'x', 'icon-only': '', size: 'sm', variant: 'ghost', disabled: s.busy || s.previewing || s.approving || s.proposing, title: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), 'data-changes-step-drop': String(i + 1), onClick: () => { dropStep(i).catch((err) => failChange(err)); } }),
-              changeSteps.checked(marks[i], saidElsewhere(i)), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
+              holeLine(op, i), changeSteps.checked(marks[i], saidElsewhere(i)), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             cs.ops.length && after ? ifcOf(after, t('changes.ifc.after')) : null,
             options.offers ? options.offers(cs.ops) : null,
             fault ? h('p', { class: faulty() ? 'dm-error dm-small' : 'dm-help dm-xs', role: 'status', 'data-changes-fault': atFault().map((i) => i + 1).join(','), text: fault }) : null,
@@ -1308,18 +1320,20 @@
           // Beside the choice of provider: beside the heading it broke the heading over four lines in a narrow inspector.
           const manageBtn = basic.button({ label: t('ai.providers.manage'), icon: 'settings', size: 'sm', title: t('ai.providers.manage.hint'), 'data-ai-providers': '', onClick: () => manage(ctx).then(() => load().then(render)) });
           const p = provider();
+          // Without an AI there is nothing to send to: the choice of one stands in the place of the empty field, which stays where something is written in it (C1).
+          const none = !!s.loaded && !s.providers.length; const empty = none && !s.question.trim() && !(s.attachments || []).length;
           replace(el,
             h('strong', { text: t(building() ? 'ai.title.build' : checking() ? 'ai.title.check' : changing() ? 'ai.title.change' : 'ai.title') }),
             // A question from the AI comes first, marked, while the run waits for the answer (B-83).
             s.questionBox ? questionView() : null,
-            h('p', { class: 'dm-help dm-xs', text: t(building() ? 'ai.hint.build' : checking() ? 'ai.hint.check' : changing() ? 'ai.hint.change' : 'ai.hint') }),
-            s.providers.length ? h('div', { class: 'dm-row-wrap' }, sel, model, pol, mode, manageBtn) : h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', 'data-ai-none': '', text: t('ai.providers.none') }), h('div', { class: 'dm-row' }, manageBtn)),
+            empty ? null : h('p', { class: 'dm-help dm-xs', text: t(building() ? 'ai.hint.build' : checking() ? 'ai.hint.check' : changing() ? 'ai.hint.change' : 'ai.hint') }),
+            s.providers.length ? h('div', { class: 'dm-row-wrap' }, sel, model, pol, mode, manageBtn) : none ? aiProviders.choose(() => load().then(render)) : null,
             aiProviders.keyNotice(p, keys.state, () => keys.refresh().then(render)),
             injectionNotice(),
-            building() ? formView() : null,
-            q,
-            withPictures() ? attachRow() : null,
-            h('div', { class: 'dm-row-wrap' },
+            building() && !empty ? formView() : null,
+            empty ? null : q,
+            withPictures() && !empty ? attachRow() : null,
+            empty ? null : h('div', { class: 'dm-row-wrap' },
               run.button({ label: t(building() ? 'ai.build.run' : checking() ? 'ai.check.run' : changing() ? 'ai.propose' : 'ai.ask'), icon: 'cpu', variant: 'primary', size: 'sm', loading: s.busy, disabled: !s.providers.length, title: t('ai.run.hint'), 'data-ai-ask': '', onClick: askNow, focusQuestion: () => aiRun.reveal(el) }),
               s.busy ? basic.button({ label: t('common.cancel'), size: 'sm', title: t('ai.run.cancel.hint'), 'data-ai-cancel': '', onClick: cancel }) : null,
               s.elements.length && !s.busy ? basic.button({ title: t('tip.ai.mark'), label: t('ai.mark', { n: i18n.formatNumber(s.elements.length) }), icon: 'list-checks', size: 'sm', 'data-ai-mark': '', onClick: mark }) : null),

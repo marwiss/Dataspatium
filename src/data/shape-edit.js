@@ -6,7 +6,8 @@
  * - `wall`: a wall of the core's form (also Bonsai's); length, height, thickness and its foot, by edit_element;
  * - `slab`: a flat slab of its own; its corners, thickness and top, and the corners of its openings (`holes`, P-696), by edit_element;
  *   the holes of its own profile (`voids`, also a prism's; P-2469) keep their places, and an outline that would not go round them is not made;
- * - `opening`: an opening in such a wall, or its door or window; offset, sill, width and height, by edit_element;
+ * - `opening`: an opening in such a wall, or its door or window; offset, sill, width and height, by edit_element, also one that another program drew
+ *   and one whose form is its type's (core 1.173.0);
  * - `prism`: another element whose body is one extrusion of its own; the extrusion's length at both ends, the profile's sizes,
  *   its corners and its straight sides, each moved sideways (P-2447, data/shape-sides). One that stands or lies level is changed by one edit_element (shape, base, outline; core 1.59.0), a lying one whose
  *   start moves also by transform_elements. One that edit_element does not take (it slopes, its section is another) is changed by
@@ -133,8 +134,10 @@
       return { kind: 'layer', plane: facts.plane || WORLD, label: /^IfcKerb/.test(facts.type) ? 'height' : 'thickness', surface: { points: own.points.map((p) => out(facts.placement, p).map(tidy)), triangles: own.triangles }, thickness: own.thickness, length: facts.length || null, lock: layered(facts) ? { thickness: 'layers' } : {} };
     }
     function openingOf(facts) {
-      const o = facts.opening;
-      return { kind: 'opening', frame: o.frame, plane: facts.plane || WORLD, offset: o.offset, width: o.width, sill: o.sill, height: o.height, x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, z0: o.z0, z1: o.z1, lock: o.boxes ? {} : { width: 'type', height: 'type' } };
+      const o = facts.opening; const all = facts.overall || {};
+      // A door or a window may be smaller than its hole: its own width and height are what a person gives, and the hole changes as much (core 1.173.0).
+      const slack = (/** @type {'width'|'height'} */ key) => (all[key] > 0 && Math.abs(o[key] - all[key]) > 1e-4 ? tidy(o[key] - all[key]) : 0);
+      return { kind: 'opening', slack: { width: slack('width'), height: slack('height') }, frame: o.frame, plane: facts.plane || WORLD, offset: o.offset, width: o.width, sill: o.sill, height: o.height, x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, z0: o.z0, z1: o.z1, lock: o.stiff ? { width: o.stiff, height: o.stiff } : {} };
     }
     function prismOf(facts, body) {
       const solid = body.solid; const pr = solid.profile; const w = compose(facts.placement, solid.frame);
@@ -219,7 +222,7 @@
           if (s.kind === 'prism') { if (!reshaped(s, op)) return none('pending'); continue; }
           if (op.shape || op.arcs || (op.outline && op.outline.some((q) => q.length === 4))) return none('pending');
           if (typeof op.base === 'number' && s.kind === 'wall') s.z = op.base;
-          for (const key of ['height', 'thickness', 'offset', 'width', 'sill']) if (typeof op[key] === 'number' && s[key] !== undefined) s[key] = op[key];
+          for (const key of ['height', 'thickness', 'offset', 'width', 'sill']) if (typeof op[key] === 'number' && s[key] !== undefined) s[key] = tidy(op[key] + ((s.slack || {})[key] || 0));
           if (op.outline && s.outline) s.outline = op.outline.map((q) => q.slice(0, 2));
           for (const key of ['start', 'end']) if (op[key] && s[key]) s[key] = op[key].slice(0, 2);
         } else if (op.tool === 'set_entity_attributes' && s.kind === 'prism') {
@@ -455,7 +458,7 @@
       if (s.kind === 'wall') return [row('length', along(s).l), row('height', s.height, 'height', s.cuts && s.cuts.length ? { most: Math.max(tidy(room(s)), s.height) } : {}), row('thickness', s.thickness)];
       // `level`: the top's height above the storey, which a slab of layers has too (its top handle changes the thickness).
       if (s.kind === 'slab') return [row('thickness', s.thickness), row('top', s.top, 'level', { signed: true })];
-      if (s.kind === 'opening') return [row('width', s.width), row('height', s.height), row('sill', s.sill, 'sill', { signed: true }), row('offset', s.offset, 'offset', { signed: true })];
+      if (s.kind === 'opening') return [row('width', s.width - s.slack.width), row('height', s.height - s.slack.height), row('sill', s.sill, 'sill', { signed: true }), row('offset', s.offset, 'offset', { signed: true })];
       if (s.kind === 'layer') return [row(s.label, s.thickness, 'thickness')];
       if (s.kind === 'prism') return [row(s.label, s.depth, 'depth')].concat(Object.keys(s.sizes).map((key) => row('size.' + key, s.sizes[key], key)));
       return [];
@@ -467,7 +470,7 @@
       if (s.kind === 'wall' && field === 'length') { const { u } = along(s); s.end = [tidy(s.start[0] + u[0] * v), tidy(s.start[1] + u[1] * v)]; }
       else if (s.kind === 'slab' && field === 'level') s.top = v;
       else if (s.kind === 'prism' && field === 'depth') return longer(s, v);
-      else if (s.kind === 'prism') { s.sizes[field] = v; s.ring = ringOf(s); } else s[field] = v;
+      else if (s.kind === 'prism') { s.sizes[field] = v; s.ring = ringOf(s); } else s[field] = tidy(v + ((s.slack || {})[field] || 0));
       return s;
     }
     /** A slab's outline, or that of its opening `hole`, without one of its corners; the shape as it was with three left, and `no` where a hole would then lie outside. @param {any} state @param {number} i @param {number} [hole] */
@@ -511,7 +514,7 @@
       /** @type {any[]} */ const list = []; const id = facts.id; const unit = facts.unit || 1;
       const differs = (x, y) => Math.abs(x - y) > 1e-7; const off = (p, q) => differs(p[0], q[0]) || differs(p[1], q[1]);
       const move = (d) => { const v = d.map(tidy); const goes = v.some(Boolean); if (goes) list.push({ tool: 'transform_elements', args: { ids: [id], dx: v[0], dy: v[1], dz: v[2] } }); return goes; };
-      const edit = (keys, more = {}) => { const args = Object.assign({ id }, more); for (const key of keys) if (differs(a[key], b[key])) args[key] = tidy(b[key]); if (Object.keys(args).length > 1) list.push({ tool: 'edit_element', args }); };
+      const edit = (keys, more = {}) => { const args = Object.assign({ id }, more); for (const key of keys) if (differs(a[key], b[key])) args[key] = tidy(b[key] - ((a.slack || {})[key] || 0)); if (Object.keys(args).length > 1) list.push({ tool: 'edit_element', args }); };
       if (a.kind === 'wall') {
         const ends = {};
         for (const key of ['start', 'end']) if (off(a[key], b[key])) ends[key] = b[key].map(tidy);

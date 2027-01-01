@@ -38,6 +38,8 @@ import sys
 BOOT = 'src/boot.js'
 # Page scripts that the pages load themselves, not through the boot loader's lists.
 PAGE_SCRIPTS = {'src/boot.js', 'src/start.js', 'src/mobile/start.js', 'src/mobile/profile.js'}
+# What may take engines/ifc itself: the module round it, the 3D view, and what only asks which engine is chosen or chooses it.
+RAW_ENGINE = {'src/engines/ifc/ifc-engine.js', 'src/engines/ifc/ifc-said.js', 'src/viz/model-draw.js', 'src/viz/model-sheets.js', 'src/ui/settings/network-card.js'}
 # What the start list must never have (a folder ends in /): the modes of the groups and the folders only groups use. It grows as
 # parts of the start move to groups (PLAN 4).
 FORBIDDEN = [
@@ -689,6 +691,10 @@ def main(argv: list[str]) -> int:
                 continue
             errors.append('%s:%d (%s) %s %s, which is in the group %s: await it with D.ensure([\'%s\'], ...) in the file, or move it'
                           % (p, no, label, 'requires' if kind == 'require' else 'looks up', target, group, group))
+    # An engine's own words reach nobody: what reads a model's shapes goes by engines/ifc-said (P-3284).
+    for p, f in sorted(info.items()):
+        if p not in RAW_ENGINE and re.search(r"'engines/ifc'", f['text']):
+            errors.append("%s takes engines/ifc itself: take engines/ifc-said, whose errors are in the app's words" % p)
     # The mobile page loads only its own list.
     mobile_modules = {name for p in mobile if p in info for name, _deps in info[p]['defines']}
     for p in mobile:

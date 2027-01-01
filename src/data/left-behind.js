@@ -19,7 +19,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/left-behind', [], () => {
+  D.define('data/left-behind', ['data/geo'], (geo) => {
     /** How far a roof's side may lie from the wall it is over, its overhang with it; and a room's side from the wall's line. */
     const OVER = 1.5; const ALONG = 0.5;
     /** How far a footing's side may lie from the wall that stands on it. */ const UNDER = 0.8;
@@ -35,7 +35,6 @@
     const area = (/** @type {number[][]} */ r) => r.reduce((n, p, i) => n + cross(p, r[(i + 1) % r.length]), 0) / 2;
     const sides = (/** @type {number[][]} */ r) => r.map((p, i) => [p, r[(i + 1) % r.length]]).filter((s) => far(s[0], s[1]) > 1e-4);
     const ends = (/** @type {any[]} */ pts) => [pts[0], pts[pts.length - 1]].map((p) => p.slice(0, 2));
-    const within = (/** @type {number[]} */ p, /** @type {number[][]} */ r) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
     /** How far a line that runs along a side lies from it and how much of it runs there; null when it does not. @param {number[][]} side @param {number[][]} line @param {number} most */
     function beside(side, line, most) {
       const u = way(line); if (Math.abs(cross(u, way(side))) > PARALLEL) return null;
@@ -183,7 +182,7 @@
         const outline = x.ring && !x.arcs ? follows(x.ring, all) : null; // one with arcs is drawn again by hand
         // A side may lie over several walls of which few have moved: then it stays, and what matters is whether the roof reaches out over the wall.
         const mids = moves.map((m) => [(m.now[0][0] + m.now[1][0]) / 2, (m.now[0][1] + m.now[1][1]) / 2]);
-        if (x.ring && !outline && mids.every((p) => within(p, x.ring))) continue;
+        if (x.ring && !outline && mids.every((p) => geo.inRing(p, x.ring))) continue;
         out.push({ to: x.to, name: x.name, ring: x.ring, at: x.at, seen: !!outer.length, pitches: x.pitches, pitch: x.pitch === undefined ? null : x.pitch, moves: all, outline, fitted: [...x.fitted].filter((id) => lines.has(id)).map((id) => (/^\d+$/.test(id) ? Number(id) : id)), times });
       }
       return out;

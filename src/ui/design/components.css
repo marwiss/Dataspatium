@@ -841,3 +841,14 @@ canvas[data-drawing] { cursor: crosshair; }
 
 /* A table's own buttons and fields keep its rows' height, also where the others are 44 px. */
 dm-table { --dm-control-h: 32px; --dm-control-h-sm: 26px; }
+
+/* Things to import as short rows (ui/import/source-forms offerRow, I6): the name with a few facts, which unfold what it is, and the buttons beside. */
+.dm-offers { border-top: 1px solid var(--dm-border); }
+.dm-offers + .dm-offers { border-top: 0; }
+.dm-offer { display: flex; align-items: flex-start; gap: var(--dm-s-2); padding: var(--dm-s-1) 0; border-bottom: 1px solid var(--dm-border); }
+.dm-offer > details { flex: 1 1 auto; min-width: 0; }
+.dm-offer > .dm-row { flex: 0 0 auto; }
+.dm-offer summary { padding: var(--dm-s-1) 0; cursor: pointer; overflow-wrap: anywhere; }
+.dm-offer details > .dm-stack-sm { padding: var(--dm-s-1) 0 var(--dm-s-2) var(--dm-s-4); }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-offer { padding: 0; } .dm-offer summary { min-height: 44px; padding: calc((44px - 1lh) / 2) 0; box-sizing: border-box; } .dm-offer dm-button > button { min-width: 44px; min-height: 44px; } }
+@media (max-width: 759px) { .dm-offer summary { padding: 0; } }

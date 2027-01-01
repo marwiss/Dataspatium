@@ -148,7 +148,6 @@
       return pdfa.finish(doc, { title: options.title, tags });
     }
 
-    const MIME = { svg: 'image/svg+xml', png: 'image/png', pdf: 'application/pdf' };
-    return { creditLines, creditSvg, creditPng, svgBlob, svgToPng, svgToPdf, drawable, drawableIn, svgWithFonts, svgSize, fontCss, ensurePdfLibs, MIME };
+    return { creditLines, creditSvg, creditPng, svgBlob, svgToPng, svgToPdf, drawable, drawableIn, svgWithFonts, svgSize, fontCss, ensurePdfLibs };
   });
 })();

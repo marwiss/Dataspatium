@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
 Measures the app's start, its modes or its memory in one browser (P-3146). Meant for GitHub's machines: a commit on prov/<branch>
-whose message has [perf-app] (.github/workflows/tests.yml).
+whose message has [perf-app] or [bench=…] (.github/workflows/tests.yml, tools/bench.py).
 
 .DESCRIPTION
 -Part start: the start profile (?profil=start) from file:// and from a web server, with a new browser profile and again with the same one,
@@ -10,14 +10,17 @@ in turn, -Rounds times. The first start with the profile that is kept is not cou
 -Part modes: each mode the first time and again (tests/perf-app.js), from file://, -Rounds times with a page of its own.
 -Part memory: models, a map and a table opened, left and removed, over http, with what the browser's processes hold at each point.
 -Part heap: what the page holds after a map and a large model have been removed, and by what, by heap snapshots (tools/heap_held.py; Edge only).
+-Part house: the benchmarks' house of 26 MB opened, changed and approved, over http, with the browser's memory and processor time beside.
+-Query <text>: more for the page's address, such as laps=0&walls=100000.
 -Before <full hash>: the same at that commit, in turn on the same machine, with this commit's page for the measuring.
 The figures are told and never judged: exit code 1 only when a page did not end or a step failed.
 #>
 param(
-  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory', 'heap')][string]$Part,
+  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory', 'heap', 'house')][string]$Part,
   [ValidateSet('edge', 'firefox')][string]$Browser = 'edge',
   [string]$Before = '',
-  [int]$Rounds = 0
+  [int]$Rounds = 0,
+  [string]$Query = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -28,7 +31,7 @@ if ($Before) {
   if ($LASTEXITCODE) { exit 1 }
   git -C $root worktree add -q --detach $old $Before
   if ($LASTEXITCODE) { exit 1 }
-  Copy-Item (Join-Path $root 'tests/perf-app.*') (Join-Path $old 'tests') -Force
+  Copy-Item (Join-Path $root 'tests/perf-app.*'), (Join-Path $root 'tests/perf-work.js') (Join-Path $old 'tests') -Force
   $trees['before'] = $old
 }
 $trees['now'] = $root
@@ -82,16 +85,18 @@ try {
       }
     }
   }
-  if ($Part -eq 'memory') {
+  if ($Part -in 'memory', 'house') {
     if (-not $Rounds) { $Rounds = 3 }
+    if ($Query) { $Query = '&' + $Query }
     foreach ($i in 1..$Rounds) {
       foreach ($tree in $trees.Keys) {
         # What the browser's processes hold together, every second, to be set beside the page's own points.
-        $watch = Start-Job { while ($true) { "{0:HH:mm:ss} {1:N0}" -f (Get-Date).ToUniversalTime(), ((Get-Process msedge, firefox -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB); Start-Sleep 1 } }
-        $lines = @(Read-Page $tree "$i" "http://127.0.0.1:$($ports[$tree])/tests/perf-app.html?step=memory" 'perf:' -Seconds 1500)
+        # And the processor time they have used, those that have ended too, as whole milliseconds.
+        $watch = Start-Job { $used = @{}; while ($true) { $all = @(Get-Process msedge, firefox -ErrorAction SilentlyContinue); foreach ($p in $all) { if ($p.CPU) { $used[$p.Id] = [double]$p.CPU } }; "{0:HH:mm:ss} {1:0} {2:0}" -f (Get-Date).ToUniversalTime(), (($all | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), (($used.Values | Measure-Object -Sum).Sum * 1000); Start-Sleep 1 } }
+        $lines = @(Read-Page $tree "$i" "http://127.0.0.1:$($ports[$tree])/tests/perf-app.html?step=$Part$Query" 'perf:' -Seconds 1500)
         Stop-Job $watch
-        $held = @{}; $most = 0; $past = ''
-        foreach ($row in (Receive-Job $watch)) { $at, $n = $row -split ' ', 2; $n = [int]($n -replace '\D', ''); $held[$at] = $n; $most = [Math]::Max($most, $n) }
+        $held = @{}; $cpu = @{}; $most = 0; $past = ''; $rest = $null; $busy = 0
+        foreach ($row in (Receive-Job $watch)) { $at, $n, $ms = $row -split ' '; $n = [int]$n; $held[$at] = $n; $cpu[$at] = [double]$ms; $busy = [Math]::Max($busy, [double]$ms); $most = [Math]::Max($most, $n) }
         Remove-Job $watch
         foreach ($line in $lines) {
           if ($line -match 'UTC (\d\d:\d\d:\d\d)') {
@@ -101,6 +106,10 @@ try {
             $line += ", processerna $near MB, som mest sedan förra punkten $peak MB"
           }
           $line
+          if ($line -match 'vilan (b\S+jar|slutar) UTC (\d\d:\d\d:\d\d)') {
+            $t = [datetime]::ParseExact($Matches[2], 'HH:mm:ss', $null); $began = $Matches[1] -ne 'slutar'; $now = foreach ($s in 0, 1, -1, 2, -2) { $k = $t.AddSeconds($s).ToString('HH:mm:ss'); if ($cpu.ContainsKey($k)) { $cpu[$k]; break } }
+            if ($began) { $rest = $now } elseif ($null -ne $rest -and $null -ne $now) { "$tree ${i}: perf: huset: processortid $([Math]::Round($rest)) ms till vilan, $([Math]::Round($now - $rest)) ms i vilan" }
+          }
         }
         "$tree ${i}: perf: processerna som mest $most MB"
       }

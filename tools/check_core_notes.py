@@ -27,6 +27,7 @@ READ = {"plan['note']": (), "text": (), "notes": (), "str(exc)": (), "note": (),
 FORMS = ("edit_element changes only the name of a",)
 # Where the core's text has a word the pattern knows by itself: the start of the text, and the values that fill it.
 FILL = {"the project's origin is now where": ("1.0", "2.0", "3.0", "4", "", "the map conversion took it up and is now"),
+        "type %s %s, so its shape says where it stands": ("Aa1", "gives no lining depth (IfcDoorLiningProperties or IfcWindowLiningProperties)", "flush with the wall's face"),
         "type %r is drawn by %s now, and": ("'Bb 2'", "2 solids", "its 3 elements with it"), "type %r is drawn by %s now": ("'Bb 2'", "1 solid", "", ""),
         "%s of type %r with a form of their own": ("2 elements", "'Bb 2'"), "type %r has %s beside its body": ("'Bb 2'", "Plan", "is"),
         "the material of type %s does not say what %s": ("Aa1", "its leaf 1 and glass are of", "those parts have")}

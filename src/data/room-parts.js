@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/room-parts', [], () => {
+  D.define('data/room-parts', ['data/geo'], (geo) => {
     /** The least part that counts as a room (m², as the core's), and the squares along the longer side: at least so many, more in
      * a large room so that one is no wider than FINE (m), for a wall must meet what it ends at (G377: 0.15 m short divides nothing). */
     const LEAST = 0.5; const SQUARES = 160; const FINE = 0.05; const MOST = 480; const BESIDE = 0.1;
@@ -22,15 +22,7 @@
     const isRoom = (type) => /^IfcSpace$/i.test(String(type || ''));
 
     /** Whether a point lies in a room's rings (the outer one and its holes). @param {number[][][]} rings @param {number} x @param {number} y */
-    function inside(rings, x, y) {
-      let odd = false;
-      for (const r of rings) {
-        for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-          if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd;
-        }
-      }
-      return odd;
-    }
+    const inside = (rings, x, y) => geo.inRings([x, y], rings);
     /** How far a point lies from the line between two others. */
     function off(p, a, b) {
       const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l2 = dx * dx + dy * dy;

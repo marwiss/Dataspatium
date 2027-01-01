@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness');
+  const { test } = D.require('tests/harness'); D.require('tests/harness').restores('dataspatium.document.template');
   const t = D.require('ui/i18n').t;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -181,6 +181,38 @@
       assert.deepEqual([state(), shell.store.get().mode, location.hash], ['closed', 'soka', '#/soka']);
       await wait(100); assert.equal(shell.store.get().mode, 'soka', 'nor a moment later');
       await open(); await back(); assert.equal(state(), 'closed', 'again');
+    });
+    return 'ok';
+  }, 30000);
+
+  test('panels: a sheet opened while the browser is on its way back, or left open by a link, is closed by the next Back (P-3283)', async (assert) => {
+    await withApp(async (shell) => {
+      const state = () => shell.el.getAttribute('data-left'); const guarded = () => !!(history.state && history.state.dmSheet);
+      const set = async (/** @type {string} */ to) => { shell.el.setAttribute('data-left', to); await wait(0); };
+      const step = (/** @type {() => void} */ go) => new Promise((resolve) => { window.addEventListener('popstate', () => setTimeout(resolve, 30), { once: true }); go(); });
+      const real = history.back; const back = () => step(() => real.call(history));
+      // The app's own steps are held, so that the order is the test's and not the machine's.
+      let held = 0; history.back = () => { held++; };
+      // Nor does the shell's own second of waiting for a step that never comes run out meanwhile.
+      const timer = globalThis.setTimeout; /** @type {any} */ (globalThis).setTimeout = (/** @type {any} */ fn, /** @type {number} */ ms, /** @type {any[]} */ ...rest) => (ms === 1000 ? 0 : timer(fn, ms, ...rest));
+      try {
+        await shell.activate('hantera'); await shell.activate('soka');
+        await set('sheet'); await set('closed'); await back();
+        assert.equal(held, 1, 'no sheet: the app goes on to what lay before'); await set('sheet'); await back();
+        assert.deepEqual([state(), guarded(), shell.store.get().mode], ['sheet', true, 'hantera'], 'opened before the step was taken: it stays, over the mode before');
+        await back(); assert.deepEqual([state(), shell.store.get().mode], ['closed', 'hantera'], 'and Back closes it');
+        // The same with the step that takes the settings' entry away.
+        shell.openSettings(); const page = () => document.querySelector('dialog[open] [data-page="settings"]');
+        for (let i = 0; i < 200 && !(page() && history.state && history.state.dmSettings); i++) await wait(25);
+        /** @type {any} */ (page()).closest('dialog').querySelector('.dm-dialog-actions button').click();
+        for (let i = 0; i < 200 && held < 2; i++) await wait(5);
+        assert.equal(held, 2, 'the settings are closed'); await set('sheet'); await back();
+        assert.deepEqual([state(), guarded()], ['sheet', true], 'opened as the settings closed: it stays'); await back(); assert.equal(state(), 'closed', 'and Back closes it');
+        // A link followed with a sheet open has an entry of its own.
+        await set('sheet'); await step(() => { location.hash = '#/soka'; }); await wait(50);
+        assert.deepEqual([state(), guarded(), shell.store.get().mode], ['sheet', true, 'soka'], 'after a link'); await back();
+        assert.deepEqual([state(), shell.store.get().mode, location.hash], ['closed', 'soka', '#/soka'], 'Back closes the sheet and not the mode');
+      } finally { delete (/** @type {any} */ (history)).back; globalThis.setTimeout = timer; }
     });
     return 'ok';
   }, 30000);
@@ -526,7 +558,8 @@
         const hint = right.querySelector('[data-pane-hint]');
         assert.ok(hint.textContent === t('export.charts.right') && (hint.getAttribute('title') || hint.getAttribute('data-tip')) === t('export.charts.help'), 'one short line, the rest in its tip (B-151)');
         await tabTo(t('doc.tab.documents'));
-        await check('exportera documents', () => right.querySelector('[data-pane-section="doc-vars"]'));
+        await check('exportera documents', () => right.querySelector('dm-kv')); const editor = () => /** @type {any} */ (shell.el.querySelector('[data-doc-edit] button'));
+        for (let i = 0; i < 100 && !editor(); i++) await wait(30); editor().click(); try { await check('exportera a template', () => right.querySelector('[data-pane-section="doc-vars"]')); } finally { editor().click(); }
         // Dela: each tab's part alone.
         await shell.activate('dela');
         for (const id of ['paket', 'github', 'share', 'publish', 'cde', 'receive']) {

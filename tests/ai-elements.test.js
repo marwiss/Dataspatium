@@ -500,7 +500,7 @@
   test('ai elements: create_opening takes a door or window type, its size and its side, and the wheel and a server get the type', async (assert) => {
     const tool = writeTools.TOOLS.find((x) => x.name === 'create_opening');
     assert.ok('type' in tool.parameters.properties && 'side' in tool.parameters.properties, 'type and side');
-    assert.ok(/flush with the wall's left face/.test(tool.description) && /side right turns it around/.test(tool.description) && /hinges at the opening's side nearest the wall's start/.test(tool.description), 'the convention in the tool');
+    assert.ok(/flush, with its lining's depth, with the wall's left face/.test(tool.description) && /side right turns it around/.test(tool.description) && /hinges at the opening's side nearest the wall's start/.test(tool.description), 'the convention in the tool');
     const cs = writeTools.create('typed-openings');
     assert.ok(writeTools.call(cs, 'create_wall', WALL).ok && writeTools.call(cs, 'define_type', door()).ok && writeTools.call(cs, 'define_type', windowType()).ok);
     const left = writeTools.call(cs, 'create_opening', opening({ type: 'new-2' }));

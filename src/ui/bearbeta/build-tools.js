@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/build-tools', ['ui/base', 'ui/basic', 'ui/bearbeta/portal-tool', 'ui/bearbeta/pipe-tool', 'ui/bearbeta/trim-tool', 'ui/bearbeta/fitout-tool', 'ui/bearbeta/rebar-tool', 'ui/bearbeta/copy-in-tool', 'ui/bearbeta/type-place', 'ui/bearbeta/line-tools', 'ui/bearbeta/analysis-tool', 'ui/bearbeta/house-tool', 'ui/bearbeta/flat-tool', 'ui/bearbeta/wall-dims-tool', 'ui/bearbeta/edge-round', 'ui/bearbeta/device-tool', 'ui/bearbeta/borehole-form'], (base, basic, portalTool, pipeTool, trimTool, fitoutTool, rebarTool, copyInTool, typePlace, lineTools, analysisTool, houseTool, flatTool, wallDimsTool, edgeRound, deviceTool, boreholeForm) => {
+  D.define('ui/bearbeta/build-tools', ['ui/base', 'ui/basic', 'ui/bearbeta/portal-tool', 'ui/bearbeta/pipe-tool', 'ui/bearbeta/trim-tool', 'ui/bearbeta/fitout-tool', 'ui/bearbeta/rebar-tool', 'ui/bearbeta/copy-in-tool', 'ui/bearbeta/type-place', 'ui/bearbeta/line-tools', 'ui/bearbeta/analysis-tool', 'ui/bearbeta/house-tool', 'ui/bearbeta/flat-tool', 'ui/bearbeta/wall-dims-tool', 'ui/bearbeta/edge-round', 'ui/bearbeta/device-tool', 'ui/bearbeta/borehole-form', 'data/geo'], (base, basic, portalTool, pipeTool, trimTool, fitoutTool, rebarTool, copyInTool, typePlace, lineTools, analysisTool, houseTool, flatTool, wallDimsTool, edgeRound, deviceTool, boreholeForm, geo) => {
     const { t, i18n } = base;
     /** The tools, with the class each makes, and its icon. */
     const TOOLS = {
@@ -91,14 +91,7 @@
     /** The largest member of a direction, as the way it falls: +x, -x, +y or -y. @param {number} x @param {number} y */
     const wayOf = (x, y) => (Math.abs(x) > Math.abs(y) ? (x > 0 ? '+x' : '-x') : y > 0 ? '+y' : '-y');
     /** Whether a point lies in a ring. @param {number[]} p @param {number[][]} ring */
-    function inside(p, ring) {
-      let hit = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const a = ring[i]; const b = ring[j];
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
-      }
-      return hit;
-    }
+    const inside = geo.inRing;
     /** The box round points: [west, south, east, north]. @param {number[][]} pts */
     const boxOf = (pts) => [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
     /**

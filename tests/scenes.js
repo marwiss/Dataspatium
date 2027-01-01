@@ -60,8 +60,8 @@
       D.require('ui/theme').set(theme);
       await wait(700);
       try {
-        // A menu closes when the window is given another size, as it should: the one in the picture is opened again (P-3188).
-        if (menuOf && menuOf.isConnected && !q('.dm-menu')) { menuOf.click(); await wait(300); }
+        // A menu closes when the window is given another size, as it should: the one in the picture is opened again (P-3188). A panel under its button stays open, and is let be.
+        if (menuOf && menuOf.isConnected && menuOf.getAttribute('aria-expanded') !== 'true') { menuOf.click(); await wait(300); }
         if (o.before) await o.before();
         const at = o.show ? q(o.show) : null; const inside = !!at && !!at.closest('.dm-right'); const shell = q('.dm-shell');
         // Narrow, the inspector is a sheet over the view: open only when what is shown stands in it.
@@ -525,6 +525,14 @@
       } },
       // What the usability trial changed (P-2383 to P-2394), as a person meets it.
       { name: 'vanligt-smalt', widths: [390], async run() { await s.app(); await s.mode('inhamta'); await shot('inhamta-tom'); const ds = await s.table(); await s.mode('inhamta', ds); await shot('inhamta'); } },
+      // P-3280: what the 3D view says when an engine cannot read the model, when the memory is out, and when the other one failed too.
+      { name: 'motorn-kan-inte', widths: [390], async run() {
+        const ds = await s.house(); const engine = await D.ensure(['draw'], () => D.require('engines/ifc')); const real = engine.meshes; let raw = 'RuntimeError: unreachable'; const box = () => q('[data-model-failed]');
+        try {
+          engine.meshes = async () => { throw new Error(raw); }; D.require('viz/model-draw').clearCache(); D.shell.store.set({ selectedId: ds.id }); await D.shell.activate('bearbeta'); await until(box, 'what is said', 60000); await wait(400); await shot('kan-inte'); raw = 'out of memory'; const again = async (sel) => { const was = box(); box().querySelector(sel + ' button').click(); await until(() => box() && box() !== was, 'it once more', 60000); await wait(400); };
+          await again('[data-model-again]'); await shot('minnet'); await again('[data-model-other-engine]'); await shot('ingen-av-dem');
+        } finally { engine.meshes = real; }
+      } },
       // B-433: Inhämta's sources and Hantera's pages as they are met, on a phone too, with the side panel open and shut.
       { name: 'gang-inhamta', widths: [390], async run() {
         await s.app(); const sheet = async () => { const b = D.shell.panelToggles.left.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-left') === 'closed') { b.click(); await wait(300); } };
@@ -536,12 +544,13 @@
         const ds = await s.table(); const model = await s.house(); await s.mode('exportera', ds); await wait(1500); await shot('tabell'); const format = async (id) => { const f = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === id)); f.value = id; f.dispatchEvent(new Event('change', { bubbles: true })); await wait(900); };
         await format('csv'); await shot('csv'); await s.mode('exportera', model); await wait(1800); await shot('modell'); await format('model-stl'); await wait(1500); await shot('modell-stl'); const tab = async (n) => { all('.dm-center dm-tabs [role="tab"]')[n].click(); await wait(1500); };
         await tab(1); await shot('diagram-tom'); D.shell.store.set({ selectedId: ds.id }); await tab(2); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800); await shot('dokument'); await shot('dokument-knappar', { show: '.dm-doc-actions' });
+        const edit = q('[data-doc-edit] button'); if (edit) { edit.click(); await wait(600); await shot('dokument-mallen'); q('[data-doc-edit] button').click(); await wait(200); }
       } },
       // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
       { name: 'gang-dela', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const tabTo = async (id) => { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1500); };
         await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { await tabTo(id); await shot(id); }
-        await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center dm-button[data-text-key="bundle.create"] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
+        await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center [data-bundle-whole] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
       } },
       // Dela, Publicera, with what the page costs to look through: rows, buttons, words and windows, with two datasets and with twelve.
       { name: 'publicera-vald', widths: [390], async run() {

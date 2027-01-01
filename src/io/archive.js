@@ -116,8 +116,6 @@
       if (path) /** @type {any} */ (out).dmPath = String(path).replace(/\.tgz$/i, '.tar').replace(/\.gz$/i, '');
       return out;
     }
-    /** Whether a file starts as gzip (1f 8b). @param {Blob} file */
-    const isGzip = async (file) => { const b = await bytesOf(file, 0, 2); return b[0] === 0x1f && b[1] === 0x8b; };
 
     /**
      * The entries of a ZIP that are to be unpacked, and those left out with their reason (`dir` entries and the Mac's own files are
@@ -138,6 +136,6 @@
       return { take, left, total };
     }
 
-    return { limits, canUnpack, entries, entryFile, entryHead, gunzip, isGzip, choose };
+    return { limits, canUnpack, entries, entryFile, entryHead, gunzip, choose };
   });
 })();

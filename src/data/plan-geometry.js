@@ -494,6 +494,7 @@
       return /^[A-ZÅÄÖ-]{2,}$/.test(code) ? 'allman' : 'kvarter';
     }
     function ringArea(r) { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; }
+    /** As data/geo's inRing, without a point made for each call: labels and grids ask it for every cell. */
     function inRing(x, y, r) {
       let inside = false;
       for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
