@@ -251,7 +251,8 @@ jobs:
           if ($env:PART -eq 'perf-app') {
             # The app as it starts for a person: its start, its modes and its memory, and with before=<hash> that commit's in turn.
             $hash = if ($env:SHARD -match '&before=([0-9a-f]{40})$') { $Matches[1] } else { '' }
-            & tools/measure-app.ps1 -Part $env:SHARD.Split('&')[0] -Browser $env:BROWSER -Before $hash | Tee-Object -Variable lines | Out-Host
+            $more = if ($env:SHARD -match '&(of=[a-z-]+)') { $Matches[1] } else { '' }
+            & tools/measure-app.ps1 -Part $env:SHARD.Split('&')[0] -Browser $env:BROWSER -Before $hash -Query $more | Tee-Object -Variable lines | Out-Host
             $code = $LASTEXITCODE
             (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
             exit $code

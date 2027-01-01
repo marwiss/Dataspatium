@@ -11,12 +11,13 @@ in turn, -Rounds times. The first start with the profile that is kept is not cou
 -Part memory: models, a map and a table opened, left and removed, over http, with what the browser's processes hold at each point.
 -Part heap: what the page holds after a map and a large model have been removed, and by what, by heap snapshots (tools/heap_held.py; Edge only).
 -Part house: the benchmarks' house of 26 MB opened, changed and approved, over http, with the browser's memory and processor time beside.
+-Part sessions: a second Python and R beside the first (tests/perf-sessions.js), which part as -Query of=<part>; of=time also once from file://.
 -Query <text>: more for the page's address, such as laps=0&walls=100000.
 -Before <full hash>: the same at that commit, in turn on the same machine, with this commit's page for the measuring.
 The figures are told and never judged: exit code 1 only when a page did not end or a step failed.
 #>
 param(
-  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory', 'heap', 'house')][string]$Part,
+  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory', 'heap', 'house', 'sessions')][string]$Part,
   [ValidateSet('edge', 'firefox')][string]$Browser = 'edge',
   [string]$Before = '',
   [int]$Rounds = 0,
@@ -85,7 +86,7 @@ try {
       }
     }
   }
-  if ($Part -in 'memory', 'house') {
+  if ($Part -in 'memory', 'house', 'sessions') {
     if (-not $Rounds) { $Rounds = 3 }
     if ($Query) { $Query = '&' + $Query }
     foreach ($i in 1..$Rounds) {
@@ -114,6 +115,8 @@ try {
         "$tree ${i}: perf: processerna som mest $most MB"
       }
     }
+    # From a file there is no shared memory, and R gets its packages another way.
+    if ($Part -eq 'sessions' -and $Query -match 'of=time') { Read-Page 'now' 'fil' "tests/perf-app.html?step=$Part$Query" 'perf:' -Seconds 1500 }
   }
 } finally { foreach ($p in $servers) { Stop-Process -Id $p.Id -Force -Confirm:$false -ErrorAction SilentlyContinue } }
 exit $script:code

@@ -10,6 +10,7 @@
  * With ?step=house: the benchmarks' house of 26 MB (Kvarteret) opened, changed for the first time and again, approved, and left alone for a
  * minute (P-3241, tools/bench.py); Python is then allowed from its pinned addresses, and only that. It calls nothing newer than 0.8.3, so that an
  * older commit can be measured beside this one; tests/perf-direct.js, where it is, tells what each part of a change costs.
+ * With ?step=sessions&of=<part>: what a second Python and R cost beside the first (tests/perf-sessions.js).
  * With ?step=memory&laps=0 the laps are left out.
  * A view counts as drawn at its last change before QUIET_MS without one. Nothing of the figures is enforced: only a step that fails or
  * never ends makes the page red. All data is made here, and nothing is fetched: the consent is asked for and always refused,
@@ -56,7 +57,7 @@
   /** @param {any} D */
   async function run(D) {
     // The app's start puts its own question in this one's place, and nobody is here to answer it: ours is set before the start and again after.
-    const answer = async (/** @type {string} */ purpose) => { const allow = STEP === 'house' && purpose === 'components'; log(`samtycke ${purpose}: ${allow ? 'ja' : 'nej'}`); return { allow, remember: false }; };
+    const answer = async (/** @type {string} */ purpose) => { const allow = ['house', 'sessions'].includes(STEP) && purpose === 'components'; log(`samtycke ${purpose}: ${allow ? 'ja' : 'nej'}`); return { allow, remember: false }; };
     D.require('platform/consent').setAsker(answer);
     const root = /** @type {HTMLElement} */ (document.getElementById('app')); const datasets = D.require('data/datasets'); const importer = D.require('io/import');
     const shell = await D.require('app').start(root); await shell.prefetch.done; D.require('platform/consent').setAsker(answer);
@@ -121,6 +122,11 @@
     const tab = (/** @type {string} */ id) => () => { el('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id } })); };
     const cells = () => el('.dm-center dm-table .dm-tr .dm-td');
     const laps = async (/** @type {string} */ name) => { if (params.get('laps') === '0') return; for (let n = 1; n <= 3; n++) { for (const id of MODES) { await shell.activate(id); await until(inMode(id), id); await quiet(performance.now()); } await point(`${name}, efter varv ${n} genom tio lägen`); } };
+
+    if (STEP === 'sessions') {
+      await D.assets.loadScript('perf-sessions.js'); const drawn = () => { const box = el('.dm-model-host'); return box && box._dmModel; };
+      await D.require('tests/perf-sessions').run({ step, point, log, wait, shell, rows: ROWS, of: params.get('of') || 'python-empty', drawn }); return;
+    }
 
     if (STEP === 'house') {
       for (const file of ['harness.js', 'fixtures/small-ifc.js']) await D.assets.loadScript(file); D.define('tests/perf-step', [], () => ({ step, log, lost: [] })); await D.assets.loadScript('perf-work.js');
