@@ -267,7 +267,6 @@ dm-kv.dm-kv-lines dd { white-space: pre-line; }
 .dm-unseen { visibility: hidden; }
 
 /* A viewing service's picture of a place with the building over it (ui/kinds/site-sources-view): dark on light in every theme, since the picture is light. */
-/* The fetched map is white in both themes, so what is drawn on it is black on white in both. */
 .dm-site-picture { display: block; max-width: 480px; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
 .dm-site-picture polygon, .dm-site-picture circle { fill: none; vector-effect: non-scaling-stroke; }
 .dm-site-picture .dm-site-picture-edge { stroke: var(--dm-underlay-paper); stroke-width: 5px; }
