@@ -578,6 +578,12 @@
         await open(); await shot('tabell-listan'); D.shell.store.set({ selectedId: model.id }); await wait(2500); said('a model'); await open(); await shot('modell-listan');
         D.shell.store.set({ selectedId: ds.id }); await wait(1500); await set('.dm-doc-head dm-select', 'builtin-materialpass'); await wait(1200); await shot('materialpass');
       } },
+      // A cell's menu in Bearbeta, and the table narrowed to its value (B3).
+      { name: 'b3-cell', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('bearbeta', ds); const table = await until(() => { const x = q('.dm-center dm-table'); return x && x.rows && x.rows.size ? x : null; }, 'the table'); const cell = table.querySelectorAll('.dm-tr')[2].querySelectorAll('[role="gridcell"]')[1]; const r = cell.getBoundingClientRect();
+        cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await wait(300); const m = q('.dm-menu'); console.error(`B3 | menu | ${innerWidth} | ${m.innerText.replace(/\s+/g, ' ').trim()} | words ${m.innerText.split(/\s+/).filter(Boolean).length}`); await shot('menyn');
+        const only = q('[data-menu-item="cell-only"]'); if (only) { only.click(); await wait(1200); await shot('bara'); }
+      } },
       // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
       { name: 'e6-kraver', widths: [390], async run() {
         const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));

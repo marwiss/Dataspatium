@@ -14,7 +14,7 @@
  * A provider that takes no `sort` leaves the sorting to the table, up to OWN_SORT rows: `index` in the events is then still the row's
  * place at the provider. A larger one of that kind does not sort.
  * Events: `dm-sort` {sort}, `dm-row` {index, row}, `dm-column` {column}; with `deletable`, `dm-row-delete` {index} for the Delete key and
- * `dm-row-menu` {index, x, y} for a right click, a long press or the menu key on a row (P-2393).
+ * `dm-row-menu` {index, x, y, key, text} for a right click, a long press or the menu key on a row (P-2393), with the cell's column and what it shows when it is on one (B3).
  */
 (function () {
   'use strict';
@@ -245,7 +245,9 @@
         const index = at ? [...this.rows].filter(([, el]) => el === at).map(([i]) => i)[0] : e.target === this.scroller ? this.selectedIndex : -1; const row = this.rows.get(index);
         if (!row || row.hasAttribute('data-readonly')) return;
         e.preventDefault(); this.selectRow(index, false);
-        const box = row.getBoundingClientRect(); this.emit('dm-row-menu', { index: this.sourceIndex(index), x: at && e.clientX ? e.clientX : box.left + 16, y: at && e.clientY ? e.clientY : box.bottom });
+        const off = this.showRowNumbers ? 1 : 0; const cell = at ? /** @type {Element} */ (e.target).closest('.dm-td') : row.children[this.activeCol + off];
+        const c = cell && !cell.classList.contains('dm-rownum') ? Array.from(row.children).indexOf(cell) - off : -1; const col = c >= 0 && (at || this.activeCol >= 0) ? this.columns[c] : null; if (col && at) { this.activeCol = c; this.markActiveCell(); }
+        const box = row.getBoundingClientRect(); this.emit('dm-row-menu', { key: col ? col.key : '', text: col ? cell.textContent : '', index: this.sourceIndex(index), x: at && e.clientX ? e.clientX : box.left + 16, y: at && e.clientY ? e.clientY : box.bottom });
       }
 
       onKey(e) {

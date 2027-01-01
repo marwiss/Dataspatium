@@ -51,6 +51,7 @@
       };
       /** A saved list (Söka) that narrows the table, and its WHERE clause. */
       let activeList = null; let listWhere = null; let usingSelection = false;
+      /** What the table is narrowed to by a cell's menu, in words (B3); the condition itself is in `listWhere`. */ let cellWords = '';
       /** @type {Map<number, number>} table row index -> SQLite rowid */
       let rowIds = new Map();
       let undoBtn = null; let redoBtn = null; let rowGoneBtn = null; /** The row taken away last, which its message can put back. @type {object|null} */ let goneLast = null; let going = false; let selectedColumn = null;
@@ -268,7 +269,7 @@
           // The page of the dataset before stands until the next view has made its own, and works on nothing meanwhile (P-2028).
           if (shell.holdView) shell.holdView(mode.id);
           rowsSection = null;
-          search = ''; selectedColumn = null; statsOf = null; activeList = null; tableFile = null; listWhere = null; usingSelection = false; currentId = ds.id; lastUpdated = ds.updatedAt;
+          search = ''; selectedColumn = null; statsOf = null; activeList = null; tableFile = null; listWhere = null; usingSelection = false; cellWords = ''; currentId = ds.id; lastUpdated = ds.updatedAt;
           // What could be undone before the page was read in again is known when the view draws its buttons.
           Promise.all([defaultView(ds), recipes.recall(ds.id)]).then(([id]) => { if (currentId !== ds.id || !slots) return; viewId = id || (mode.draw ? 'map' : null); showTable = !viewId; renderMain(ds); if (loose) fillLoose(ds); }).catch((err) => { if (currentId === ds.id && slots) shell.viewFailed(err, ds.name, () => drawAnew(ds)); });
         } else if (showTable) { if (table) { refresh(ds); updateUndo(); } }
@@ -427,12 +428,13 @@
         if (!slots || !showTable || currentId !== ds.id) return;
         const chosen = selectionMod.whereOf(ds.id);
         // Another mode's finding (Kontrollera): the table opens on the selection it made.
-        if (store.get().openRows === ds.id) { store.set({ openRows: null }); if (chosen) { usingSelection = true; activeList = null; listWhere = chosen; } }
+        if (store.get().openRows === ds.id) { store.set({ openRows: null }); if (chosen) { usingSelection = true; activeList = null; cellWords = ''; listWhere = chosen; } }
         const listSel = /** @type {any} */ (h('dm-select', { label: t('bearbeta.list'), 'data-table-list': '' }));
-        listSel.options = [{ value: '', label: t('bearbeta.list.none') }].concat(chosen ? [{ value: '__selection', label: t('selection.option', { n: i18n.formatNumber(selectionMod.get().rowids.length) }) }] : [], myLists.map((l) => ({ value: l.id, label: t('bearbeta.list.option', { name: l.name }) })));
-        listSel.value = activeList ? activeList.id : (usingSelection && chosen ? '__selection' : '');
+        listSel.options = [{ value: '', label: t('bearbeta.list.none') }].concat(cellWords ? [{ value: '__cell', label: cellWords }] : [], chosen ? [{ value: '__selection', label: t('selection.option', { n: i18n.formatNumber(selectionMod.get().rowids.length) }) }] : [], myLists.map((l) => ({ value: l.id, label: t('bearbeta.list.option', { name: l.name }) })));
+        listSel.value = cellWords ? '__cell' : activeList ? activeList.id : (usingSelection && chosen ? '__selection' : '');
         listSel.addEventListener('change', async () => {
-          usingSelection = listSel.value === '__selection';
+          if (listSel.value === '__cell') return;
+          cellWords = ''; usingSelection = listSel.value === '__selection';
           activeList = myLists.find((l) => l.id === listSel.value) || null;
           const chosenList = activeList;
           const where = usingSelection ? selectionMod.whereOf(ds.id) : activeList ? await listsMod.conditionOf(activeList, cols, kinds.shown(ds) ? kinds.of(ds).sideSearch || null : null) : null;
@@ -720,7 +722,7 @@
         if (linked) el.setAttribute('data-table-linked', '');
         el.deletable = !linked && (ds.kind || 'table') === 'table';
         el.addEventListener('dm-row-delete', (e) => deleteRow(ds, /** @type {any} */ (e).detail.index));
-        el.addEventListener('dm-row-menu', (e) => { const d = /** @type {any} */ (e).detail; D.require('ui/menu').open({ x: d.x, y: d.y, label: t('bearbeta.row'), items: [{ id: 'row-delete', label: t('bearbeta.row.delete'), icon: 'trash-2', onSelect: () => deleteRow(ds, d.index) }] }); });
+        el.addEventListener('dm-row-menu', (e) => { const d = /** @type {any} */ (e).detail; D.require('ui/menu').open({ x: d.x, y: d.y, label: t('bearbeta.row'), items: [...cellItems(ds, el, d), { id: 'row-delete', label: t('bearbeta.row.delete'), icon: 'trash-2', onSelect: () => deleteRow(ds, d.index) }] }); });
         el.addEventListener('dm-column', (e) => { const key = /** @type {any} */ (e).detail.column.key; if (key === CHANGE_KEY || linked) return; selectedColumn = key; showStats(ds, selectedColumn); shell.showInspector(true); }); // in a narrow window too the answer is seen (P-3183)
         // A schedule's rows are sorted under their headings (data/heading-rows), which is said once per sorting.
         el.addEventListener('dm-sort', (e) => { if (/** @type {any} */ (e).detail.sort && D.require('data/heading-rows').has(el.columns.map((c) => ({ name: c.key })))) shell.log(t('table.sort.headings'), 'info'); });
@@ -859,7 +861,7 @@
           const n = search || listWhere ? 0 : await services.datasets.count(ds.id, {});
           if (table && n) table.selectRow(n - 1, true);
           // An empty row is seldom among those filtered: said, or it would be added again and again.
-          if (search || listWhere) ui.toast.show(t('bearbeta.row.added.hidden'), { kind: 'info', timeout: 9000, action: { label: t('dash.filter.clear'), onClick: async () => { search = ''; activeList = null; listWhere = null; usingSelection = false; const d = current(); if (!d || d.id !== ds.id) return; await renderTable(d); const all = await services.datasets.count(ds.id, {}); if (table && all) table.selectRow(all - 1, true); } } });
+          if (search || listWhere) ui.toast.show(t('bearbeta.row.added.hidden'), { kind: 'info', timeout: 9000, action: { label: t('dash.filter.clear'), onClick: async () => { search = ''; activeList = null; listWhere = null; usingSelection = false; cellWords = ''; const d = current(); if (!d || d.id !== ds.id) return; await renderTable(d); const all = await services.datasets.count(ds.id, {}); if (table && all) table.selectRow(all - 1, true); } } });
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         updateUndo();
       }
@@ -891,6 +893,37 @@
           if (now && now.id === ds.id) { await refresh(now); if (table && table.rowCount) table.selectRow(Math.min(Math.max(0, at), table.rowCount - 1), false); else if (table) table.selectedIndex = -1; }
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); } finally { going = false; }
         rowGone(); updateUndo();
+      }
+
+      /**
+       * What a cell's menu offers over Ta bort raden (B3): the rows with its value or without it, on top of what the table is narrowed to
+       * already, the value copied, and the action that writes another in the whole column. @param {any} ds @param {any} el the table @param {any} d the event's detail
+       */
+      function cellItems(ds, el, d) {
+        const col = el.columns.find((/** @type {any} */ c) => c.key === d.key); const rowid = rowIds.get(d.index);
+        if (!col || col.key === CHANGE_KEY || rowid === undefined) return [];
+        const c = '"' + String(col.key).replace(/"/g, '""') + '"'; const short = d.text.length > 30 ? d.text.slice(0, 29).trimEnd() + '…' : d.text; const words = { value: short, column: col.label };
+        const fail = (/** @type {any} */ err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' });
+        const cell = async (/** @type {string} */ what) => { const r = await (await services.datasets.ensureOpen(ds.id)).engine.exec(`select ${what} from data where rowid = ?`, [Number(rowid)]); return r[0] ? r[0].values[0][0] : null; };
+        const narrow = async (/** @type {boolean} */ out) => {
+          try {
+            const own = d.text ? { sql: `${c} is ?`, params: [await cell(c)] } : { sql: `(${c} is null or cast(${c} as text) = '')`, params: [] }; if (!slots || currentId !== ds.id) return;
+            const sel = /** @type {any} */ (slots.right.querySelector('[data-table-list]')); const before = cellWords || (listWhere && sel ? (sel.options.find((/** @type {any} */ o) => o.value === sel.value) || { label: '' }).label : '');
+            const said = t(out ? 'bearbeta.cell.isnot' : 'bearbeta.cell.is', { column: col.label, value: d.text ? `”${short}”` : t('table.cell.empty') });
+            listWhere = { sql: `${listWhere ? `(${listWhere.sql}) and ` : ''}${out ? 'not ' : ''}(${own.sql})`, params: (listWhere ? listWhere.params || [] : []).concat(own.params) };
+            cellWords = [before, said].filter(Boolean).join(', '); activeList = null; usingSelection = false; if (loose) await refresh(current()); else await renderTable(current());
+            const n = await services.datasets.count(ds.id, { search, nulls: wantsEmpty(), where: listWhere });
+            ui.toast.show(t('bearbeta.cell.shown', { n: i18n.formatNumber(n), what: cellWords }), { kind: 'ok', timeout: 9000, action: { label: t('bearbeta.list.none'), onClick: () => { const now = current(); if (!now || now.id !== ds.id) return; cellWords = ''; activeList = null; usingSelection = false; listWhere = null; if (loose) refresh(now); else drawTable(now); } } });
+          } catch (err) { fail(err); }
+        };
+        const replaceIt = async () => { try { const from = await cell(`cast(${c} as text)`); dialogs.run(dialogCtx(current(), await services.datasets.columns(ds.id)), 'replace_value', { column: col.key, from }); } catch (err) { fail(err); } };
+        return [
+          { id: 'cell-only', label: t(d.text ? 'bearbeta.cell.only' : 'bearbeta.cell.only.empty', words), icon: 'filter', onSelect: () => narrow(false) },
+          { id: 'cell-hide', label: t(d.text ? 'bearbeta.cell.hide' : 'bearbeta.cell.hide.empty', words), icon: 'eye-off', onSelect: () => narrow(true) },
+          d.text ? { id: 'cell-copy', label: t('common.copy'), icon: 'copy', onSelect: () => { D.require('platform/files').copyText(d.text).then(() => ui.toast.show(t('common.copied'), { kind: 'ok' }), fail); } } : null,
+          d.text && col.type !== 'boolean' ? { id: 'cell-replace', label: t('bearbeta.cell.replace', words), icon: 'pencil', onSelect: () => replaceIt() } : null,
+          { separator: true, label: '' },
+        ].filter(Boolean);
       }
 
       /** @param {any} ds @param {any} detail @param {any} from the table written in: another can stand there when the value is kept */
