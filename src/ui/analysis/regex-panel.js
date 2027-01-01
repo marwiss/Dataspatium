@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Regex tab in Analysera: a regular expression is tried on a column of the selected dataset as it is
- * typed. The distinct values are shown with their matches marked, together with the result of the chosen
+ * typed. A few values are shown before there is a pattern; with one, a few that match, with their matches marked, and a few
+ * that do not, each with how many they are and all of them a press away (A8), together with the result of the chosen
  * action (filter, extract, replace, split, flag, count, rule) or, for the pattern profile, the shapes of
  * the values. Applying an action runs a recipe step (data/operations-regex.js, replace_text) or adds a
  * quality rule. The object panel lists saved patterns (scripts with language 'regex') and a library of
@@ -16,7 +17,8 @@
   const D = globalThis.Dataspatium;
   D.define('ui/analysis/regex-panel', ['ui/base', 'analysis/regex', 'data/recipes', 'data/rules', 'data/operations-regex'], (base, regex, recipes, rules, regexOps) => {
     const { h, t, i18n, replace } = base;
-    const PREVIEW_DISTINCT = 500;
+    /** How many values are shown as examples, and how many at most when all are asked for. */
+    const FEW = 5;
     const PREVIEW_SHOWN = 500;
     const COUNT_DISTINCT = 20000;
     const ACTIONS = ['test', 'profile', 'filter', 'extract', 'replace', 'split', 'flag', 'count', 'rule'];
@@ -39,7 +41,8 @@
       const s = {
         column: '', pattern: '', caseInsensitive: false, whole: false, dotAll: false,
         action: 'test', replacement: '', which: 'first', sep: ', ', names: '', keep: 'matching', name: '', parts: 2,
-        collapse: false, show: 'all',
+        collapse: false, more: false,
+        /** The lists shown whole: the values without a pattern, those that match, those that do not. */ all: { any: false, hit: false, miss: false },
       };
       let saved = []; let current = { id: null, name: '', createdAt: null };
       let columns = []; let columnsFor = null;
@@ -127,9 +130,9 @@
         const colSelect = /** @type {any} */ (h('dm-select', { label: t('regex.column') }));
         colSelect.options = columns.map((c) => ({ value: c.name, label: `${c.name} (${t('type.' + c.type)})` }));
         colSelect.value = s.column;
-        colSelect.addEventListener('change', () => { s.column = colSelect.value; updateDefaultName(); renderActionFields(); schedule(0); });
+        colSelect.addEventListener('change', () => { s.column = colSelect.value; s.all = { any: false, hit: false, miss: false }; updateDefaultName(); renderActionFields(); schedule(0); });
 
-        patternInput = /** @type {any} */ (h('dm-input', { label: t('regex.pattern'), mono: true, placeholder: t('regex.pattern.placeholder'), help: t('regex.pattern.help') }));
+        patternInput = /** @type {any} */ (h('dm-input', { label: t('regex.pattern'), mono: true, placeholder: t('regex.pattern.placeholder'), title: t('regex.pattern.help') }));
         patternInput.value = s.pattern;
         patternInput.addEventListener('input', () => { s.pattern = patternInput.value; schedule(); });
 
@@ -156,10 +159,12 @@
         return {
           head,
           body: [
-            h('div', { class: 'dm-form-grid' }, colSelect, patternInput),
-            h('div', { class: 'dm-row-wrap' }, sw('caseInsensitive', t('regex.case')), sw('whole', t('regex.whole')), sw('dotAll', t('regex.dotall'))),
-            h('div', { class: 'dm-form-grid' }, actionSelect),
-            actionFieldsEl, summaryEl, previewEl,
+            h('div', { class: 'dm-form-grid' }, colSelect, patternInput, actionSelect),
+            actionFieldsEl,
+            // Open when one of them is on, as a saved pattern may have it: what changes the answer is not hidden.
+            h('details', { class: 'dm-more', 'data-regex-more': '', open: s.more || s.caseInsensitive || s.whole || s.dotAll ? true : null, ontoggle: (/** @type {any} */ ev) => { s.more = ev.target.open; } },
+              h('summary', { text: t('common.more') }), h('div', { class: 'dm-row-wrap' }, sw('caseInsensitive', t('regex.case')), sw('whole', t('regex.whole')), sw('dotAll', t('regex.dotall')))),
+            summaryEl, previewEl,
           ],
         };
       }
@@ -181,7 +186,6 @@
           return el;
         };
         const fields = [];
-        if (s.action === 'test') fields.push(select('show', t('regex.show'), ['all', 'match', 'nomatch'], 'regex.show.'));
         if (s.action === 'profile') {
           const el = /** @type {any} */ (h('dm-switch', { label: t('regex.profile.collapse') }));
           el.checked = s.collapse;
@@ -203,7 +207,7 @@
         if (s.action === 'split') fields.push(input('parts', t('regex.parts'), { type: 'number', min: '2', max: '20' }), input('name', t('regex.prefix')));
         if (s.action === 'flag' || s.action === 'count') fields.push(input('name', t('regex.name')));
         if (s.action === 'rule') fields.push(h('p', { class: 'dm-help', text: t('regex.rule.help') }));
-        replace(actionFieldsEl, ...fields);
+        replace(actionFieldsEl, ...fields); actionFieldsEl.hidden = !fields.length;
       }
 
       /** The names the new columns get when none are typed. */
@@ -243,32 +247,34 @@
         if (s.action === 'profile') return previewProfile(my, ds);
         const compiled = s.pattern ? regex.compile(fullPattern(), flags()) : null;
         if (patternInput) patternInput.error = compiled && compiled.error ? t('regex.err.invalid', { message: compiled.error }) : '';
-        const values = await regex.distinct(ds.id, s.column, PREVIEW_DISTINCT);
-        if (my !== seq) return;
+        /** Some values as they are, when there is no pattern to try them with. */
+        const plain = async () => { const values = await regex.distinct(ds.id, s.column, PREVIEW_SHOWN + 1); if (my === seq) show([{ id: 'any', title: t('regex.examples'), values }], null); };
         if (!s.pattern || !compiled || compiled.error) {
           // A pattern that is wrong is said once, under its field.
           summaryEl.className = 'dm-help';
           summaryEl.textContent = compiled && compiled.error ? '' : t('regex.enter.pattern');
-          renderValues(values, null, null);
+          await plain();
           return;
         }
         try {
-          const texts = values.map((v) => v[0]);
+          const st = await regex.stats(ds.id, s.column, fullPattern(), flags(), COUNT_DISTINCT, PREVIEW_SHOWN + 1);
+          const values = st.hit.concat(st.miss); const texts = values.map((v) => v[0]);
           const matches = await regex.run({ op: 'match', pattern: fullPattern(), flags: flags(), values: texts, limit: 50 });
           const replaced = s.action === 'replace' ? await regex.run({ op: 'replace', pattern: fullPattern(), flags: flags(), values: texts, replacement: s.replacement }) : null;
-          const st = await regex.stats(ds.id, s.column, fullPattern(), flags(), COUNT_DISTINCT);
           if (my !== seq) return;
           const share = st.filled ? i18n.formatNumber(Math.round((st.matching / st.filled) * 1000) / 10) + ' %' : '–';
-          summaryEl.className = 'dm-help';
+          // How many they are stands over each list: the sentence is for a screen reader, and seen when it says more.
+          summaryEl.className = st.sampled || !compiled.unicode ? 'dm-help' : 'dm-visually-hidden';
           summaryEl.textContent = t('regex.summary', { matching: i18n.formatNumber(st.matching), filled: i18n.formatNumber(st.filled), share })
             + (st.sampled ? ' ' + t('regex.summary.sampled', { n: i18n.formatNumber(COUNT_DISTINCT), distinct: i18n.formatNumber(st.distinct) }) : '')
             + (compiled.unicode ? '' : ' ' + t('regex.summary.nounicode'));
-          renderValues(values, matches, replaced);
+          const at = st.hit.length; const part = (/** @type {any[]} */ list, /** @type {boolean} */ hit) => list && (hit ? list.slice(0, at) : list.slice(at));
+          show([true, false].map((hit) => ({ id: hit ? 'hit' : 'miss', title: t(hit ? 'regex.hits' : 'regex.misses', { n: i18n.formatNumber(hit ? st.matching : st.counted - st.matching), share: hit ? share : '' }), values: part(values, hit), matches: part(matches, hit), replaced: part(replaced, hit) })), matches);
         } catch (err) {
           if (my !== seq) return;
           summaryEl.className = err instanceof regex.RegexTimeout ? 'dm-warn dm-small' : 'dm-error dm-small';
           summaryEl.textContent = (err && err.message) || String(err);
-          renderValues(values, null, null);
+          await plain();
         }
       }
 
@@ -296,15 +302,31 @@
         return parts;
       }
 
-      function renderValues(values, matches, replaced) {
+      /**
+       * The lists, each with a few of its values and a button for all of them.
+       * @param {Array<{id: string, title: string, values: Array<[string, number]>, matches?: any[], replaced?: any[]}>} groups @param {any} tried whether a pattern was tried
+       */
+      function show(groups, tried) {
         if (!previewEl) return;
+        if (!groups.some((g) => g.values.length)) { replace(previewEl, h('p', { class: 'dm-help dm-console-empty', text: t('regex.preview.empty') })); return; }
+        base.keepFocus(previewEl, () => replace(previewEl, h('div', { class: 'dm-regex-groups' }, groups.map((g) => {
+          const all = s.all[g.id]; const n = all ? PREVIEW_SHOWN : FEW;
+          const button = g.values.length > FEW ? ui.button({ label: t(all ? 'regex.fewer' : 'regex.all'), size: 'sm', variant: 'ghost', title: t(all ? 'regex.fewer.tip' : 'regex.all.tip', { n: PREVIEW_SHOWN }), 'data-regex-all': g.id, onClick: () => { s.all[g.id] = !all; show(groups, tried); } }) : null;
+          return h('section', { class: 'dm-stack-xs', 'data-regex-group': g.id, 'aria-label': g.title }, h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-label', text: g.title }), button),
+            g.values.length ? valuesTable(g.values.slice(0, n), tried ? g.matches : null, g.replaced) : null,
+            all && g.values.length > PREVIEW_SHOWN ? h('p', { class: 'dm-help dm-small', text: t('regex.most', { n: PREVIEW_SHOWN }) }) : null);
+        }))));
+      }
+      /** Values in a table, with what the chosen action makes of them. */
+      function valuesTable(values, matches, replaced) {
         const yes = t('common.yes'); const no = t('common.no');
+        /** How many matches a value has, said of those that have any. */ const counts = s.action === 'test' && !!matches && matches.some((m) => m.length);
         let plan = [];
         if (s.action === 'extract' && matches) { try { plan = regexOps.extractPlan({ column: s.column, pattern: s.pattern, caseInsensitive: s.caseInsensitive, names: s.names }); } catch (_err) { plan = []; } }
         const parts = Math.max(2, Math.min(20, Math.trunc(Number(s.parts) || 2)));
         const heads = [t('regex.col.value'), t('regex.col.count')];
         if (matches) {
-          if (s.action === 'test') heads.push(t('regex.col.hits'));
+          if (counts) heads.push(t('regex.col.hits'));
           if (s.action === 'filter') heads.push(t('regex.col.result'));
           if (s.action === 'extract') for (const x of plan) heads.push(x.name);
           if (s.action === 'replace') heads.push(t('regex.col.after'));
@@ -316,12 +338,10 @@
         values.forEach(([value, n], i) => {
           const ms = matches ? matches[i] : null;
           const hit = !!(ms && ms.length);
-          if (s.action === 'test' && matches && ((s.show === 'match' && !hit) || (s.show === 'nomatch' && hit))) return;
-          if (rows.length >= PREVIEW_SHOWN) return;
           const cells = [h('td', { class: 'dm-regex-value' }, ...marked(value, ms)), h('td', { class: 'dm-num', text: i18n.formatNumber(n) })];
           if (matches) {
             const text = (v) => h('td', { class: 'dm-regex-value', text: v === null || v === undefined ? '' : String(v) });
-            if (s.action === 'test') cells.push(h('td', { class: 'dm-num', text: i18n.formatNumber(ms.filter((m) => m[1] > 0).length) }));
+            if (counts) cells.push(h('td', { class: 'dm-num', text: i18n.formatNumber(ms.filter((m) => m[1] > 0).length) }));
             if (s.action === 'filter') cells.push(h('td', { text: (s.keep === 'other' ? !hit : hit) ? t('regex.result.keep') : t('regex.result.remove') }));
             if (s.action === 'extract') {
               plan.forEach((x, gi) => {
@@ -338,9 +358,7 @@
           rows.push(h('tr', null, ...cells));
         });
         const numeric = new Set([t('regex.col.count'), t('regex.col.hits')].concat(s.action === 'count' ? [s.name || ''] : []));
-        replace(previewEl, rows.length
-          ? h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, ...heads.map((x, i) => h('th', { class: i > 0 && numeric.has(x) ? 'dm-num' : null, text: x })))), h('tbody', null, ...rows))
-          : h('p', { class: 'dm-help dm-console-empty', text: t('regex.preview.empty') }));
+        return h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, ...heads.map((x, i) => h('th', { class: i > 0 && numeric.has(x) ? 'dm-num' : null, text: x })))), h('tbody', null, ...rows));
       }
 
       async function previewProfile(my, ds) {
