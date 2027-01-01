@@ -314,7 +314,7 @@ SV = {
     "what counts as a clash": "vad som räknas som en krock",
     "replace: changes made here and never sent give way to the server's version, kept in a saved version; null to stop when there are any": "replace: ändringar som gjorts här och aldrig skickats ger plats åt serverns version och finns kvar i en sparad version; null för att avbryta om det finns några",
     "IFC classes, each with its subclasses, null for every element": "IFC-klasser, var och en med sina underklasser; null för alla objekt",
-    "comparison": "jämförelse",
+    "comparison; != also finds the rows where the column is empty": "jämförelse; != hittar också raderna där kolumnen är tom",
     "value to compare with; null for is_null and not_null": "värdet att jämföra med; null för is_null och not_null",
     "width of the lines of what is cut, mm on paper": "bredden på linjerna för det som snittas, mm på pappret",
     "width of cut doors, windows and railings, mm": "bredden på snittade dörrar, fönster och räcken, mm",

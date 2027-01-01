@@ -5997,6 +5997,7 @@
     'fraga.none': 'Inga rader uppfyller frågan.',
     'fraga.missed': '{n} av {all} {n|rad|rader} har ingen motsvarighet i {name} och är inte med i svaret.',
     'fraga.missed.left': '{n} av {all} {n|rad|rader} har ingen motsvarighet i {name} och står med tomma värden.',
+    'fraga.empties': 'varav {n} {n|tom|tomma}',
     'fraga.missed.near': '{n} av dem får träff om mellanslag i början och slutet och stora bokstäver inte räknas; rätta dem med Åtgärder i Bearbeta.',
     'soka.tabs.fraga': 'Fråga',
     'fraga.inspector': 'Fråga bygger en SQL-fråga av dina val: datamängder som kopplas på gemensamma kolumner, kolumner med eller utan beräkning, villkor i grupper, sortering och antal. Den SQL som skapas visas under resultatet och kan öppnas i Analysera. En sparad fråga blir en lista som kan köras om och bli en datamängd.',

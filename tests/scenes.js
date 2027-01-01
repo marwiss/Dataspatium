@@ -627,6 +627,12 @@
       } },
       { name: 'geodata-portalen', take: ['geoportal', 'in Inhämta under'], at: [['traffar', 'const list = () =>']], show: '.dm-center [data-geodata-search]' },
       // Söka, Fråga with two conditions: where its button is without scrolling, and what is seen when the answer comes.
+      // S5: a question of what a value is not, with two rows that have none.
+      { name: 'fraga-inte', widths: [390], async run() {
+        await s.app(); const ds = await s.file('vaggar.csv', 'vägg;material;tjocklek\nY1;Betong;200\nY2;;150\nI1;Trä;95\nI2;Betong;120\nI3;;70\n', 'Väggförteckning'); await s.mode('soka', ds); q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'fraga' } })); await wait(900); const qt = D.shell.modes.get('soka').queryTab; const cols = qt.state.metas.get(ds.id).columns;
+        await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: cols.map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: cols[1].name, cmp: '!=', value: 'Betong' }] }, orderBy: [], limit: 1000 }); await qt.run(); await until(() => q('[data-fraga-empties]'), 'how many have none', 20000);
+        await shot('svar', { before: async () => { q('[data-fraga-empties]').scrollIntoView({ block: 'center' }); } });
+      } },
       { name: 'fraga-kor', widths: [390], async run() {
         const ds = await s.table(); await s.mode('soka', ds); q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'fraga' } })); await wait(900); const qt = D.shell.modes.get('soka').queryTab; const cols = qt.state.metas.get(ds.id).columns;
         await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: cols.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: cols[2].name, cmp: '>', value: '20' }, { source: 0, column: cols[1].name, cmp: '=', value: 'Plan 1' }] }, orderBy: [], limit: 1000 });
