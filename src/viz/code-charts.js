@@ -13,7 +13,7 @@
     const str = (s) => JSON.stringify(String(s === undefined || s === null ? '' : s));
 
     function isCode(kind) { return KINDS.includes(kind); }
-    /** The bridge of R or Python, the group 'engines' (src/boot.js), loaded by the first chart drawn by code. @param {string} lang */
+    /** The person's bridge of R or Python, the group 'engines' (src/boot.js), loaded by the first chart drawn by code. @param {string} lang */
     function bridgeFor(lang) { return D.ensure(['engines'], () => D.require(lang === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge); }
 
     /**
@@ -75,16 +75,18 @@
      * Run a code chart's script in its engine and return the last plot as a blob (svg, png or pdf). `extraFilters`
      * filter `df`; width and height are pixels (96 per inch when the engine draws in inches). A plotly figure from
      * Python is drawn by plotly.js. With `ask: false` (a flow at start) nothing is asked: packages, plotly.js and the
-     * figure's maps and addresses come only with a consent already kept.
-     * @param {any} chart @param {'svg'|'png'|'pdf'} format @param {{extraFilters?: any[], width?: number, height?: number, ask?: boolean}} [options]
+     * figure's maps and addresses come only with a consent already kept. What an AI asks for (`ai`, and `who` it is) runs in the AI's
+     * session, as all code it starts (data/ai-engines, P-3328), and is refused with the reason where that cannot be had.
+     * @param {any} chart @param {'svg'|'png'|'pdf'} format @param {{extraFilters?: any[], width?: number, height?: number, ask?: boolean, ai?: boolean, who?: string}} [options]
      * @returns {Promise<Blob>}
      */
     async function toBlob(chart, format, options = {}) {
       const lang = chart.kind;
       if (!isCode(lang)) throw new Error(D.t('viz.err.rkind', { kind: chart.kind }));
-      const bridge = await bridgeFor(lang);
-      const code = (chart[lang] && chart[lang].code) || '';
-      const res = await bridge.run(prelude(lang, chart.datasetShort || chart.datasetName, options.extraFilters || []) + code, { ask: options.ask });
+      const ai = !!options.ai; const who = options.who;
+      const code = prelude(lang, chart.datasetShort || chart.datasetName, options.extraFilters || []) + ((chart[lang] && chart[lang].code) || '');
+      const bridge = ai ? await D.ensure(['recipes'], () => D.require('data/ai-engines').of(lang, true, { code, who })) : await bridgeFor(lang);
+      const res = await bridge.run(code, { ask: options.ask, ai, who });
       const plots = res.entries.filter((e) => e.kind === 'plot' && e.key);
       if (!plots.length) {
         const error = res.entries.find((e) => e.kind === 'error');

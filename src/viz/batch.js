@@ -25,8 +25,8 @@
 
     /**
      * @param {any} chart saved chart (vega or d3; r through options.renderR)
-     * @param {{groupColumn: string, formats?: string[], pattern?: string, width?: number, scale?: number, limit?: number, signal?: AbortSignal, onProgress?: Function, renderR?: (chart: any, value: any, format: string, more?: {credit?: boolean}) => Promise<Blob>, ask?: boolean}} options
-     *   `ask: false` (a flow at start): nothing is asked while the charts are drawn (viz/render, viz/code-charts)
+     * @param {{groupColumn: string, formats?: string[], pattern?: string, width?: number, scale?: number, limit?: number, signal?: AbortSignal, onProgress?: Function, renderR?: (chart: any, value: any, format: string, more?: {credit?: boolean}) => Promise<Blob>, ask?: boolean, ai?: boolean, who?: string}} options
+     *   `ask: false` (a flow at start): nothing is asked while the charts are drawn (viz/render, viz/code-charts); `ai`, `who`: an AI asks
      * @returns {Promise<{blob: Blob, count: number, files: string[], errors: Array<{group: any, message: string}>, left: string, problems: string[]}>} `left`: the groups past the limit, told
      */
     async function run(chart, options) {
@@ -43,7 +43,7 @@
             // A code chart open in its panel exports through it (options.renderR); otherwise every kind renders headless.
             const blob = options.renderR && D.require('viz/code-charts').isCode(chart.kind)
               ? await options.renderR(chart, value, format)
-              : await render.toBlob(chart, format, { extraFilters, titleSuffix: ` – ${named(value)}`, width: options.width || 800, scale: options.scale || 2, ask: options.ask });
+              : await render.toBlob(chart, format, { extraFilters, titleSuffix: ` – ${named(value)}`, width: options.width || 800, scale: options.scale || 2, ask: options.ask, ai: options.ai, who: options.who });
             // Two values can give the same file name (A/B and A:B): every chart has its own.
             const plain = fileName(options.pattern, chart, named(value), format); let name = plain;
             for (let k = 2; taken.has(same(name)); k++) name = plain.replace(/(\.[^.]+)$/, (ext) => ` (${k})${ext}`);

@@ -52,7 +52,8 @@
        * with a ConsentError whose text says how to allow it. The marker travels with the run, so a person's own action at the
        * same time still asks.
        */
-      const askOf = (ctx) => (ctx && ctx.unattended ? { ask: false } : {});
+      /** What goes with every step: that nothing may be asked, and that an AI runs it, and which. */
+      const askOf = (ctx) => Object.assign(ctx && ctx.unattended ? { ask: false } : {}, ctx && ctx.ai ? { ai: true, who: ctx.who } : {});
       const kept = async (purpose) => (await consent.state(purpose)) === 'granted';
       const noConsent = (purpose) => t('flows.block.consent', { purpose: t('consent.purpose.' + purpose) });
       /**
