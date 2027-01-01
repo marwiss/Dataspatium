@@ -533,12 +533,12 @@
        * The card Informationsbehov (LOIN, ISO 7817-1; PLAN 28 step 4, phase 5 of modelling): the IDS file's need per specification in
        * the standard's three parts, against what a model of the workspace has achieved in its latest IDS check against this file
        * (data/loin). The alphanumeric part is counted from the check; the geometry and the documentation are a person's to judge.
-       * Spara som tabell makes a dataset of it.
+       * Saving makes a dataset of it. The model is the page's one choice: `choose` shows another, `save` stands under Fler alternativ.
        */
-      function loinCard(ds, models) {
+      function loinCard(ds, models, first) {
         const loin = D.require('data/loin');
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'loin' });
-        const state = { model: models[0].id, needs: /** @type {any} */ (null), got: /** @type {any} */ (null), error: '' };
+        const state = { model: first, needs: /** @type {any} */ (null), got: /** @type {any} */ (null), error: '' };
         const STATE_KIND = { met: 'ok', unmet: 'warn', none: '', unchecked: '' };
         async function load() {
           // Another model chosen while the first one's result is read: the older writes nothing, and is not saved under the new name (P-2239).
@@ -573,31 +573,26 @@
             h('span', { class: 'dm-help dm-xs', 'data-loin-documentation': '', text: t('loin.dokumentation') + ': ' + (s.documentation || t('loin.unset')) }));
         }
         function draw() {
-          const sel = /** @type {any} */ (h('dm-select', { label: t('kontrollera.ids.model'), 'data-loin-model': '' }));
-          sel.options = models.map((m) => ({ value: m.id, label: m.name }));
-          sel.value = state.model;
-          sel.addEventListener('change', () => { state.model = sel.value; load(); });
           const n = state.needs; const g = state.got;
           const facts = n ? [n.purpose ? t('loin.purpose', { v: n.purpose }) : '', n.milestone ? t('loin.milestone', { v: n.milestone }) : '', n.actor ? t('loin.actor', { v: n.actor }) : ''].filter(Boolean).join(' · ') : '';
           replace(el,
             h('h3', { text: t('loin.title') }),
             h('p', { class: 'dm-help dm-small', text: t('loin.help') }),
             facts ? h('p', { class: 'dm-small', 'data-loin-facts': '', text: facts }) : null,
-            h('div', { class: 'dm-row-wrap' }, sel, n ? ui.button({ label: t('loin.save'), icon: 'table', size: 'sm', title: t('loin.save.hint'), 'data-loin-save': '', onClick: () => save().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }) : null),
             state.error ? h('p', { class: 'dm-error dm-small', text: state.error }) : null,
             g ? h('p', { class: 'dm-help dm-small', 'data-loin-checked': g.checked ? '1' : '0', text: g.checked ? t('loin.checked', { date: i18n.formatDateTime(g.at) }) : t('loin.unchecked') }) : null,
             n && g ? h('ul', { class: 'dm-stack-sm' }, n.specs.map((s, i) => spec(s, g.specs[i]))) : null);
         }
         draw();
         load();
-        return el;
+        return { el, save, choose: (/** @type {string} */ id) => { state.model = id; load(); } };
       }
 
       /**
-       * An IDS file (kind ids): its specifications counted by cardinality, and a model of the workspace checked against it. The check
+       * An IDS file (kind ids): a model of the workspace, chosen once and the one shown last from the start, and Kontrollera; then the
+       * file's lint and its information need. What is saved or made of it stands under Fler alternativ, its facts in the inspector (K4). The check
        * is IDS-kontroll in Analysera (ifctester in Python), opened on the chosen model with this file as a picked one, so that its
-       * result shows there and on the card Validera modellen as every IDS check does. The model tools belong to BIM och GIS. The
-       * file's lint (data/ids-lint, without Python) comes before the check.
+       * result shows there and on the card Validera modellen as every IDS check does. The model tools belong to BIM och GIS.
        */
       function renderIds(ds) {
         const models = store.get().datasets.filter((d) => kinds.of(d) === kinds.PROFILES.model && !kinds.isDxf(d));
@@ -620,27 +615,27 @@
           const done = t('needed.done', { name, kept: i18n.formatNumber(got.count.properties - got.count.propertiesGone), n: i18n.formatNumber(got.count.properties) });
           shell.log(done, 'ok'); ui.toast.show(done, { kind: 'ok' });
         }
-        const matrixBtn = ui.button({ label: t('loin.matrix.save'), icon: 'table', title: t('loin.matrix.save.tip'), 'data-loin-matrix-save': '', onClick: () => { saveMatrix().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })); } });
-        const parts = [head(ds, matrixBtn, ui.button({ label: t('import.open.bearbeta'), icon: 'list-checks', title: t('kontrollera.ids.open.hint'), onClick: () => { D.require('data/open-in').open({ store, shell }, ds.id); } })),
-          h('p', { class: 'dm-help', text: t('kontrollera.ids.help') }), h('div', { class: 'dm-card' }, kv),
-          idsLintView.mount(() => idsLintView.originalOf(ds.id))];
-        if (!kinds.shown('model')) parts.push(tierUi.notice(ctx, 'kind:model'));
-        else if (!models.length) parts.push(h('p', { class: 'dm-help', 'data-kontrollera-ids-none': '', text: t('kontrollera.ids.nomodel') }));
+        const told = (/** @type {Promise<void>} */ work) => { work.catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); };
+        const more = [ui.button({ label: t('loin.matrix.save'), icon: 'table', title: t('loin.matrix.save.tip'), 'data-loin-matrix-save': '', onClick: () => told(saveMatrix()) }),
+          ui.button({ label: t('import.open.bearbeta'), icon: 'list-checks', title: t('kontrollera.ids.open.hint'), onClick: () => { D.require('data/open-in').open({ store, shell }, ds.id); } })];
+        const parts = [head(ds), h('p', { class: 'dm-help', text: t('kontrollera.ids.help') })];
+        const lint = idsLintView.mount(() => idsLintView.originalOf(ds.id));
+        if (!kinds.shown('model')) parts.push(tierUi.notice(ctx, 'kind:model'), lint);
+        else if (!models.length) parts.push(h('p', { class: 'dm-help', 'data-kontrollera-ids-none': '', text: t('kontrollera.ids.nomodel') }), lint);
         else {
           const sel = /** @type {any} */ (h('dm-select', { label: t('kontrollera.ids.model'), 'data-kontrollera-ids-model': '' }));
           sel.options = models.map((m) => ({ value: m.id, label: m.name }));
-          sel.value = models[0].id;
+          sel.value = (models.find((m) => m.id === shell.shownModelId) || models[0]).id;
+          const need = loinCard(ds, models, sel.value);
+          sel.addEventListener('change', () => { shell.shownModelId = sel.value; need.choose(sel.value); });
           const run = () => { const id = sel.value || models[0].id; store.set({ selectedId: id, openModelTool: { datasetId: id, tool: 'ids', ids: ds.id } }); shell.activate('kontrollera'); };
-          parts.push(h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'ids' },
-            h('h3', { text: t('kontrollera.ids.title') }),
-            h('p', { class: 'dm-help dm-small', text: t('kontrollera.ids.card.help') }),
-            h('div', { class: 'dm-row-wrap' }, sel, ui.button({ label: t('kontrollera.ids.run'), icon: 'play', variant: 'primary', title: t('kontrollera.ids.run.hint'), 'data-kontrollera-ids-run': '', onClick: run }),
-              ui.button({ label: t('needed.save'), icon: 'download', title: t('needed.save.tip'), 'data-kontrollera-needed': '', onClick: () => { saveNeeded(sel.value).catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); } }))));
-          parts.push(loinCard(ds, models));
+          parts.push(h('div', { class: 'dm-row-wrap', 'data-card': 'ids' }, sel, ui.button({ label: t('kontrollera.ids.run'), icon: 'play', variant: 'primary', title: t('kontrollera.ids.run.hint'), 'data-kontrollera-ids-run': '', onClick: run })), lint, need.el);
+          more.unshift(ui.button({ label: t('needed.save'), icon: 'download', title: t('needed.save.tip'), 'data-kontrollera-needed': '', onClick: () => told(saveNeeded(sel.value)) }),
+            ui.button({ label: t('loin.save'), icon: 'table', title: t('loin.save.hint'), 'data-loin-save': '', onClick: () => told(need.save()) }));
         }
-        if (kinds.shown('model')) parts.push(handoverCards.requirementsCard(ctx, ds).el);
+        parts.push(h('details', { class: 'dm-more', 'data-kontrollera-ids-more': '' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-row-wrap' }, more), kinds.shown('model') ? handoverCards.requirementsCard(ctx, ds).el : null));
         replace(slots.center, ...parts);
-        hintRight(t('kontrollera.ids.inspector'));
+        lone('ids-info', [kv, paneSections.hint(t('kontrollera.ids.inspector'))]);
       }
 
       // ---- IFC models ------------------------------------------------------------------------------------------

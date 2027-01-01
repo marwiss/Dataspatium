@@ -77,14 +77,14 @@ Arguments:
 - `columns` (list, may be left out): column names, or null for all.
 - `filters` (list, may be left out): conditions that must all hold, or null.
 - `filters[].column` (text): column name.
-- `filters[].op` (text): comparison: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `starts_with`, `is_null`, `not_null`.
+- `filters[].op` (text): comparison; != also finds the rows where the column is empty: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `starts_with`, `is_null`, `not_null`.
 - `filters[].value` (text, number, yes or no, may be left out): value to compare with; null for is_null and not_null.
 - `order_by` (text, may be left out): column to sort by.
 - `descending` (yes or no, may be left out): sort from the largest.
 - `limit` (whole number, may be left out): rows to return, 1–200.
 - `offset` (whole number, may be left out): rows to skip.
 
-Answer: `columns`, `rows`, `truncated`, `total`.
+Answer: `columns`, `rows`, `truncated`, `total`, `empty`.
 
 Example:
 

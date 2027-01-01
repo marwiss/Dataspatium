@@ -1223,6 +1223,8 @@
 
         onState(state, changed) {
           if (changed.includes('selectedId')) leftOpen.choose(state.selectedId);
+          // The model shown last, which a page that asks for a model begins with (an IDS file in Kontrollera).
+          if (changed.includes('selectedId')) { const model = state.datasets.find((d) => d.id === state.selectedId && d.kind === 'model'); if (model) this.shownModelId = model.id; }
           if (changed.includes('selectedId')) try { sessionStorage.setItem(OPEN_KEY, state.selectedId || ''); } catch (_err) { /* no session storage */ }
           if (changed.includes('status')) {
             const map = { saved: ['circle-check', 'shell.status.saved'], saving: ['loader-circle', 'shell.status.saving'], unsaved: ['triangle-alert', 'shell.status.unsaved'] };

@@ -77,14 +77,14 @@ Argument:
 - `columns` (lista, får utelämnas): kolumnernas namn, eller null för alla.
 - `filters` (lista, får utelämnas): villkor som alla ska gälla, eller null.
 - `filters[].column` (text): kolumnens namn.
-- `filters[].op` (text): jämförelse: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `starts_with`, `is_null`, `not_null`.
+- `filters[].op` (text): jämförelse; != hittar också raderna där kolumnen är tom: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `starts_with`, `is_null`, `not_null`.
 - `filters[].value` (text, tal, ja eller nej, får utelämnas): värdet att jämföra med; null för is_null och not_null.
 - `order_by` (text, får utelämnas): kolumn att ordna efter.
 - `descending` (ja eller nej, får utelämnas): ordna från det största.
 - `limit` (heltal, får utelämnas): antal rader, 1–200.
 - `offset` (heltal, får utelämnas): rader att hoppa över.
 
-Svar: `columns`, `rows`, `truncated`, `total`.
+Svar: `columns`, `rows`, `truncated`, `total`, `empty`.
 
 Exempel:
 

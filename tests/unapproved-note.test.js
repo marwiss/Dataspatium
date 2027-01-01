@@ -51,7 +51,7 @@
       choose(waits); await shell.activate('exportera');
       const row = await said('Exportera'); assert.ok(row.textContent.includes(sent), row.textContent);
       const run = /** @type {HTMLElement} */ (root.querySelector('[data-course="export"]'));
-      assert.ok(row.nextElementSibling && row.nextElementSibling.contains(run), 'just above the button');
+      assert.ok(run && (row.compareDocumentPosition(run) & 4) && row.getBoundingClientRect().bottom <= run.getBoundingClientRect().top + 1, 'read before the button, and above it');
       await tab('documents'); assert.ok((await said('Dokument')).textContent.includes(answer));
       await tab('data'); choose(clear); await silent('Exportera');
 

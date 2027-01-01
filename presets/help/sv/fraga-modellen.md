@@ -17,8 +17,8 @@ Gå till *Inhämta*, välj *Exempelmodeller* och tryck på *Importera* vid AC20-
 
 1. Öppna *Fråga AI* överst i panelen till höger och tryck på *Leverantörer*. I ett smalt fönster är panelen stängd: öppna den med
    *Visa eller dölj egenskapspanelen* uppe till höger.
-2. Tryck på *Lägg till leverantör*. Välj tjänsten i *Börja från*, fyll i *API-nyckel* och tryck på *Pröva nyckeln*.
-3. Tryck på *Spara*. Var nyckeln hamnar står i [AI i appen](ai.md#nyckeln).
+2. Tryck på *Lägg till leverantör*. Välj *Tjänst* och fyll i *Nyckel*.
+3. Tryck på *Spara*. Nyckeln prövas först mot tjänsten. Var nyckeln hamnar står i [AI i appen](ai.md#nyckeln).
 
 ## 3. Fråga och kontrollera
 

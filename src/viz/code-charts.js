@@ -18,7 +18,7 @@
 
     /**
      * Filter clauses of a chart data request ({field, op, value}) as R or pandas statements on `df`.
-     * Operators: =, !=, >, >=, <, <=, in, contains, empty, notempty; others are ignored.
+     * Operators: =, !=, >, >=, <, <=, in, contains, empty, notempty; others are ignored. != keeps the rows without a value too (S5).
      * @param {'r'|'python'} lang @param {any[]} filters
      * @returns {string[]}
      */
@@ -35,7 +35,7 @@
         if (lang === 'r') {
           const x = `df[[${col}]]`;
           if (f.op === '=') cond = num ? `${x} == ${lit}` : `as.character(${x}) == ${lit}`;
-          else if (f.op === '!=') cond = num ? `${x} != ${lit}` : `as.character(${x}) != ${lit}`;
+          else if (f.op === '!=') cond = `is.na(${x}) | ` + (num ? `${x} != ${lit}` : `as.character(${x}) != ${lit}`);
           else if (['>', '>=', '<', '<='].includes(f.op)) cond = `${x} ${f.op} ${lit}`;
           else if (f.op === 'in') cond = `as.character(${x}) %in% c(${list})`;
           else if (f.op === 'contains') cond = `grepl(${lit}, as.character(${x}), fixed = TRUE)`;
@@ -45,7 +45,7 @@
         } else {
           const x = `df[${col}]`;
           if (f.op === '=') cond = num ? `${x} == ${lit}` : `${x}.astype(str) == ${lit}`;
-          else if (f.op === '!=') cond = num ? `${x} != ${lit}` : `${x}.astype(str) != ${lit}`;
+          else if (f.op === '!=') cond = num ? `(${x}.isna() | (${x} != ${lit}))` : `(${x}.isna() | (${x}.astype(str) != ${lit}))`;
           else if (['>', '>=', '<', '<='].includes(f.op)) cond = `${x} ${f.op} ${lit}`;
           else if (f.op === 'in') cond = `${x}.astype(str).isin([${list}])`;
           else if (f.op === 'contains') cond = `${x}.astype(str).str.contains(${lit}, regex=False)`;
