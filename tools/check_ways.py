@@ -113,6 +113,8 @@ def functions(register):
         "module": writers(),
         # What the person alone does with the log of an AI and while it works (P-2839, P-2840).
         "ai-work": [x for f in ("ai-work", "ai-log-view") for x in re.findall(r"'data-ai-([a-z-]+)': ''(?:, onClick| \}\))", source(f"src/ui/ai/{f}.js"))],
+        # What opens the browser's own window for printing.
+        "print": re.findall(r"'data-([a-z]+)-print': ''", source("src/ui/modes/visualisera.js")),
         "internal": internal_operations(),
         "ai": ai_tools(register),
     }
