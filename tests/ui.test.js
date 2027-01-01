@@ -325,7 +325,7 @@
         assert.equal(head().getAttribute('aria-sort'), sort); assert.ok(document.activeElement === arrow(), 'the keyboard stays on the arrow');
       }
       // The column chosen is seen and heard, also when the rows are sorted, and the keyboard stays where it was.
-      const marks = () => Array.from(table.querySelectorAll('.dm-th[data-picked]')).map((/** @type {any} */ x) => x.textContent); const heard = () => Array.from(table.querySelectorAll('.dm-th-pick[aria-current="true"]')).map((/** @type {any} */ x) => x.textContent);
+      const marks = () => Array.from(table.querySelectorAll('.dm-th[data-picked]')).map((/** @type {any} */ x) => x.textContent.trim()); const heard = () => Array.from(table.querySelectorAll('.dm-th-pick[aria-current="true"]')).map((/** @type {any} */ x) => x.textContent.trim());
       assert.deepEqual(marks(), []); const plain = getComputedStyle(head()).backgroundColor; table.querySelectorAll('.dm-th-pick')[1].focus(); table.picked = 'v'; assert.deepEqual([marks(), heard()], [['Värde'], ['Värde']]); assert.ok(getComputedStyle(head()).backgroundColor !== plain, 'another colour'); assert.ok(document.activeElement === table.querySelectorAll('.dm-th-pick')[1], 'the keyboard stays');
       arrow().click(); await waitFor(() => shown() === 'aBÖ', 3000, 'sorted'); assert.deepEqual([marks(), heard()], [['Värde'], ['Värde']], 'kept when sorted'); table.picked = 'n'; assert.deepEqual([marks(), heard()], [['Namn'], ['Namn']]); table.picked = null; assert.deepEqual([marks(), heard()], [[], []]);
       assert.equal(chosen.length, 2, 'sorting chooses nothing'); assert.ok(arrow().getAttribute('aria-label').includes('Värde') && arrow().dataset.tip, 'the arrow says what it does');
