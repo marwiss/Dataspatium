@@ -3090,6 +3090,7 @@
     'api.http.429': 'För många anrop (429). Vänta en stund och försök igen.',
     'api.http.5xx': 'Tjänsten svarade med fel ({status}). Försök igen senare.',
     'api.http.other': 'Tjänsten svarade med status {status}.',
+    'api.answer': 'Svaret från {host}',
     'api.err.timeout': 'Tjänsten {host} svarade inte inom tidsgränsen.',
     'api.err.network': 'Kunde inte nå {host}. Antingen tillåter tjänsten inte anrop från webbläsaren (CORS) eller så saknas nätverk. En egen proxy kan anges under Fler alternativ när en källa är öppen i Inhämta.',
     'api.err.jsonstat': 'Svaret är inte en JSON-stat-datamängd.',
