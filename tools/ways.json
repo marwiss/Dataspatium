@@ -269,6 +269,12 @@
       ]
     },
     {
+      "reason": "Only shows, in the view: Boverket lets the map picture of a national interest be looked at in the app but not processed (P-714), so no command hands it out, and it goes into no dataset, document or export.",
+      "functions": [
+        "server:national-interest"
+      ]
+    },
+    {
       "reason": "The teams are asked for only while the person sends a new document, to choose who sees it; they also name members, and no command makes a document.",
       "functions": [
         "server:teams"
