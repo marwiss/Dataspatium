@@ -197,10 +197,10 @@
     async function load(datasetId) {
       const meta = await datasets.get(datasetId);
       if (!meta) throw new Error(D.t('err.dataset.gone'));
-      if (loaded.id === datasetId && loaded.updatedAt === meta.updatedAt && worker) return meta;
+      const at = await datasets.version(datasetId); if (loaded.id === datasetId && loaded.at === at && worker) return meta;
       const g = await graph.whole(datasetId);
       await call({ type: 'load', nodes: g.nodes.map((n) => n.id), edges: g.edges.map((e) => [e.source, e.target]), directed: g.directed });
-      loaded = { id: datasetId, updatedAt: meta.updatedAt };
+      loaded = { id: datasetId, at };
       return meta;
     }
     /** Degrees per node: [id, out, in, total]. */

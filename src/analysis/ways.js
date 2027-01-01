@@ -38,8 +38,8 @@
     async function readOf(id, all, o = {}) {
       const ds = await datasets.get(id);
       if (!ds) throw new Error(D.t('err.dataset.gone'));
-      const links = await Promise.all((o.links || []).map(async (x) => [x.slot, x.id, ((await datasets.get(x.id)) || {}).updatedAt || '', numberOf(x.bytes)].join(':')));
-      const key = [id, ds.updatedAt, all, numberOf(o.bytes), ...links].join('|');
+      const links = await Promise.all((o.links || []).map(async (x) => [x.slot, x.id, (((await datasets.get(x.id)) || {}).updatedAt || '') + datasets.waits(x.id), numberOf(x.bytes)].join(':')));
+      const key = [id, ds.updatedAt + datasets.waits(id), all, numberOf(o.bytes), ...links].join('|');
       if (!last || last.key !== key) {
         const mine = { key, read: read(id, all, o) }; last = mine;
         mine.read.catch(() => { if (last === mine) last = null; });

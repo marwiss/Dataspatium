@@ -203,7 +203,7 @@
     /** What count needs of a model dataset, read once; null without an electrical installation or its file. @param {string} id */
     async function load(id) {
       const { ds, net, runs } = await network.read(id, true); const file = net.nodes.size ? await model.original(id) : null; if (!file) return null;
-      const got = await ifcStep.electricValues(id + ':' + ((ds && ds.updatedAt) || ''), async () => file.bytes, { ports: Array.from(net.ports.keys()), parts: Array.from(net.nodes.keys()), systems: Array.from(net.systems.keys()) });
+      const got = await ifcStep.electricValues(id + ':' + ((ds && ds.updatedAt) || '') + D.require('data/datasets').waits(id), async () => file.bytes, { ports: Array.from(net.ports.keys()), parts: Array.from(net.nodes.keys()), systems: Array.from(net.systems.keys()) });
       const said = { ports: new Map(got.ports), parts: new Map(got.parts), systems: new Map(got.systems), unit: got.unit, schema: got.schema };
       if (!Array.from(net.nodes.values()).some((n) => { const w = (said.parts.get(n.id) || {}).what || ''; return SUPPLY.has(w) || USES.has(w) || w === 'IFCCABLESEGMENT'; })) return null;
       const cables = new Map(Array.from(net.nodes.values()).filter((n) => (said.parts.get(n.id) || {}).what === 'IFCCABLESEGMENT').map((n) => [n.id, n]));

@@ -76,7 +76,7 @@
       const { ds, net, runs, sizes } = await network.read(id, false);
       if (!Array.from(net.nodes.values()).some((n) => balance.AIR.self.test(n.typ)) && !Array.from(net.ports.values()).some((p) => p.kind === 'DUCT')) return null;
       const file = await model.original(id); if (!file) return null;
-      const got = await ifcStep.flowValues(id + ':' + ((ds && ds.updatedAt) || ''), async () => file.bytes, { ports: Array.from(net.ports.keys()), parts: Array.from(net.nodes.keys()), systems: Array.from(net.systems.keys()) });
+      const got = await ifcStep.flowValues(id + ':' + ((ds && ds.updatedAt) || '') + D.require('data/datasets').waits(id), async () => file.bytes, { ports: Array.from(net.ports.keys()), parts: Array.from(net.nodes.keys()), systems: Array.from(net.systems.keys()) });
       const said = { ports: new Map(got.ports), parts: new Map(got.parts), systems: new Map(got.systems), unit: got.unit, schema: got.schema };
       return Object.assign(count(net, said, { runs, sizes, velocity }), { other: !!(ds && ds.source && ds.source.owner === 'other') });
     }

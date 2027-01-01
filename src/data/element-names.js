@@ -65,7 +65,7 @@
      */
     async function speed(datasetId) {
       const ds = await D.require('data/datasets').get(datasetId); const step = await D.ensure(['model'], () => D.require('data/ifc-step'));
-      const got = await step.details('roadparts', `${datasetId}:${(ds && ds.updatedAt) || ''}`, async () => { const file = await model.original(datasetId); return file ? (file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes)) : null; }); const own = new Map();
+      const got = await step.details('roadparts', `${datasetId}:${(ds && ds.updatedAt) || ''}${D.require('data/datasets').waits(datasetId)}`, async () => { const file = await model.original(datasetId); return file ? (file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes)) : null; }); const own = new Map();
       for (const x of got.parts) for (const key of [Number(x.id), x.guid]) own.set(key, x.speedUnit);
       return { unit: got.speedUnit, own };
     }

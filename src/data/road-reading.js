@@ -27,7 +27,7 @@
     /** A model dataset's file as a source. @param {string} id @returns {Promise<Source>} */
     async function sourceOf(id) {
       const ds = await datasets.get(id);
-      return { key: id + ':' + ((ds && ds.updatedAt) || ''), bytes: async () => { const file = await model.original(id); return file ? (file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes)) : null; } };
+      return { key: id + ':' + ((ds && ds.updatedAt) || '') + datasets.waits(id), bytes: async () => { const file = await model.original(id); return file ? (file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes)) : null; } };
     }
 
     let kept = /** @type {{key: string, got: Promise<any[]>}|null} */ (null);

@@ -28,7 +28,7 @@
       const file = await model.original(id);
       if (!file) throw new Error(D.t('export.err.nofiles'));
       const head = await links.headOfBytes(file.bytes); const place = head ? georef.placementOf(head) : null;
-      const key = `${id}:landxml:${meta ? meta.updatedAt : ''}`; const read = (/** @type {string} */ what) => D.require('data/ifc-step').details(what, key, async () => file.bytes.slice());
+      const key = `${id}:landxml:${meta ? meta.updatedAt : ''}${D.require('data/datasets').waits(id)}`; const read = (/** @type {string} */ what) => D.require('data/ifc-step').details(what, key, async () => file.bytes.slice());
       const got = await read('alignments'); const swept = await read('sweeps'); const roads = new Map(); const told = new Map(); const road = { layers: swept.sweeps.length, edges: 0, faces: 0, sections: 0 };
       const odd = (/** @type {any} */ list) => { for (const w of ['shape', 'place', 'cant']) { const names = Array.from(new Set(list.filter((/** @type {any} */ x) => x.why === w).map((/** @type {any} */ x) => x.name))); if (names.length) told.set('road' + w, { key: 'road' + w, n: names.length, names: names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : '') }); } };
       if (o.edges || o.sections) {

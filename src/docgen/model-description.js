@@ -61,7 +61,7 @@
      * @param {{signal?: AbortSignal, onProgress?: (share: number) => void}} [options] what stops the waiting, and who is told the share that is done
      */
     async function drawnOf(meta, of, options = {}) {
-      const key = JSON.stringify([meta.id, meta.updatedAt, meta.drawings || null, of.kept, of.linked, meta.caseProperty || null, i18n.locale()]);
+      const key = JSON.stringify([meta.id, (meta.updatedAt || '') + D.require('data/datasets').waits(meta.id), meta.drawings || null, of.kept, of.linked, meta.caseProperty || null, i18n.locale()]);
       const { signal } = options; if (signal && signal.aborted) throw stopped();
       if (!memo || memo.key !== key) {
         const stop = new AbortController(); const waiting = new Set(); const own = { key, stop, waiting, done: false, got: /** @type {any} */ (null) };

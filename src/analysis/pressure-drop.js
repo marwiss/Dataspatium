@@ -176,7 +176,7 @@
     async function load(id) {
       const { ds, net, runs, sizes, places } = await network.read(id, false); if (!net.ports.size) return null;
       const file = await model.original(id); if (!file) return null;
-      const got = await ifcStep.flowValues(id + ':' + ((ds && ds.updatedAt) || ''), async () => file.bytes, { ports: Array.from(net.ports.keys()), parts: Array.from(net.nodes.keys()), systems: Array.from(net.systems.keys()) });
+      const got = await ifcStep.flowValues(id + ':' + ((ds && ds.updatedAt) || '') + D.require('data/datasets').waits(id), async () => file.bytes, { ports: Array.from(net.ports.keys()), parts: Array.from(net.nodes.keys()), systems: Array.from(net.systems.keys()) });
       const said = { ports: new Map(got.ports), parts: new Map(got.parts), systems: new Map(got.systems), types: got.types, unit: got.unit, schema: got.schema };
       return { net, said, more: { runs, sizes, places }, other: !!(ds && ds.source && ds.source.owner === 'other') };
     }
