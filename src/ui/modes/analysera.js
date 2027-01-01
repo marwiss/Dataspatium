@@ -98,7 +98,7 @@
       /** Kod: R, Python, SQL (then Cypher for a graph) and Regex, in this order; those the tier in effect hides left out (platform/tier, the entries `tab:<id>`). */
       function codeTabs() {
         const ds = selectedDataset(); const isGraph = (!!ds && !!kinds.of(ds).cypher) || tab === 'cypher';
-        return [{ id: 'r', label: t('analysera.tabs.r'), icon: 'terminal' }, { id: 'python', label: t('analysera.tabs.python'), icon: 'code' }, { id: 'sql', label: t('analysera.tabs.sql'), icon: 'database' }].concat(isGraph ? [{ id: 'cypher', label: t('analysera.tabs.cypher'), icon: 'git-branch' }] : []).concat([{ id: 'regex', label: t('analysera.tabs.regex'), icon: 'regex' }]).concat(!isGraph ? [{ id: 'stats', label: t('analysera.tabs.stats'), icon: 'chart-column' }] : [])
+        return [{ id: 'r', label: t('analysera.tabs.r'), icon: 'terminal' }, { id: 'python', label: t('analysera.tabs.python'), icon: 'code' }, { id: 'sql', label: t('analysera.tabs.sql'), icon: 'database' }].concat(isGraph ? [{ id: 'cypher', label: t('analysera.tabs.cypher'), icon: 'git-branch' }] : []).concat([{ id: 'regex', label: t('analysera.tabs.regex'), icon: 'regex' }])
           .filter((x) => tier.shows('tab:' + x.id));
       }
       const CODE_TABS = ['r', 'python', 'sql', 'cypher', 'regex'];

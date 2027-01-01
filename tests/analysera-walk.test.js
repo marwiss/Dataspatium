@@ -98,7 +98,7 @@
       assert.deepEqual(Array.from(p.root.querySelectorAll('[data-tool-recent]'), (x) => x.getAttribute('data-tool-recent')), ['areas', 'summary', 'psets'].map((x) => 'model:' + x), 'three, the last first');
       // Kod opens the first time without starting R, and then in the language used last; back in Verktyg the tool stands.
       await waitFor(() => q('.dm-center [data-areas]'), 2000, 'the row'); const area = (/** @type {number} */ i) => p.root.querySelectorAll('.dm-center [data-areas] [role="tab"]')[i];
-      /** @type {any} */ (area(1)).click(); await waitFor(() => q('[data-code-tabs]'), 3000, 'the languages'); assert.equal(way.at(p.root), 'r'); if (before === 'idle') assert.equal(r.state, 'idle', 'R was left alone');
+      /** @type {any} */ (area(1)).click(); await waitFor(() => q('[data-code-tabs]'), 3000, 'the languages'); assert.equal(way.at(p.root), 'r'); assert.deepEqual(q('[data-code-tabs]').tabs.map((/** @type {any} */ x) => x.id), ['r', 'python', 'sql', 'regex'], 'the languages alone'); if (before === 'idle') assert.equal(r.state, 'idle', 'R was left alone');
       await way.analysis(p.root, 'sql'); /** @type {any} */ (area(2)).click(); await waitFor(() => way.at(p.root) === 'notebook', 3000, 'the notebook'); /** @type {any} */ (area(1)).click(); await waitFor(() => way.at(p.root) === 'sql', 3000, 'SQL again');
       /** @type {any} */ (area(0)).click(); await waitFor(() => way.at(p.root) === 'model', 3000, 'the tools'); assert.equal(way.toolNow(p.root), 'areas');
       // Another kind of dataset has other tools; few enough are a list without groups.
