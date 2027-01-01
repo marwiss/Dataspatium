@@ -583,6 +583,12 @@
         const ds = await s.table(); await s.mode('analysera', ds); await wait(2500); console.error(`A4 | statistik | ${innerWidth} | ${all('.dm-columns-pick dm-switch').map((x) => x.getAttribute('label')).join(', ')}`); await shot('statistik');
         await D.require('tests/open-check').analysis(q('#app'), 'regex'); await wait(1500); const el = all('.dm-center dm-select').find((x) => x.getAttribute('label') === D.t('regex.column')); console.error(`A4 | regex | ${innerWidth} | ${el ? el.options.map((o) => o.label).join(', ') : '-'}`); await shot('regex');
       } },
+      // A rule by the column's heading, in Regler and in Kontrollera (K5).
+      { name: 'k5-regler', widths: [390], async run() {
+        const ds = await s.table(); const data = D.require('data/datasets'); const cols = await data.columns(ds.id); await D.require('data/rules').add(ds.id, { type: 'range', column: cols[2].name, max: '20' }); await D.require('data/rules').add(ds.id, { type: 'notnull', column: cols[5].name });
+        await s.mode('kontrollera', ds); await until(() => q('[data-kontrollera-own]'), 'the rules', 20000); console.error(`K5 | kontrollera | ${innerWidth} | ${q('[data-kontrollera-own]').innerText.replace(/\s+/g, ' ').trim()}`); await shot('kontrollera');
+        press('[data-kontrollera-own-open]'); await until(() => q('dialog[open] .dm-columns-table'), 'Regler'); await wait(500); console.error(`K5 | regler | ${innerWidth} | ${all('dialog[open] .dm-columns-table strong').map((x) => x.textContent).join(', ')}`); await shot('regler');
+      } },
       // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
       { name: 'e6-kraver', widths: [390], async run() {
         const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));

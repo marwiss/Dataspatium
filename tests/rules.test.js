@@ -67,6 +67,14 @@
     assert.deepEqual([await one({ type: 'inset', column: 'tal', values: '1,5; 2' }), await one({ type: 'inset', column: 'tal', values: '1,5, 2' }), await one({ type: 'not_in', column: 'tal', values: '2,0' }), await one({ type: 'inset', column: 'ok', values: 'Ja, Nej' }), await one({ type: 'inset', column: 'ok', values: 'nej' }), await one({ type: 'inset', column: 'ort', values: 'Umeå, Teg; Luleå' })], [1, 1, 1, 0, 2, 0], 'the values of a list');
     assert.deepEqual([await one({ type: 'range', column: 'dag', min: '2026-05', max: '2026-05' }), await one({ type: 'range', column: 'dag', min: 'maj' }), await one({ type: 'range', column: 'tal', min: '3', max: '1' }), await one({ type: 'length', column: 'ort', min: 'tre' }), await one({ type: 'regex', column: 'ort', pattern: '[a' }), await one({ type: 'inset', column: 'ok', values: 'kanske' })], [2, 'error', 'error', 'error', 'error', 'error'], 'a rule that cannot be tried is said, never passed or broken');
     assert.ok(rules.describe({ type: 'inset', column: 'ok', values: 'Ja, Nej' }).includes('Ja; Nej'), 'a short list is written out');
+    // By the headings people see, in the words, the report and the table of the rows that break it; the name in code is the tip (K5).
+    const own = await datasets.create({ name: 'Rubriker', columns: [{ name: 'area_m2', type: 'number', label: 'Area' }, { name: 'area_2', type: 'number', label: 'Area' }, { name: 'rum', type: 'text', label: 'Rum' }], rows: [[1, 2, 'Kök'], [3, 4, null]] });
+    try {
+      const need = { type: 'notnull', column: 'rum' }; const pair = { type: 'compare', column: 'area_m2', column2: 'area_2', operator: 'le' }; const ran = await rules.run(own.id, [need, pair], { quiet: true });
+      assert.equal(rules.describe(need, ran.read), D.t('rules.describe.notnull', { column: 'Rum' })); assert.equal(rules.describe(pair, ran.read), D.t('rules.describe.compare', { column: 'Area (area_m2)', op: '≤', column2: 'Area (area_2)' }), 'two with the same heading are told apart');
+      assert.deepEqual([rules.codeNames(need, ran.read), rules.codeNames(need, (x) => x)], [D.t('colname.code', { name: 'rum' }), null]); const words = rules.toMarkdown(ran, own); assert.ok(words.includes('| Rum får inte saknas |') && words.includes('| Rum |'), words);
+      const rows = await rules.failingRows(own.id, need); try { assert.ok(rows.name.includes('Rum får inte saknas'), rows.name); } finally { await datasets.remove(rows.id); }
+    } finally { await datasets.remove(own.id); }
     const left = await rules.remove(meta.id, first.id);
     assert.equal(left.length, 6);
     const bad = await rules.run(meta.id, [{ id: 'x', type: 'sql', expression: 'no_such_column > 1' }]);
