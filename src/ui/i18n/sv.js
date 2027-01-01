@@ -503,6 +503,9 @@
 
     'table.sort.asc': 'Sorterad stigande',
     'table.sort.desc': 'Sorterad fallande',
+    'table.sort.by': 'Sortera efter {column}',
+    'table.sort.turn': 'Vänd ordningen',
+    'table.sort.none': 'Tillbaka till den ordning raderna hade',
     'table.filter.placeholder': 'Filtrera rader …',
     'table.rows.shown': '{shown} av {total} {total|rad|rader}',
     'table.rows.sofar': '{shown} {shown|rad|rader} hittills',

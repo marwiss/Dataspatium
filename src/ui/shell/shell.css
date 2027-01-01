@@ -1187,7 +1187,6 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
   :is(.dm-right, .dm-left, .dm-shell .dm-center, .dm-floating, .dm-toast, .dm-toolrow, dialog) :is(dm-button, dm-menu-button)[icon-only] > button { min-width: 44px; }
   :is(.dm-right, .dm-left, .dm-center, .dm-floating, .dm-toast, dialog) dm-button > button { min-width: 44px; }
   .dm-list-item:not(.dm-list-item-static) { min-height: 44px; }
-  dm-table .dm-th { height: 44px; }
 }
 /* The snap's mark over the model view (ui/bearbeta/model-tools, B-139): a sign of the kind at the point and its name beside it. */
 .dm-model-pane { position: relative; }
