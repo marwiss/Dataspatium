@@ -53,7 +53,7 @@
     await ai();
     const { t } = D.require('ui/base'); const whole = await facts('whole'); const built = await facts('built'); const x = toolOf({ 5: whole, 6: whole }); await x.ready(); assert.equal(x.at('again'), null, 'nothing was taken back');
     x.ops = [{ tool: 'parts_to_layers', ids: [5] }]; x.draw(); assert.equal(x.at('again'), null, 'one of the two was not');
-    x.ops = [{ tool: 'parts_to_layers', ids: [5] }, { tool: 'create_opening', wall_id: 5 }, { tool: 'parts_to_layers', ids: ['6'] }]; x.draw(); assert.equal(x.at('again').textContent.trim(), t('model.edit.layerparts.again')); assert.ok(x.at('go'), 'and rules of one\'s own may still be given');
+    x.ops = [{ tool: 'parts_to_layers', ids: [5] }, { tool: 'create_opening', wall_id: 5 }, { tool: 'parts_to_layers', ids: ['6'] }]; x.draw(); assert.equal(x.at('again').getAttribute('label'), t('model.edit.layerparts.again')); assert.ok(x.at('go'), 'and rules of one\'s own may still be given');
     x.press('again'); assert.deepEqual(x.added, [['layers_to_parts', { ids: [5, 6], layers: null }]]);
     x.ops.push({ tool: 'layers_to_parts', ids: [5, 6], layers: null }); x.draw(); assert.equal(x.at('again'), null, 'they are built up since');
     // Before the candidate is drawn the file still has the parts, and walls of different layers can each be as they were.
