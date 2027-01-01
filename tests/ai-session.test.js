@@ -54,8 +54,8 @@
     const run = async (/** @type {string} */ name, /** @type {string} */ code, /** @type {any} */ o) => { const out = await commands.run(name, { code }, Object.assign({}, yes, o)); assert.ok(out.ok, String(out.error)); };
     const seen = /** @type {string[]} */ ([]); const off = sessions.on((/** @type {any} */ language, /** @type {string} */ state) => seen.push(`${language} ${state}`));
     try {
-      await run('run_python', 'a', { ai: true, by: { way: 'bridge', name: 'Prov' } }); await run('run_python', 'b', { ai: true }); await run('run_python', 'c', {}); assert.deepEqual(ran.splice(0), ['AI python: a', 'AI python: b', 'python: c']); assert.equal(made.length, 1, 'one session for both');
-      await run('run_r', 'd', { ai: true }); await run('run_r', 'e', {}); assert.deepEqual(ran.splice(0), ['AI r: d', 'r: e']); assert.deepEqual([made.length, made[0].closed, !!made[1].closed], [2, true, false], 'one session at a time');
+      await run('run_python', 'a', { ai: true, by: { way: 'bridge', name: 'Prov' } }); await run('run_python', 'b', { ai: true, by: { way: 'bridge', name: 'Prov' } }); await run('run_python', 'c', {}); assert.deepEqual(ran.splice(0), ['AI python: a', 'AI python: b', 'python: c']); assert.equal(made.length, 1, 'one session for what one AI asks');
+      await run('run_r', 'd', { ai: true, by: { way: 'bridge', name: 'Prov' } }); await run('run_r', 'e', {}); assert.deepEqual(ran.splice(0), ['AI r: d', 'r: e']); assert.deepEqual([made.length, made[0].closed, !!made[1].closed], [2, true, false], 'one session at a time');
       assert.deepEqual([seen[0], seen.includes('null idle'), seen[seen.length - 1]], ['python busy', true, 'r ready']);
       // A saved script in a flow: the AI's when an AI runs the flow or has made it.
       const script = { id: 'ai-session-skript', name: 'Skript', language: 'r', code: 'f', updatedAt: new Date().toISOString() }; await idb.putScript(script);
@@ -66,9 +66,9 @@
   }));
 
   test('ai-session: the session lasts an errand, goes with Stop, and is not shared by Python and R at once (P-3206)', (assert) => pretend(async ({ made }) => {
-    const sessions = D.require('data/ai-engines'); const commands = D.require('data/commands'); const ai = { ai: true, approve: async () => true }; const last = () => made[made.length - 1]; const rest = sessions.limits.rest;
+    const sessions = D.require('data/ai-engines'); const commands = D.require('data/commands'); const ai = { ai: true, who: 'x', approve: async () => true }; const last = () => made[made.length - 1]; const rest = sessions.limits.rest;
     try {
-      const over = sessions.task(); const inner = sessions.task(); await commands.run('run_python', { code: 'a' }, ai); await inner(); assert.ok(!last().closed, 'the outer errand goes on'); await over(); assert.ok(last().closed && !sessions.session(), 'over with the errand');
+      const over = sessions.task('x'); const inner = sessions.task('x'); await commands.run('run_python', { code: 'a' }, ai); await inner(); assert.ok(!last().closed, 'the outer errand goes on'); await over(); assert.ok(last().closed && !sessions.session(), 'over with the errand');
       // A program outside tells no end: its session stays when somebody else's errand ends, and goes when it has rested.
       await commands.run('run_python', { code: 'b' }, ai); await sessions.task()(); assert.ok(!last().closed); sessions.limits.rest = 30; await commands.run('run_python', { code: 'c' }, ai); await wait(200); assert.ok(last().closed, 'rested'); sessions.limits.rest = rest;
       const long = commands.run('run_python', { code: 'wait' }, ai); for (let i = 0; i < 200 && !last().stop; i++) await wait(5); const other = await commands.run('run_r', { code: 'd' }, ai);
@@ -154,4 +154,52 @@
       await D.require('api/runner').refreshDataset(d.id, { fetch: async () => ({ columns: ['a'], rows: [['2']] }) }); assert.deepEqual(ran.splice(0), ['AI r: ai', 'r: egen'], 'a source fetched again');
     } finally { for (const id of made) await datasets.remove(id); }
   }));
+
+  test('ai-session: a replay that breaks off between its steps leaves no session open (P-3206)', (assert) => pretend(async ({ ran }) => {
+    const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets'); const sessions = D.require('data/ai-engines'); const d = await datasets.create({ name: 'AI-avbrott', columns: [{ name: 'a', type: 'text' }], rows: [['1']] });
+    try {
+      const steps = /** @type {any[]} */ ([{ op: 'r_step', params: { code: 'ai' }, ai: true }, null]); Object.defineProperty(steps, 1, { get() { throw new Error('bröts'); } }); let said = ''; try { await recipes.replay(d.id, steps); } catch (err) { said = err.message; }
+      assert.deepEqual([said, ran.splice(0)], ['bröts', ['AI r: ai']]); assert.equal(sessions.session(), null);
+    } finally { await datasets.remove(d.id); }
+  }));
+
+  // ---- two AIs, and every way in
+  test('ai-session: two AIs have a session each, one after the other, and one is told to wait while the other\'s errand goes on (P-3206)', (assert) => pretend(async ({ ran, made }) => {
+    const commands = D.require('data/commands'); const sessions = D.require('data/ai-engines'); const as = (/** @type {any} */ who) => Object.assign({ ai: true, approve: async () => true }, who); const code = (/** @type {string} */ c, /** @type {any} */ who, name = 'run_r') => commands.run(name, { code: c }, as(who));
+    const claude = { by: { way: 'bridge', name: 'Claude' } }; const other = { by: { way: 'assistant', name: 'En modell' } };
+    await code('a', claude); await code('b', other); await code('c', claude); assert.deepEqual([made.length, made[0].closed, made[1].closed, !!made[2].closed], [3, true, true, false]);
+    await code('d', Object.assign({ who: 'ett' }, claude)); await code('e', Object.assign({ who: 'två' }, claude)); assert.equal(made.length, 5, 'two connections of one program'); ran.length = 0;
+    const over = sessions.task('uppdrag'); await code('f', Object.assign({ who: 'uppdrag' }, other)); for (const name of ['run_r', 'run_python']) { const no = await code('g', claude, name); assert.deepEqual([no.ok, no.error], [false, D.t('code.ai.taken')], name); }
+    assert.ok(!made[5].closed && made.length === 6); await over(); assert.ok((await code('h', claude)).ok); assert.deepEqual(ran, ['AI r: f', 'AI r: h']);
+    const long = code('wait', claude); for (let i = 0; i < 200 && !made[6].stop; i++) await wait(5); assert.equal((await code('i', other)).error, D.t('code.ai.taken'), 'nor while its code runs'); await sessions.end(); await long;
+  }));
+
+  test('ai-session: what one AI\'s R has in memory another AI\'s does not see, either way (P-3206)', async (assert) => {
+    await D.ensure(['flows', 'engines'], () => null); const commands = D.require('data/commands'); const sessions = D.require('data/ai-engines'); await sessions.end(); const back = roomy(); const as = async (/** @type {string} */ name, /** @type {string} */ way, /** @type {string} */ code) => { const out = await commands.run('run_r', { code }, { ai: true, approve: async () => true, by: { way, name } }); assert.ok(out.ok, out.error); return out.result.output.trim(); };
+    try {
+      assert.equal(await as('Claude', 'bridge', 'fran_ett <- 1; cat("ok")'), 'ok'); assert.equal(await as('Claude', 'bridge', 'cat(exists("fran_ett"))'), 'TRUE', 'its own it has');
+      assert.equal(await as('En modell', 'assistant', 'cat(exists("fran_ett")); fran_tva <- 2'), 'FALSE'); assert.equal(await as('Claude', 'bridge', 'cat(exists("fran_tva"), exists("fran_ett"))'), 'FALSE FALSE');
+    } finally { back(); await sessions.end(); }
+  }, 240000);
+
+  test('ai-session: by no way in does code that an AI starts reach the person\'s Python or R: the code of a run, a script, a step, a recipe, a flow, a plan and a source fetched again (P-3206)', (assert) => pretend(async ({ ran }) => {
+    await D.ensure(['families', 'draw'], () => null); const commands = D.require('data/commands'); const flows = D.require('data/flows'); const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const made = /** @type {string[]} */ ([]); const scripts = ['r', 'python'].map((language) => ({ id: 'ai-vagar-' + language, name: 'AI-vägar ' + language, language, code: 'skript', updatedAt: new Date().toISOString() })); let flow = /** @type {any} */ (null);
+    const table = async (/** @type {string} */ name) => { const d = await datasets.create({ name, columns: [{ name: 'a', type: 'text' }], rows: [['1']], source: { kind: 'api' } }); made.push(d.id); return d; };
+    try {
+      for (const x of scripts) await idb.putScript(x); const from = await table('AI-vägar från'); const to = await table('AI-vägar till'); for (const op of ['r_step', 'python_step']) await recipes.apply(from.id, op, { code: 'personens' });
+      flow = await flows.save(Object.assign(flows.blank('AI-vägar flöde'), { steps: [...scripts.map((x) => ({ type: 'code', params: { scriptId: x.id } })), { type: 'command', params: { command: 'run_r', args: { code: 'i flödet' } } }, { type: 'recipe', params: { from: from.id, to: to.id } }] })); assert.deepEqual(ran.splice(0), ['r: personens', 'python: personens'], 'the person\'s own');
+      const both = (/** @type {string} */ c) => [`AI r: ${c}`, `AI python: ${c}`];
+      for (const by of [{ way: 'assistant', name: 'En modell' }, { way: 'bridge', name: 'Claude' }, { way: 'command', name: 'dataspatium' }]) {
+        const ask = async (/** @type {string} */ name, /** @type {any} */ args, /** @type {string[]} */ want) => { const out = await commands.run(name, args, { ai: true, approve: async () => true, by }); assert.ok(out.ok && out.result.ok !== false, by.way + ' ' + name + ': ' + JSON.stringify(out)); assert.deepEqual(ran.splice(0), want, by.way + ' ' + name); };
+        await ask('run_r', { code: 'a' }, ['AI r: a']); await ask('run_python', { code: 'a' }, ['AI python: a']); for (const x of scripts) await ask('run_script', { script: x.name }, [`AI ${x.language}: skript`]);
+        for (const op of ['r_step', 'python_step']) await ask('apply_operation', { dataset: to.name, operation: op, params: JSON.stringify({ code: 'b' }) }, [`AI ${op.split('_')[0]}: b`]);
+        await ask('replay_recipe', { from: from.name, to: to.name }, both('personens')); await ask('run_flow', { flow: flow.name }, [...both('skript'), 'AI r: i flödet', ...both('personens')]);
+        await ask('run_plan', { name: 'AI-vägar plan', steps: JSON.stringify([{ type: 'command', params: { command: 'run_python', args: { code: 'i planen' } } }]) }, ['AI python: i planen']);
+      }
+      // A source fetched again and a list counted again run the steps of its recipe: an AI's as an AI's, and all of them when an AI asks.
+      const fetch = async () => ({ columns: ['a'], rows: [['2']] }); const again = Object.assign(flows.blank('AI-vägar hämta'), { steps: [{ type: 'refresh', params: { datasetId: from.id } }] }); const got = await flows.run(again, { ai: true, fetch }); assert.ok(got.ok, JSON.stringify(got.steps)); assert.deepEqual(ran.splice(0), both('personens'), 'a source'); await flows.run(again, { fetch }); assert.deepEqual(ran.splice(0), ['r: personens', 'python: personens']);
+      const m = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'AI-vägar hus'); made.push(m.id); const lists = D.require('analysis/quantity-list'); const list = await lists.create(m.id, { groups: ['typ'], source: 'file' }, 'AI-vägar lista'); made.push(list.id);
+      await recipes.apply(list.id, 'r_step', { code: 'ai' }, { ai: true }); await recipes.apply(list.id, 'r_step', { code: 'egen' }); ran.length = 0; await lists.recount(list.id); assert.deepEqual(ran.splice(0), ['AI r: ai', 'r: egen'], 'a list counted again');
+    } finally { for (const id of made.reverse()) await datasets.remove(id).catch(() => {}); if (flow) await flows.remove(flow.id); for (const x of scripts) await idb.deleteScript(x.id); }
+  }), 120000);
 })();
