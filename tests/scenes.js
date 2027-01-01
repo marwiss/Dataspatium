@@ -578,6 +578,13 @@
         await open(); await shot('tabell-listan'); D.shell.store.set({ selectedId: model.id }); await wait(2500); said('a model'); await open(); await shot('modell-listan');
         D.shell.store.set({ selectedId: ds.id }); await wait(1500); await set('.dm-doc-head dm-select', 'builtin-materialpass'); await wait(1200); await shot('materialpass');
       } },
+      // Kontrollera with a table (K6): the words, the height and the presses to the rows, with the questions and without them.
+      { name: 'k6-fragor', widths: [390, 768, 1400], async run() {
+        await s.app(); const data = D.require('data/datasets'); const ds = await data.create({ name: 'Rum', columns: [{ name: 'rum', type: 'text' }, { name: 'plan', type: 'text' }, { name: 'area', type: 'decimal' }], rows: [['Kök', 'Plan 1', 12.5], ['Hall', 'plan 1', 6], ['Kök', 'Plan 1', 12.5], ['Sovrum', '', 11], ['Bad', 'Plan 2', null], ['Klädkammare', 'Plan 2', 4]] });
+        D.shell.store.set({ datasets: await data.list('all') }); await s.mode('kontrollera', ds); await until(() => q('.dm-center [data-kontrollera-rules] .dm-tr'), 'the columns', 20000); await wait(600);
+        const c = q('.dm-center'); const own = q('[data-kontrollera-summary]'); console.error(`K6 | ${innerWidth} | words ${c.innerText.split(/\s+/).filter(Boolean).length} | card ${Math.round(own.getBoundingClientRect().height)} px | columns from ${Math.round(q('.dm-center [data-kontrollera-rules]').getBoundingClientRect().top)} px | windows ${(c.scrollHeight / Math.max(1, c.clientHeight)).toFixed(2)}`); await shot('tabell');
+        if (q('[data-kontrollera-ask="empty"]')) { press('[data-kontrollera-ask="empty"]'); await until(() => q('.dm-center dm-table .dm-tr') && D.shell.store.get().mode === 'bearbeta', 'the rows'); await wait(900); console.error(`K6 | ${innerWidth} | one press, rows ${all('.dm-center dm-table .dm-tr').length}`); await shot('raderna'); }
+      } },
       // A column's finding in Kontrollera before and after it is made a rule of (K2): the presses, the words and the scrolling.
       { name: 'k2-regel', widths: [390], async run() {
         const ds = await s.table(); await s.mode('kontrollera', ds); await until(() => q('.dm-center [data-kontrollera-rules] .dm-tr'), 'the columns', 20000); const rows = all('.dm-center [data-kontrollera-rules] .dm-tr'); const row = rows.find((r) => Number(r.querySelectorAll('[role="gridcell"]')[2].textContent) > 0) || rows[0]; row.click(); await wait(600);
