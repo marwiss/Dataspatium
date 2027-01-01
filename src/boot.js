@@ -1092,6 +1092,7 @@
       'src/ui/api/api-view.js',
       'src/ui/api/bridge-view.js',
       'src/ui/api/family-dialog.js',
+      'src/ui/api/geodata-page.js',
     ] },
     // GeoTIFF files (the kind raster, B-64): the worker that reads them and what makes a raster of them, on the first file.
     // The lines of roads and railways: an IfcAlignment's geometry, what is drawn and changed of one, and LandXML both ways (P-1090).
