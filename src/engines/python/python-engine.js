@@ -343,14 +343,15 @@
         const [runtime, startup] = await consent.during(async () => [await catalog.ensureRuntime({ onProgress, ask }), this.closed ? { assets: [] } : await catalog.ensurePackages(catalog.STARTUP, { onProgress, ask })]);
         const initial = runtime.concat(startup.assets);
         const namespace = this.closed ? 'pyodide-closed' : 'pyodide';
-        D.workers.provider(namespace, this.closed ? { initial: async () => initial, request: async () => false } : {
+        // The worker's own, not its namespace's: with another Python beside this one, each one's questions go to its own engine (P-3206).
+        const provider = this.closed ? { initial: async () => initial, request: async () => false } : {
           initial: async () => initial,
           // A wheel the worker asks for later (an import the scanner did not see) is fetched the same way; while a command nobody
           // watches is the last one, only from the cache or with a consent already kept (unattended).
           request: (name) => catalog.provideFile(name, this.unattended ? { ask: false } : {}),
           // net 'fetch': the worker's fetch asks here before it reaches an address (see the top of this file).
           net: (url, options) => this.allowNet(url, options),
-        });
+        };
         this.netRefused = false;
         const frame = this.closed ? await D.workers.closedFrame() : undefined;
         // Closed while the files or the frame were on their way: a worker made now would never be ended.
@@ -358,7 +359,7 @@
         let made = /** @type {any} */ (null); let info = /** @type {any} */ (null);
         // A start that fails leaves neither a worker nor a hidden frame behind: the next one makes its own.
         try {
-          made = this.worker = D.workers.create({ frame, namespace, source: workerSource(this.plain), name: namespace === 'pyodide' ? 'python' : namespace, net: this.closed ? 'none' : 'fetch', netText: D.t('python.net.blocked'), redirectText: D.t('python.net.redirect'), evalAsScript: true });
+          made = this.worker = D.workers.create({ frame, namespace, provider, source: workerSource(this.plain), name: namespace === 'pyodide' ? 'python' : namespace, net: this.closed ? 'none' : 'fetch', netText: D.t('python.net.blocked'), redirectText: D.t('python.net.redirect'), evalAsScript: true });
           this.worker.onmessage = (ev) => this.onMessage(ev.data);
           this.worker.onerror = (ev) => this.fail(new Error('Python worker: ' + ((ev && ev.message) || 'error')));
           this.interruptible = !!(D.capabilities && D.capabilities.sharedArrayBuffer);

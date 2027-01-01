@@ -599,7 +599,7 @@ function dataspatiumWorkerShim(config, makeXHR) {
     /** The last requests refused under config.net, oldest first: [{api, url}]. */
     refused: function () { return refused.slice(); },
   };
-  send({ type: 'hello', namespace: config.namespace });
+  send({ type: 'hello', namespace: config.namespace, tag: config.tag });
 }
 
 (function () {
@@ -607,7 +607,7 @@ function dataspatiumWorkerShim(config, makeXHR) {
   const D = globalThis.Dataspatium;
   /**
    * Compose the full source text of a shimmed worker.
-   * @param {{namespace: string, name?: string, net?: 'none'|'fetch', netText?: string, evalAsScript?: boolean}} config see dataspatiumWorkerShim
+   * @param {{namespace: string, name?: string, tag?: string, net?: 'none'|'fetch', netText?: string, evalAsScript?: boolean}} config see dataspatiumWorkerShim; tag: tells the workers of a namespace apart on the main thread (dmTag)
    * @param {string} hostedSource classic-script source of the code to run inside the worker
    */
   function buildWorkerSource(config, hostedSource) {
