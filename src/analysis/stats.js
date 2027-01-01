@@ -311,6 +311,37 @@ ${src}
       for (let r = 0; r < size; r++) rows.push(lists.map((l) => (l[r] === undefined ? null : l[r])));
       return { columns, rows };
     }
+    /** One column described, in all or per group: the rows [group, n, missing, mean, sd, min, q1, median, q3, max] as R and Python give them (quantiles by R's type 7). @param {any} engine @param {string} column @param {string} group '' for none */
+    async function describeColumn(engine, column, group) {
+      const q = (/** @type {string} */ c) => `"${String(c).replace(/"/g, '""')}"`;
+      const at = (/** @type {number} */ k) => { const h = `((n - 1) * ${k})`; return `sum(case i when ${h} / 4 then x * (1 - (${h} % 4) / 4.0) when ${h} / 4 + 1 then x * ((${h} % 4) / 4.0) else 0 end)`; };
+      const res = await engine.exec(`with v as (select ${group ? q(group) : '0'} as g, case when typeof(${q(column)}) in ('integer', 'real') then ${q(column)} end as x from data${group ? ` where ${q(group)} is not null` : ''}),
+w as (select g, x, row_number() over (partition by g order by x) - 1 as i, count(*) over (partition by g) as n, avg(x) over (partition by g) as m from v where x is not null),
+s as (select g, count(*) as c, max(m) as mean, sum((x - m) * (x - m)) as ss, min(x) as low, ${at(1)} as q1, ${at(2)} as q2, ${at(3)} as q3, max(x) as high from w group by g),
+t as (select g, count(*) as c from v group by g)
+select t.g, coalesce(s.c, 0), t.c - coalesce(s.c, 0), s.mean, s.ss, s.low, s.q1, s.q2, s.q3, s.high from t left join s on s.g = t.g order by t.g`);
+      const rows = res[0] ? res[0].values : []; if (!rows.length && !group) rows.push([0, 0, 0, null, null, null, null, null, null, null]);
+      return rows.map((/** @type {any[]} */ r) => r.map((v, i) => (i === 4 ? (r[1] > 1 ? Math.sqrt(v / (r[1] - 1)) : null) : v)));
+    }
+    /**
+     * Describes columns in the dataset's own engine, without R or Python: the table that `run` gives for describe (A3). tests/stats.test.js holds the two together.
+     * @param {any} p the form's choices: columns and group @param {any} dataset @param {'r'|'python'} [lang] of the code that goes with the answer
+     * @param {{keep?: Map<string, any[][]>, still?: () => boolean}} [options] `keep` has the columns reckoned already; `still` false ends it between two columns
+     * @returns {Promise<any>} as `run`, or null when it was ended
+     */
+    async function describeHere(p, dataset, lang = 'r', options = {}) {
+      const src = code('describe', p, dataset, lang); const datasets = D.require('data/datasets'); const { engine } = await datasets.ensureOpen(dataset.id); const keep = options.keep || new Map();
+      const of = p.group ? (await datasets.columns(dataset.id)).find((/** @type {any} */ c) => c.name === p.group) : null; const named = (/** @type {any} */ v) => (of && of.type === 'boolean' ? (Number(v) ? 'TRUE' : 'FALSE') : String(v));
+      const found = [];
+      for (const column of p.columns) {
+        const key = JSON.stringify([p.group || '', column]); if (!keep.has(key)) keep.set(key, await describeColumn(engine, column, p.group || ''));
+        if (options.still && !options.still()) return null;
+        found.push(/** @type {any[][]} */ (keep.get(key)));
+      }
+      const rows = /** @type {any[][]} */ ([]); for (let g = 0; g < (found[0] || []).length; g++) found.forEach((own, i) => rows.push([...(p.group ? [named(own[g][0])] : []), p.columns[i], ...own[g].slice(1)]));
+      const names = [...(p.group ? ['grupp'] : []), 'kolumn', 'n', 'saknas', 'medel', 'sd', 'min', 'q1', 'median', 'q3', 'max'];
+      return { code: src, lang, table: tableOf(Object.fromEntries(names.map((name, i) => [name, rows.map((r) => r[i])]))), values: {}, plots: [], output: '', datasets: [] };
+    }
     /**
      * Runs a tool in the engine.
      * @param {string} tool @param {any} params @param {any} dataset @param {'r'|'python'} [lang] @param {{ask?: boolean}} [options] ask: false when nobody is there to be asked for a package
@@ -337,6 +368,6 @@ ${src}
         output: (text.slice(0, at) + text.slice(stop + END.length)).trim(),
       };
     }
-    return { TOOLS, TESTS, KINDS, code, run, tableOf, MARK, END };
+    return { TOOLS, TESTS, KINDS, code, run, describeHere, tableOf, MARK, END };
   });
 })();
