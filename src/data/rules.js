@@ -76,6 +76,8 @@
       await save(id, rules);
       return record;
     }
+    /** Whether two rules are of the same kind on the same columns, as a suggestion may be of one there is. @param {any} a @param {any} b */
+    const same = (a, b) => a.type === b.type && (a.column || '') === (b.column || '') && JSON.stringify(a.columns || []) === JSON.stringify(b.columns || []);
     async function remove(id, ruleId) { const rules = (await list(id)).filter((r) => r.id !== ruleId); await save(id, rules); return rules; }
     /** A rule taken away put back where it stood, beside what has been added since (B7). @param {string} id @param {any} rule @param {number} at its place in the list @returns {Promise<any[]>} */
     async function putBack(id, rule, at) { const rules = (await list(id)).slice(); if (!rules.some((r) => r.id === rule.id)) { rules.splice(Math.min(Math.max(at, 0), rules.length), 0, rule); await save(id, rules); } return rules; }
@@ -260,9 +262,11 @@
       for (const rule of all) {
         try {
           const v = violation(rule, handle.columns, await prepare(rule, handle));
-          const failures = Number((await handle.engine.exec(`select count(*) from data where ${v.sql}`, v.params))[0].values[0][0]);
+          // A condition of somebody's own is asked with the database locked, each time.
+          const ask = (/** @type {string} */ sql) => (rule.type === 'sql' ? handle.engine.query(sql, v.params, undefined, undefined, true) : handle.engine.exec(sql, v.params));
+          const failures = Number((await ask(`select count(*) from data where ${v.sql}`))[0].values[0][0]);
           const sampleColumns = rule.columns && rule.columns.length ? rule.columns : (rule.column ? [rule.column].concat(rule.type === 'compare' && rule.column2 ? [rule.column2] : []) : handle.columns.slice(0, 3).map((c) => c.name));
-          const res = failures ? await handle.engine.exec(`select ${sampleColumns.map(q).join(', ')} from data where ${v.sql} limit 5`, v.params) : [];
+          const res = failures ? await ask(`select ${sampleColumns.map(q).join(', ')} from data where ${v.sql} limit 5`) : [];
           results.push({ rule, failures, total, share: total ? failures / total : 0, sample: res[0] ? res[0].values : [], sampleColumns, ok: passes(rule, failures, total) });
         } catch (err) { results.push({ rule, failures: null, total, share: 0, sample: [], sampleColumns: [], ok: false, error: wordsOf(err) }); }
       }
@@ -351,6 +355,6 @@
       return lines.join('\n') + '\n';
     }
 
-    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, putBack, run, suggest, failingRows, describe, codeNames, toMarkdown, missing, violation, prepare, limits: LIMITS };
+    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, putBack, same, run, suggest, failingRows, describe, codeNames, toMarkdown, missing, violation, prepare, limits: LIMITS };
   });
 })();

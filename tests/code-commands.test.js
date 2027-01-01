@@ -146,41 +146,7 @@
     return 'ok';
   });
 
-  test('code-commands: after an AI\'s code the person\'s runs in the same session may no more than an AI, the run says why, and a new session is the person\'s own', async (assert) => {
-    const t = D.t; const s = sessionOf(); const ds = await made('Efter en AI'); const real = commands.run; const seen = /** @type {any[]} */ ([]);
-    const approve = { dataset: 'x', name: 'Etapp 1', ids: [1] }; const flat = (/** @type {any} */ res) => res.entries.filter((/** @type {any} */ e) => e.restart);
-    await s.b.start(); let out; const asks = (/** @type {string} */ name, /** @type {any} */ args) => s.does(async (ask) => { out = await ask(name, args); });
-    try {
-      commands.run = (name, args, options) => { seen.push(options); return real(name, args, options); };
-      await withApproval(true, async (asked) => {
-        asks('model.set_approval', approve); let res = await s.b.run('program', { commands: true });
-        assert.ok(!out.person && !flat(res).length, 'before an AI has run code the approval is the person\'s to make: ' + JSON.stringify(out));
-        await s.b.run('1', { ai: true, commands: true });
-        seen.length = 0; res = await s.b.run('program', { commands: true });
-        assert.ok(!out.ok && out.person && !asked.length, 'after it nobody is even asked: ' + JSON.stringify(out));
-        assert.deepEqual(flat(res).map((/** @type {any} */ e) => [e.restart, e.text.trim()]), [['python', t('code.session.person', { language: 'Python' })]], 'the person is told');
-        assert.ok(!out.error.includes(t('code.session.person', { language: 'Python' })), 'and the code is not');
-        const options = seen.pop(); assert.deepEqual([options.ai, options.by], [true, { way: 'code', name: 'Python', after: true }]);
-        const { outside } = D.require('data/ai-policy'); assert.deepEqual([outside(options, options.by), outside({ ai: false }, { way: 'code', name: 'Python' })], [true, false], 'what a project lets an AI read holds for it');
-        // What an AI may do is done as before, and says nothing of it; a change still waits for the person's yes.
-        asks('read_rows', { dataset: ds.id }); res = await s.b.run('program', { commands: true }); assert.ok(out.ok && !flat(res).length && !asked.length, JSON.stringify(out));
-        asks('apply_operation', { dataset: ds.id, operation: 'rename_column', params: { column: 'a', name: 'c' } }); res = await s.b.run('program', { commands: true }); assert.ok(out.ok && asked.length === 1 && !flat(res).length, JSON.stringify(out));
-        asks('list_datasets', {}); res = await s.b.run('program'); assert.equal(out.error, t('code.command.none'), 'a run without the commands is as it was');
-        // The session goes in four ways, and the next one is new each time.
-        const own = async (/** @type {string} */ how) => { asks('model.set_approval', approve); const r = await s.b.run('program', { commands: true }); assert.ok(!out.person && !flat(r).length, how + ': ' + JSON.stringify(out)); };
-        const soil = async () => { await s.b.run('1', { ai: true }); assert.equal(s.b.aiRan, true); };
-        await s.b.restart(); await own('restarted'); await soil(); s.b.letGo(); await own('let go');
-        await soil(); s.fake.handlers.closed(new Error('gone')); await own('died');
-        // A step of an AI's, in a recipe that a flow of its replays, is code of an AI's too.
-        await s.b.runStep('def step(df): return df', await datasets.exportBytes(ds.id)); await own('a step of the person\'s own');
-        s.does(async () => {}); await s.b.runStep('def step(df): return df', await datasets.exportBytes(ds.id), { ai: true });
-        asks('model.set_approval', approve); await s.b.run('program', { commands: true }); assert.ok(out.person, 'after a step of an AI\'s: ' + JSON.stringify(out));
-      });
-    } finally { commands.run = real; }
-    return 'ok';
-  });
-
-  test('code-commands: a recipe\'s step in Python or R and on a model says when it is an AI\'s, and the log counts code after an AI\'s as an AI\'s', async (assert) => {
+  test('code-commands: a recipe\'s step in Python or R and on a model says when it is an AI\'s, and the log counts the person\'s code as their own', async (assert) => {
     const ds = await made('Stegets avsändare'); const recipes = D.require('data/recipes'); const own = [bridge, D.require('data/r-bridge').bridge]; const both = [...own, D.require('data/python-bridge').PythonBridge.prototype, D.require('data/r-bridge').RBridge.prototype]; const real = both.map((p) => p.runStep); const sizes = D.require('data/model-size'); const { roomBeside } = sizes; const seen = /** @type {any[]} */ ([]);
     const stand = async function (/** @type {any} */ _code, /** @type {any} */ bytes, /** @type {any} */ options) { seen.push(!!options.ai, own.includes(this)); return { bytes, log: [], read: [] }; };
     try {
@@ -189,9 +155,7 @@
       assert.deepEqual(seen, [true, false, false, true, true, false, false, true], 'an AI\'s step in its own session, the person\'s in theirs');
     } finally { both.forEach((p, i) => { p.runStep = real[i]; }); sizes.roomBeside = roomBeside; await D.require('data/ai-engines').end(); }
     const log = D.require('data/ai-log'); const by = async (/** @type {any} */ more) => { await commands.run('list_datasets', {}, more); return (await log.list(20)).entries.find((/** @type {any} */ e) => e.command === 'list_datasets'); };
-    const first = await by({ by: { way: 'code', name: 'Python' } }); assert.deepEqual([first.own, first.by.after], [true, undefined]);
-    const later = await by({ ai: true, by: { way: 'code', name: 'Python', after: true } }); assert.deepEqual([later.own, later.by.after], [false, true]);
-    const { whoOf } = D.require('ui/ai/ai-work'); if (whoOf) assert.ok(whoOf(later.by) !== whoOf(first.by) && whoOf(later.by).includes('Python'));
+    const first = await by({ by: { way: 'code', name: 'Python' } }); assert.equal(first.own, true);
     return 'ok';
   });
 
@@ -245,11 +209,6 @@
       assert.ok(asked.length === n && got.some((e) => e.kind === 'error') && (await columns(ds.id)).join() === 'd,b', 'a run nobody watches changes nothing: ' + text(got));
       got = await run('dm_run("model.set_approval", dataset = "x", name = "E", ids = 1)', { ai: true });
       assert.ok(text(got, 'error').includes(t('commands.err.person').slice(0, 40)) && asked.length === n, text(got));
-      // The person's own run after it is answered as an AI's, and says why; a new session is the person's own again.
-      const mine = 'dm_run("model.set_approval", dataset = "x", name = "E", ids = 1)'; const no = t('commands.err.person').slice(0, 40);
-      got = await run(mine); assert.ok(text(got, 'error').includes(no) && asked.length === n && got.some((e) => e.restart === 'r' && e.text.includes(t('code.session.person', { language: 'R' }))), text(got));
-      got = await run(`dm_run("read_rows", dataset = "${ds.id}")$total`); assert.ok(text(got).includes('[1] 2') && !got.some((e) => e.restart), text(got));
-      await r.restart(); got = await run(mine); assert.ok(got.some((e) => e.kind === 'error') && !text(got).includes(no) && !got.some((e) => e.restart), text(got));
     });
     return 'ok';
   }, 240000);

@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/operation-help', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, operationHelp, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/operation-help', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-rules', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, operationHelp, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, ruleCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_VERSIONS = 100;
@@ -162,8 +162,10 @@
       function validate(name, args) {
         const asked = resolve(name, args); const cmd = registry.get(asked.name);
         if (!cmd) return [t('commands.err.unknown', { name: String(name) })];
-        return check(cmd.parameters, asked.args);
+        return wrongIn(cmd, asked.args);
       }
+      /** What is wrong with a command's arguments: in its own words where it has such (`faults`), else against its schema. @param {any} cmd @param {any} args @returns {string[]} */
+      function wrongIn(cmd, args) { const own = cmd.faults && args && typeof args === 'object' ? cmd.faults(args) : []; return own.length ? own : check(cmd.parameters, args); }
 
       /**
        * The arguments of a command as a new step has them: an operation's parameters that were added after steps without them were
@@ -260,14 +262,9 @@
         const asker = parent ? Object.assign({}, parent.by, { device: aiLog.running().every((e) => e.by.device) }) : options.ai && !options.by && flowEntry ? flowEntry.by : by;
         // Which AI: its connection where the caller says (`who`), what a command it has started is part of, else the way in and the name.
         const who = options.who || (parent && whose.get(parent)) || (by ? by.way + ' ' + (by.name || '') : '');
-        const seen = options.ai ? codeSteps() : null;
-        try { return await (by ? logged(name, args, Object.assign({}, options, { asker, who }), by, parent) : runNow(name, args, options)); } finally {
-          if (seen) for (const [bridge, n] of codeSteps()) if (n !== (seen.get(bridge) || 0)) bridge.aiRan = true;
-        }
+        return by ? logged(name, args, Object.assign({}, options, { asker, who }), by, parent) : runNow(name, args, options);
       }
       /** Which AI a command under way is run for. @type {WeakMap<any, string>} */ const whose = new WeakMap();
-      /** How many recipe steps Python and R have run, so that one of an AI's is known by its session (data/python-bridge aiRan). @returns {Map<any, number>} */
-      const codeSteps = () => new Map(['data/python-bridge', 'data/r-bridge'].filter((n) => D.has(n)).map((n) => { const b = D.require(n).bridge; return [b, b.steps]; }));
       /** The entry of the flow that runs: its own, or the command's that started it. @type {any} */ let flowEntry = null;
       let flowEnds = /** @type {((r: any) => void)|null} */ (null);
       flows.subscribe((type, x) => {
@@ -336,9 +333,9 @@
         } else letProposal();
         return out;
       }
-      /** The commands that change what is kept beside a model and never in its file, and the fact of the dataset each changes: `undo` takes it back (data/recipes `beside`, P-2897). */
+      /** The commands that change what is kept beside a model and never in its file, or beside a table's rows, and the fact of the dataset each changes: `undo` takes it back (data/recipes `beside`, P-2897). */
       const BESIDE = /** @type {Record<string, string>} */ ({ add_sheet: 'drawings', update_sheet: 'drawings', create_sheets: 'drawings', delete_sheet: 'drawings', update_title_block: 'drawings', change_drawing_look: 'drawings', add_underlay: 'underlays', delete_underlay: 'underlays',
-        update_schedule_rules: 'scheduleRules', create_design_question: 'alternatives', update_design_question: 'alternatives', delete_design_question: 'alternatives' });
+        add_table_rule: 'rules', delete_table_rule: 'rules', update_schedule_rules: 'scheduleRules', create_design_question: 'alternatives', update_design_question: 'alternatives', delete_design_question: 'alternatives' });
       /** Runs a command, with what it changes beside the model kept for undo. @template T @param {any} cmd @param {any} args @param {() => Promise<T>} fn @returns {Promise<T>} */
       async function besides(cmd, args, fn) {
         const key = BESIDE[cmd.name]; if (!key) return fn();
@@ -394,7 +391,7 @@
         // The one place every caller (flows, the bridge, the assistant) runs commands: what the tier hides is refused here.
         if (!shown(cmd.name)) return { ok: false, error: tier.hiddenText('cmd:' + cmd.name), tier: tier.keyOf(tier.tierOf('cmd:' + cmd.name)) };
         const given = options.saved ? asked.args : laid(asked.name, asked.args);
-        const wrong = check(cmd.parameters, given);
+        const wrong = wrongIn(cmd, given);
         if (wrong.length) return { ok: false, error: t('commands.err.args', { name: cmd.name, detail: wrong.slice(0, 8).join('; ') }) };
         if (asked.address && cmd.name === 'change_model') {
           // An operation that does not exist is told before the person is asked to approve it.
@@ -407,7 +404,7 @@
         }
         if (asked.address && places.of(asked.address) && cmd.writes) { try { await places.guard(asked.address, given.dataset); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
         // What is wrong with what is to be made is told before the person is asked.
-        if (cmd.before) { try { await cmd.before(present(given), { ai: !!options.ai }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
+        if (cmd.before) { try { await cmd.before(present(given), { ai: !!options.ai, closed: options.closed }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
         let shownAs = /** @type {any} */ (null);
         if (cmd.writes && !options.trusted) {
           if (!options.approve) return { ok: false, refused: true, error: t('commands.err.approval', { name: cmd.name }) };
@@ -1436,7 +1433,7 @@
       async function codeAnswer(res) {
         const entries = (res && res.entries) || [];
         const error = entries.find((e) => e.kind === 'error');
-        if (error) throw new Error(await D.ensure(['engines'], () => D.require('data/code-commands').why(entries, String(error.text || '').slice(0, MAX_TEXT))));
+        if (error) throw new Error(String(error.text || '').slice(0, MAX_TEXT));
         const text = entries.filter((e) => e.kind === 'stdout' || e.kind === 'stderr' || e.kind === 'text').map((e) => e.text).join('');
         return {
           output: text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text, cut: text.length > MAX_TEXT,
@@ -1468,6 +1465,8 @@
       issueCommands.add({ define, dataset, modelDataset });
       // A new table out of others (data/commands-tables).
       tableCommands.add({ define, dataset });
+      // A table's own rules (data/commands-rules).
+      ruleCommands.add({ define, dataset });
       // Drawings, models and the ground (data/commands-ground).
       groundCommands.add({ define, dataset, modelDataset });
       // What is kept beside a model (data/commands-models).

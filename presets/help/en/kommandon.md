@@ -303,6 +303,133 @@ await dm_run("find_similar_values", dataset="Befolkning", column="kommun", limit
 dm_run("find_similar_values", dataset = "Befolkning", column = "kommun", limit = NULL)
 ```
 
+### list_table_rules
+
+Lists a table's own rules, and those the app suggests.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `suggested` (yes or no, may be left out): also the rules the app suggests, null for no.
+
+Answer: `dataset`, `rules`, `suggested`, `withheld`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_table_rules --args '{"dataset": "Befolkning", "suggested": true}'
+```
+
+```python
+await dm_run("list_table_rules", dataset="Befolkning", suggested=True)
+```
+
+```r
+dm_run("list_table_rules", dataset = "Befolkning", suggested = TRUE)
+```
+
+### add_table_rule
+
+Adds a rule to a table.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `rule` (object): the rule: its type and the fields that type takes, the others null or left out.
+- `rule.type` (text): what the rule asks of the rows: `notnull`, `unique`, `range`, `inset`, `not_in`, `regex`, `format`, `length`, `whitespace`, `parsable`, `identifier`, `compare`, `reference`, `completeness`, `outliers`, `sql`.
+- `rule.column` (text, may be left out): the column; not for unique and sql.
+- `rule.columns` (list, may be left out): unique: the columns that together are never the same twice.
+- `rule.min` (number, text, may be left out): range and length: the lowest allowed.
+- `rule.max` (number, text, may be left out): range and length: the highest allowed.
+- `rule.values` (list, may be left out): inset: the allowed values; not_in: the forbidden ones.
+- `rule.pattern` (text, may be left out): regex: a JavaScript regular expression that the value holds.
+- `rule.format` (text, may be left out): format: a ready-made pattern: `email`, `url`, `iso_date`, `se_postnr`, `se_kommunkod`, `se_lanskod`, `postnr4`, `fi_postnr`, `is_postnr`.
+- `rule.target` (text, may be left out): parsable: what the text can be read as: `number`, `integer`, `date`, `datetime`, `boolean`.
+- `rule.kind` (text, may be left out): identifier: the kind of identity number, whose check digit is tried: `se_pnr`, `se_orgnr`, `no_fnr`, `dk_cpr`, `fi_hetu`, `is_kt`, `de_idnr`, `de_stnr`, `de_svnr`.
+- `rule.operator` (text, may be left out): compare: how column stands to column2: `lt`, `le`, `eq`, `ne`, `ge`, `gt`.
+- `rule.column2` (text, may be left out): compare: the other column.
+- `rule.dataset` (text, may be left out): reference: the dataset that has the values, by id or exact name.
+- `rule.ref_column` (text, may be left out): reference: its column with the values.
+- `rule.min_share` (number, may be left out): completeness: how many percent of the rows have a value, at least.
+- `rule.method` (text, may be left out): outliers: standard deviations from the mean (sd, the usual) or quartile distances (iqr): `sd`, `iqr`.
+- `rule.factor` (number, may be left out): outliers: how many of them, null for 3 (sd) or 1.5 (iqr).
+- `rule.expression` (text, may be left out): sql: an SQLite condition on the row that is to be true; it only reads.
+
+Answer: `dataset`, `id`, `text`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run add_table_rule --args '{"dataset": "Befolkning", "rule": {"type": "range", "column": "antal", "min": 0}}'
+```
+
+```python
+await dm_run("add_table_rule", dataset="Befolkning", rule={"type": "range", "column": "antal", "min": 0})
+```
+
+```r
+dm_run("add_table_rule", dataset = "Befolkning", rule = list(type = "range", column = "antal", min = 0))
+```
+
+### delete_table_rule
+
+Takes a rule away from a table.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `rule` (text): the rule's id, from list_table_rules.
+
+Answer: `dataset`, `deleted`, `left`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_table_rule --args '{"dataset": "Befolkning", "rule": "rule_1"}'
+```
+
+```python
+await dm_run("delete_table_rule", dataset="Befolkning", rule="rule_1")
+```
+
+```r
+dm_run("delete_table_rule", dataset = "Befolkning", rule = "rule_1")
+```
+
+### create_failing_rows_table
+
+Makes a new dataset of the rows that break a rule.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `rule` (text): the rule's id, from list_table_rules.
+- `name` (text, may be left out): the new dataset's name, or null for the app's own.
+
+Answer: `id`, `name`, `rows`, `columns`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_failing_rows_table --args '{"dataset": "Befolkning", "rule": "rule_1", "name": null}'
+```
+
+```python
+await dm_run("create_failing_rows_table", dataset="Befolkning", rule="rule_1", name=None)
+```
+
+```r
+dm_run("create_failing_rows_table", dataset = "Befolkning", rule = "rule_1", name = NULL)
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.
@@ -904,7 +1031,7 @@ dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", p
 
 ### undo
 
-Undoes the last step in a dataset, also sheets, underlays, a schedule's rules and design alternatives that a command has changed.
+Undoes the last step in a dataset, also sheets, underlays, the rules of a table or a schedule and design alternatives that a command has changed.
 
 Changes.
 
@@ -956,6 +1083,34 @@ dm_run("replay_recipe", from = "Befolkning 2024", to = "Befolkning 2025")
 ```
 
 ## Checks and analyses
+
+### check_table_rules
+
+Tries a table against its own rules.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `rules` (list, may be left out): only these rules, by id, null for all.
+- `limit` (whole number, may be left out): at most this many examples of each rule, null for 5.
+
+Answer: `dataset`, `rows`, `passed`, `failed`, `results`, `withheld`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_table_rules --args '{"dataset": "Befolkning", "rules": null, "limit": 3}'
+```
+
+```python
+await dm_run("check_table_rules", dataset="Befolkning", rules=None, limit=3)
+```
+
+```r
+dm_run("check_table_rules", dataset = "Befolkning", rules = NULL, limit = 3)
+```
 
 ### list_checks
 
