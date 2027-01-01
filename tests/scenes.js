@@ -732,6 +732,12 @@
         await tab('fraga'); await shot('fraga'); const qt = D.shell.modes.get('soka').queryTab; await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: qt.state.metas.get(ds.id).columns.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: qt.state.metas.get(ds.id).columns[2].name, cmp: '>', value: '20' }] }, orderBy: [], limit: 1000 }); await shot('fraga-byggd'); await qt.run(); await wait(500); await shot('fraga-svar');
         await qt.saveAsList('Rum över 20 m²'); await tab('listor'); await shot('listor'); await tab('sok'); D.shell.store.set({ selectedId: model.id }); await wait(300); await seek('IfcWall'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('modell');
       } },
+      // A box with a text written in it, closed with its cross and with Escape (G3).
+      { name: 'rutan-med-text', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); void D.ensure(['help'], () => D.require('ui/help/feedback').open()); await until(() => q('dialog[open] textarea'), 'the form', 20000); await wait(500);
+        const write = (word) => { const f = q('dialog[open] textarea'); f.focus(); f.value = word; f.dispatchEvent(new Event('input', { bubbles: true })); }; const said = (what) => console.error(`G3 | ${what} | ${all('dialog[open]').map((x) => x.querySelector('h2').textContent).join(' over ') || 'no box'} | ${q('dialog[open] textarea') ? 'the text is there: ' + q('dialog[open] textarea').value.length : 'the text is gone'}`);
+        write('Listan hoppar när jag ändrar bredden på fönstret, och raden jag hade valt syns inte längre.'); await shot('skriven'); q('dialog[open] .dm-dialog-close button').click(); await wait(400); said('the cross pressed'); await shot('krysset');
+      } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {
         const ds = await s.table(); const shut = async () => { for (const d of all('dialog[open]').reverse()) d.close(); await wait(300); }; const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
