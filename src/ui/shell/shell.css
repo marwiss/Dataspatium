@@ -1530,7 +1530,7 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 .dm-model-head:has(> .dm-view-actions:not(:empty)) > .dm-view-title { flex-basis: calc(var(--dm-view-title-min-w) * 0.75); }
 @container (max-width: 710px) { .dm-model-head > .dm-view-tabs-wrap { order: 1; flex: 1 1 100%; } }
 /* With Ritningar beside the views and Rita at the end, the icons go first, so that the head keeps one row. */
-@container (min-width: 711px) and (max-width: 900px) { .dm-model-head > .dm-view-tabs-wrap :is([role="tab"], [data-model-drawings-head]) svg { display: none; } }
+@container (min-width: 711px) and (max-width: 900px) { .dm-model-head > .dm-view-tabs-wrap :is([role="tab"], [data-model-drawings-head]) dm-icon { display: none; } }
 /* The model view's filters and controls, a row of their own between the head and the view. */
 /* The model view's head and its row under it in the narrowest layout: touch targets of 44 px (G8). */
 @media (max-width: 759px) {
