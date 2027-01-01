@@ -703,6 +703,7 @@
     'table.select.column': 'Tryck på en kolumnrubrik för att se statistik.',
 
     'export.title': 'Exportera data',
+    'export.often.tip': 'Spara som {format}',
     'export.format': 'Format',
     'export.format.csv': 'CSV (textfil med avgränsare)',
     'export.format.xlsx': 'Excel (xlsx)',
@@ -10996,6 +10997,9 @@
     'model.group.review': 'Granska',
     'model.group.review.tip': 'Ärenden, Jämför versioner, Kontrollpunkt och modellens kontroller i Kontrollera',
     'model.group.data': 'Data',
+    'model.group.data.plan': 'Planera',
+    'model.group.data.describe': 'Beskriva',
+    'model.group.data.join': 'Koppla ihop',
     'model.group.data.tip': 'Plats, faser, underlag, klassificering, urval, kalkylark, diagram och åtgärder',
     'model.head.palette': '{group}: {action}',
     'model.head.underlays.tip': 'Ritningar, bilder och PDF-sidor under våningen i plan; i 3D visas den lägsta våningen först',

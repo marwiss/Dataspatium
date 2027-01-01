@@ -451,6 +451,7 @@
     const html = await report.blob.text();
     assert.ok(/\.html$/.test(report.name) && html.includes('Resans rapport') && html.includes('Januari'), report.name);
     await tab(t('doc.tab.data'));
+    for (const x of /** @type {any} */ (document.querySelectorAll('[data-format-more]'))) x.open = true; // Fler alternativ has every format (X3)
     await fill(t('export.format'), 'csv');
     await fill(t('export.filename'), 'min fil');
     J.files.length = 0;
