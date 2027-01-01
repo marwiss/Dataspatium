@@ -106,12 +106,12 @@
         sw.addEventListener('change', () => { if (sw.checked) chosen.add(d.id); else chosen.delete(d.id); });
         return sw;
       });
-      const ok = await ui.dialog.open({ title: t('icdd.title'), size: 'md', body: h('div', { class: 'dm-stack', 'data-icdd': '' }, h('p', { class: 'dm-help', text: t('icdd.help') }), name, h('h4', { text: t('shell.datasets') }), h('div', { class: 'dm-stack-sm' }, switches), ontologyField(ui)),
-        actions: [{ label: t('common.cancel'), value: false }, { label: t('icdd.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size) return true; ui.toast.show(t('icdd.none'), { kind: 'warn' }); return false; } }] });
-      if (ok !== true) return null;
-      const ids = list.map((d) => d.id).filter((id) => chosen.has(id));
-      const reviewed = await review.review(ctx, ids, { to: { kind: 'icdd' }, author: await D.require('data/comments').author() });
-      if (!reviewed) return null;
+      const body = h('div', { class: 'dm-stack', 'data-icdd': '' }, h('p', { class: 'dm-help', text: t('icdd.help') }), name, h('h4', { text: t('shell.datasets') }), h('div', { class: 'dm-stack-sm' }, switches), ontologyField(ui));
+      const ask = async () => (await ui.dialog.open({ title: t('icdd.title'), size: 'md', body,
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('icdd.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size) return true; ui.toast.show(t('icdd.none'), { kind: 'warn' }); return false; } }] })) === true ? list.map((d) => d.id).filter((id) => chosen.has(id)) : null;
+      const author = await D.require('data/comments').author();
+      const went = await review.after(ask, (those, back) => review.review(ctx, those, { to: { kind: 'icdd' }, author, back }));
+      if (!went) return null; const { answer: ids, reviewed } = went;
       try {
         const { metas, documents, pictures } = await documentsOf(ctx, ids, reviewed.transform);
         const label = String(name.value || '').trim() || t('icdd.default');

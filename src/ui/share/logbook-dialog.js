@@ -111,14 +111,14 @@
     const taking = (raw, pick) => Object.assign({}, raw, { parts: (raw.parts || []).flatMap((p) => { if (p.id !== 'consumption') return [p]; const x = p.x ? D.require('analysis/logbook-consumption').chosen(p.x, { years: !!pick.consumption, months: !!pick.months }) : null; return x ? [Object.assign({}, p, { x })] : []; }) });
     /**
      * The files once the person has gone through what they hold; null when they said no.
-     * @param {any} ctx @param {any} model @param {{name: string, formats: string[], raw: any, source: any, points: any[]|null, ids: string[], withModel: boolean, strict?: boolean, earlier?: any}} o
+     * @param {any} ctx @param {any} model @param {{name: string, formats: string[], raw: any, source: any, points: any[]|null, ids: string[], withModel: boolean, strict?: boolean, earlier?: any, back?: any}} o back: from the review's `after`, whose 'back' is then an answer too
      */
     async function reviewed(ctx, model, o) {
       const boxed = o.formats.includes('icdd'); const withModel = o.withModel && boxed;
       // The lists are the model's own words, so without a container the review is of the model; one that stays out of the container has them masked instead.
       const leaving = (withModel || !boxed ? [model.id] : []).concat(o.ids);
-      const said = await review.review(ctx, leaving, { to: { kind: 'logbook' }, strict: o.strict, author: await D.require('data/comments').author() });
-      if (!said) return null;
+      const said = await review.review(ctx, leaving, { to: { kind: 'logbook' }, strict: o.strict, author: await D.require('data/comments').author(), back: o.back });
+      if (!said || said === 'back') return said;
       // Its file stays, but the lists are made from it: a model marked sensitive is asked about all the same.
       if (!leaving.includes(model.id) && model.sensitivity === 'sensitive' && !(await review.warn(ctx, [model.id]))) return null;
       let released = /** @type {any[]|null} */ (null);
@@ -223,18 +223,21 @@
         show();
       });
       reading.catch((err) => replace(holds, h('p', { class: 'dm-error', text: String((err && err.message) || err) })));
-      const ok = await ui.dialog.open({ title: t('logbook.title'), size: 'lg', body: h('div', { class: 'dm-stack', 'data-logbook': '' }, h('p', { class: 'dm-help', text: t('logbook.help') }), name, h('h4', { text: t('logbook.format') }), h('div', { class: 'dm-form-grid' }, Array.from(formatSwitches.values())), toggle(t('logbook.handover'), false, { 'data-logbook-handover': '' }, handOver), h('p', { class: 'dm-help dm-small', text: t('logbook.handover.help') }), chosen, holds,
+      const body = h('div', { class: 'dm-stack', 'data-logbook': '' }, h('p', { class: 'dm-help', text: t('logbook.help') }), name, h('h4', { text: t('logbook.format') }), h('div', { class: 'dm-form-grid' }, Array.from(formatSwitches.values())), toggle(t('logbook.handover'), false, { 'data-logbook-handover': '' }, handOver), h('p', { class: 'dm-help dm-small', text: t('logbook.handover.help') }), chosen, holds,
         h('h4', { text: t('logbook.earlier') }), h('p', { class: 'dm-help dm-small', text: t('logbook.earlier.help') }), h('div', { class: 'dm-row-wrap' }, input, ui.button({ label: t('logbook.earlier.pick'), icon: 'upload', size: 'sm', title: t('logbook.earlier.pick.tip'), 'data-logbook-earlier-pick': '', onClick: () => input.click() })), told,
         h('h4', { text: t('logbook.with') }), h('p', { class: 'dm-help dm-small', text: t('logbook.with.help') }), h('div', { class: 'dm-stack-sm' }, modelSwitch, controlRow, consumptionRow,
           others.map((d) => toggle(`${d.name} (${kinds.summary(d)})`, pick.ids.has(d.id), { 'data-logbook-dataset': d.id }, (on) => { if (on) pick.ids.add(d.id); else pick.ids.delete(d.id); show(); }))),
-        h('h4', { text: t('icdd.ontology.title') }), icddDialog.ontologyField(ui)),
-      actions: [{ label: t('common.cancel'), value: false }, { label: t('logbook.create'), variant: 'primary', value: true, primary: true, check: () => { if (pick.formats.size) return true; ui.toast.show(t('logbook.format.none'), { kind: 'warn' }); return false; } }] });
-      if (ok !== true) return null;
+        h('h4', { text: t('icdd.ontology.title') }), icddDialog.ontologyField(ui));
+      const ask = async () => (await ui.dialog.open({ title: t('logbook.title'), size: 'lg', body,
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('logbook.create'), variant: 'primary', value: true, primary: true, check: () => { if (pick.formats.size) return true; ui.toast.show(t('logbook.format.none'), { kind: 'warn' }); return false; } }] })) === true;
       try {
-        await reading;
-        const ids = others.map((d) => d.id).filter((id) => pick.ids.has(id));
-        const formats = FORMATS.filter((f) => pick.formats.has(f)); const withModel = pick.model && pick.formats.has('icdd');
-        const made = await reviewed(ctx, model, { name: String(name.value || '').trim() || model.name, formats, raw: taken(), source, points: pick.control ? points : null, ids, withModel, strict: pick.handover, earlier: pick.earlier }); if (!made) return null;
+        const went = await review.after(ask, async (_ok, back) => {
+          await reading;
+          const ids = others.map((d) => d.id).filter((id) => pick.ids.has(id));
+          const formats = FORMATS.filter((f) => pick.formats.has(f)); const withModel = pick.model && pick.formats.has('icdd');
+          return reviewed(ctx, model, { name: String(name.value || '').trim() || model.name, formats, raw: taken(), source, points: pick.control ? points : null, ids, withModel, strict: pick.handover, earlier: pick.earlier, back });
+        });
+        if (!went) return null; const made = went.reviewed;
         const box = made.container; const missing = made.logbook.missing.length;
         const said = box ? t('logbook.done', { name: made.logbook.name, documents: n(box.files.length), links: n(box.links), missing: n(missing) }) : t('logbook.done.files', { name: made.logbook.name, missing: n(missing) });
         shell.log(said, 'ok');

@@ -221,7 +221,8 @@
      * in a model whose cleaning needs Python that is not started yet.
      * With `options.author` (the name the app writes as the sender in what is made: a package's, a container's) the dialog asks about it
      * too, also when nothing else is found; the result's `author` is '' unless the person keeps it (P-1897).
-     * @param {any} ctx @param {string[]} ids @param {{include?: any, open?: boolean, versionOf?: string[], versions?: number, to?: any, strict?: boolean, author?: string, server?: string|null, base?: () => Promise<Uint8Array|null>}} [options]
+     * With `options.back` (from `after`) a box of choices came first: Tillbaka is offered, and the answer is then 'back' (D4).
+     * @param {any} ctx @param {string[]} ids @param {{back?: {kept: Map<string, string>}, include?: any, open?: boolean, versionOf?: string[], versions?: number, to?: any, strict?: boolean, author?: string, server?: string|null, base?: () => Promise<Uint8Array|null>}} [options]
      */
     /**
      * The datasets under a share-alike licence (the BIM4LCA sample models, CC BY-SA 4.0) among those leaving, as a block that says
@@ -276,6 +277,19 @@
       };
       return m;
     }
+    /**
+     * A box that chooses what goes along, and then its review, with a way back to the box (D4): it is asked again as it was left.
+     * @param {() => Promise<any>} ask the box; nothing when it was cancelled
+     * @param {(answer: any, back: {kept: Map<string, string>}) => Promise<any>} look the review, given `back`
+     * @returns {Promise<{answer: any, reviewed: any}|null>}
+     */
+    async function after(ask, look) {
+      const back = { kept: new Map() };
+      for (;;) {
+        const answer = await ask(); if (!answer) return null;
+        const reviewed = await look(answer, back); if (reviewed !== 'back') return reviewed ? { answer, reviewed } : null;
+      }
+    }
     async function review(ctx, ids, options = {}) {
       const { found, unread } = await scan(ids, { words: !!options.to && OUTSIDE.has(options.to.kind), model: options.model });
       const server = found.size && !options.strict ? await privacy.serverOf(options.server) : null;
@@ -283,13 +297,16 @@
       /** The findings with their choices, for the answer about the server. @type {Array<{kind: string, label: string, set: (v: string) => void, value: () => string, replaced: string}>} */ const asks = [];
       /** @type {any} */ let question = null;
       const byHand = () => { if (question) question.byHand(); };
+      // What was chosen here before Tillbaka stands when the review comes again; an answer about a server sets its choices itself (D4).
+      const before = options.back && !server ? options.back.kept : null;
+      const held = (/** @type {string} */ key, /** @type {string[]} */ list, /** @type {string} */ start) => { const was = before ? before.get(key) : undefined; return was !== undefined && list.includes(was) ? was : start; };
       if (options.to && options.to.kind === 'page') withoutFiles(found);
       let others = [];
       let extrasUnread = false;
       if (options.include) { try { others = await shareScan.extras(ids, options.include); } catch (err) { D.log('review', 'extras failed', err); extrasUnread = true; } }
       const sensitive = marked(ctx, ids, options.open);
       const alike = shareAlike(ctx, ids);
-      const signed = signs(options.author); let sender = signed ? 'unnamed' : 'keep';
+      const signed = signs(options.author); let sender = signed ? held('sender', ['unnamed', 'keep'], 'unnamed') : 'keep';
       const author = () => (sender === 'keep' ? String(options.author || '').trim() : '');
       if (!found.size && !others.length && !unread.length && !extrasUnread && !sensitive.length && !alike && !options.versions && !signed) return { transform: {}, extras: {}, findings: found, author: author() };
       const names = new Map(ctx.store.get().datasets.concat(ctx.store.get().trash || []).map((d) => [d.id, d.name]));
@@ -320,7 +337,7 @@
         for (const f of list.columns) {
           const key = id + SEP + 'column' + SEP + f.column;
           const offer = shareScan.columnChoices(f);
-          const start = m.start('column:' + f.column, offer.choices, offer.start);
+          const start = held(key, offer.choices, m.start('column:' + f.column, offer.choices, offer.start));
           choices.set(key, start);
           const sel = picker(`${t('review.kind.' + f.kind)}: ${f.column}`, offer.choices, start, (v) => { choices.set(key, v); byHand(); }, { 'data-review-column': f.column });
           asks.push({ kind: columnKind(f), label: `${t('review.kind.' + f.kind)}: ${f.column}`, value: () => String(choices.get(key)), set: (v) => { sel.value = v; choices.set(key, v); },
@@ -336,7 +353,7 @@
           // A model that names people starts on pseudonymising them, also then (K33).
           const again = p.needsPython && (m.was(p.id) || {}).choice ? m.was(p.id).choice !== 'keep' : p.needsPython && (!!(m.entry || m.before) || !!options.strict || list.parts.some((x) => x.id === 'ifc:persons')) && m.start(p.id, p.withPython.choices, p.withPython.start) !== 'keep';
           const offer = again ? p.withPython : p;
-          const start = m.start(p.id, offer.choices, offer.start);
+          const start = held(key, offer.choices, m.start(p.id, offer.choices, offer.start));
           if (start === 'keep' && p.kind.startsWith('ifc.') && m.before && m.before.state === 'named') keptForVersion = true;
           choices.set(key, start);
           partsByKey.set(key, p);
@@ -361,8 +378,8 @@
       if (others.length) {
         rows.push(h('h4', { text: t('review.extras') }));
         for (const x of others) {
-          extras[x.path] = x.start;
-          rows.push(picker(shareScan.withGuess(t('review.extra.' + x.kind, { name: x.name, n: i18n.formatNumber(x.count) }), x.guess), x.choices, x.start, (v) => { extras[x.path] = v; }));
+          extras[x.path] = held('extra' + SEP + x.path, x.choices, x.start);
+          rows.push(picker(shareScan.withGuess(t('review.extra.' + x.kind, { name: x.name, n: i18n.formatNumber(x.count) }), x.guess), x.choices, extras[x.path], (v) => { extras[x.path] = v; }));
         }
       }
       const bySender = signed ? picker(t('review.sender', { name: String(options.author).trim() }), ['unnamed', 'keep'], sender, (v) => { sender = v; }, { 'data-review-sender': '' }) : null;
@@ -383,7 +400,8 @@
       for (const el of body.querySelectorAll('.dm-field-halves > dm-select')) el.setAttribute('inline', '');
       // Answered before, for every kind there is: it goes as answered. What else the person is to see is shown all the same.
       const quiet = !!question && !question.asked && !sensitive.length && !unread.length && !extrasUnread && !alike && !others.length && !options.versions && !signed;
-      const ok = quiet || await ctx.ui.dialog.open({ careful: 'review.copy', title: t('review.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length || unread.length || extrasUnread ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true, check: question ? question.check : undefined }] });
+      const ok = quiet || await ctx.ui.dialog.open({ careful: 'review.copy', title: t('review.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, ...(options.back ? [{ label: t('common.back'), value: 'back', title: t('review.back.tip'), attrs: { 'data-review-to-box': '' } }] : []), { label: t(sensitive.length || unread.length || extrasUnread ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true, check: question ? question.check : undefined }] });
+      if (ok === 'back' && options.back) { options.back.kept = new Map([...choices, ...Object.entries(extras).map(([path, v]) => /** @type {[string, string]} */ (['extra' + SEP + path, v])), ['sender', sender]]); return 'back'; }
       if (ok !== true) return null;
       const memoryKey = (key) => { const [, type, what] = key.split(SEP); return type === 'column' ? 'column:' + what : what; };
       // Names that were taken out before and would now go: asked about once, and what is chosen then holds the next time.
@@ -823,6 +841,6 @@
       return other ? `${t('review.applied', { hash, drop })} ${t('review.applied.more', { n: other })}` : t('review.applied', { hash, drop });
     }
 
-    return { put, partLabel, marksWords, findings, scan, marked, review, warn, material, changeSet, steps, words, points, issue, issues, author, saveBcf, entries, handover, ifcxChanges, summary, PHONE_NAME: shareScan.PHONE_NAME };
+    return { put, partLabel, marksWords, findings, scan, marked, review, after, warn, material, changeSet, steps, words, points, issue, issues, author, saveBcf, entries, handover, ifcxChanges, summary, PHONE_NAME: shareScan.PHONE_NAME };
   });
 })();

@@ -31,8 +31,7 @@
     }
 
     /** The choice in a dialog. @returns {Promise<{home: any, library: string|null, name: string}|null>} */
-    async function choose(ctx, meta, homes, server, facts) {
-      const s = { home: 0, library: '', name: String(meta.name || '') };
+    async function choose(ctx, meta, homes, server, facts, s) {
       const body = h('div', { class: 'dm-stack-sm', 'data-library-send': '' });
       const label = (x) => t('library.send.to.' + x.level, { name: x.name });
       function draw() {
@@ -84,15 +83,16 @@
       if (container) homes.unshift(/** @type {any} */ ({ level: 'project', name: String(cde.projectName || ''), url: '', kept: [] }));
       if (!homes.length) throw new Error(t('library.send.nowhere'));
       const facts = await typeLibrary.factsOf(libraryId).catch(() => []); const missing = facts.length === 1 ? facts[0].missing : [];
-      const choice = given ? chosen(given, homes, meta) : await choose(ctx, meta, homes, where.connector.name, facts);
-      const stopped = () => { if (signal && signal.aborted) throw new Error(t('commands.err.cancelled')); }; stopped();
-      if (!choice) return null;
+      const stopped = () => { if (signal && signal.aborted) throw new Error(t('commands.err.cancelled')); };
+      /** What the dialog has, also when the review goes back to it (D4). */ const picked = { home: 0, library: '', name: String(meta.name || '') };
+      const review = await D.ensure(['share'], () => D.require('ui/share/review'));
+      // A file that is the project's already becomes its library where it lies: nothing leaves, so nothing is reviewed.
+      const went = await review.after(async () => { const choice = given ? chosen(given, homes, meta) : await choose(ctx, meta, homes, where.connector.name, facts, picked); stopped(); return choice; },
+        (x, back) => (x.home.level === 'project' ? Promise.resolve(true) : review.review(ctx, [libraryId], { to: { kind: `library:${where.connector.id}` }, server: where.connector.id, back: given ? undefined : back })));
+      if (!went) return null; const { answer: choice, reviewed } = went;
       // The server's file is made the library, so what was changed here and never sent would be missing in it.
       if (choice.home.level === 'project' && await D.require('data/work-copies').unsent(meta)) throw new Error(t('library.send.err.unsent'));
       if (choice.home.level === 'project') { const made = await libraries.publish(where.connector, where.project, container); return { said: t('library.send.done.project', { name: meta.name }), level: 'project', name: String(meta.name), library: made && made.id ? String(made.id) : null, version: (made && Number(made.version)) || null, same: true, missing }; }
-      const review = await D.ensure(['share'], () => D.require('ui/share/review'));
-      const reviewed = await review.review(ctx, [libraryId], { to: { kind: `library:${where.connector.id}` }, server: where.connector.id });
-      if (!reviewed) return null;
       const tr = reviewed.transform[libraryId] || {}; const shareScan = D.require('data/share-scan');
       const bytes = await bytesOf(ctx, meta, tr); choice.name = await shareScan.inWords(meta, tr, choice.name);
       const fileName = String((meta.model && meta.model.file) || await shareScan.nameOf(meta, tr)).replace(/\.[^.]*$/, '').slice(0, 150) + '.ifc';

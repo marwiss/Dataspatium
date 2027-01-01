@@ -5424,6 +5424,7 @@
     'review.log': 'The change log and the recipe do not come along.',
     'review.how': 'How the review works',
     'review.note': 'The review recognises identity numbers, e-mail addresses and phone numbers, both in whole columns and inside running text. It does not see every name and address, nor what original files and pictures hold: that you have to judge yourself.',
+    'review.back.tip': 'Change what goes along. Everything is as you chose it.',
     'review.continue': 'Continue',
     'license.sharealike': '{name} comes from {attribution} under the licence {license}: a copy you export or share, changed or not, must keep the same licence and name the source.',
     'loin.title': 'Information need (LOIN)',

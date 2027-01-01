@@ -5446,6 +5446,7 @@
     'review.log': 'Ändringsloggen och receptet följer inte med.',
     'review.how': 'Så fungerar granskningen',
     'review.note': 'Granskningen känner igen identitetsnummer, e-postadresser och telefonnummer, både i hela kolumner och inne i löptext. Den ser inte alla namn och adresser, och inte vad som står i originalfiler och bilder: det måste du bedöma själv.',
+    'review.back.tip': 'Ändra vad som ska med. Allt är kvar som du valde det.',
     'review.continue': 'Fortsätt',
     'license.sharealike': '{name} kommer från {attribution} under licensen {license}: en kopia som du exporterar eller delar, också ändrad, ska ha samma licens och ange källan.',
     'loin.title': 'Informationsbehov (LOIN)',

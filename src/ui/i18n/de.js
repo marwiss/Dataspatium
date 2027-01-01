@@ -5303,6 +5303,7 @@
     'review.log': 'Änderungsprotokoll und Rezept gehen nicht mit.',
     'review.how': 'So funktioniert die Prüfung',
     'review.note': 'Die Prüfung erkennt Personenkennzahlen, E-Mail-Adressen und Telefonnummern, in ganzen Spalten und in fortlaufendem Text. Sie sieht nicht alle Namen und Anschriften und nicht, was in Originaldateien und Bildern steht: Das ist selbst zu beurteilen.',
+    'review.back.tip': 'Ändern, was mitgehen soll. Alles ist so, wie es gewählt wurde.',
     'review.continue': 'Weiter',
     'license.sharealike': '{name} stammt von {attribution} unter der Lizenz {license}: Eine exportierte oder geteilte Kopie, geändert oder nicht, muss dieselbe Lizenz behalten und die Quelle nennen.',
     'loin.title': 'Informationsbedarf (LOIN)',
