@@ -20,18 +20,7 @@
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'georef' });
       const s = { busy: false, error: '', got: /** @type {any} */ (null) };
-      async function run() {
-        if (s.busy) return;
-        s.busy = true; s.error = ''; s.got = null; show();
-        try {
-          // The extent says whether the building lies far from the origin; a model whose shapes cannot be read is told without it.
-          const bounds = await draw.meshesOf(ds.id).then((meshes) => (meshes.elements ? draw.boundsOf(meshes) : null)).catch((err) => { D.log('georef-card', err); return null; });
-          s.got = await modelLinks.georefOf(ds.id, { bounds, extents: true });
-          if (!s.got) s.error = t('model.err.nofile');
-          memo.keep();
-        } catch (err) { s.error = String((err && err.message) || err); }
-        s.busy = false; show();
-      }
+      const run = () => memo.start();
       /** One file: its name with the number of deviations, the sentence, the deviations and, for a linked model, how it stands. */
       function file(slot, d, name, c) {
         const n = words.deviations(d, c);
@@ -52,7 +41,13 @@
           g ? [file(0, g.host, ds.name, null)].concat(g.links.map((l, i) => file(l.slot, l.diagnosis, l.name, g.compare.links[i]))) : null);
       }
       show();
-      const memo = memory.of(el, ds, 'georef', { run, get: () => s.got, error: () => s.error, set: (g) => { if (!s.busy) { s.got = g; show(); } },
+      const memo = memory.of(el, ds, 'georef', { state: s, draw: show, field: 'got',
+        read: async () => {
+          // The extent says whether the building lies far from the origin; a model whose shapes cannot be read is told without it.
+          const bounds = await draw.meshesOf(ds.id).then((meshes) => (meshes.elements ? draw.boundsOf(meshes) : null)).catch((err) => { D.log('georef-card', err); return null; });
+          const got = await modelLinks.georefOf(ds.id, { bounds, extents: true }); if (!got) throw new Error(t('model.err.nofile'));
+          return got;
+        },
         found: (g) => memory.counted(words.deviations(g.host, null) + g.links.reduce((n, l, i) => n + words.deviations(l.diagnosis, g.compare.links[i]), 0)) });
       return el;
     }

@@ -30,12 +30,7 @@
         try { s.rules = await naming.list(); s.classes = await naming.classesOf(ds.id); } catch (err) { s.error = String((err && err.message) || err); }
         draw();
       }
-      async function run() {
-        if (s.busy) return;
-        s.busy = true; s.error = ''; draw();
-        try { s.rules = await naming.list(); s.result = await naming.run(ds.id); memo.keep(); } catch (err) { s.error = String((err && err.message) || err); }
-        s.busy = false; draw();
-      }
+      const run = () => memo.start();
       async function keep(rules) {
         s.rules = await naming.save(rules);
         if (s.result) await run(); else draw();
@@ -104,9 +99,9 @@
       draw();
       load();
       // The findings stand beside the rules they are of, so the answer holds for the same rules only.
-      const memo = memory.of(el, ds, 'naming', { run, error: () => s.error, get: () => (s.result && s.result.length ? { rules: s.rules, result: s.result } : null),
+      const memo = memory.of(el, ds, 'naming', { state: s, draw, stays: () => true, read: async () => ({ rules: await naming.list(), result: await naming.run(ds.id) }), show: (v) => { s.rules = v.rules; s.result = v.result; }, get: () => (s.result && s.result.length ? { rules: s.rules, result: s.result } : null),
         found: (v) => memory.counted(v.result.reduce((n, x) => n + (x.count || 0), 0), { tried: v.result.reduce((n, x) => n + (x.tried || 0), 0), left: v.result.filter((x) => !x.tried || x.slow).length }),
-        set: async (v) => { if (JSON.stringify(await naming.list()) !== JSON.stringify(v.rules) || s.busy || s.result) return; s.rules = v.rules; s.result = v.result; draw(); } });
+        kept: async (v) => (JSON.stringify(await naming.list()) === JSON.stringify(v.rules) ? v : null) });
       return { el, state: s, run };
     }
     return { create, words };

@@ -222,26 +222,7 @@
           st.planId = first.id; st.result = null; drawCard();
         } });
       originOf(ds.id).then((at) => basis.update(at, 'origin')).catch((err) => { D.log('plan-check', err); basis.update(null); });
-      async function go() {
-        if (st.busy) return;
-        st.busy = true; st.error = ''; st.saved = ''; st.sheetSaved = ''; st.result = null; drawCard();
-        try {
-          st.result = await run(ds.id, st.planId, store.get().datasets || [], { complement: st.complement });
-          const middle = middleOf(st.result.building);
-          sources.place(st.result.building.ring);
-          if (middle) basis.update(middle, 'building');
-          const failed = st.result.findings.some((f) => f.status === 'fail');
-          // The process guide's step (data/process-guide): tried against the plan, and whether anything failed.
-          D.require('data/process-guide').mark(ds.id, 'plancheck', { ok: !failed }).catch((err) => D.log('process-guide', err));
-          memo.keep();
-          if (st.planId) {
-            // The provisions not met go along by name, so that what shows the building in red can say why (G660).
-            const fails = st.result.findings.filter((f) => f.status === 'fail').map((f) => wordsOf(f).title + (f.text ? ': ' + f.text : ''));
-            checked.keep(store, st.result.building, { planId: st.planId, modelId: ds.id, name: ds.name || '', failed, fails });
-          }
-        } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
-        st.busy = false; drawCard();
-      }
+      const go = () => memo.start();
       const showInPlan = (row) => { D.require('data/open-in').open({ store, shell }, st.planId, { openPlanObject: row ? { datasetId: st.planId, objektid: row.objektid } : null }); };
       const show3d = () => { D.require('data/open-in').open({ store, shell }, st.planId, { openPlan3d: st.planId }); };
       const KIND = { ok: 'ok', fail: 'error', unknown: 'warn' };
@@ -404,10 +385,21 @@
       }
       drawCard();
       // The answer holds the ground and the place as functions, so it is shown again during the visit; afterwards what it found is told.
-      const memo = memory.of(el, ds, 'plan-check', { run: () => go(), error: () => st.error, get: () => (st.result ? { result: st.result, planId: st.planId, complement: st.complement } : null),
+      const memo = memory.of(el, ds, 'plan-check', { state: st, draw: drawCard,
+        read: async () => { const { planId, complement } = st; return { result: await run(ds.id, planId, store.get().datasets || [], { complement }), planId, complement }; },
+        show: (v) => { Object.assign(st, v || { result: null, saved: '', sheetSaved: '' }); if (v) sources.place(v.result.building.ring); },
+        done: ({ result: r, planId }) => {
+          const middle = middleOf(r.building); if (middle) basis.update(middle, 'building');
+          const fails = r.findings.filter((f) => f.status === 'fail');
+          // The process guide's step (data/process-guide): tried against the plan, and whether anything failed.
+          D.require('data/process-guide').mark(ds.id, 'plancheck', { ok: !fails.length }).catch((err) => D.log('process-guide', err));
+          // The provisions not met go along by name, so that what shows the building in red can say why (G660).
+          if (planId) checked.keep(store, r.building, { planId, modelId: ds.id, name: ds.name || '', failed: fails.length > 0, fails: fails.map((f) => wordsOf(f).title + (f.text ? ': ' + f.text : '')) });
+        },
+        get: () => (st.result ? { result: st.result, planId: st.planId, complement: st.complement } : null),
         // With no plan tried the place was, and it is the workspace that lacks something, not the model (G662).
         found: (v) => Object.assign(memory.counted(v.result.findings.filter((f) => f.status !== 'ok').length, { tried: v.result.findings.length }), v.planId || v.result.findings.length ? {} : { lacks: 'plan' }),
-        set: (v) => { if (st.busy || (v.planId && !plans().some((p) => p.id === v.planId)) || (st.chosen && st.planId !== v.planId)) return; Object.assign(st, v, { chosen: true }); sources.place(v.result.building.ring); drawCard(); } });
+        kept: (v) => ((v.planId && !plans().some((p) => p.id === v.planId)) || (st.chosen && st.planId !== v.planId) ? null : Object.assign({}, v, { chosen: true })) });
       return el;
     }
     return { wordsOf, originOf, middleOf, conditionsList, neighboursPart, card, run, buildingOf, plansIn, LEFT_OUT: planMeter.LEFT_OUT };
