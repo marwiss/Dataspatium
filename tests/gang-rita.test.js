@@ -63,14 +63,15 @@
 
   step('Lägg till: varje verktyg, först i tomma luften och sedan på en vägg', async (assert, g) => {
     const ds = await model(g); const first = await open(g, 'Lägg till'); g.say(`MENU Lägg till: ${first.items.length} items, ${first.size}`); shut(); const wrong = [];
+    const clock = {}; const timed = async (what, work) => { const at0 = performance.now(); try { return await work(); } finally { clock[what] = (clock[what] || 0) + Math.round(performance.now() - at0); } };
     for (const it of first.items) {
       if (it.off) { g.say(`TOOL ${it.name}: off, ${it.tip}`); continue; }
       try {
-        await home(g, ds); await open(g, 'Lägg till'); await choose(g, it.name); await wait(450); const where = `${g.shell.store.get().mode}${g.top() ? ', a dialog' : ''}${map(g) ? '' : ', no plan'}`; const asks = hint(g); const form = size(right(g));
+        await timed('home', () => home(g, ds)); await timed('open', () => open(g, 'Lägg till')); await timed('choose', () => choose(g, it.name)); await wait(450); const where = `${g.shell.store.get().mode}${g.top() ? ', a dialog' : ''}${map(g) ? '' : ', no plan'}`; const asks = hint(g); const form = size(right(g));
         if (g.top() || !map(g) || g.shell.store.get().mode !== 'rita') { g.say(`TOOL ${it.name}: ${where}; ${g.read().slice(0, 500)}`); continue; }
-        await key(g, 'Enter'); const none = refused(g); for (const q of [[14, 1], [17, 1], [17, 4]]) await at(g, q); const air = steps(g); const airSaid = refused(g); await back(g);
-        await home(g, ds); await open(g, 'Lägg till'); await choose(g, it.name); await wait(300); await at(g, [3, 0]); const wall = steps(g); const wallSaid = refused(g) || (wall ? '' : hint(g));
-        g.say(`TOOL ${it.name}: ${where}; form ${form}; asks: ${asks.slice(0, 260)}; Enter at once: ${none || 'nothing said'}; three points in the air: ${air} steps ${airSaid}; on a wall: ${wall} steps ${wallSaid.slice(0, 240)}`); await back(g);
+        await timed('key', () => key(g, 'Enter')); const none = refused(g); for (const q of [[14, 1], [17, 1], [17, 4]]) await timed('at', () => at(g, q)); const air = steps(g); const airSaid = refused(g); await timed('back', () => back(g));
+        await timed('home', () => home(g, ds)); await timed('open', () => open(g, 'Lägg till')); await timed('choose', () => choose(g, it.name)); await wait(300); await timed('at', () => at(g, [3, 0])); const wall = steps(g); const wallSaid = refused(g) || (wall ? '' : hint(g));
+        g.say(`TOOL ${it.name}: ${where}; form ${form}; asks: ${asks.slice(0, 260)}; Enter at once: ${none || 'nothing said'}; three points in the air: ${air} steps ${airSaid}; on a wall: ${wall} steps ${wallSaid.slice(0, 240)}`); await timed('back', () => back(g)); g.say('CLOCK ' + JSON.stringify(clock)); for (const k of Object.keys(clock)) delete clock[k];
         if (!asks) wrong.push(it.name + ' says nothing');
       } catch (err) { wrong.push(`${it.name}: ${String(/** @type {any} */ (err).message).slice(0, 200)}`); g.say(`TOOL ${it.name}: STOP ${String(/** @type {any} */ (err).message).slice(0, 400)}`); await back(g).catch(() => {}); }
     }
