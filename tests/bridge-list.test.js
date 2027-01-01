@@ -150,6 +150,18 @@
     return 'ok';
   }, 60000);
 
+  test('bridge list: a try begun just before the page is drawn anew is answered in the card that then stands there (P-3291)', async (assert) => {
+    const list = await parts(); const p = await start(); const q = (sel) => p.see('[data-card="bridge-list"] ' + sel);
+    try {
+      const ds = await load(bridge(list), 'Bron som ritas om'); const { shell } = p; await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      await waitFor(() => D.require('tests/open-check').row(document, 'bridge-list'), 20000, 'the row'); await p.press('[data-check-open="bridge-list"]'); await p.press('[data-card="bridge-list"] [data-bridgelist-run]'); await waitFor(() => q('[data-bridgelist-table]'), 20000, 'the objects');
+      // The model's last word of a change comes while its file is tried.
+      const was = p.see('[data-card="bridge-list"]'); await p.choose('[data-bridgelist-ids-of]', 'group'); await p.press('[data-bridgelist-ids]'); shell.store.set({ datasets: shell.store.get().datasets.map((d) => (d.id === ds.id ? Object.assign({}, d, { updatedAt: new Date(Date.now() + 1000).toISOString() }) : d)) });
+      await waitFor(() => { const now = p.see('[data-card="bridge-list"]'); return now && now !== was; }, 10000, 'a card of its own'); await waitFor(() => q('[data-bridgelist-result$="/19"]'), 20000, 'the answer in the new card, of what was asked about');
+    } finally { await p.leave(); await clean(); }
+    return 'ok';
+  }, 90000);
+
   test('bridge list: the card reads the objects, fills in many and one, writes them in the model and exports the copy (P-1109, P-1582)', async (assert) => {
     const list = await parts(); const idb = D.require('platform/storage/idb'); const p = await start(); const q = (sel) => p.see('[data-card="bridge-list"] ' + sel); const filledIn = () => { const x = q('[data-bridgelist-filled]'); return x && x.getAttribute('data-bridgelist-filled'); };
     try {
