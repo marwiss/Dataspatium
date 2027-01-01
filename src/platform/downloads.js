@@ -13,6 +13,10 @@
   const D = globalThis.Dataspatium;
   /** The speed is measured over this window, so that a stalled connection shows as such. */
   const WINDOW_MS = 4000;
+  /** A download is given up when nothing at all has come for this long. It is a limit on silence, never on how long a download takes. */
+  const SILENCE_MS = 60000;
+  /** What is waited for now, each with how long it has been silent. @type {Set<{quiet: number}>} */
+  const waits = new Set();
   const listeners = new Set();
   /** @type {Map<string, any>} */
   const active = new Map();
@@ -72,6 +76,32 @@
   }
 
   /**
+   * Waits for the next that a connection gives (its answer, or a piece of it), and gives up when it breaks or falls silent, with an
+   * error for the person and `lost: true`. Bytes of any download count as life for all: one that stands in the browser's queue behind
+   * another is silent without being lost. The time is counted in short steps, so that a computer that slept, or a page that was busy,
+   * is not taken for a silent connection.
+   * @template T @param {Promise<T>} promise @param {{name: string, stop?: () => void, silence?: number}} spec stop: ends the transfer
+   * @returns {Promise<T>}
+   */
+  function heard(promise, spec) {
+    const limit = spec.silence || SILENCE_MS; const step = Math.min(5000, limit / 4);
+    const lost = (/** @type {string} */ key, /** @type {any} */ cause) => Object.assign(new Error(D.t ? D.t(key, { name: spec.name }) : spec.name + ': ' + key), { lost: true, cause });
+    return new Promise((resolve, reject) => {
+      const own = { quiet: 0 }; let last = performance.now(); waits.add(own);
+      const end = () => { clearInterval(timer); waits.delete(own); };
+      const timer = setInterval(() => {
+        const now = performance.now(); own.quiet += Math.min(now - last, 2 * step); last = now;
+        if (own.quiet < limit) return;
+        end(); reject(lost('downloads.err.silent'));
+        try { if (spec.stop) spec.stop(); } catch (err) { console.error('[downloads] stop failed', err); }
+      }, step);
+      promise.then((value) => { end(); for (const w of waits) w.quiet = 0; resolve(value); },
+        // An abort is the person's own; anything else is the connection's.
+        (err) => { end(); reject(isAbort(err) ? err : lost('downloads.err.broken', err)); });
+    });
+  }
+
+  /**
    * Everything in flight as one picture: bytes, total, speed and the time left at that speed (null when unknown). The total is
    * known only when every download's is (0 otherwise), so that the received and the total always count the same downloads.
    */
@@ -115,6 +145,6 @@
     return now.remaining === null ? line : line + ' · ' + t('shell.loading.eta', { time: formatSeconds(now.remaining) });
   }
 
-  D.downloads = { begin, list, summary, estimate, abort, abortAll, onChange, isAbort, formatSeconds, describe, speed: () => lastSpeed };
+  D.downloads = { begin, heard, list, summary, estimate, abort, abortAll, onChange, isAbort, formatSeconds, describe, speed: () => lastSpeed };
   D.define('platform/downloads', [], () => D.downloads);
 })();

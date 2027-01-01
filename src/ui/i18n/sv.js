@@ -3044,6 +3044,8 @@
     'api.fetched.at': 'hämtad {date}',
 
     'dialog.confirm.title': 'Bekräfta',
+    'dialog.unsaved': 'Stänga utan att spara?',
+    'dialog.unsaved.stay': 'Fortsätt skriva',
     'dialog.prompt.title': 'Ange värde',
 
     // ---- strings moved out of the code modules (errors, descriptions, generated text) ----
@@ -3184,6 +3186,10 @@
     'recipe.undo.prefix': 'Ångra: {label}',
     'recipe.err.nothing.redo': 'Inget att göra om.',
     'recipe.err.undo.file': 'Kopian från före steget finns inte kvar, så steget kan inte ångras.',
+    'recipe.way.lost.undo': 'Steget är ångrat, men det kan inte göras om.',
+    'recipe.way.lost.redo': 'Steget är gjort igen, men det kan inte ångras.',
+    'recipe.hand.lost.undo': 'Tabellerna lästes ur IFC-filen när steget ångrades. Det du har ändrat för hand i tabellerna är borta. Gör om tar tillbaka det.',
+    'recipe.hand.lost.redo': 'Tabellerna lästes ur IFC-filen när steget gjordes om. Det du har ändrat för hand i tabellerna är borta. Ångra tar tillbaka det.',
     'op.err.same.column': 'Välj två olika kolumner: {name} kan inte vara båda koordinaterna.',
     'recipe.geo_repair.done': ' ({repaired} lagade, {removed} tömda)',
     'recipe.redo.prefix': 'Gör om: {label}',
@@ -20061,6 +20067,8 @@
     'shell.mode.retry.hint': 'Laddar lägets filer en gång till',
     'shell.part.failed': 'En del av appen kunde inte laddas ({file}). Försök igen, eller ladda om sidan.',
     'components.err.aborted': 'Hämtningen av {label} avbröts.',
+    'downloads.err.broken': '{name} kom inte fram, för anslutningen bröts. Kontrollera nätet och försök igen.',
+    'downloads.err.silent': '{name} kom inte fram, för anslutningen tystnade. Kontrollera nätet och försök igen.',
     'assets.err.aborted': 'Laddningen av {name} avbröts.',
     'analysera.status.loading': 'Startar R: {name} ({size})',
     'opencde.caps': 'Servern: {server}. Tillägg: {list}.',

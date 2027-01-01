@@ -735,6 +735,11 @@
         const now = placeNow(); if (!now) return; const was = place; place = now; remember(was, now); stay(was, now); ours = stands();
       }
       /**
+       * A row that has come or gone in this very turn, which the browser tells of only before it paints: seen to before the plan is drawn or pressed on,
+       * so that the picture is never half a row beside what the person sees. @returns {boolean} whether the plan was moved for it
+       */
+      function rowsNow() { if (held) return false; const was = stands(); settle(); return stands() !== was; }
+      /**
        * The part in view in each size the window has had since the person moved the view last, with the plan's height then. The rows about the
        * plan come late in one size and go at once in another, so a size that comes back has its own part again (P-3309).
        * @type {Map<string, {center: number[], resolution: number, height: number}>}
@@ -803,6 +808,7 @@
       map.on('click', (e) => {
         if (sight.took() || (options.menuTook && options.menuTook())) return; // a finger held still aimed (viz/sight), or opened the menu (ui/bearbeta/view-menu)
         if (pressed) { pressed = false; return; }
+        if (rowsNow()) map.renderSync();
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
         const several = !!(options.many && options.many()); // Markera flera (F879 a): a finger has neither Ctrl nor Shift
         const grabbed = several ? null : handleAt(e.pixel[0], e.pixel[1], olMod.byTouch(e));
@@ -1452,9 +1458,9 @@
         return best;
       }
       /** The handles shown, with their pixels (tests). */
-      const handlesShown = () => { map.renderSync(); return handles.getFeatures().map((ft) => ({ id: ft.get('dmId'), end: ft.get('dmEnd'), pixel: map.getPixelFromCoordinate(/** @type {any} */ (ft.getGeometry()).getCoordinates()) })); };
+      const handlesShown = () => { rowsNow(); map.renderSync(); return handles.getFeatures().map((ft) => ({ id: ft.get('dmId'), end: ft.get('dmEnd'), pixel: map.getPixelFromCoordinate(/** @type {any} */ (ft.getGeometry()).getCoordinates()) })); };
       /** Where a point of the storey's plane is on the element, in pixels (tests, exact input). @param {number[]} q */
-      const pixelOf = (q) => { if (!map.getTargetElement()) return null; map.renderSync(); return map.getPixelFromCoordinate(q); };
+      const pixelOf = (q) => { if (!map.getTargetElement()) return null; rowsNow(); map.renderSync(); return map.getPixelFromCoordinate(q); };
       /** Where a point in the model's own coordinates is on the map, in CSS pixels from its top left (the snap's mark). @param {number[]} p */
       const screenOf = (p) => map.getPixelFromCoordinate(toPlan(frame, p));
       /** The elements drawn in the plan, by id, and the wholes their parts are aggregated in. */

@@ -73,11 +73,27 @@
               // `help: 'doc#section'` adds a button that opens the handbook (ui/help) at that section.
               // The handbook is the group 'help' (src/boot.js), loaded on this click; the mobile page has neither.
               options.help && (D.has('ui/help') || (D.groups && D.groups.has('help'))) ? basic.button({ label: t('help.open'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-help', onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef(options.help)); }).catch((err) => console.error(err)) }) : null,
-              options.closable === false ? null : basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-close', onClick: () => finish(undefined) }))),
+              options.closable === false ? null : basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-close', onClick: () => leave() }))),
           h('div', { class: 'dm-dialog-body' }, (typeof options.body === 'function' ? options.body(finish) : options.body) || null),
           h('div', { class: 'dm-dialog-actions' }, actionEls),
         );
-        dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (options.closable !== false) finish(undefined); });
+        dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (options.closable !== false) leave(); });
+        // A browser closes a dialog on the second Escape in a row whatever the first one was answered, so the key is taken before that.
+        dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && options.closable !== false && unsaved()) { e.preventDefault(); leave(); } });
+        /** The longer texts the person has written in, with what stood there before (G3). @type {Map<any, string>} */
+        const texts = new Map();
+        const note = (/** @type {any} */ el, /** @type {string} */ before) => { if (el.localName === 'textarea' && !texts.has(el)) texts.set(el, before); };
+        dlg.addEventListener('beforeinput', (e) => { const el = /** @type {any} */ (e.target); note(el, String(el.value || '')); }); dlg.addEventListener('input', (e) => note(e.target, ''));
+        /** The one that would be lost if the dialog closed: not one left empty or as it was, nor one the app remembers (ui/base keepText). */
+        const unsaved = () => Array.from(texts.keys()).find((el) => el.isConnected && !el.readOnly && el.value.trim() && el.value !== texts.get(el) && !(el.closest('dm-input') || {})._remembered);
+        let asking = false;
+        /** The cross or Escape: asks first when a longer text would be lost. */
+        function leave() {
+          const el = unsaved(); if (!el) { finish(undefined); return; }
+          if (asking) return; asking = true;
+          void open({ title: t('dialog.unsaved'), size: 'sm', actions: [{ label: t('common.close'), value: true }, { label: t('dialog.unsaved.stay'), variant: 'primary', value: false, primary: true }] })
+            .then((gone) => { asking = false; if (gone) finish(undefined); else if (!settled && el.isConnected) el.focus(); });
+        }
         // A press beside the dialog closes it, but not a text marked with the mouse and let go outside, and not once something is written.
         let began = /** @type {any} */ (dlg); let written = false;
         dlg.addEventListener('pointerdown', (e) => { began = e.target; });

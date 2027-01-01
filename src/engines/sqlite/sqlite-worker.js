@@ -964,6 +964,8 @@
       if (!watched(d)) return null;
       var list = ownTables(d); var there = {}; list.forEach(function (x) { there[String(x[0])] = String(x[1]); });
       if (Object.keys(watching).some(function (name) { return there[name] !== watching[name].sql; })) return null;
+      // A table dropped and made again alike has lost its triggers, and what was done in it since is not written down.
+      if (Number(rowsOf(d, "select count(*) from temp.sqlite_master where type = 'trigger' and name like '\\_dm\\_w%' escape '\\'")[0][0]) !== 3 * Object.keys(watching).length) return null;
       // A table made meanwhile is watched from here on, and all its rows are new.
       for (var made in there) if (!watching[made]) {
         if (made === '_files' || /without\s+rowid|^\s*create\s+virtual/i.test(there[made])) return null;
@@ -1030,8 +1032,11 @@
       putFile(d, m, bytes);
       return true;
     }
+    /** What takes the last patch laid back again, read from the rows themselves: for when the journal cannot tell it. */
+    var laid = null;
     /** Lays a patch on the dataset, all of it or nothing; `but` are the tables, and `keys` the facts in _meta, that are left as they are. */
     function lay(d, patch, but, keys) {
+      laid = null; var was = { tables: {}, files: [] };
       withSavepoint(d, 'dm_patch', function () {
         Object.keys(patch.tables).forEach(function (name) {
           if ((but || []).indexOf(name) >= 0) return;
@@ -1039,13 +1044,16 @@
           if (!rowsOf(d, "select 1 from main.sqlite_master where type = 'table' and name = ?", [name]).length) d.exec(p.sql);
           else { var has = columnsOf(d, name); p.cols.forEach(function (c) { if (has.indexOf(c) < 0) d.exec('alter table main.' + at + ' add column ' + ident(c)); }); }
           var rows = name === '_meta' && keys ? p.rows.filter(function (x) { return keys.indexOf(String(x[0])) < 0; }) : p.rows;
+          var old = d.prepare('select ' + p.cols.map(ident).join(', ') + ' from main.' + at + ' where ' + key + ' = ?');
+          try { was.tables[name] = { sql: p.sql, cols: p.cols, rows: rows.map(function (x) { old.bind([x[0]]); var row = old.step() ? old.get() : null; old.reset(); return [x[0], row]; }) }; } finally { old.free(); }
           var off = d.prepare('delete from main.' + at + ' where ' + key + ' = ?');
           try { rows.forEach(function (x) { if (!x[1]) off.run([x[0]]); }); } finally { off.free(); }
           var own = name === '_meta'; var on = d.prepare('insert or replace into main.' + at + ' (' + (own ? [] : ['_rowid_']).concat(p.cols.map(ident)).join(', ') + ') values (' + (own ? [] : ['?']).concat(p.cols.map(function () { return '?'; })).join(', ') + ')');
           try { rows.forEach(function (x) { if (x[1]) on.run(own ? x[1] : [x[0]].concat(x[1])); }); } finally { on.free(); }
         });
-        patch.files.forEach(function (m) { putFile(d, m, spliced(fileAt(d, m.rid), m)); });
+        patch.files.forEach(function (m) { putFile(d, m, spliced(fileAt(d, m.rid), m)); was.files.unshift(turned(m)); });
       });
+      laid = was;
     }
 
     /** The sums under way (data/row-sums), and where they have come. */
@@ -1075,6 +1083,7 @@
         case 'unwatch': unwatch(requireDb()); return { value: true };
         case 'changes': return { value: changes(requireDb(), args.from, args.take) };
         case 'mendFile': return { value: mendFile(requireDb(), args) };
+        case 'laid': { var gave = laid; laid = null; return { value: gave }; }
         case 'patch': lay(requireDb(), args.patch, args.but, args.keys); return { value: true };
         case 'open':
           if (db) db.close();

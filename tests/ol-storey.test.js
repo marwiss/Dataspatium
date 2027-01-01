@@ -559,6 +559,24 @@
     } finally { view.destroy(); box.remove(); }
   }, 30000);
 
+  test('storey plan: a click that comes in the same turn as a row over or under the plan is where the person pressed, not half the row beside it', async (assert) => {
+    const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:500px;display:flex;flex-direction:column';
+    const el = document.createElement('div'); el.style.cssText = 'flex:1;min-height:0'; box.append(el); document.body.appendChild(box);
+    const wall = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 }, outlines: [], axes: [{ id: 1, pts: [[0, 0], [8, 0]] }, { id: 2, pts: [[8, 0], [8, 6]] }] };
+    const view = await D.require('viz/ol-storey').create(el, wall);
+    try {
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80)))); await frames();
+      el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 300, clientY: 250 })); let got = /** @type {number[]|null} */ (null);
+      view.setTool({ click: (/** @type {number} */ x, /** @type {number} */ y) => { got = view.map.getCoordinateFromPixel([x, y]); }, move() {}, leave() {} });
+      const press = () => { const r = el.getBoundingClientRect(); got = null; view.map.dispatchEvent({ type: 'click', pixel: [200 - r.left, 180 - r.top], originalEvent: new MouseEvent('click', { clientX: 200, clientY: 180 }), stopPropagation() {}, preventDefault() {} }); return (got || []).map((v) => Math.round(v * 1e3) / 1e3); };
+      const row = document.createElement('div'); row.style.cssText = 'flex:none;height:45px'; const first = press(); assert.equal(first.length, 2, 'the tool got the click');
+      for (const [what, change] of /** @type {Array<[string, () => void]>} */ ([['a row under', () => box.append(row)], ['gone', () => row.remove()], ['a row over', () => box.prepend(row)], ['gone again', () => row.remove()]])) { change(); assert.deepEqual(press(), first, what); await frames(); assert.deepEqual(press(), first, what + ', drawn'); }
+      // A tool that asks where a point is draws the plan at once, before the browser has told of the row.
+      const spot = () => { const p = /** @type {number[]} */ (view.pixelOf([8, 0])); const r = el.getBoundingClientRect(); return [r.left + p[0], r.top + p[1]].map(Math.round); };
+      const stood = spot(); box.append(row); assert.deepEqual(spot(), stood, 'asked for in the same turn'); assert.deepEqual(press(), first, 'and pressed then'); await frames(); assert.deepEqual(spot(), stood, 'and drawn');
+    } finally { view.destroy(); box.remove(); }
+  }, 30000);
+
   test('storey plan: the window made narrow and then wide again leaves the part in view where it was, and what the person moved meanwhile as it was moved (P-3309)', async (assert) => {
     const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:500px;display:flex;flex-direction:column';
     const el = document.createElement('div'); el.style.cssText = 'flex:1;min-height:0'; const rows = document.createElement('div'); rows.style.cssText = 'flex:none;height:30px'; box.append(rows, el); document.body.appendChild(box);

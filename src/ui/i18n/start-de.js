@@ -941,6 +941,8 @@
     'api.refetch.running': '{name} wird erneut abgerufen …',
     'api.fetched.at': 'abgerufen {date}',
     'dialog.confirm.title': 'Bestätigen',
+    'dialog.unsaved': 'Schließen, ohne zu speichern?',
+    'dialog.unsaved.stay': 'Weiterschreiben',
     'dialog.prompt.title': 'Wert eingeben',
     'app.started': 'Dataspatium {version} gestartet über {protocol}',
     'app.updated': 'Seit dem Öffnen der Seite wurde eine neue Version der App installiert, in diesem oder einem anderen Tab oder im Ordner. Zum Fortfahren die Seite neu laden: Das Erledigte bleibt im Browser erhalten.',
@@ -1001,6 +1003,10 @@
     'op.err.pivot.values': 'Keine Werte, aus denen Spalten entstehen könnten.',
     'op.err.colname.empty': 'Der Spaltenname darf nicht leer sein.',
     'query.err.toomany': 'In einer Abfrage {n|lässt|lassen} sich höchstens {n} {n|weiterer Datensatz|weitere Datensätze} verwenden.',
+    'recipe.way.lost.undo': 'Der Schritt ist rückgängig gemacht, kann aber nicht wiederholt werden.',
+    'recipe.way.lost.redo': 'Der Schritt ist wiederholt, kann aber nicht rückgängig gemacht werden.',
+    'recipe.hand.lost.undo': 'Die Tabellen wurden aus der IFC-Datei gelesen, als der Schritt rückgängig gemacht wurde. Was Sie in den Tabellen von Hand geändert haben, ist weg. Wiederholen bringt es zurück.',
+    'recipe.hand.lost.redo': 'Die Tabellen wurden aus der IFC-Datei gelesen, als der Schritt wiederholt wurde. Was Sie in den Tabellen von Hand geändert haben, ist weg. Rückgängig bringt es zurück.',
     'op.err.same.column': 'Zwei verschiedene Spalten wählen: {name} kann nicht beide Koordinaten sein.',
     'doc.builtin.rapport.name': 'Bericht zu einem Datensatz',
     'doc.builtin.rapport.description': 'Überblick mit Spalten, den ersten Zeilen und Platz für Diagramme.',
@@ -5605,5 +5611,7 @@
     'rulesets.now.latest': 'Die neuesten des Landes',
     'rulesets.now.own': '{n} {n|eigene Wahl|eigene Wahlen}',
     'commands.do.cde_compare_versions': 'Die Versionen {a} und {b} von {file} auf dem Server vergleichen',
+    'downloads.err.broken': '{name}: Die Übertragung wurde unterbrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
+    'downloads.err.silent': '{name}: Die Verbindung ist verstummt, und die Übertragung wurde abgebrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
   }));
 })();

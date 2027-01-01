@@ -100,7 +100,8 @@
    * and a script tag is used directly (fetch is blocked there). The received bytes are the wrapper file's, so the total is the
    * wrapper file's size too (`fileSize` in the manifests, written by tools/wrap_assets.py and tools/wrap_local.py), never the
    * asset's own `size`; without it the total is unknown. A file already being fetched is not fetched again.
-   * @param {string} url @param {{name: string, size: number, fileSize?: number}} info @param {{fetch?: Function}} [options] a fetch for tests
+   * @param {string} url @param {{name: string, size: number, fileSize?: number}} info @param {{fetch?: Function, silence?: number}} [options] a fetch and a
+   *   shorter silence for tests; one that breaks off or falls silent fails with what to do, and the next call fetches it anew (P-3315)
    */
   function fetchScript(url, info, options = {}) {
     const running = fetching.get(url);
@@ -114,9 +115,10 @@
     const downloads = D.downloads;
     const dl = downloads ? downloads.begin({ name: info.name, label: String(info.name).split('/')[0], total: info.fileSize || null, abort: () => { if (controller) controller.abort(); } }) : null;
     const doFetch = options.fetch || nativeFetch || globalThis.fetch.bind(globalThis);
+    const heard = (/** @type {Promise<any>} */ p) => (downloads ? downloads.heard(p, { name: info.name, silence: options.silence, stop: () => { if (controller) controller.abort(); } }) : p);
     let lastNotify = 0;
     try {
-      const res = await doFetch(url, controller ? { signal: controller.signal } : undefined);
+      const res = await heard(doFetch(url, controller ? { signal: controller.signal } : undefined));
       if (!res || !res.ok) throw new Error('Could not load script ' + url + (res ? ' (' + res.status + ')' : ''));
       let blob;
       if (res.body && typeof res.body.getReader === 'function') {
@@ -126,7 +128,7 @@
         const blobs = []; let chunks = []; let gathered = 0; const turn = pacing();
         let received = 0;
         for (;;) {
-          const { done, value } = await reader.read();
+          const { done, value } = await heard(reader.read());
           if (done) break;
           if (turn.due()) await turn.rest();
           chunks.push(value); gathered += value.byteLength;
@@ -138,7 +140,7 @@
           if (Date.now() - lastNotify > 250) { lastNotify = Date.now(); notifyProgress(info); }
         }
         blob = new Blob(blobs.concat(new Blob(chunks)), { type: 'text/javascript;charset=utf-8' });
-      } else blob = new Blob([await res.arrayBuffer()], { type: 'text/javascript;charset=utf-8' });
+      } else blob = new Blob([await heard(res.arrayBuffer())], { type: 'text/javascript;charset=utf-8' });
       // A classic script from a blob: URL, not eval: the file runs just as from a script tag, with no new case for the
       // Content-Security-Policy that docs/sv/sakerhet.md promises.
       const blobUrl = URL.createObjectURL(blob);
@@ -282,7 +284,7 @@
       g.urls.set(spec, url);
       return url;
     })();
-    g.pending.set(spec, p);
+    g.pending.set(spec, p); p.catch(() => g.pending.delete(spec));
     return p;
   }
   /**
@@ -300,8 +302,10 @@
       graphs.set(lib, g);
     }
     const target = spec || g.index.entry;
-    if (!g.modules.has(target)) g.modules.set(target, graphUrl(g, lib, target).then((url) => import(url)));
-    return g.modules.get(target);
+    const had = g.modules.get(target); if (had) return had;
+    // One that failed is not kept: the next try fetches what is missing.
+    const made = graphUrl(g, lib, target).then((url) => import(url)); g.modules.set(target, made); made.catch(() => g.modules.delete(target));
+    return made;
   }
 
   /** Load a directly shipped (non-wrapped) vendor script such as vendor/d3/d3.min.js. */

@@ -2928,6 +2928,8 @@
     'api.refetch.running': '{name} wird erneut abgerufen …',
     'api.fetched.at': 'abgerufen {date}',
     'dialog.confirm.title': 'Bestätigen',
+    'dialog.unsaved': 'Schließen, ohne zu speichern?',
+    'dialog.unsaved.stay': 'Weiterschreiben',
     'dialog.prompt.title': 'Wert eingeben',
     'app.started': 'Dataspatium {version} gestartet über {protocol}',
     'app.updated': 'Seit dem Öffnen der Seite wurde eine neue Version der App installiert, in diesem oder einem anderen Tab oder im Ordner. Zum Fortfahren die Seite neu laden: Das Erledigte bleibt im Browser erhalten.',
@@ -3066,6 +3068,10 @@
     'recipe.undo.prefix': 'Rückgängig: {label}',
     'recipe.err.nothing.redo': 'Nichts zu wiederholen.',
     'recipe.err.undo.file': 'Die Kopie von vor dem Schritt ist nicht mehr da, der Schritt lässt sich also nicht rückgängig machen.',
+    'recipe.way.lost.undo': 'Der Schritt ist rückgängig gemacht, kann aber nicht wiederholt werden.',
+    'recipe.way.lost.redo': 'Der Schritt ist wiederholt, kann aber nicht rückgängig gemacht werden.',
+    'recipe.hand.lost.undo': 'Die Tabellen wurden aus der IFC-Datei gelesen, als der Schritt rückgängig gemacht wurde. Was Sie in den Tabellen von Hand geändert haben, ist weg. Wiederholen bringt es zurück.',
+    'recipe.hand.lost.redo': 'Die Tabellen wurden aus der IFC-Datei gelesen, als der Schritt wiederholt wurde. Was Sie in den Tabellen von Hand geändert haben, ist weg. Rückgängig bringt es zurück.',
     'op.err.same.column': 'Zwei verschiedene Spalten wählen: {name} kann nicht beide Koordinaten sein.',
     'recipe.geo_repair.done': ' ({repaired} repariert, {removed} geleert)',
     'recipe.redo.prefix': 'Wiederholen: {label}',
@@ -43266,5 +43272,7 @@
     'proposals.err.already.approved': 'Der Vorschlag ist schon freigegeben und konnte nicht abgelehnt werden.',
     'proposals.err.already.rejected': 'Der Vorschlag ist schon abgelehnt.',
     'proposals.err.notready': 'Der Server prüft den Vorschlag noch. Versuchen Sie es erneut, wenn die Prüfung fertig ist.',
+    'downloads.err.broken': '{name}: Die Übertragung wurde unterbrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
+    'downloads.err.silent': '{name}: Die Verbindung ist verstummt, und die Übertragung wurde abgebrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
   }));
 })();
