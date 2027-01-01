@@ -48,8 +48,10 @@
         /** Set `editable = true` to allow in-place editing (double-click or Enter); emits dm-cell-commit. */
         this.editable = false;
         this.deletable = false;
+        /** Set `writes = true` (with `editable`) where the cells are written one after another: a press makes the cell a field, and Enter goes on to the next row. */
+        this.writes = false;
         /** Set `picks = true` where a column pressed shows something (its statistics): the heading then only chooses it, and an arrow beside it sorts. */
-        this.picks = false;
+        this.picks = false; /** @type {string|null} */ this._picked = null;
         this.activeCol = -1;
         this.editing = null;
       }
@@ -179,10 +181,10 @@
           const label = h('span', { class: 'dm-th-label', text: name });
           if (!this.picks) { cells.push(h('button', { type: 'button', ...head }, label, sign)); continue; }
           const tip = t(!sorted ? 'table.sort.by' : sorted === 'asc' ? 'table.sort.turn' : 'table.sort.none', { column: name });
-          cells.push(h('div', { ...head, 'data-picks': '', 'aria-label': name }, h('button', { type: 'button', class: 'dm-th-pick' }, label),
-            this.canSort() ? h('button', { type: 'button', class: 'dm-th-sort', 'aria-label': tip, 'data-tip': tip, onclick: (e) => { e.stopPropagation(); this.sortBy(col); } }, sign || icons.icon('arrow-up-down', 12)) : null));
+          const th = /** @type {any} */ (h('div', { ...head, 'data-picks': '', 'aria-label': name }, h('button', { type: 'button', class: 'dm-th-pick' }, label),
+            this.canSort() ? h('button', { type: 'button', class: 'dm-th-sort', 'aria-label': tip, 'data-tip': tip, onclick: (e) => { e.stopPropagation(); this.sortBy(col); } }, sign || icons.icon('arrow-up-down', 12)) : null)); th.column = col.key; cells.push(th);
         }
-        this.head.replaceChildren(...cells);
+        this.head.replaceChildren(...cells); if (this.picks) this.markPicked();
         if (at >= 0) this.head.querySelectorAll('button')[at]?.focus({ preventScroll: true });
         this.body.style.height = (this.rowCount * ROW_HEIGHT) + 'px';
         const total = this.columns.reduce((s, c) => s + this.widthOf(c), 0) + (this.showRowNumbers ? 56 : 0);
@@ -190,6 +192,10 @@
         this.head.style.width = total + 'px';
       }
 
+      /** The column chosen, by its key: its heading shows it, and a screen reader hears it. Nothing is drawn anew, so the keyboard keeps its place. @param {string|null} key */
+      set picked(key) { this._picked = key || null; if (this.head) this.markPicked(); }
+      get picked() { return this._picked; }
+      markPicked() { this.head.querySelectorAll('.dm-th[data-picks]').forEach((/** @type {any} */ th) => { const on = !!this._picked && th.column === this._picked; th.toggleAttribute('data-picked', on); if (on) th.firstChild.setAttribute('aria-current', 'true'); else th.firstChild.removeAttribute('aria-current'); }); }
       /** Whether the rows can be sorted: a larger table the provider does not sort is not read whole for a press. */
       canSort() { return !this.sortsItself() || this.rowCount <= OWN_SORT; }
       /** Sort by a column: ascending, then descending, then as the rows came. */
@@ -321,7 +327,7 @@
         };
         this.editing.finish = finish;
         input.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+          if (e.key === 'Enter') { e.preventDefault(); finish(true); if (this.writes && rowIndex + 1 < this.rowCount) { this.selectRow(rowIndex + 1, true); this.activeCol = colIndex; this.render(); this.startEdit(rowIndex + 1, colIndex); } }
           else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
           else if (e.key === 'Tab') { e.preventDefault(); finish(true); const next = Math.min(this.columns.length - 1, colIndex + (e.shiftKey ? -1 : 1)); this.activeCol = next; this.markActiveCell(); setTimeout(() => this.startEdit(rowIndex, next), 0); }
           e.stopPropagation();
@@ -426,8 +432,9 @@
           // What an AI has just changed in the row (`changed`: the columns' keys).
           if (values.changed && values.changed.includes(col.key)) td.setAttribute('data-change', 'changed');
           if (index === this.selectedIndex && c === this.activeCol) td.classList.add('dm-td-active');
-          td.addEventListener('click', () => { this.activeCol = c; this.markActiveCell(); });
-          if (this.editable) td.addEventListener('dblclick', () => { if (this.stale.has(tr)) return; this.selectRow(index, false); this.activeCol = c; this.startEdit(index, c); });
+          const writes = this.writes && this.editable && !col.readonly && !values.readonly; if (writes) td.setAttribute('data-writes', '');
+          td.addEventListener('click', () => { this.activeCol = c; this.markActiveCell(); if (writes && !this.editing && !this.stale.has(tr)) { this.selectRow(index, false); this.startEdit(index, c); } });
+          if (this.editable && !this.writes) td.addEventListener('dblclick', () => { if (this.stale.has(tr)) return; this.selectRow(index, false); this.activeCol = c; this.startEdit(index, c); });
           cells.push(td);
         });
         // A row that is not the dataset's (`readonly`: what only the other version of a model has) is not edited.

@@ -56,6 +56,8 @@
       let undoBtn = null; let redoBtn = null; let rowGoneBtn = null; /** The row taken away last, which its message can put back. @type {object|null} */ let goneLast = null; let going = false; let selectedColumn = null;
       /** The column whose figures the inspector shows, with the filter they were counted under. @type {{column: string, filter: string}|null} */
       let statsOf = null;
+      /** What the inspector shows of a column, which its heading shows too. @param {{column: string, filter: string}|null} of */
+      const tell = (of) => { statsOf = of; if (table) table.picked = of ? of.column : null; return of; };
       const filterNow = () => JSON.stringify([search, listWhere || null]);
       /** Whether what is written in the filter is the word an empty cell shows: the empty cells are hits too then. */
       const wantsEmpty = () => search.toLowerCase() === t('table.cell.empty').toLowerCase();
@@ -714,7 +716,7 @@
         const src = tableSource(ds);
         const linked = src !== ds.id;
         el.source = src;
-        el.editable = !linked; el.picks = !linked;
+        el.editable = !linked; el.picks = !linked; el.picked = statsOf && statsOf.column;
         if (linked) el.setAttribute('data-table-linked', '');
         el.deletable = !linked && (ds.kind || 'table') === 'table';
         el.addEventListener('dm-row-delete', (e) => deleteRow(ds, /** @type {any} */ (e).detail.index));
@@ -915,17 +917,17 @@
         const value = (name) => row[cols.findIndex((c) => c.name === name)];
         const open = (albumId, name) => store.set({ selectedId: albumId, openImage: { datasetId: albumId, name } });
         const pictures = await D.require('ui/kinds/row-pictures').create(ds.id, value, open);
-        if (pictures && slots) statsOf = null;
+        if (pictures && slots) tell(null);
         if (pictures && slots) inspect([{ id: 'pictures', title: t('bearbeta.tab.images'), content: pictures }], [ds.id, row]);
       }
       function renderInspector(ds) {
-        statsOf = null;
+        tell(null);
         inspect([{ id: 'hint', title: t('bearbeta.column'), content: paneSections.hint(t('table.select.column')) }]);
       }
 
       /** The figures of a column, over the rows the filter and the list leave; `again`: those shown stay until the new are counted. */
       async function showStats(ds, columnName, again = false) {
-        const mine = statsOf = { column: columnName, filter: filterNow() }; const narrowed = !!(search || listWhere);
+        const mine = tell({ column: columnName, filter: filterNow() }); const narrowed = !!(search || listWhere);
         const chosen = [ds.id, columnName];
         if (!again) inspect([{ id: 'hint', title: t('bearbeta.column'), content: paneSections.hint(t('common.loading')) }], chosen);
         try {

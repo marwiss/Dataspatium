@@ -66,6 +66,34 @@
     return 'ok';
   }, 30000);
 
+  test('metadata: in Hantera the label, the unit and the description are written where they stand, one press and Enter from row to row (H2)', async (assert) => {
+    const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)); const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { const t0 = performance.now(); for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > 15000) throw new Error('timeout waiting for ' + what); await wait(30); } };
+    const meta = await datasets.create({ name: 'Kolumnernas uppgifter', columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'number' }, { name: 'hojd', type: 'number' }], rows: [['Kök', 12, 2.5]] }); created.push(meta.id);
+    const root = document.createElement('div'); root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`; document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); await until(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === meta.id), 'the dataset');
+      shell.store.set({ selectedId: meta.id, datasetTab: 'columns' }); shell.activate('hantera');
+      const table = await until(() => { const x = root.querySelector('[data-dataset-page] [data-column-facts]'); return x && x.querySelector('.dm-tr') ? x : null; }, 'the columns'); await wait(300);
+      const keys = table.columns.map((/** @type {any} */ c) => c.key); const cell = (/** @type {number} */ row, /** @type {string} */ key) => Array.from(root.querySelectorAll('[data-column-facts] .dm-tr')).sort((a, b) => parseFloat(/** @type {any} */ (a).style.top) - parseFloat(/** @type {any} */ (b).style.top))[row].querySelectorAll('.dm-td')[keys.indexOf(key)];
+      const field = () => /** @type {HTMLInputElement} */ (root.querySelector('[data-column-facts] .dm-cell-editor')); const key = (/** @type {string} */ k) => field().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+      cell(0, 'type').click(); cell(0, 'name').click(); await wait(50); assert.ok(!field(), 'the name and the type are not written here');
+      cell(0, 'unit').click(); assert.ok(field() && cell(0, 'unit').contains(field()), 'one press makes the cell a field'); key('Enter');
+      assert.ok(cell(1, 'unit').contains(field()), 'Enter goes to the next row'); field().value = 'm²'; key('Enter'); assert.ok(cell(2, 'unit').contains(field()), 'and the next, though the first is being kept'); field().value = 'm';
+      await until(async () => (await datasets.columns(meta.id))[1].unit === 'm²', 'the unit kept'); await wait(400);
+      assert.ok(field() && field().value === 'm', 'what is being written stays though the page has a change to show'); key('Enter'); assert.ok(!field(), 'after the last row nothing is written in');
+      await until(async () => (await datasets.columns(meta.id))[2].unit === 'm', 'the last unit'); await until(() => cell(2, 'unit').textContent === 'm' && cell(1, 'unit').textContent === 'm²', 'the cells');
+      cell(1, 'label').click(); field().value = 'Yta'; key('Escape'); await wait(200); assert.equal((await datasets.columns(meta.id))[1].label, 'area', 'Escape leaves it');
+      cell(1, 'description').click(); field().value = 'Mätt på ritning'; key('Enter'); key('Escape'); cell(1, 'label').click(); field().value = 'Yta'; key('Enter'); key('Escape');
+      const now = await until(async () => { const c = (await datasets.columns(meta.id))[1]; return c.label === 'Yta' && c.description ? c : null; }, 'the label and the description'); assert.equal(now.unit, 'm²', 'the unit is left as it was');
+      // Taken back one by one, by what the column said before.
+      assert.ok(recipes.canUndo(meta.id)); await recipes.undo(meta.id); let c = (await datasets.columns(meta.id))[1]; assert.equal(c.label, 'area'); assert.equal(c.description, 'Mätt på ritning');
+      await recipes.redo(meta.id); c = (await datasets.columns(meta.id))[1]; assert.equal(c.label, 'Yta'); assert.equal(c.unit, 'm²');
+      // What is written is in sight on a computer: the name to the description without scrolling sideways.
+      const grid = table.scroller; if (innerWidth >= 1390) { const last = table.querySelectorAll('.dm-th')[keys.indexOf('description')].getBoundingClientRect(); assert.ok(last.right <= grid.getBoundingClientRect().right + 1, `the description in sight: ${last.right} of ${grid.getBoundingClientRect().right}`); }
+      return 'ok';
+    } finally { root.remove(); }
+  }, 60000);
+
   test('metadata: cleanup', async (assert) => {
     for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* ignore */ } }
     assert.ok(true);
