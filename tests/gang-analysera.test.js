@@ -20,7 +20,7 @@
     const d = await take(bytes, file, options, title); made.push(d.id); await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === d.id), 10000, title); return d;
   }
   const named = (/** @type {any} */ g, /** @type {string} */ name) => g.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === name);
-  const tab = async (/** @type {any} */ g, /** @type {string} */ id) => { await g.press(t('analysera.tabs.' + (id === 'notebook' ? id : 'code')), { inside: '.dm-center [data-areas]' }); if (id !== 'notebook') await g.press(t('analysera.tabs.' + id), { inside: '.dm-center [data-code-tabs]' }); await wait(400); };
+  const tab = async (/** @type {any} */ g, /** @type {string} */ id) => { const code = ['r', 'python', 'sql', 'cypher', 'regex'].includes(id); await g.press(t('analysera.tabs.' + (id === 'notebook' ? id : code ? 'code' : 'tools')), { inside: '.dm-center [data-areas]' }); if (code) await g.press(t('analysera.tabs.' + id), { inside: '.dm-center [data-code-tabs]' }); await wait(400); };
   /** A tool in the list to the left, or in the select where the list is put away. */
   const TOOLS = { inside: '[data-tool-list], .dm-tool-pick' };
   /** Code in the editor, as pasted. */
@@ -100,7 +100,7 @@
     const graph = D.require('data/graph'); const make = async (/** @type {string} */ name) => { const m = await graph.createGraphDataset({ name, graph: { nodes: [{ id: 'a', name: 'Anna' }, { id: 'b', name: 'Bo' }], edges: [{ source: 'a', target: 'b' }] } }); made.push(m.id); return m; };
     const one = await make('Första nätet'); const two = await make('Andra nätet'); await waitFor(() => named(g, 'Andra nätet'), 10000, 'both'); await g.show(one, 'analysera'); await tab(g, 'graph'); const tables = D.require('analysis/tool-tables'); const real = tables.graphTable; let go = /** @type {any} */ (null); const waits = new Promise((r) => { go = r; });
     tables.graphTable = async (/** @type {any[]} */ ...x) => { const got = await real(...x); await waits; return got; };
-    try { await g.press(t('graph.tool.degrees'), { inside: '.dm-center' }); await wait(200); await g.press(t('common.run'), { inside: '.dm-center' }); await wait(300); g.shell.store.set({ selectedId: two.id }); await wait(500); go(); await wait(600); assert.equal(g.seen('.dm-tool-result dm-table').length, 0, g.read('.dm-tool-result')); } finally { tables.graphTable = real; go(); }
+    try { await g.press(t('graph.tool.degrees'), TOOLS); await wait(200); await g.press(t('common.run'), { inside: '.dm-center' }); await wait(300); g.shell.store.set({ selectedId: two.id }); await wait(500); go(); await wait(600); assert.equal(g.seen('.dm-tool-result dm-table').length, 0, g.read('.dm-tool-result')); } finally { tables.graphTable = real; go(); }
   }), 60000);
   test('analysera: the statistics say how many of the columns are chosen while not all are, and how many the answer covers, with the numbers of its table', (assert) => own(async (g, made) => {
     const names = Array.from({ length: 8 }, (_x, i) => 'm' + (i + 1)); const a = await has(g, made, names.join(';') + '\n1;2;3;4;5;6;7;8\n2;3;4;5;6;7;8;9\n', 'm.csv', 'Åtta mått');
@@ -122,8 +122,8 @@
       ['images', 'images.title', await D.require('io/import').runFiles([new File([png], 'd.png', { type: 'image/png' })], { format: 'images' }, 'Namngiven bild')],
       ['plan', 'plan.tool.title', await datasets.create({ name: 'Namngiven plan', kind: 'plan', columns: [{ name: 'typ', type: 'text' }, { name: 'beteckning', type: 'text' }], rows: [['EB', 'B']] })]]);
     made.push(...all.map((x) => x[2].id).filter((id) => !made.includes(id))); await waitFor(() => all.every((x) => named(g, x[2].name)), 10000, 'them in the list'); const wrong = [];
-    for (const [id, title, ds] of all) {
-      await g.show(ds, 'analysera'); const head = () => g.read('.dm-center .dm-page-head h1'); const there = () => head().includes(t(title));
+    for (const [id, , ds] of all) {
+      await g.show(ds, 'analysera'); const way = D.require('tests/open-check'); const head = () => g.read('.dm-center .dm-page-head h1'); const there = () => way.at(g.shell.el) === id && head().includes(t(`${id === 'images' || id === 'plan' || id === 'text' || id === 'geo' ? id : 'model'}.tool.${way.toolNow(g.shell.el)}`));
       await waitFor(there, 5000, id).catch(() => tab(g, id)); await waitFor(there, 15000, `the tools of ${id}; ` + head()); const badge = g.seen('.dm-center .dm-page-head h1 dm-badge')[0]; if (!badge || badge.textContent.trim() !== ds.name) wrong.push(`${id}: ${head()}`);
     }
     assert.deepEqual(wrong, []);

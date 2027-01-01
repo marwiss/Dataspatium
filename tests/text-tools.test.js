@@ -241,7 +241,7 @@
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 2, 5000, 'image rows');
       // Analysera: the Bilder tab for the image collection, the Text tab for the documents.
       shell.activate('analysera');
-      const way = D.require('tests/open-check'); const has = (/** @type {string} */ id) => way.offers(root).some((/** @type {string} */ x) => x.startsWith(id + ':')); await way.analysis(root, 'images', 'summary');
+      const way = D.require('tests/open-check'); const has = (/** @type {string} */ id) => way.offers(root).some((/** @type {string} */ x) => x.startsWith(id + ':')); await way.analysis(root, 'images', 'overview');
       await waitFor(() => root.querySelector('.dm-tool-result dm-kv'), 5000, 'image overview');
       await waitFor(() => root.querySelector('.dm-tool-result dm-table .dm-tr'), 5000, 'breakdown table');
       shell.store.set({ selectedId: docMeta.id });

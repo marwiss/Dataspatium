@@ -431,7 +431,7 @@
       shell.activate('analysera');
       const way = D.require('tests/open-check'); await way.analysis(root, 'graph');
       await waitFor(() => ['pagerank', 'pattern', 'layout'].every((x) => way.offers(root).includes('graph:' + x)), 5000, 'new tools');
-      tabByText(t('graph.tool.pagerank')).click();
+      await way.analysis(root, 'graph', 'pagerank');
       await waitFor(() => buttonByText(t('common.run')), 5000, 'run button');
       buttonByText(t('common.run')).click();
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length === 4, 10000, 'four pagerank rows');

@@ -84,7 +84,8 @@
       assert.equal(p.root.querySelectorAll('.dm-center [role="tablist"]').length, 1, 'one row of tabs');
       assert.ok(!q('[data-tool-group="recent"]'), 'nothing used yet');
       // A tool by its name in the search field, from a group that is folded; the page is named after it.
-      assert.ok(!q('[data-tool="model:energy"]'), 'its group is folded'); const field = q('[data-tool-list] input'); field.value = t('model.tool.energy'); field.dispatchEvent(new Event('input', { bubbles: true }));
+      for (const x of Array.from(p.root.querySelectorAll('[data-tool-group="model:climate"] > [aria-expanded="true"][data-part="main"]'))) /** @type {any} */ (x).click();
+      await waitFor(() => !q('[data-tool="model:energy"]'), 2000, 'its group folded'); const field = q('[data-tool-list] input'); field.value = t('model.tool.energy'); field.dispatchEvent(new Event('input', { bubbles: true }));
       const hit = await waitFor(() => q('[data-tool="model:energy"]'), 3000, 'the hit'); hit.click();
       await waitFor(() => way.toolNow(p.root) === 'energy', 3000, 'Energi'); assert.ok(q('.dm-center h1').textContent.includes(t('model.tool.energy')), q('.dm-center h1').textContent);
       field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true }));

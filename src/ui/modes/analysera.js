@@ -75,15 +75,16 @@
         const ds = selectedDataset();
         const key = ds ? ds.id + ':' + ds.updatedAt : '';
         if (key === geoFor) return;
-        geoFor = key; geoOk = false;
+        geoFor = key; geoOk = false; startAt = '';
         if (ds) {
           const facetsMod = D.require('data/facets');
           const list = await facetsMod.detect(ds.id).catch(() => []);
           if (geoFor !== key) return;
           geoOk = list.some((f) => f.id === 'spatial' && f.on);
-          if (!userChose && slots) {
+          if (slots) {
             const next = await facetsMod.startTab(ds.id).catch(() => null);
             if (geoFor !== key || !slots) return;
+            startAt = next && areaOf(next) === 'tools' ? next : '';
             // A tab chosen while the start tab was being worked out stays.
             if (next && !userChose && next !== tab && tier.shows('tab:' + next)) { tab = next; renderCenter(); renderLeft(); renderRight(); return; }
           }
@@ -107,12 +108,13 @@
       /** The language used last, kept in the browser. */
       let lang = '';
       services.idb.getSetting('analysera.lang', '').then((v) => { if (!lang && CODE_TABS.includes(v)) lang = v; }).catch(() => {});
-      /** Geo was the tool left for code or a notebook: it is the one to come back to. */ let wasGeo = false;
+      /** The tools left for code or the notebook, and the dataset they were open for: they are the ones to come back to. */ let left = { tab: '', id: '' };
+      /** The tools the dataset chosen starts with (data/facets), once it is known. */ let startAt = '';
       /** The tab an area opens with. @param {string} area */
       function tabIn(area) {
         if (area === 'notebook') return 'notebook';
         if (area === 'code') { const list = codeTabs().map((x) => x.id); return list.includes(lang) ? lang : list[0]; }
-        const ds = selectedDataset(); return wasGeo && geoOk ? 'geo' : ds ? kinds.ownTab(ds) : 'stats';
+        const ds = selectedDataset(); if (!ds) return 'stats'; const to = left.id === ds.id && left.tab ? left.tab : startAt || kinds.ownTab(ds); return tier.shows('tab:' + to) ? to : 'stats';
       }
       /** The tools of each kind's tab, as their panels list them; the model's are apart, since they take their wish from the store. */
       const FAMILIES = /** @type {Array<[string, any, string]>} */ ([['stats', statsPanelModule, 'stats.tool.'], ['text', textPanelModule, 'text.tool.'], ['images', imagesPanelModule, 'images.tool.'], ['geo', geoPanelModule, 'geo.tool.'], ['plan', planPanelModule, 'plan.tool.'], ['graph', graphPanelModule, 'graph.tool.']]);
@@ -415,7 +417,7 @@
         markTool();
       }
       /** What is typed in the tab that is left is kept. */
-      function leaveTab() { if (areaOf(tab) === 'tools') wasGeo = tab === 'geo'; const v = st[tab]; if (v && v.editor) v.draft = v.editor.value; if (nbView) notebook = nbView.notebook; }
+      function leaveTab() { if (areaOf(tab) === 'tools') left = { tab, id: (selectedDataset() || { id: '' }).id }; const v = st[tab]; if (v && v.editor) v.draft = v.editor.value; if (nbView) notebook = nbView.notebook; }
       /** Kod opened for the first time shows R without starting it: who came for SQL has no use for it, and Run starts it. @param {string} id @param {boolean} [start] */
       function changeTab(id, start = true) {
         leaveTab(); tab = id; userChose = true;
