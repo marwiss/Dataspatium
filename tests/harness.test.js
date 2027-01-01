@@ -77,4 +77,20 @@
       mine[0].close(); assert.deepEqual(own(leftOpen()), [], 'closed');
     } finally { for (const d of mine) d.remove(); }
   });
+
+  test('harness: ?datum= moves now and new Date() in the page, its frames and its workers, and nothing else (P-3304)', async (assert) => {
+    const frame = document.createElement('iframe'); document.body.appendChild(frame);
+    try {
+      const own = /** @type {any} */ (frame.contentWindow); const Real = own.Date; delete Real.movedDays; const before = Real.now(); /** @type {any} */ (globalThis).moveClock(own, 59); const ahead = own.Date.now() - before;
+      assert.ok(Math.abs(ahead - 59 * 86400000) < 5000, 'so many days ahead: ' + ahead); assert.ok(Math.abs(new own.Date().getTime() - own.Date.now()) < 5000, 'new Date() too');
+      assert.equal(new own.Date(2026, 0, 2, 3).getTime(), new Real(2026, 0, 2, 3).getTime(), 'a day that is named stays'); assert.equal(new own.Date('2026-05-01').toISOString(), '2026-05-01T00:00:00.000Z');
+      assert.ok(new Real(0) instanceof own.Date && new own.Date() instanceof Real && new own.Date(0).constructor === own.Date && typeof own.Date() === 'string', 'a date is a date in both'); assert.equal(own.Date.UTC(1970, 0, 2), 86400000);
+    } finally { frame.remove(); }
+    const asked = /[?&]datum=(\d{4}-\d\d-\d\d)/.exec(location.search); if (!asked) return;
+    const url = URL.createObjectURL(new Blob(['postMessage(Date.now())'], { type: 'text/javascript' })); const worker = new Worker(url);
+    try {
+      const there = await new Promise((resolve, reject) => { worker.onmessage = (ev) => resolve(ev.data); worker.onerror = reject; }); assert.ok(Math.abs(there - Date.now()) < 60000, 'the worker has the same day');
+      assert.ok(Math.abs(Date.parse(asked[1] + 'T12:00') - Date.now()) < 2 * 86400000, 'the day asked for');
+    } finally { worker.terminate(); URL.revokeObjectURL(url); }
+  });
 })();

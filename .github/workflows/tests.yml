@@ -38,6 +38,7 @@
 # browsers; the archive is the run's artifact and its SHA-256 is in the log (P-2340). No secrets are used, and no course files.
 # One with [core-changes] does every change set of the core's own tests in the app too, at the core's commit that the app holds: the tables mended by the rows
 # against those of the whole file, taken back and made again (tools/core-changes/suite.py; IfcOpenShell is LGPL-3.0-or-later and only a tool there).
+# One with [datum=2027-03-01] has the clock of the test pages say that day (tests/setup.js), so that a test that a rule's change of date breaks is found before it.
 # One with [localhost-python] has tests/python.test.js from a web server too, with Python, in Edge (P-2836); prov/samlad always has it.
 name: Tests
 on:
@@ -145,6 +146,7 @@ jobs:
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
       webkit: ${{ steps.parts.outputs.webkit }}
+      day: ${{ steps.parts.outputs.day }}
       release: ${{ steps.release.outputs.due }}
       pictures: ${{ steps.parts.outputs.pictures }}
     permissions:
@@ -193,6 +195,7 @@ jobs:
           PART: ${{ matrix.part }}
           BROWSER: ${{ matrix.browser }}
           SHARD: ${{ matrix.shard }}
+          DAY: ${{ needs.plan.outputs.day }}
         run: |
           if ($env:PART -eq 'perf-since') {
             # The table's measurements three times each in turn on the same machine, the older commit and this one.
@@ -352,6 +355,7 @@ jobs:
               $page = 'http://127.0.0.1:8137/tests/index.html'
             }
           }
+          if ($env:DAY -and $page -match 'tests/(index|lazy)\.html$') { $query += "datum=$env:DAY" }
           if ($query.Count) { $page += '?' + ($query -join '&') }
           & tools/run-tests.ps1 -Url $page -Browsers $env:BROWSER -TimeoutSec 3600 -SoftwareGl @size | Tee-Object -FilePath "$env:RUNNER_TEMP\result.txt"
           $code = $LASTEXITCODE

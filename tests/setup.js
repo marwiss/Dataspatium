@@ -5,6 +5,29 @@ try { localStorage.setItem('dataspatium.lang', 'sv'); localStorage.setItem('data
 // The tests reach every module directly, so the boot loader loads every group of scripts at start (src/boot.js GROUPS); the page
 // tests/lazy.html (data-groups="start" on this script) loads only the start list, as the app does, and tries what waits for a group.
 if (/[?&]first=mobile/.test(location.search)) /** @type {any} */ (globalThis).DATASPATIUM_PROFILE = 'mobile'; // a step of tests/first.js
+// ?datum=2027-03-01: the page's clock says that day, for the tests that a rule's change of date would break (LD-344). Only now and new Date()
+// are moved, a whole number of days that stays the same while the page lives, here, in the page's frames and in its workers. The app is as it is.
+/** @param {any} root a window or a worker's scope @param {number} days how many days its clock is ahead */
+function moveClock(root, days) {
+  const Own = root.Date; if (!days || Own.movedDays) return; const real = Own.now; const now = function () { return real.call(Own) + days * 86400000; };
+  const Moved = new Proxy(Own, {
+    construct: function (target, args, made) { return Reflect.construct(target, args.length ? args : [now()], made === Moved ? target : made); },
+    apply: function (target) { return new target(now()).toString(); },
+  });
+  Own.now = now; Own.movedDays = days; Own.prototype.constructor = Moved; root.Date = Moved;
+}
+const clockDays = (function () {
+  const asked = /[?&]datum=(\d{4})-(\d\d)-(\d\d)/.exec(location.search); if (!asked) return 0;
+  const today = new Date(); return Math.round((Date.UTC(+asked[1], +asked[2] - 1, +asked[3]) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+})();
+if (clockDays) {
+  moveClock(globalThis, clockDays);
+  const first = '(' + moveClock.toString() + ')(globalThis, ' + clockDays + ');\n';
+  globalThis.Blob = new Proxy(Blob, { construct(target, args, made) {
+    const script = args[1] && args[1].type === 'text/javascript' && Array.isArray(args[0]);
+    return Reflect.construct(target, script ? [[first, ...args[0]], args[1]] : args, made);
+  } });
+}
 const forFrame = !!(document.currentScript && document.currentScript.getAttribute('data-canvas'));
 if (!forFrame && !(document.currentScript && document.currentScript.getAttribute('data-groups') === 'start')) /** @type {any} */ (globalThis).DATASPATIUM_PROFILE = 'all';
 // Nobody is there to answer when the browser asks for the position. Safari lays that question over the page and leaves it there, and no focus is
@@ -18,7 +41,7 @@ if (!forFrame && !(document.currentScript && document.currentScript.getAttribute
   const script = document.currentScript && /** @type {any} */ (document.currentScript).src;
   const lend = (/** @type {any} */ frame) => { if (!/[?&]canvas=software/.test(location.search) || !/[/]m[/]index[.]html$/.test(frame.contentWindow.location.pathname)) return; const s = frame.contentDocument.createElement('script'); s.src = script; s.setAttribute('data-canvas', 'software'); frame.contentDocument.head.appendChild(s); };
   refuse(globalThis);
-  document.addEventListener('load', (ev) => { const frame = /** @type {any} */ (ev.target); if (frame && frame.localName === 'iframe') { try { refuse(frame.contentWindow); lend(frame); } catch (_e) { /* a page of another origin */ } } }, true);
+  document.addEventListener('load', (ev) => { const frame = /** @type {any} */ (ev.target); if (frame && frame.localName === 'iframe') { try { refuse(frame.contentWindow); moveClock(frame.contentWindow, clockDays); lend(frame); } catch (_e) { /* a page of another origin */ } } }, true);
 }
 // ?canvas=software: this machine's browser gives no canvas on the graphics card, also to a page without the app (P-1673), so every canvas
 // of the tests is asked for in memory: here, in the workers and in the pages whose scripts are made from text. The app never does this.
