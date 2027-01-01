@@ -266,7 +266,7 @@ jobs:
               git worktree add -q --detach ../before $hash
               if ($LASTEXITCODE) { exit 1 }
               # The same measuring of both, whatever the commit before could measure.
-              Copy-Item tests/perf-large.js ../before/tests/perf-large.js
+              Copy-Item tests/perf-large.js, tests/perf-direct.js ../before/tests/
               $code = 0; $lines = @(); $trees = [ordered]@{ before = (Resolve-Path ../before).Path; now = (Get-Location).Path }; $ports = @{ before = 8137; now = 8138 }
               foreach ($tree in $trees.Keys) { Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', $ports[$tree] -WorkingDirectory $trees[$tree] -WindowStyle Hidden }
               Start-Sleep 3

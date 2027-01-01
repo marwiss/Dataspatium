@@ -110,7 +110,16 @@
         log(`${of}: ${name}: Python ${JSON.stringify(got.report.times)}, fel ${got.report.errors}, öppna ${JSON.stringify(got.report.kept)}, Pythons minne ${await heap()} MB`); await timed(`${of}: ${name}: hela modellen räknad om, som före P-3178`, () => draw.meshesOf(id, { bytes: got.bytes })); if (both && !(n % 2)) await before();
         if (await bridge.opened) log(`${of}: ${name}: läst igen i bakgrunden`); if (!approve) return;
         const res = await timed(`${of}: ${name}: godkänn`, () => recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(changes), changeset_id: cs })); log(`${of}: ${name}: godkänn: Python ${JSON.stringify(res && res.report && res.report.times)}`);
-        await timed(`${of}: ${name}: spara`, () => datasets.saveNow(id)); await timed(`${of}: ${name}: räkna modellen igen, som appen gör`, () => draw.meshesOf(id, { quick: true }));
+        // What measures the model while the change waits to be saved, and again when it is (datasets.waits).
+        const quantities = D.require('analysis/element-quantities'); const volume = (/** @type {any} */ x) => JSON.stringify(x.rows.map((/** @type {any[]} */ r) => r.slice(0, 5)).slice(0, 3)).slice(0, 200);
+        { datasets.scheduleSave(id, 900000); // held back, so that what is measured first is measured before it
+          log(`${of}: ${name}: väntar på att sparas: ${datasets.waits ? datasets.waits(id) || 'nej' : 'sägs inte'}`);
+          const was = await timed(`${of}: ${name}: mängderna före sparningen`, () => quantities.takeoff(id, { groups: ['typ'] })); await timed(`${of}: ${name}: mängderna före sparningen, igen`, () => quantities.takeoff(id, { groups: ['typ'] }));
+          await timed(`${of}: ${name}: formerna före sparningen`, () => draw.meshesOf(id)); log(`${of}: ${name}: mängderna före: ${was ? volume(was) : ''}`);
+        }
+        await timed(`${of}: ${name}: spara`, () => datasets.saveNow(id));
+        await timed(`${of}: ${name}: formerna efter sparningen`, () => draw.meshesOf(id)); const is = await timed(`${of}: ${name}: mängderna efter sparningen`, () => quantities.takeoff(id, { groups: ['typ'] })); log(`${of}: ${name}: mängderna efter: ${is ? volume(is) : ''}`);
+        await timed(`${of}: ${name}: räkna modellen igen, som appen gör`, () => draw.meshesOf(id, { quick: true }));
       };
       await timed(`${of}: räkna modellen`, () => draw.meshesOf(id));
       await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, ' + shape, form()); if (SIZE < 100) { await one('nästa ändring, en ny vägg', wall(k)); await one('nästa ändring, en flytt', [{ tool: 'transform_elements', ids: [all[at++]], dx: 0, dy: 0.1, dz: 0 }]); await one('nästa ändring, en borttagning', [{ tool: 'delete_elements', ids: [all[at++]], confirm: true }]); } }
