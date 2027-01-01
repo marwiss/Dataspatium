@@ -53,6 +53,11 @@ dm-input[inline], dm-select[inline] { flex-direction: row; align-items: center; 
 .dm-field:focus { outline: 2px solid var(--dm-focus); outline-offset: -1px; border-color: var(--dm-accent); }
 .dm-field::placeholder { color: var(--dm-text-faint); }
 textarea.dm-field { min-height: 96px; padding: var(--dm-s-2) var(--dm-s-3); font-size: var(--dm-text-field); resize: vertical; }
+/* A list whose choices have symbols (dm-select pictured): what is chosen, and the arrow at the end. */
+.dm-select-face { display: flex; align-items: center; gap: var(--dm-s-2); text-align: start; cursor: pointer; }
+.dm-select-face > svg { flex: none; color: var(--dm-text-muted); }
+.dm-select-face > svg:last-child { margin-inline-start: auto; }
+.dm-select-face:disabled { cursor: default; }
 select.dm-field { appearance: auto; padding-right: var(--dm-s-2); }
 /* Safari alone knows this font. Its own list button keeps a height of its own, too little for a finger: there the field is drawn as the others, with an arrow. */
 @supports (font: -apple-system-body) {

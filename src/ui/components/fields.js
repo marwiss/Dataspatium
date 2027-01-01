@@ -5,7 +5,8 @@
  * the native `input` / `change` events bubble from the inner control.
  *
  * <dm-input label="Namn" placeholder="…" help="…" error="…" type="text|number|search|textarea" rows="4" mono inline>
- * <dm-select label="Format"> with `options` property [{value, label}] or <option> children
+ * <dm-select label="Format"> with `options` property [{value, label}] or <option> children;
+ *   `pictured`: each choice with its `icon`, in the field and in the list (a native list cannot show any)
  * <dm-switch label="Första raden är rubriker" checked>
  */
 (function () {
@@ -147,30 +148,54 @@
           this.helpEl = h('div', { class: 'dm-help' });
           this.errorEl = h('div', { class: 'dm-field-error', role: 'alert' });
           this.replaceChildren(this.labelEl, this.control, this.helpEl, this.errorEl);
+          if (this.hasFlag('pictured')) this.picture();
           if (this.pendingOptions) { this.options = this.pendingOptions; this.pendingOptions = null; }
           if (this.pendingValue !== undefined) { this.value = this.pendingValue; this.pendingValue = undefined; }
         }
         this.sync();
       }
       attributeChangedCallback() { if (this.control) this.sync(); }
+      /** The choices with their symbols: the native list keeps the value, and a button that opens a menu stands in its place. */
+      picture() {
+        const id = this.control.id; this.control.removeAttribute('id'); this.control.hidden = true; this.labelEl.id = id + '-label';
+        const face = this.face = h('button', { type: 'button', class: 'dm-field dm-select-face', id, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-labelledby': `${id}-label ${id}` });
+        let closedAt = 0;
+        const show = () => {
+          const pick = (/** @type {string} */ value) => { if (value === this.control.value) return; this.value = value; this.control.dispatchEvent(new Event('change', { bubbles: true })); };
+          const menu = D.require('ui/menu').open({ anchor: face, label: this.attr('label'), items: this.list.map((/** @type {any} */ o) => ({ id: o.value, label: o.label, icon: o.icon, disabled: o.disabled, checked: o.value === this.control.value, onSelect: () => pick(o.value) })), onClose: (/** @type {boolean} */ pressed) => { if (pressed) closedAt = performance.now(); face.setAttribute('aria-expanded', 'false'); } });
+          face.setAttribute('aria-expanded', 'true'); const now = menu.el.querySelector('[aria-checked="true"]'); if (now) now.focus();
+        };
+        // The press that closed the menu by falling outside it does not open it again (as dm-menu-button).
+        face.addEventListener('click', () => { if (performance.now() - closedAt > 250) show(); });
+        face.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); show(); } });
+        this.control.after(face);
+      }
+      /** The button says what is chosen. */
+      paint() {
+        if (!this.face) return;
+        const icons = D.require('ui/icons'); const o = (this.list || []).find((/** @type {any} */ x) => x.value === this.control.value) || {};
+        this.face.replaceChildren(...[o.icon ? icons.icon(o.icon, 16) : null, h('span', { class: 'dm-truncate', text: o.label || '' }), icons.icon('chevron-down', 16)].filter(Boolean));
+      }
       sync() {
         const label = this.getAttribute('label');
         setLabel(this.labelEl, label); this.labelEl.hidden = !label;
         if (!label && this.hasAttribute('aria-label')) this.control.setAttribute('aria-label', this.attr('aria-label'));
-        this.control.disabled = this.hasFlag('disabled');
+        this.control.disabled = this.hasFlag('disabled'); if (this.face) this.face.disabled = this.control.disabled;
         const help = this.getAttribute('help'); write(this.helpEl, help); this.helpEl.hidden = !help;
         errorLine(this); this.control.setAttribute('aria-invalid', this.error ? 'true' : 'false');
       }
       get error() { return this.getAttribute('error') || ''; }
       set error(msg) { if (msg) this.setAttribute('error', msg); else this.removeAttribute('error'); }
-      /** @param {Array<{value: string, label: string}>} list */
+      /** @param {Array<{value: string, label: string, icon?: string, group?: string, disabled?: boolean}>} list */
       set options(list) {
         if (!this.control) { this.pendingOptions = list; return; }
+        this.list = list;
         const current = this.control.value;
         const option = (o) => h('option', { value: o.value, text: o.label, disabled: o.disabled ? '' : null });
         const groups = Array.from(new Set(list.map((o) => o.group).filter(Boolean)));
         this.control.replaceChildren(...list.filter((o) => !o.group).map(option), ...groups.map((g) => h('optgroup', { label: g }, list.filter((o) => o.group === g).map(option))));
         if (list.some((o) => o.value === current)) this.control.value = current;
+        this.paint();
       }
       get options() { return this.control ? Array.from(this.control.options).map((o) => ({ value: o.value, label: o.textContent || '' })) : (this.pendingOptions || []); }
       /** Before it is on the page it says what it will show: the value set, else the first choice (the ones without a group come first). */
@@ -179,8 +204,8 @@
         const list = /** @type {any[]} */ (this.pendingOptions || []).filter((o) => !o.disabled);
         return this.pendingValue ?? String((list.find((o) => !o.group) || list[0] || { value: '' }).value);
       }
-      set value(v) { if (this.control) this.control.value = String(v); else this.pendingValue = String(v); }
-      /** @param {FocusOptions} [o] */ focus(o) { this.control?.focus(o); }
+      set value(v) { if (this.control) { this.control.value = String(v); this.paint(); } else this.pendingValue = String(v); }
+      /** @param {FocusOptions} [o] */ focus(o) { (this.face || this.control)?.focus(o); }
     }
     define('dm-select', DmSelect);
 

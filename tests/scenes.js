@@ -929,6 +929,11 @@
         const ds = await s.table(); await s.mode('visualisera', ds); q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); const at = all('dialog[open] *').concat(q('dialog[open]')).filter((x) => x.scrollHeight > x.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(x).overflowY))[0]; console.error(`V4 | ${innerWidth} | kinds ${all('dialog[open] .dm-op-tile').length}, windows ${at ? (at.scrollHeight / at.clientHeight).toFixed(2) : 1}`);
         q('dialog[open] .dm-op-tile[data-kind="vega"]').click(); await until(() => q('.dm-center .dm-chart-preview canvas'), 'a chart'); const f = () => document.querySelector('.dm-viz-controls [data-viz-field="type"]'); console.error(`V4 | ${innerWidth} | types ${f() ? f().options.map((o) => o.label).join(', ') : '-'}`); if (f()) { f().value = 'd3:lollipop'; f().dispatchEvent(new Event('change', { bubbles: true })); await until(() => q('[data-chart-frame="d3"] svg'), 'the ranking'); await wait(1000); } await shot('rangordning');
       } },
+      // The list of chart types with their symbols, open.
+      { name: 'typ-symboler', async run() {
+        const ds = await s.table(); await s.mode('visualisera', ds); q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile[data-kind="vega"]'), 'the kinds'); q('dialog[open] .dm-op-tile[data-kind="vega"]').click(); await until(() => q('.dm-center .dm-chart-preview canvas'), 'a chart'); await wait(500);
+        q('.dm-viz-controls .dm-select-face').click(); await until(() => q('.dm-menu'), 'the list'); await shot('lista');
+      } },
       { name: 'gang-visualisera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('visualisera', ds); await shot('tomt'); const inspect = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
         const shut = () => { for (const x of /** @type {any[]} */ (Array.from(document.querySelectorAll('dialog[open]')))) x.close(); }; q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); await shot('nytt-diagram'); shut();

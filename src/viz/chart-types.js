@@ -13,12 +13,12 @@
     /**
      * The types to choose among. A map the builder drew before keeps its own types, so that it opens and changes as it did.
      * @param {{value: string, located?: boolean, others?: boolean}} o value: the type shown; located: the dataset has a place; others: may be drawn in another way than with the builder
-     * @returns {Array<{value: string, label: string}>}
+     * @returns {Array<{value: string, label: string, icon: string}>}
      */
     function list(o) {
       const old = builder.typeOf(o.value).geo;
-      const own = builder.CHART_TYPES.filter((/** @type {any} */ c) => old || !c.geo).map((/** @type {any} */ c) => ({ value: c.id, label: c.label })); if (o.others === false) return own;
-      return own.concat(d3t.templates.map((/** @type {any} */ x) => ({ value: 'd3:' + x.id, label: x.name })), o.located && !old ? MAPS.map((id) => ({ value: 'map:' + id, label: builder.typeOf(id).label })) : []);
+      const own = builder.CHART_TYPES.filter((/** @type {any} */ c) => old || !c.geo).map((/** @type {any} */ c) => ({ value: c.id, label: c.label, icon: c.icon })); if (o.others === false) return own;
+      return own.concat(d3t.templates.map((/** @type {any} */ x) => ({ value: 'd3:' + x.id, label: x.name, icon: x.icon })), o.located && !old ? MAPS.map((id) => ({ value: 'map:' + id, label: builder.typeOf(id).label, icon: builder.typeOf(id).icon })) : []);
     }
 
     /** Values for a template: the columns given first, then the first that fit, and the template's own. @param {any} tpl @param {any[]} columns @param {Array<string|undefined>} [first] */

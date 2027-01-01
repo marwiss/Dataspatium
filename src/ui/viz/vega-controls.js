@@ -52,8 +52,8 @@
         sel.addEventListener('change', () => onPick(sel.value ? columns.find((c) => c.name === sel.value) : null));
         return sel;
       }
-      function smallSelect(label, options2, value, onPick) {
-        const sel = /** @type {any} */ (h('dm-select', { label, inline: '' }));
+      function smallSelect(label, options2, value, onPick, pictured = false) {
+        const sel = /** @type {any} */ (h('dm-select', { label, inline: '', pictured: pictured ? '' : null }));
         sel.options = options2; sel.value = value;
         sel.addEventListener('change', () => onPick(sel.value));
         return sel;
@@ -187,7 +187,7 @@
 
       function render() {
         const type = builder.typeOf(state.type); const at = document.activeElement && el.contains(document.activeElement) ? /** @type {Element} */ (document.activeElement).closest('[data-viz-field]') : null;
-        const kind = smallSelect(t('viz.type'), options.types ? options.types(state, customSpec !== null) : builder.CHART_TYPES.map((ct) => ({ value: ct.id, label: ct.label })), type.id, (v) => { if (options.onType && !builder.CHART_TYPES.some((ct) => ct.id === v)) options.onType(v); else chooseType(v); }); kind.setAttribute('data-viz-field', 'type');
+        const kind = smallSelect(t('viz.type'), options.types ? options.types(state, customSpec !== null) : builder.CHART_TYPES.map((ct) => ({ value: ct.id, label: ct.label, icon: ct.icon })), type.id, (v) => { if (options.onType && !builder.CHART_TYPES.some((ct) => ct.id === v)) options.onType(v); else chooseType(v); }, true); kind.setAttribute('data-viz-field', 'type');
         const maxRows = /** @type {any} */ (h('dm-input', { type: 'number', label: t('viz.maxrows'), min: '100', max: '1000000' })); maxRows.value = String(state.maxRows || 50000); maxRows.addEventListener('change', () => { state.maxRows = Number(maxRows.value) || 50000; emit(); });
         const customSwitch = /** @type {any} */ (h('dm-switch', { label: t('viz.custom') })); customSwitch.checked = customSpec !== null;
         const customEditor = /** @type {any} */ (h('dm-code', { language: 'json' }));

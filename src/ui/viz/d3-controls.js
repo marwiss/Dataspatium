@@ -69,7 +69,7 @@
       function render() {
         const tpl = d3t.get(template) || d3t.templates[0];
         // The same list of types as the builder has, in the same place (V4).
-        const kind = /** @type {any} */ (h('dm-select', { label: t('viz.type'), inline: '', 'data-viz-field': 'type' })); kind.options = options.types ? options.types() : d3t.templates.map((x) => ({ value: 'd3:' + x.id, label: x.name })); kind.value = 'd3:' + tpl.id;
+        const kind = /** @type {any} */ (h('dm-select', { label: t('viz.type'), inline: '', pictured: '', 'data-viz-field': 'type' })); kind.options = options.types ? options.types() : d3t.templates.map((x) => ({ value: 'd3:' + x.id, label: x.name, icon: x.icon })); kind.value = 'd3:' + tpl.id;
         kind.addEventListener('change', () => {
           const next = kind.value.startsWith('d3:') ? d3t.get(kind.value.slice(3)) : null; if (!next) { if (options.onType) options.onType(kind.value); return; }
           template = next.id; params = Object.assign(defaults(next), { title: params.title, subtitle: params.subtitle }); render(); emit(true); const again = /** @type {any} */ (el.querySelector('[data-viz-field="type"]')); if (again && again.focus) again.focus({ preventScroll: true });
