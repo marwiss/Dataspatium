@@ -4,7 +4,7 @@
  * The change proposals of a model on its server (decision F43 b, step 5: several people with their own clients feed the same asset
  * information model). A card in the model view for a model fetched from a Dataregium the person is signed in to: the proposals the
  * server holds against the document (capability `ifc_changes.ifc_proposals_url`), newest first, each with its state, author, size and
- * base version, and Approve for a tried one when the person may approve. A tried proposal, a whole file (Dataregium's F204 a) or a
+ * base version, and Approve and Reject for a tried one when the person may (a rejected one says who, when and why, P-2437). A tried proposal, a whole file (Dataregium's F204 a) or a
  * change set, shows what it changes against its base through the server's diff of two sides (its phase 5.5). Nothing is fetched
  * until the person asks; the rows are the server's data and are rendered as text, never as markup.
  */
@@ -15,8 +15,10 @@
     /** The OpenCDE family, set by ready() with the group 'cde' (src/boot.js) loaded for a model from a server document. @type {any} */
     let opencde = null;
     const { h, t, i18n, replace } = base;
-    const STATES = ['queued', 'running', 'clean', 'issues', 'failed', 'approved'];
+    const STATES = ['queued', 'running', 'clean', 'issues', 'failed', 'approved', 'rejected'];
     const MAX_ROWS = 200;
+    /** The newest rejected ones whose reason is read with the list. */
+    const WHY_ROWS = 20;
 
     /**
      * @param {any} ctx the mode context (shell.log)
@@ -25,6 +27,8 @@
      */
     function create(ctx, ds, options = {}) {
       const s = { cde: null, connector: null, rows: null, busy: false, error: '', approving: '', shown: false, sides: false, diffs: {}, diffing: '',
+        // What the server takes of a rejection (api/families/opencde rejecting), and who said no to what and why, by topic.
+        rejecting: null, rejected: {},
         // The proposals that did not go in because both sides changed the same thing, with the trial it was said of (P-2431).
         clashes: {} };
       const el = h('div', { class: 'dm-stack-sm', 'data-proposals': '' });
@@ -49,11 +53,52 @@
         s.busy = true; s.error = ''; render();
         try {
           const rows = await opencde.ifcProposals(s.connector, s.cde.projectId, s.cde.documentId);
-          s.sides = opencde.canSides(await opencde.capabilities(s.connector));
+          const caps = await opencde.capabilities(s.connector); s.sides = opencde.canSides(caps); s.rejecting = opencde.rejecting(caps);
           if (!rows) { s.rows = null; s.error = t('proposals.unsupported'); }
-          else { s.rows = rows.slice(0, MAX_ROWS); log(t('proposals.log.fetched', { n: i18n.formatNumber(s.rows.length), server: s.connector.name }), 'ok'); }
+          else { await whyOf(rows); s.rows = rows.slice(0, MAX_ROWS); log(t('proposals.log.fetched', { n: i18n.formatNumber(s.rows.length), server: s.connector.name }), 'ok'); }
         } catch (err) { s.error = String((err && err.message) || err); }
         s.busy = false; render();
+      }
+
+      /** The reasons of the rejected ones, which the list does not carry; one that cannot be read is shown without. @param {any[]} rows */
+      async function whyOf(rows) {
+        await Promise.all(rows.filter((x) => stateOf(x) === 'rejected').slice(0, WHY_ROWS).map(async (row) => {
+          try { s.rejected[guidOf(row)] = words().rejectedText(await readTrial(row)); } catch (err) { D.log('proposals', 'why it was rejected was not read', err); }
+        }));
+      }
+      /** The reason and a comment, asked for; null when the person lets it be. @param {any} row @param {{reasons: string[], most: number}} can */
+      async function askWhy(row, can) {
+        const reason = basic.select(t('proposals.reject.reason'), can.reasons.map((x) => ({ value: x, label: t('proposals.reason.' + x) })), can.reasons[0], () => {}, { 'data-reject-reason': '' });
+        const comment = /** @type {any} */ (h('dm-input', { label: t('proposals.reject.comment'), rows: '3', maxlength: String(can.most), help: t('proposals.reject.comment.help'), 'data-reject-comment': '' }));
+        const go = await overlays.dialog.open({ title: t('proposals.reject.title'), body: h('div', { class: 'dm-stack', 'data-proposal-reject-dialog': '' }, h('p', { text: t('proposals.reject.text', { title: String(row.title || '') }) }), reason, comment),
+          actions: [{ label: t('common.cancel'), value: false }, { label: t('proposals.reject'), value: true, variant: 'primary', primary: true }] });
+        return go === true ? { reason: String(/** @type {any} */ (reason).value || can.reasons[0]), comment: String(comment.value || '') } : null;
+      }
+      /**
+       * Says no to a tried proposal, with a reason (P-2437). What is rejected is the trial that was read, as at the approval; the issue stays
+       * open, and a change proposed again is a new proposal. @param {any} row @param {{said?: {reason: string, comment?: string}}} [options] said: the answer given without the dialog
+       */
+      async function reject(row, options = {}) {
+        if (!row || !s.rejecting || s.approving || !s.shown) return null;
+        const guid = guidOf(row); const shown = s.diffs[guid]; s.approving = guid; s.error = ''; render();
+        let again = ''; let done = null;
+        try {
+          const trial = await readTrial(row); const id = opencde.trialId(trial);
+          if (trial && trial.may_reject === false) s.error = t('proposals.err.reject.who');
+          else if (!id) s.error = t('proposals.err.noid');
+          else if (shown && shown.id !== id) again = t('proposals.err.changed');
+          else {
+            s.approving = ''; render(); const said = options.said || await askWhy(row, s.rejecting); if (!said) return null;
+            s.approving = guid; render(); done = await opencde.rejectProposal(s.connector, s.cde.projectId, guid, { proposalId: id, reason: said.reason, comment: said.comment });
+            const msg = t('proposals.rejected.done', { title: String(row.title || '') }); log(msg, 'ok'); overlays.toast.show(msg, { kind: 'ok', timeout: 8000 });
+          }
+        } catch (err) {
+          const of = err && err.status === 409 ? (err.field === 'proposal_id' ? 'proposals.err.changed' : { already_approved: 'proposals.err.already.approved', already_rejected: 'proposals.err.already.rejected', not_ready: 'proposals.err.notready' }[err.reason]) : '';
+          if (of) again = t(of); else s.error = err && err.status === 403 ? t('proposals.err.reject.who') : String((err && err.message) || err);
+        }
+        s.approving = '';
+        if (done) { delete s.diffs[guid]; await fetchRows(); } else if (again) await reread(guid, again); else render();
+        return done;
       }
 
       /**
@@ -98,6 +143,7 @@
             s.clashes[guid] = Object.assign({ of: String(row.checked_at || '') }, clash);
             s.error = t(clash.whole ? 'proposals.err.conflict.whole' : 'proposals.err.conflict.named');
           }
+          else if (err && err.status === 409 && err.reason === 'already_rejected') again = t('proposals.err.already.rejected');
           else if (err && err.status === 409 && err.code === 'conflict') again = err.field === 'proposal_id' ? t('proposals.err.changed') : t('proposals.err.again', { detail: String(err.detail || err.message || '') });
           else s.error = String((err && err.message) || err);
         }
@@ -131,7 +177,7 @@
         s.diffing = guid; s.error = ''; render();
         try {
           const trial = await readTrial(row);
-          const id = opencde.trialId(trial); const who = trial && trial.may_approve === false ? whoOf(trial) : '';
+          const id = opencde.trialId(trial); const who = trial && trial.may_approve === false ? whoOf(trial) : ''; const mayReject = trial && typeof trial.may_reject === 'boolean' ? trial.may_reject : null;
           const kind = trial && trial.kind === 'file' ? 'file' : 'change_set';
           // Who made each step, when the proposal says it (Dataregium 0.7.6), with the marks of Ändringar.
           const madeBy = trial && Array.isArray(trial.made_by) ? trial.made_by : null;
@@ -144,12 +190,12 @@
           const made = stateOf(row) === 'approved' ? Number(row.version_index) || 0 : 0;
           const base = !commit && made > 1 ? made - 1 : Number((trial && trial.base && trial.base.version_index) || row.base_version_index) || 0;
           const side = commit || (made > 1 ? made : '');
-          if (!side || !base) { s.diffs[guid] = { id, kind, who, none: true, madeBy, own, steps }; }
+          if (!side || !base) { s.diffs[guid] = { id, kind, who, mayReject, none: true, madeBy, own, steps }; }
           else {
             const json = await opencde.sidesDiff(s.connector, s.cde.documentId, base, side);
             if (!json) throw new Error(t('compare.server.nodiff'));
             const list = (x) => (Array.isArray(x) ? x : []);
-            s.diffs[guid] = { id, kind, who, madeBy, own, steps, base, commit, added: list(json.added), removed: list(json.removed), changed: list(json.changed), truncated: !!json.truncated };
+            s.diffs[guid] = { id, kind, who, mayReject, madeBy, own, steps, base, commit, added: list(json.added), removed: list(json.removed), changed: list(json.changed), truncated: !!json.truncated };
           }
         } catch (err) { s.error = String((err && err.message) || err); }
         s.diffing = ''; render();
@@ -192,9 +238,10 @@
         const state = stateOf(row);
         const guid = guidOf(row);
         // Said of the trial that was refused; proposed again since then, it no longer holds.
-        const held = state === 'approved' ? null : s.clashes[guid]; const clash = held && held.of === String(row.checked_at || '') ? held : null;
+        const held = state === 'approved' || state === 'rejected' ? null : s.clashes[guid]; const clash = held && held.of === String(row.checked_at || '') ? held : null;
         const canApprove = !!row.approve_url && (state === 'clean' || state === 'issues');
-        const tried = state === 'clean' || state === 'issues' || state === 'approved';
+        const tried = state === 'clean' || state === 'issues' || state === 'approved' || state === 'rejected';
+        const canReject = !!s.rejecting && (state === 'clean' || state === 'issues' || state === 'failed') && !(s.diffs[guid] && s.diffs[guid].mayReject === false);
         const whole = s.diffs[guid] && s.diffs[guid].kind === 'file';
         const when = row.checked_at ? i18n.formatDateTime(row.checked_at) : '';
         return h('div', { class: 'dm-stack-xs', 'data-proposal': guid, 'data-proposal-state': state },
@@ -208,7 +255,9 @@
             : t('proposals.row', { n: row.change_count === null || row.change_count === undefined ? '' : String(Number(row.change_count) || 0), changes: row.change_count === null || row.change_count === undefined ? '–' : i18n.formatNumber(Number(row.change_count) || 0), base: String(row.base_version_index || ''), author: String(row.author || ''), when }) }),
           h('div', { class: 'dm-row-wrap' },
             tried && s.sides ? basic.button({ label: t('proposals.diff'), icon: 'git-branch', size: 'sm', title: t('proposals.diff.hint'), loading: s.diffing === guid, disabled: !!s.diffing, 'data-proposal-diff-show': guid, onClick: () => showDiff(row) }) : null,
-            canApprove && !(s.diffs[guid] && s.diffs[guid].who) ? basic.button({ label: t('proposals.approve'), icon: 'check', size: 'sm', title: t('proposals.approve.hint'), loading: s.approving === guid, disabled: !!s.approving, 'data-proposal-approve': guid, onClick: () => approve(row) }) : null),
+            canApprove && !(s.diffs[guid] && s.diffs[guid].who) ? basic.button({ label: t('proposals.approve'), icon: 'check', size: 'sm', title: t('proposals.approve.hint'), loading: s.approving === guid, disabled: !!s.approving, 'data-proposal-approve': guid, onClick: () => approve(row) }) : null,
+            canReject ? basic.button({ label: t('proposals.reject'), icon: 'x', size: 'sm', title: t('proposals.reject.hint'), disabled: !!s.approving, 'data-proposal-reject': guid, onClick: () => reject(row) }) : null),
+          state === 'rejected' && s.rejected[guid] ? h('p', { class: 'dm-small dm-wrap-anywhere', 'data-proposal-rejected': '', text: s.rejected[guid] }) : null,
           canApprove && s.diffs[guid] && s.diffs[guid].who ? h('p', { class: 'dm-help dm-small', 'data-proposal-who': '', text: s.diffs[guid].who }) : null,
           diffView(guid));
       }
@@ -230,7 +279,7 @@
         if (again || (s.shown && opencde && s.connector && opencde.signedIn(s.connector))) return;
         again = setTimeout(() => { again = null; ready().catch(() => {}); }, 50);
       });
-      return { el, state: s, ready: ready(), refresh: ready, fetch: fetchRows, approve, showDiff, destroy() { unsubscribe(); if (again) clearTimeout(again); replace(el); } };
+      return { el, state: s, ready: ready(), refresh: ready, fetch: fetchRows, approve, reject, showDiff, destroy() { unsubscribe(); if (again) clearTimeout(again); replace(el); } };
     }
     return { create, STATES, MAX_ROWS };
   });

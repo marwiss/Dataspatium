@@ -100,6 +100,12 @@
       ]
     },
     {
+      "reason": "Opens the browser's own window for printing, where the person chooses printer, paper and scale and presses Print; no program can answer it. The sheet itself is drawn by render_sheet.",
+      "functions": [
+        "print:drawing"
+      ]
+    },
+    {
       "reason": "The app's own step after something else (a file from another program, a merge with the server's version), never one to ask for.",
       "functions": [
         "internal:ifc_stored",
@@ -246,6 +252,38 @@
       "reason": "Settings of the page that a plan is published on, and publishing is the person's own decision (B-404).",
       "functions": [
         "module:docgen/plan-web-detail"
+      ]
+    },
+    {
+      "reason": "Taking away at a server that others share is the person's own; what is in the app's own list has delete_dataset.",
+      "functions": [
+        "server:trash"
+      ]
+    },
+    {
+      "reason": "Deciding on a proposal at a shared server is the person's own: an AI never approves, nor rejects (B-404).",
+      "functions": [
+        "server:approve",
+        "server:reject"
+      ]
+    },
+    {
+      "reason": "Only shows, in the view: a large model as the server draws it, and a project's map tiles, which are pictures and no dataset for add_map_layer.",
+      "functions": [
+        "server:large-model",
+        "server:tiles"
+      ]
+    },
+    {
+      "reason": "Only shows, in the view: Boverket lets the map picture of a national interest be looked at in the app but not processed (P-714), so no command hands it out, and it goes into no dataset, document or export.",
+      "functions": [
+        "server:national-interest"
+      ]
+    },
+    {
+      "reason": "The teams are asked for only while the person sends a new document, to choose who sees it; they also name members, and no command makes a document.",
+      "functions": [
+        "server:teams"
       ]
     }
   ],

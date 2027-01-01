@@ -27,8 +27,8 @@
     const plain = (/** @type {any} */ s) => Object.assign({ id: s.key }, s.from ? { from: s.from } : {}, s.before ? { before: s.before } : {});
     /** The editions of a Swedish subject in the register (data/rulesets), `from`: in force that day, `before`: for a case that came in before that day. @param {string} subject */
     const family = (subject) => rulesets.list('SE', subject).map(plain);
-    /** `building`: the rules that changed together on 2025-07-01, which a case follows as one. */
-    const FAMILIES = { energy: family('energy'), building: family('safety'), application: family('application'), works: rulesets.WORKS.map(plain) };
+    /** `building`: the rules that changed together on 2025-07-01, which a case follows as one; `deviation`: by the day of the decision (data/rulesets DEVIATION). */
+    const FAMILIES = { energy: family('energy'), building: family('safety'), application: family('application'), works: rulesets.WORKS.map(plain), deviation: rulesets.DEVIATION.map(plain) };
     const DAY = /^\d{4}-\d{2}-\d{2}$/;
     const KEY = 'rule-dates';
     const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -37,7 +37,7 @@
 
     /**
      * The editions of a family for a case of a day, oldest first.
-     * @param {'energy'|'building'|'application'|'works'} family @param {string} day YYYY-MM-DD
+     * @param {'energy'|'building'|'application'|'works'|'deviation'} family @param {string} day YYYY-MM-DD
      * @returns {{open: string[], coming: string[], past: string[]}} `open` those that may be used: one, or two while the person chooses
      */
     function editions(family, day) {

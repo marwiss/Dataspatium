@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Bodies in a context marked 'Plan' (P-189). Some programs write an element's solid (`'Body'`) in a three-dimensional context whose
- * ContextType is 'Plan'. That breaks their model view, and IFClite leaves out every representation of such a context, so the element
+ * ContextType is 'Plan'. That breaks their model view, and IFClite (20.0.0 too) leaves out every representation of such a context, so the element
  * disappears; web-ifc and IfcOpenShell draw it. `find` names the places in a file where that happens, and `apply` changes them in
  * the engine's own copy of the bytes, never in the file: the context's type no longer reads 'Plan'. The changes keep every byte
  * offset. An element that also has a body in an ordinary context keeps that one and is not drawn twice. A two-dimensional 'Plan'

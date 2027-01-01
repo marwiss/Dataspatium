@@ -83,6 +83,12 @@
     return first.fingerprint.slice(0, 12);
   });
 
+  test('p2p: the other device closing is no fault to tell, and a broken channel is (G1)', async (assert) => {
+    const wired = () => { const s = new p2p.Session({ role: 'answer' }); const dc = /** @type {any} */ (new EventTarget()); const told = /** @type {string[]} */ ([]); s.on('error', (/** @type {any} */ err) => told.push(err.message)); s.wire(dc); return { s, dc, told, say: (/** @type {any} */ error) => dc.dispatchEvent(Object.assign(new Event('error'), { error })) }; };
+    const shut = wired(); shut.say(Object.assign(new Error('User-Initiated Abort, reason=Close called'), { sctpCauseCode: 12 })); shut.dc.dispatchEvent(new Event('close')); assert.deepEqual([shut.s.state, shut.told], ['closed', []]);
+    const broken = wired(); broken.say(new Error('Transport channel closed')); assert.deepEqual([broken.s.state, broken.told], ['failed', ['Transport channel closed']]);
+  });
+
   test('p2p: first contact with the fingerprint code, transfer with checksums, pairing, then one scan and resumption', async (assert) => {
     const certB = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
     const sessions = [];

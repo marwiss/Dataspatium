@@ -31,15 +31,9 @@
       const s = { busy: '', error: '', firm: '', firms: /** @type {Object<string, string>} */ ({}), person: people.blank(), persons: /** @type {Object<string, any>} */ ({}), result: /** @type {any} */ (null), answers: /** @type {any[]|null} */ (null), file: '' };
       const said = (err) => String((err && err.message) || err);
 
-      async function run() {
-        if (s.busy) return;
-        s.busy = 'run'; s.error = ''; s.result = null; s.answers = null; draw();
-        try {
-          s.firm = s.firm || String((await idb.getSetting(FIRM, '')) || ''); s.result = await voids.run(ds.id); waiting(); memo.keep(); const bad = badOf(s.result);
-          shell.log(t('voidprov.done', { n: fmt(s.result.provisions.length), bad: fmt(bad) }), bad ? 'warn' : 'ok');
-        } catch (err) { s.error = said(err); shell.log(s.error, 'error'); }
-        s.busy = ''; draw();
-      }
+      const run = () => memo.start();
+      /** A result, with the firm this person answers for. @param {any} r */
+      const ours = async (r) => { s.firm = s.firm || String((await idb.getSetting(FIRM, '')) || ''); return r; };
       /** Opens steps in the model that has the element. @param {string} datasetId @param {any[]|Promise<any[]>} made */
       async function open(datasetId, made) {
         try {
@@ -189,7 +183,8 @@
           list.length ? h('p', { class: 'dm-help dm-xs', text: t('voidprov.judge') }) : null);
       }
       draw();
-      const memo = memory.of(el, ds, 'void-provisions', { run, get: () => s.result, error: () => s.error, found: (r) => memory.counted(badOf(r), { tried: r.provisions.length + (r.holes || []).length, left: r.unheld || 0 }), set: (r) => { if (!s.busy) { s.result = r; waiting(); draw(); } } });
+      const memo = memory.of(el, ds, 'void-provisions', { state: s, draw, shell, busy: 'run', kept: ours, read: async () => ours(await voids.run(ds.id)), show: (r) => { s.result = r; s.answers = null; waiting(); },
+        done: (r) => { const bad = badOf(r); shell.log(t('voidprov.done', { n: fmt(r.provisions.length), bad: fmt(bad) }), bad ? 'warn' : 'ok'); }, found: (r) => memory.counted(badOf(r), { tried: r.provisions.length + (r.holes || []).length, left: r.unheld || 0 }) });
       return { el, state: s, run };
     }
     return { create, badOf };

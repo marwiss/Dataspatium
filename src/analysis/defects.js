@@ -102,7 +102,7 @@
       // A page served without https has no digest: then nothing is kept.
       if (!globalThis.crypto || !crypto.subtle) return '';
       const own = await model.original(datasetId); const results = await validation.results(datasetId);
-      return [own ? await digest.sha256Hex(own.bytes) : '', ...Object.values(results).map((r) => (r && r.at) || ''), ...['native', 'suspects'].map((k) => String((validation.latestOf(results, k) || {}).at || ''))].join('|');
+      return [own ? await digest.sha256Hex(own.bytes) : '', ...Object.values(results).map((r) => r && r.at).filter(Boolean), ...['native', 'suspects'].map((k) => String((validation.latestOf(results, k) || {}).at || ''))].join('|');
     }
     /** What was gathered last with the approvals as they are now; null when it was of another model, file or check. @param {string} datasetId @returns {Promise<any|null>} */
     async function latest(datasetId) {

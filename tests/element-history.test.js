@@ -53,6 +53,10 @@
     assert.deepEqual(placed(at0, [[1, 0, 0, 12000], [0, 1, 0, 3000], [0, 0, 1, 0], [0, 0, 0, 1]]), [{ name: 'placering', here: '12.500, 3.000, 0.000', there: '12.000, 3.000, 0.000', by: '0.500, 0.000, 0.000' }], 'moved, in metres');
     assert.deepEqual(placed(at0, [[0, -1, 0, 12500], [1, 0, 0, 3000], [0, 0, 1, 0], [0, 0, 0, 1]]), [{ name: 'riktning', here: '0°', there: '90°' }], 'turned alone');
     assert.deepEqual(placed(at0, [[1, 0, 0, 12500.25], [0, 1, 0, 3000], [0, 0, 1, 0], [0, 0, 0, 1]]), [{ name: 'ObjectPlacement', here: '12.5, 3, 0', there: '12.50025, 3, 0' }], 'less than a millimetre keeps its decimals');
+    // Versions in different units (P-1908), and the way it went as the server says it (P-1885): in metres here, in millimetres before.
+    const scaled = (from, to, moved) => history.fromDiff(diff({ unit_scale: { a: 1, b: 0.001 }, changed: [Object.assign({ guid: 'g', attributes: [{ path: 'ObjectPlacement', old: from, new: to }] }, moved ? { moved } : {})] }), ['g'], 'm').fields; const inM = [[1, 0, 0, 12.5], [0, 1, 0, 3], [0, 0, 1, 0], [0, 0, 0, 1]];
+    assert.deepEqual(scaled(inM, [[1, 0, 0, 12000], [0, 1, 0, 3000], [0, 0, 1, 0], [0, 0, 0, 1]], { vector: [-0.5, 0, 0], distance: 0.5, turned: 0 }), [{ name: 'placering', here: '12.500, 3.000, 0.000', there: '12.000, 3.000, 0.000', by: '0.500, 0.000, 0.000' }], 'each side in its own unit');
+    assert.deepEqual(scaled(inM, at0), [], 'the same place in another unit is no change');
     assert.deepEqual(placed(at0, null), [{ name: 'ObjectPlacement', here: '12.5, 3, 0', there: null }], 'none on the other side');
     assert.deepEqual([history.fromDiff(diff(), ['g']).kind, history.fromDiff(diff({ truncated: true }), ['g']).kind], ['same', 'unknown'], 'a list cut short does not say that nothing happened');
   }, 60000);

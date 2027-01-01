@@ -37,7 +37,9 @@
       if (p[0] === 'uppladdning') {
         if (!p[3]) { const r = id(); w.resources.set(r, { type: JSON.parse(String(body)).informationstyp }); return json(201, { referensidentitet: r }); }
         const r = w.resources.get(p[3]); if (!r) return fault(404, 'Okänd resurs');
-        if (p[4] === 'leverans') Object.assign(r, { name: headers.get('Leverans-Filnamn'), media: headers.get('Content-Type'), size: body.byteLength }); else r.href = JSON.parse(String(body)).href; return json(201, {});
+        if (p[4] === 'leverans') Object.assign(r, { name: headers.get('Leverans-Filnamn'), media: headers.get('Content-Type'), size: body.byteLength }); else r.href = JSON.parse(String(body)).href; r.revision = (r.revision || 0) + 1;
+        // As Uppladdning 1.3 answers: the resource, its revision and, for a file, its MD5 sum.
+        return json(200, Object.assign({ informationstyp: r.type, referensidentitet: p[3], revision: r.revision }, p[4] === 'leverans' ? { hash: '4c5d4215574581e73b8d2e1f4d7e57c4' } : {}));
       }
       if (!p[3]) { const r = id(); const said = JSON.parse(String(body)).leveransinfo; w.receptions.set(r, { said, objects: [], got: [], status: 'registrerad' }); return json(201, { id: r, status: { typ: 'registrerad' } }); }
       const m = w.receptions.get(p[3]); if (!m) return fault(404, 'Okänd mottagning');

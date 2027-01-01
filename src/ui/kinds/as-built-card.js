@@ -58,23 +58,13 @@
     function card(ctx, ds) {
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'as-built' });
-      const st = { busy: false, error: '', granted: '', choices: /** @type {any[]|null} */ (null), result: /** @type {any} */ (null), notes: /** @type {string[]} */ ([]), diff: /** @type {any} */ (null), stopped: false }; const progress = compareProgress.create();
+      const st = { busy: false, error: '', granted: '', choices: /** @type {any[]|null} */ (null), result: /** @type {any} */ (null), notes: /** @type {string[]} */ ([]), diff: /** @type {any} */ (null), stop: /** @type {any} */ (null) }; const progress = compareProgress.create();
       async function load() {
         try { st.choices = (await modelDiff.choices(ds.id)).filter((c) => !c.snapshot); } catch (err) { st.choices = []; D.log('as-built-card', err); }
         if (!st.granted && st.choices.length) st.granted = st.choices[0].datasetId;
         draw();
       }
-      async function run() {
-        if (st.busy || !st.granted) return;
-        const before = { result: st.result, notes: st.notes, diff: st.diff }; const signal = progress.begin(); st.stopped = false;
-        st.busy = true; st.error = ''; st.result = null; st.notes = []; st.diff = null; draw();
-        try {
-          Object.assign(st, await compare(ds.id, st.granted, { signal, say: (text) => progress.say(text), tell: progress.tell }));
-          D.require('data/process-guide').mark(ds.id, 'asbuilt', { ok: st.result.changed === 0 && st.result.unknown === 0 ? true : st.result.changed ? false : null }).catch((err) => D.log('process-guide', err));
-          memo.keep();
-        } catch (err) { if (signal.aborted) Object.assign(st, before, { stopped: true }); else st.error = String((err && err.message) || err); }
-        progress.end(); st.busy = false; draw();
-      }
+      const run = () => memo.start();
       /** The elements of one list in brief: class, name and GlobalId. */
       function names(list, key) {
         const shown = (list || []).slice(0, SHOWN);
@@ -112,11 +102,18 @@
       }
       draw();
       const choosing = load();
-      const memo = memory.of(el, ds, 'as-built', { run: async () => { await choosing; if (!st.granted) throw new Error(t('asbuilt.granted.none')); return run(); }, error: () => st.error || (st.stopped ? t('compare.stopped') : ''),
+      const memo = memory.of(el, ds, 'as-built', { state: st, draw, stopped: t('compare.stopped'),
+        read: async ({ tell, signal }) => {
+          await choosing; const { granted } = st; if (!granted) throw new Error(t('asbuilt.granted.none'));
+          return Object.assign(await compare(ds.id, granted, { signal, say: tell, tell }), { granted });
+        },
+        told: (x) => { if (typeof x === 'string') progress.say(x); else progress.tell(x); },
         get: () => (st.result ? { result: st.result, notes: st.notes, diff: st.diff, granted: st.granted } : null),
+        show: (v) => { if (!v && st.busy) { progress.begin(st.stop); progress.say(t('asbuilt.side.built') + ': ' + t('compare.reading')); } Object.assign(st, v || { result: null, notes: [], diff: null }); },
+        done: ({ result: r }) => { D.require('data/process-guide').mark(ds.id, 'asbuilt', { ok: r.changed === 0 && r.unknown === 0 ? true : r.changed ? false : null }).catch((err) => D.log('process-guide', err)); },
         found: (v) => ({ state: v.result.changed || v.result.unknown ? 'warn' : 'ok', count: v.result.changed + v.result.unknown }),
         // The answer is of the version it was compared with, while that one is still here to choose.
-        set: async (v) => { await choosing; if (st.busy || st.result || !(st.choices || []).some((c) => c.datasetId === v.granted)) return; Object.assign(st, v); draw(); } });
+        kept: async (v) => { await choosing; return (st.choices || []).some((c) => c.datasetId === v.granted) ? v : null; } });
       return el;
     }
     return { card, compare, said };
