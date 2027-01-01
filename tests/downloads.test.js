@@ -187,7 +187,7 @@
       const err = await ends(engine.version(), 20000);
       assert.ok(/broken off in the middle/.test(String(err && err.message)), String(err));
       await engine.start();
-      assert.equal(await ends(engine.version(), 60000), 'done', 'the second worker answers');
+      assert.equal(await ends(engine.open(), 60000), 'done', 'the second worker answers');
     } finally { D.assets.decode = real; if (engine.worker) engine.worker.terminate(); }
     return 'ok';
   }, 120000, { serial: true });
