@@ -372,7 +372,7 @@
     try {
       const a = await people('Boende norr'); const b = await people('Boende söder'); const list = [a, b];
       const files = { safeName: (/** @type {string} */ n, /** @type {string} */ x) => `${n}.${x}`, download: (/** @type {Blob} */ blob, /** @type {string} */ name) => left.push([name, blob]) };
-      const ctx = { ui, store: { get: () => ({ datasets: list, trash: [] }), set() {} }, shell: { log() {}, setStatus() {} }, services: { files, exporter: D.require('io/export'), workspace: D.require('platform/storage/workspace') } };
+      const ctx = { ui, store: { get: () => ({ datasets: list, trash: [] }), set() {} }, shell: { log() {}, setStatus() {} }, services: { files, exporter: D.require('io/export'), workspace: D.require('data/workspace') } };
       // Without a box before it there is nothing to go back to.
       const alone = review.review(ctx, [a.id], { to: { kind: 'menu' } }); let look = await shown(t('review.title')); assert.ok(!look.querySelector('[data-review-to-box]')); press(look, t('common.cancel')); assert.equal(await alone, null);
       // The package: a dataset taken away, a message written, a choice made in the review, and back.

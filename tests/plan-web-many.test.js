@@ -101,7 +101,7 @@
     await load(); const own = D.require('ui/share/plan-web-many'); const idb = D.require('platform/storage/idb'); const saved = []; const shown = []; let list = []; let act = async (_o) => /** @type {any} */ (true); const KEY = 'plan-web.alla.testkoping';
     const ctx = { ui: { button: D.require('ui/basic').button, toast: { show: (m) => shown.push(m) }, dialog: { open: (o) => act(o) } }, shell: { log() {} }, store: { get: () => ({ datasets: list, trash: [] }) }, services: { datasets, files: { safeName: (n, e) => `${n}.${e}`, download: (blob, name) => saved.push([name, blob]), pick: async () => [] } } };
     try {
-      const was = await datasets.get((await make('Kvarnen samråd')).id); const now = await datasets.get((await make('Kvarnen', { status: 'Laga kraft' })).id); const two = await datasets.get((await make('Ån', EAST)).id); list = [was, now, two]; await idb.deleteSetting(KEY); const count = (await datasets.list()).length; const seen = [];
+      const was = await datasets.get((await make('Kvarnen samråd')).id); const now = await datasets.get((await make('Kvarnen', { status: 'Laga kraft' })).id); const two = await datasets.get((await make('Ån', EAST)).id); now.sensitivity = 'internal'; list = [was, now, two]; await idb.deleteSetting(KEY); const count = (await datasets.list()).length; const seen = [];
       assert.deepEqual(own.candidates(list).map((x) => [x.ds.name, x.on]), [['Kvarnen', true], ['Kvarnen samråd', false], ['Ån', true]]);
       let backed = false;
       act = async (o) => {
