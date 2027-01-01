@@ -441,14 +441,16 @@
           if (!file) return;
           try { const got = Object.assign({}, d, dcat.fromRdf(await file.text())); if (!dcat.ownDescription({ description: ds.description, dcat: got })) delete got.description; await dcat.save(ds.id, got); unsavedDcat.delete(ds.id); render(); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         } });
+        // In front is what the portal requires; the rest is under Fler alternativ, open when something is written there (H1).
+        const more = ['theme', 'frequency', 'license', 'temporalFrom', 'temporalTo', 'landingPage'].some((key) => !!d[key]) || (d.keywords || []).join() !== (ds.tags || []).join();
         replace(body, h('div', { class: 'dm-card dm-stack' }, h('p', { class: 'dm-help', text: t('dcat.help') }),
           h('div', { class: 'dm-form-grid' }, input('title'), input('publisher'), input('contactName'), input('contactEmail', { type: 'email' })),
-          h('div', { class: 'dm-stack-sm' }, same, another, ownText), keywords,
-          h('div', { class: 'dm-form-grid' },
+          h('div', { class: 'dm-stack-sm' }, same, another, ownText),
+          h('details', { class: 'dm-more', 'data-dcat-more': '', open: more }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-stack-sm' }, keywords, h('div', { class: 'dm-form-grid' },
             choice('theme', dcat.THEMES.map((x) => ({ value: x, label: t('dcat.theme.' + x) }))),
             choice('frequency', dcat.FREQUENCIES.map((x) => ({ value: x, label: t('dcat.frequency.' + x) }))),
             choice('license', dcat.LICENSES),
-            input('temporalFrom', { type: 'date' }), input('temporalTo', { type: 'date' }), input('landingPage', { type: 'url' })),
+            input('temporalFrom', { type: 'date' }), input('temporalTo', { type: 'date' }), input('landingPage', { type: 'url' })))),
           missing, h('div', { class: 'dm-row-wrap' }, save, read,
             ui.button({ label: t('dcat.export'), icon: 'file-output', title: t('dcat.export.hint'), onClick: async () => {
               try { const res = await services.exporter.exportDataset(ds.id, 'dcat'); services.files.download(res.blob, res.filename); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }

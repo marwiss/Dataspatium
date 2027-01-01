@@ -728,7 +728,7 @@
         const edit = q('[data-about-edit="description"]'); if (edit) { edit.click(); await wait(200); await shot('oversikt-skriv', { before: said('written') }); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200); }
         all('.dm-center dm-tabs [role="tab"]').find((x) => x.textContent.trim() === t('dcat.tab')).click(); await until(() => all('.dm-center dm-input').some((x) => x.getAttribute('label') === t('dcat.publisher')), 'the form'); await shot('portalen', { before: said('the portal') });
         const own = q('[data-dcat-own]'); if (own) { own.checked = true; own.dispatchEvent(new Event('change')); await shot('portalen-egen', { before: said('a text of its own') }); }
-        const house = await s.house(); await s.mode('hantera', house); await until(() => q('[data-model-fold="facts"]'), 'the model'); await shot('modellen', { before: said('a model') });
+        const house = await s.house(); await s.mode('hantera', house); const first = await until(() => all('.dm-center dm-tabs [role="tab"]').find((x) => x.textContent.trim() === t('datasets.overview')), 'the tabs'); first.click(); await until(() => q('[data-model-fold="facts"]'), 'the model'); await shot('modellen', { before: said('a model') });
       } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
