@@ -718,6 +718,18 @@
         await shot('dashboard', { before: async () => { await wait(1200); said(); } });
         if (q('[data-dash-item]')) await shot('menyn', { before: async () => { q('[data-dash-item] button').click(); await wait(400); } });
       } },
+      // One description, in one place (H1): the dataset's page and the portal's tab, with the inspector as it stands at the width.
+      { name: 'beskrivningen', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); const t = D.t; const kit = D.require('tests/task-cost');
+        const said = (what) => async () => { await wait(500); const c = q('.dm-center .dm-view-body'); const seen = (sel) => all(sel).filter((e) => e.getClientRects().length && !e.closest('details:not([open]) > :not(summary), [closed] .dm-collapsible-body'));
+          const about = seen('.dm-center :is(dt, .dm-label), .dm-right :is(dt, .dm-label)').map((e) => e.textContent.trim()); const times = (key) => about.filter((x) => x === t(key)).length;
+          console.error(`T1 | beskrivning ${what} | ${innerWidth} | ${t('common.description')} ${times('common.description')} | ${t('common.size')} ${times('common.size')} | ${t('datasets.tags')} ${times('datasets.tags')} | fields ${seen('.dm-center :is(input, select, textarea), .dm-right :is(input, select, textarea)').length} | windows ${(c.scrollHeight / c.clientHeight).toFixed(2)} | words ${kit.wordsIn(c.innerText).length} + ${kit.wordsIn((q('.dm-right') || {}).innerText || '').length}`); };
+        await until(() => q('.dm-center dm-kv'), 'the card'); await shot('oversikt', { before: said('the page') });
+        const edit = q('[data-about-edit="description"]'); if (edit) { edit.click(); await wait(200); await shot('oversikt-skriv', { before: said('written') }); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200); }
+        D.shell.store.set({ selectedId: ds.id, datasetTab: 'describe' }); await until(() => all('.dm-center dm-input').some((x) => x.getAttribute('label') === t('dcat.publisher')), 'the form'); await shot('portalen', { before: said('the portal') });
+        const own = q('[data-dcat-own]'); if (own) { own.checked = true; own.dispatchEvent(new Event('change')); await shot('portalen-egen', { before: said('a text of its own') }); }
+        const house = await s.house(); await s.mode('hantera', house); await until(() => q('[data-model-fold="facts"]'), 'the model'); await shot('modellen', { before: said('a model') });
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };
