@@ -321,10 +321,10 @@
           const kv = /** @type {any} */ (h('dm-kv'));
           const src = ds.source || {};
           const collection = kinds.isCollection(ds);
-          kv.items = [
-            { label: t('common.name'), value: ds.name },
+          // What the person says of it comes first, and is changed where it stands (H1).
+          const said = D.require('ui/kinds/about-fields').rows(ctx, ds, () => rename(ds));
+          const known = [
             { label: t('datasets.shortname'), value: ds.shortName || '' },
-            { label: t('common.description'), value: ds.description },
             // Described in its own units; the paragraph or picture table is one view of it.
             ...kinds.facts(ds),
             { label: t('common.created'), value: i18n.formatDateTime(ds.createdAt) },
@@ -341,8 +341,9 @@
           const insight = D.require('ui/kinds/insight-cards'); void D.require('ui/kinds/model-whole-note').look(ctx, ds);
           // A model's page begins with what can be opened; its facts and what it is made of are folded under it (H5).
           const house = ds.kind === 'model' && kinds.shown(ds) && !kinds.isDxf(ds); const picture = D.require('ui/kinds/dataset-picture');
+          kv.items = house ? known : said.concat(/** @type {any[]} */ (known)); const sayings = house ? /** @type {any} */ (h('dm-kv')) : null; if (sayings) sayings.items = said;
           const fold = (/** @type {string} */ id, /** @type {string} */ heading, /** @type {any} */ el) => D.require('ui/collapsible').create({ heading, memory: 'hantera.model-page', fold: id, closed: true, attrs: { class: 'dm-card-fold', rank: '3', 'data-model-fold': id } }, el);
-          const about = house ? [D.require('ui/kinds/model-browser').card(ctx, ds), h('div', { class: 'dm-card' }, fold('facts', t('hantera.inspector.facts'), kv), picture.create(ds, (/** @type {HTMLElement} */ el) => fold('elements', t('model.field.elements'), el)))]
+          const about = house ? [D.require('ui/kinds/model-browser').card(ctx, ds), h('div', { class: 'dm-card' }, sayings, fold('facts', t('hantera.inspector.facts'), kv), picture.create(ds, (/** @type {HTMLElement} */ el) => fold('elements', t('model.field.elements'), el)))]
             : [picture.create(ds), h('div', { class: 'dm-card' }, kv)];
           // What the page says of a model is its file's: the steps in Rita that are not approved are not counted (P-3182).
           replace(body, D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), ...about, ds.kind === 'model' && D.require('ui/kinds/process-card').shown() ? D.require('ui/kinds/process-card').card(ctx, ds) : null, D.require('ui/kinds/quantity-card').card(ctx, ds), D.require('ui/kinds/ifc5-saved').card(ds), insight.cdeCard(ctx, ds), insight.filesCard(ctx, ds), kinds.shown(ds) ? insight.validationCard(ctx, ds) : D.require('ui/settings/tier').notice(ctx, 'kind:' + ds.kind), kinds.shown(ds) ? insight.typesCard(ctx, ds) : null, tier.shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' }) ? insight.bcfCard(ctx, ds) : null, insight.facetCard(ctx, ds), insight.codeListCard(ctx, ds), insight.healthCard(ds), ds.kind === 'document' ? documentList(ds) : null, ds.kind === 'images' ? await imageGrid(ds) : null);
@@ -401,6 +402,9 @@
         const dcat = D.require('data/dcat');
         // What is written and not saved stays while the app is open, through another tab, dataset or mode.
         const d = unsavedDcat.get(ds.id) || dcat.of(ds);
+        // The description is the dataset's own, unless the portal is given another (H1): only that one is kept here.
+        if (!unsavedDcat.has(ds.id) && !dcat.ownDescription(ds)) delete d.description;
+        const whole = () => Object.assign({ description: ds.description || '' }, d);
         const wrote = () => { unsavedDcat.set(ds.id, d); };
         const input = (key, attrs = {}) => {
           const el = /** @type {any} */ (h('dm-input', Object.assign({ label: t('dcat.' + key) }, attrs)));
@@ -420,26 +424,33 @@
         keywords.addEventListener('input', () => { d.keywords = keywords.value.split(',').map((x) => x.trim()).filter(Boolean); wrote(); });
         const missing = h('p', { class: 'dm-help dm-small' });
         const showMissing = () => {
-          const left = dcat.missing(d); const wrong = dcat.wrong(d).map((k) => t('dcat.wrong.' + k));
+          const left = dcat.missing(whole()); const wrong = dcat.wrong(d).map((k) => t('dcat.wrong.' + k));
           missing.textContent = left.length ? t('dcat.missing', { list: left.map((k) => t('dcat.' + k)).join(', ') }) : wrong.length ? '' : t('dcat.complete'); if (wrong.length) missing.textContent = [missing.textContent].concat(wrong).filter(Boolean).join(' ');
         };
         showMissing();
+        const same = h('div', { class: 'dm-stack-xs', 'data-dcat-same': '' }, h('span', { class: 'dm-label', text: t('dcat.description') }), D.require('ui/kinds/about-fields').description(ctx, ds));
+        const another = input('description', { type: 'textarea', rows: '4' }); const ownText = /** @type {any} */ (h('dm-switch', { label: t('dcat.own'), 'data-dcat-own': '' })); ownText.checked = 'description' in d;
+        const which = () => { same.hidden = ownText.checked; another.hidden = !ownText.checked; };
+        ownText.addEventListener('change', () => { if (ownText.checked) { if (!another.value) another.value = ds.description || ''; d.description = another.value; } else delete d.description; wrote(); which(); showMissing(); });
+        which();
         const save = ui.button({ title: t('tip.dcat.save'), label: t('common.save'), icon: 'save', variant: 'primary', onClick: async () => {
           try { await dcat.save(ds.id, d); unsavedDcat.delete(ds.id); showMissing(); shell.log(t('dcat.saved'), 'ok'); ui.toast.show(t('dcat.saved'), { kind: 'ok' }); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         } });
         const read = ui.button({ label: t('dcat.read'), icon: 'upload', title: t('dcat.read.hint'), onClick: async () => {
           const [file] = await services.files.pick({ accept: '.rdf,.xml' });
           if (!file) return;
-          try { await dcat.save(ds.id, Object.assign({}, d, dcat.fromRdf(await file.text()))); unsavedDcat.delete(ds.id); render(); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+          try { const got = Object.assign({}, d, dcat.fromRdf(await file.text())); if (!dcat.ownDescription({ description: ds.description, dcat: got })) delete got.description; await dcat.save(ds.id, got); unsavedDcat.delete(ds.id); render(); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         } });
+        // In front is what the portal requires; the rest is under Fler alternativ, open when something is written there (H1).
+        const more = ['theme', 'frequency', 'license', 'temporalFrom', 'temporalTo', 'landingPage'].some((key) => !!d[key]) || (d.keywords || []).join() !== (ds.tags || []).join();
         replace(body, h('div', { class: 'dm-card dm-stack' }, h('p', { class: 'dm-help', text: t('dcat.help') }),
           h('div', { class: 'dm-form-grid' }, input('title'), input('publisher'), input('contactName'), input('contactEmail', { type: 'email' })),
-          input('description', { type: 'textarea', rows: '4' }), keywords,
-          h('div', { class: 'dm-form-grid' },
+          h('div', { class: 'dm-stack-sm' }, same, another, ownText),
+          h('details', { class: 'dm-more', 'data-dcat-more': '', open: more }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-stack-sm' }, keywords, h('div', { class: 'dm-form-grid' },
             choice('theme', dcat.THEMES.map((x) => ({ value: x, label: t('dcat.theme.' + x) }))),
             choice('frequency', dcat.FREQUENCIES.map((x) => ({ value: x, label: t('dcat.frequency.' + x) }))),
             choice('license', dcat.LICENSES),
-            input('temporalFrom', { type: 'date' }), input('temporalTo', { type: 'date' }), input('landingPage', { type: 'url' })),
+            input('temporalFrom', { type: 'date' }), input('temporalTo', { type: 'date' }), input('landingPage', { type: 'url' })))),
           missing, h('div', { class: 'dm-row-wrap' }, save, read,
             ui.button({ label: t('dcat.export'), icon: 'file-output', title: t('dcat.export.hint'), onClick: async () => {
               try { const res = await services.exporter.exportDataset(ds.id, 'dcat'); services.files.download(res.blob, res.filename); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
@@ -595,30 +606,10 @@
       }
 
       function renderInspector(ds) {
-        const desc = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '4', label: t('common.description') }));
-        desc.value = ds.description || '';
-        desc.addEventListener('change', async () => { await services.datasets.updateMeta(ds.id, { description: desc.value }); shell.log(t('datasets.saved'), 'ok'); });
-        // How sensitive it is (ISO 19650-5): the review before sharing names a sensitive dataset on every way out.
-        const sens = /** @type {any} */ (h('dm-select', { label: t('sensitivity.label'), help: t('sensitivity.help'), 'data-sensitivity': '' }));
-        sens.options = [{ value: '', label: t('sensitivity.none') }].concat(services.datasets.SENSITIVITIES.map((v) => ({ value: v, label: t('sensitivity.' + v) })));
-        sens.value = ds.sensitivity || '';
-        sens.addEventListener('change', async () => { await services.datasets.updateMeta(ds.id, { sensitivity: sens.value }); shell.log(t('datasets.saved'), 'ok'); });
-        // One that nobody has judged and that was made of a marked one is offered its mark, never given it (P-3190).
-        const all = store.get(); const from = ds.sensitivity ? null : D.require('data/project-ties').markedOrigin(ds, (all.datasets || []).concat(all.trash || []), true);
-        const level = from ? t('sensitivity.' + from.sensitivity) : '';
-        const offer = from ? h('div', { class: 'dm-stack-xs', 'data-sensitivity-offer': from.sensitivity }, h('p', { class: 'dm-help', text: t('sensitivity.offer', { source: from.name, level }) }),
-          ui.button({ label: t('sensitivity.give', { level }), title: t('sensitivity.give.tip'), size: 'sm', onClick: () => { sens.value = from.sensitivity; sens.dispatchEvent(new Event('change')); } })) : null;
-        if (offer) sens.addEventListener('change', () => offer.remove());
+        // The card has what the person says of it, and its size (H1): here is where it lies and what it is called by other programs.
         const kv = /** @type {any} */ (h('dm-kv'));
-        kv.items = [
-          { label: t('datasets.folder'), value: ds.folder || null },
-          { label: t('datasets.tags'), value: (ds.tags || []).length ? h('span', null, ds.tags.map((tag) => h('span', { class: 'dm-chip dm-chip-static', text: tag }))) : null },
-          { label: t('common.id'), value: h('code', { text: ds.id }) }, { label: t('common.size'), value: i18n.formatBytes(ds.byteSize || 0) },
-        ];
-        inspect([
-          { id: 'meta', title: t('hantera.inspector.meta'), content: [desc, sens, offer].filter(Boolean) },
-          { id: 'facts', title: t('hantera.inspector.facts'), content: kv },
-        ], ds.id);
+        kv.items = [{ label: t('datasets.folder'), value: ds.folder || null }, { label: t('common.id'), value: h('code', { text: ds.id }) }];
+        inspect([{ id: 'facts', title: t('hantera.inspector.facts'), content: kv }], ds.id);
       }
 
       async function rename(ds) {

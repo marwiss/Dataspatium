@@ -5751,6 +5751,7 @@
     'review.sensitivity.help.open': 'Det här blir tillgängligt för vem som helst, och de här datamängderna är märkta interna eller känsliga, eller gjorda av en som är det (ISO 19650-5). Ta bort dem ur urvalet om de inte ska ut.',
     'review.sensitivity.from': '{name}: gjord av {source}, som är märkt {level}. Datamängden själv är inte märkt så.',
     'review.sensitivity.continue': 'Dela ändå',
+    'about.edit.tip': 'Ändra: {what}',
     'sensitivity.label': 'Känslighet',
     'sensitivity.help': 'Hur känslig informationen är (ISO 19650-5). Granskningen före delning nämner en känslig datamängd på alla vägar ut, och en intern också när den publiceras för vem som helst.',
     'sensitivity.none': 'Inte bedömd',
@@ -16965,6 +16966,7 @@
     'dcat.help': 'Det en dataportal vill veta om datamängden, enligt DCAT-AP-SE. Beskrivningen följer datamängden och går att spara som en fil. Inget skickas härifrån.',
     'dcat.title': 'Titel',
     'dcat.description': 'Beskrivning',
+    'dcat.own': 'Egen beskrivning för portalen',
     'dcat.publisher': 'Utgivare',
     'dcat.contact': 'Kontakt',
     'dcat.contactName': 'Kontaktnamn',
@@ -37642,7 +37644,6 @@
     'las.class.18': 'Högt brus',
     'las.class.other': 'Klass {code}',
     // The inspector's sections (B-151, B-154): short lines whose tips say more, and the sections' headings.
-    'hantera.inspector.meta': 'Metadata',
     'hantera.inspector.facts': 'Uppgifter',
     'servers.right': 'Inget hämtas för att visa listan.',
     'newdataset.right.short': 'Datamängden börjar tom och byggs här.',

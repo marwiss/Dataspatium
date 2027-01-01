@@ -31,8 +31,13 @@
      */
     function of(meta) {
       const given = meta.dcat || {}; const terms = credit.of(meta); const known = LICENSES.find((l) => terms && l.label === terms.license);
-      return Object.assign({ title: meta.name || '', description: meta.description || '', publisher: '', contactName: '', contactEmail: '', keywords: Array.isArray(meta.tags) ? meta.tags : [], theme: '', frequency: '', license: known ? known.value : '', language: 'sv', temporalFrom: '', temporalTo: '', landingPage: '' }, given);
+      const out = Object.assign({ title: meta.name || '', description: meta.description || '', publisher: '', contactName: '', contactEmail: '', keywords: Array.isArray(meta.tags) ? meta.tags : [], theme: '', frequency: '', license: known ? known.value : '', language: 'sv', temporalFrom: '', temporalTo: '', landingPage: '' }, given);
+      // One left empty is the dataset's own, also when that was written later (H1).
+      if (!String(out.description || '').trim()) out.description = meta.description || '';
+      return out;
     }
+    /** Whether the portal is given another description than the dataset's. @param {any} meta */
+    function ownDescription(meta) { const text = String((meta.dcat || {}).description || '').trim(); return !!text && text !== String(meta.description || '').trim(); }
     /** @param {any} description @returns {string[]} fields that are required and empty */
     function missing(description) {
       return REQUIRED.filter((key) => !String(description[key] || '').trim());
@@ -99,6 +104,6 @@ ${d.license ? `      <dcterms:license rdf:resource="${xml(d.license)}"/>\n` : ''
       return out;
     }
 
-    return { THEMES, FREQUENCIES, LICENSES, REQUIRED, of, missing, wrong, save, toRdf, fromRdf };
+    return { THEMES, FREQUENCIES, LICENSES, REQUIRED, of, ownDescription, missing, wrong, save, toRdf, fromRdf };
   });
 })();
