@@ -42906,6 +42906,7 @@
     'aipolicy.withheld.one': '1 Eintrag wird nicht an eine KI außerhalb des Computers gegeben. Die Person an der App sieht im KI-Protokoll, um welches Projekt es geht.',
     'aipolicy.held': 'Die Antwort wird nicht an eine KI außerhalb des Computers gegeben. Die Person an der App sieht im KI-Protokoll, um welches Projekt es geht.',
     'aipolicy.held.done': 'Der Befehl ist ausgeführt, aber seine Antwort wird nicht an eine KI außerhalb des Computers gegeben. Die Person an der App sieht im KI-Protokoll, um welches Projekt es geht.',
+    'aipolicy.session.ai': 'Die eigene Sitzung der KI hat die Daten früher gelesen, deshalb wurde die Antwort zurückgehalten. Diese Sitzung beginnt jetzt neu, lassen Sie die KI also erneut fragen.',
     'aipolicy.session': '{engine} hat die Daten früher in dieser Sitzung gelesen, deshalb wurde die Antwort zurückgehalten. Unter „Analysieren“ „{engine} neu starten“ wählen und die KI erneut fragen lassen.',
     'ailog.file': 'KI-Protokoll',
     'ailog.clear': 'Protokoll leeren',

@@ -181,7 +181,7 @@
   });
 
   test('code-commands: a recipe\'s step in Python or R and on a model says when it is an AI\'s, and the log counts code after an AI\'s as an AI\'s', async (assert) => {
-    const ds = await made('Stegets avsändare'); const recipes = D.require('data/recipes'); const both = [D.require('data/python-bridge').PythonBridge.prototype, D.require('data/r-bridge').RBridge.prototype]; const own = [bridge, D.require('data/r-bridge').bridge]; const real = both.map((p) => p.runStep); const seen = /** @type {any[]} */ ([]);
+    const ds = await made('Stegets avsändare'); const recipes = D.require('data/recipes'); const own = [bridge, D.require('data/r-bridge').bridge]; const both = [...own, D.require('data/python-bridge').PythonBridge.prototype, D.require('data/r-bridge').RBridge.prototype]; const real = both.map((p) => p.runStep); const seen = /** @type {any[]} */ ([]);
     const stand = async function (/** @type {any} */ _code, /** @type {any} */ bytes, /** @type {any} */ options) { seen.push(!!options.ai, own.includes(this)); return { bytes, log: [], read: [] }; };
     try {
       for (const p of both) p.runStep = stand;

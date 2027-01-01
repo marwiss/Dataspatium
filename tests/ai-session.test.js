@@ -12,7 +12,7 @@
     const { RBridge } = await D.ensure(['engines'], () => D.require('data/r-bridge')); const [one, two] = [new RBridge(), new RBridge()];
     try {
       await Promise.all([one.start(), two.start()]);
-      for (const b of [one, two]) { const out = await b.run('library(glue)\ncat(glue("{1 + 1}"))'); assert.equal(said(out), '2', JSON.stringify(out.entries)); }
+      for (const b of [one, two]) { const out = await b.run('library(gtable)\ncat(class(gtable())[1])'); assert.equal(said(out), 'gtable', JSON.stringify(out.entries)); }
       const workers = [one, two].map((b) => b.engine.worker());
       assert.ok(workers[0] && workers[1] && workers[0] !== workers[1], 'a worker each');
       await two.engine.close(); assert.equal(one.engine.worker(), workers[0]); assert.equal(said(await one.run('library(R6)\ncat("finns")')), 'finns');

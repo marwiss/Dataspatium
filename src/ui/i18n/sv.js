@@ -28873,6 +28873,7 @@
     'aipolicy.withheld.one': '1 post lämnas inte ut till en AI utanför datorn. Personen vid appen ser i AI-loggen vilket projekt det gäller.',
     'aipolicy.held': 'Svaret lämnas inte ut till en AI utanför datorn. Personen vid appen ser i AI-loggen vilket projekt det gäller.',
     'aipolicy.held.done': 'Kommandot är utfört, men svaret lämnas inte ut till en AI utanför datorn. Personen vid appen ser i AI-loggen vilket projekt det gäller.',
+    'aipolicy.session.ai': 'AI:ns egen session har läst uppgifterna tidigare, och därför hölls svaret inne. Den sessionen börjar nu om, så låt AI:n fråga igen.',
     'aipolicy.session': '{engine} har läst uppgifterna tidigare i den här sessionen, och därför hölls svaret inne. Välj ”Starta om {engine}” under Analysera och låt AI:n fråga igen.',
     'ai.change.propose.persons': 'Personnamn skickas inte till servern: de finns bara i stegen här. Organisationerna följer med.',
     'ai.change.propose.persons.left': 'Ett steg som bara anger en person utelämnas: {steps}.',
