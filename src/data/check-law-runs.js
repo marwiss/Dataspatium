@@ -101,7 +101,7 @@
           if (!plan) { const at = await m.originOf(ds.id); if (at) plan = (await need('data/plan-basis').basisOf(ds.id, at, list)).plans[0] || null; }
           const r = await m.run(ds.id, plan ? plan.id : '', list, { complement: args.complement === true }); const checks = numbered(r.findings.map(planned)); const untried = unreadOf(checks);
           if (!plan) untried.unshift(left('plan', t('permit.place.okand'))); else if (!checks.length) untried.push(left('absent', t('commands.check.provisions', { name: plan.name || '' })));
-          const near = r.neighbours; return plainly(checks, { summary: [ds.name, plan ? plan.name || plan.namn : ''].filter(Boolean).join(': '), untried, notes: conditionsOf(r.conditions).concat([near ? t('plancheck.neighbours.count', { near: near.near, around: near.around, nearDist: need('data/site-facts').NEIGHBOURS.near, aroundDist: need('data/site-facts').NEIGHBOURS.around }) : '', t('commands.check.board')]) });
+          const near = r.neighbours; return plainly(checks, { summary: [ds.name, plan ? plan.name || plan.namn : ''].filter(Boolean).join(': '), untried, notes: conditionsOf(r.conditions).concat([near ? t('plancheck.neighbours.count', { near: near.near, around: near.around, nearDist: need('data/site-facts').NEIGHBOURS.near, aroundDist: need('data/site-facts').NEIGHBOURS.around }) : '', checks.some((c) => c.status === 'fail') ? m.allowed() : '', t('commands.check.board')]) });
         });
       },
       async site_trial(ds, args, ctx) {

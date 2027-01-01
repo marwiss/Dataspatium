@@ -4454,6 +4454,37 @@ await dm_run("cde_list_versions", source="Dataregium", project="Bygglov", file="
 dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", limit = 10)
 ```
 
+### cde_compare_versions
+
+Jämför två versioner av en IFC-modell på servern.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `source` (text): OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta.
+- `project` (text): projektets id eller exakta namn (cde_list_projects).
+- `file` (text): filens exakta namn eller dokument-id.
+- `a` (heltal): den tidigare versionen, med numret i cde_list_versions.
+- `b` (heltal): den senare versionen, på samma sätt.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `file`, `document_id`, `a`, `b`, `counts`, `added`, `removed`, `changed`, `new_guids`, `apart`, `withheld`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_compare_versions --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "a": 3, "b": 4, "limit": null}'
+```
+
+```python
+await dm_run("cde_compare_versions", source="Dataregium", project="Bygglov", file="hus.ifc", a=3, b=4, limit=None)
+```
+
+```r
+dm_run("cde_compare_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", a = 3, b = 4, limit = NULL)
+```
+
 ### cde_fetch_file
 
 Hämtar en fil från servern till en datamängd: den senaste versionen eller en äldre.
@@ -5592,6 +5623,8 @@ För slagen: `model`.
 - `bridges` (tal, får utelämnas): köldbryggornas förlust (W/K).
 - `heated_area` (tal, får utelämnas): uppvärmd area för number (m²); utelämnad uppmätt.
 - `category` (text, får utelämnas): byggnadens användning, för number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `table` (heltal, får utelämnas): tabellen med gränsvärden, för number: 1 ny byggnad, 2 ny nollutsläppsbyggnad, 3 ändrad eller befintlig, 7 befintlig lokalbyggnad från 2030: `1`, `2`, `3`, `7`.
+- `publicly_owned` (ja eller nej, får utelämnas): om ett offentligt organ äger byggnaden, för number.
 - `municipality` (text, får utelämnas): kommunen, för number.
 - `electricity` (tal, får utelämnas): köpt el per år (kWh), för number.
 - `district_heating` (tal, får utelämnas): fjärrvärme per år (kWh), för number.

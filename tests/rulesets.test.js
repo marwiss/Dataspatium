@@ -67,7 +67,8 @@
     assert.deepEqual([D.require('analysis/area-measure').WARM, D.require('analysis/climate-life').YEARS], [10, 50]);
     const dates = D.require('data/rule-dates');
     assert.deepEqual(dates.FAMILIES, { energy: [{ id: 'bbr29', before: '2027-10-01' }, { id: 'bfs2026', from: '2026-10-01' }], building: [{ id: 'bbr', before: '2026-07-01' }, { id: 'bfs2024', from: '2025-07-01' }],
-      application: [{ id: 'sfs2026-712', before: '2027-03-01' }, { id: 'sfs2026-2154', from: '2027-03-01' }], works: [{ id: 'sfs2025-974', before: '2027-01-01' }, { id: 'sfs2026-746', from: '2027-01-01' }] });
+      application: [{ id: 'sfs2026-712', before: '2027-03-01' }, { id: 'sfs2026-2154', from: '2027-03-01' }], works: [{ id: 'sfs2025-974', before: '2027-01-01' }, { id: 'sfs2026-746', from: '2027-01-01' }], deviation: [{ id: 'sfs2025-974', before: '2027-03-01' }, { id: 'sfs2026-2154', from: '2027-03-01' }] });
+    assert.deepEqual(rulesets.of('se-energy-bfs2026').acts.map((a) => [a.id, a.from, a.url.split('/')[3]]), [['BFS2026-9', '2026-10-01', 'BFS2026-9'], ['BFS2026-13', '2027-01-01', 'BFS2026-9'], ['BFS2026-14', '2028-01-01', 'BFS2026-9'], ['BFS2026-15', '2029-01-01', 'BFS2026-9'], ['BFS2026-16', '2030-01-01', 'BFS2026-9'], ['BFS2026-17', '2033-01-01', 'BFS2026-9']], 'the amendments lie with the regulation they amend');
     assert.deepEqual([rulesets.WORKS.map((w) => w.lift), rulesets.valuesOf('se-energy-bfs2026').solar], [[{ new: 3, altered: 3 }, { new: 3, altered: 4 }], { area: 1500, from: '2027-01-01', must: '2027-10-01' }], 'PBF 3 kap. 4–4 b §§ and BFS 2026:13');
     return 'ok';
   }, 60000);

@@ -38,6 +38,18 @@
     return JSON.stringify(got);
   });
 
+  test('a tool\'s fields in one row: the type and the numbers in the fields\' order, folded for each tool anew, opened by what is wrong (R3)', async (assert) => {
+    await D.ensure(['draw']); const basic = D.require('ui/basic'); const { h } = D.require('ui/base'); const fold = D.require('ui/bearbeta/tool-fold').create({ changed: () => {} });
+    const type = basic.select('Typ', [{ value: '', label: 'Ingen typ' }, { value: 'a', label: 'Yttervägg 300' }], 'a', () => {}, { 'data-model-tools-type': '' }); const high = h('dm-input', { label: 'Höjd (m)', inputmode: 'decimal', value: '3' }); const way = basic.select('Hörn', [{ value: '', label: 'Automatiskt' }], '', () => {});
+    const fields = h('div', null, h('div', { 'data-model-tools-fields': 'wall' }, type, high, way, h('dm-input', { label: 'Lutning (°)', inputmode: 'decimal', value: '' }))); const box = document.createElement('div'); document.body.append(box);
+    try {
+      box.append(fold.show(h('h4', { text: 'Ny vägg' }), 'wall', fields)); const el = box.querySelector('details'); const said = () => el.querySelector('[data-model-tools-values]').textContent; fold.sync();
+      assert.ok(!el.open && el.contains(fields)); assert.equal(said(), 'Yttervägg 300 · Höjd 3 m'); high.value = '2,5'; high.dispatchEvent(new Event('change', { bubbles: true })); assert.equal(said(), 'Yttervägg 300 · Höjd 2,5 m');
+      el.open = true; fold.show(null, 'wall', fields); assert.ok(el.open, 'the same tool drawn anew stays open'); fold.show(null, 'roof', fields); assert.ok(!el.open, 'another starts folded');
+      el.open = true; fold.off(); fold.show(null, 'roof', fields); assert.ok(!el.open, 'and the same one taken again'); high.error = 'Skriv ett tal'; fold.show(null, 'stair', fields); assert.ok(el.open, 'what is wrong is seen');
+    } finally { fold.destroy(); box.remove(); }
+  });
+
   test('what points: a finger, a mouse or the device\'s own, told of when the press is over', async (assert) => {
     const finger = D.require('ui/finger'); const at = (/** @type {string} */ type, /** @type {string} */ pointerType) => window.dispatchEvent(new PointerEvent(type, { pointerType, pointerId: 3, isPrimary: true })); let n = 0; const off = finger.listen(() => { n++; });
     try {
@@ -116,6 +128,14 @@
       const wall = q('[data-model-tools-group="build"]').items().find((/** @type {any} */ x) => x.id === 'wall'); wall.onSelect(); await waitFor(() => near() && near().getAttribute('data-near-row') === 'tool', 5000, 'the tool\'s row'); await wait(500);
       const out = () => near().querySelector('[data-near-out] button'); assert.equal(out().textContent.trim(), t('model.near.leave'), 'said in a word'); assert.ok(undo(), 'Ångra in sight'); if (view().fit) { view().fit(); await wait(400); }
       console.log(`DATASPATIUM-LOG: RAD | ${innerWidth} px, Vägg i handen | knappar framme ${boxes(near()).length} + ${boxes(bar()).length}, planen ${Math.round(planEl().getBoundingClientRect().height)} px`);
+      // On a phone the wall's fields are one row with their measures until Ändra is pressed, and the plan keeps the height (R3).
+      const folded = q('[data-model-tools-fold]'); assert.equal(!!folded, innerWidth < 760, 'folded on a phone alone');
+      if (folded) {
+        const plan = () => planEl().getBoundingClientRect().height; const before = plan(); const bar4 = folded.querySelector('summary'); const box4 = bar4.getBoundingClientRect(); const field = () => q('[data-model-tools-thickness] input'); const shown = () => (field().checkVisibility ? field().checkVisibility() : seen(field())); assert.ok(!folded.open && !shown() && box4.height >= 43.5 && box4.height < 64, `one row: ${box4.height} px`); const dock4 = folded.parentElement; assert.ok(dock4.scrollHeight <= dock4.clientHeight + 1, `nothing to scroll in the row: ${dock4.scrollHeight} in ${dock4.clientHeight}`);
+        assert.ok(/Tjocklek 0,2 m · Höjd 3 m/.test(bar4.textContent) && bar4.textContent.includes(t('model.edit.new.wall')) && plan() > innerHeight * 0.45, `${bar4.textContent}, the plan ${Math.round(plan())} of ${innerHeight} px`);
+        await press(bar4); await waitFor(shown, 3000, 'the fields'); field().value = '0,3'; field().dispatchEvent(new Event('input', { bubbles: true })); field().dispatchEvent(new Event('change', { bubbles: true })); await waitFor(() => /0,3 m/.test(bar4.textContent), 3000, 'the measure in the row');
+        assert.ok(folded.isConnected && folded.open, 'open still'); await press(bar4); await waitFor(() => !shown(), 3000, 'folded again'); await wait(300); assert.ok(Math.abs(plan() - before) < 1.5, 'the plan as high as before'); if (view().fit) { view().fit(); await wait(400); }
+      }
       const line = [[2, 1.4], [2, 3.1]]; const first = at(line[0]); await tap(first); await wait(200); assert.ok(near().querySelector('[data-model-tools-finish] button'), 'Klar'); const said = near().querySelector('.dm-model-hint'); if (said) assert.ok(said.offsetHeight <= near().offsetHeight + 1, `the line stays in its row: ${said.offsetHeight} of ${near().offsetHeight} px`); assert.ok(spread(at(line[0]), first) < 1.5, 'the plan stands at the first point');
       const m = planEl().getBoundingClientRect(); const y = m.top + m.height / 2; await pinch([m.left + m.width / 2 - 40, y], [m.left + m.width / 2 + 40, y], 10); await swipe([m.left + m.width / 2, y], [m.left + m.width / 2 + 30, y + 15]); assert.equal(steps(), 0, 'neither a pinch nor a swipe gives a point');
       await tap(at(line[1])); await waitFor(() => steps() === 1, 8000, 'the wall between the two taps'); await wait(300);

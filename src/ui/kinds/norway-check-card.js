@@ -109,17 +109,7 @@
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'norway-check' });
       const st = { busy: false, error: '', result: /** @type {any} */ (null) };
-      /** @param {boolean} [fetch] */
-      async function press(fetch = false) {
-        if (st.busy) return;
-        st.busy = true; st.error = ''; st.result = null; draw();
-        try { st.result = await run(ds.id, { fetch, list: ctx.store.get().datasets || [] });
-          // Shown in the plans it stands in, as a building tried against a Swedish plan is (G661).
-          const fails = st.result.findings.filter((f) => f.status === 'fail');
-          for (const planId of st.result.plansHere) checked.keep(ctx.store, st.result.building, { planId, modelId: ds.id, name: ds.name || '', failed: fails.length > 0, fails: fails.map((f) => t('norway.check.' + f.check) + ' (' + f.rule.replace(/§ /g, '§\u00a0') + ')') });
-          delete st.result.building; memo.keep(); } catch (err) { st.error = String((err && err.message) || err); }
-        st.busy = false; draw();
-      }
+      const press = (fetch = false) => memo.start(fetch);
       function findingOf(f) {
         const head = h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: titleOf(f) }), h('dm-badge', { text: t('norway.status.' + f.status), kind: BADGE[f.status] }));
         const far = f.check === 'distance'; const lines = linesOf(f);
@@ -153,7 +143,14 @@
       }
       draw();
       // Without a plan its heights are not tried: the list says so and gives no clean bill.
-      const memo = memory.of(el, ds, 'norway-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (r) => memory.counted(r.findings.filter((f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plansHere || []).length ? 0 : 1 }), set: (r) => { if (!st.busy) { st.result = r; draw(); } } });
+      const memo = memory.of(el, ds, 'norway-check', { state: st, draw, read: (_job, fetch = false) => run(ds.id, { fetch, list: ctx.store.get().datasets || [] }),
+        // Shown in the plans it stands in, as a building tried against a Swedish plan is (G661).
+        done: (r) => {
+          const fails = r.findings.filter((f) => f.status === 'fail');
+          for (const planId of r.plansHere) checked.keep(ctx.store, r.building, { planId, modelId: ds.id, name: ds.name || '', failed: fails.length > 0, fails: fails.map((f) => t('norway.check.' + f.check) + ' (' + f.rule.replace(/§ /g, '§\u00a0') + ')') });
+          delete r.building;
+        },
+        found: (r) => memory.counted(r.findings.filter((f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plansHere || []).length ? 0 : 1 }) });
       return el;
     }
     return { card, run, titleOf, linesOf };

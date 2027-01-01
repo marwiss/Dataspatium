@@ -46,20 +46,7 @@
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': o.name });
       const s = { busy: false, error: '', result: /** @type {any} */ (null) };
 
-      async function run() {
-        if (s.busy) return;
-        s.busy = true; s.error = ''; s.result = null; draw();
-        try {
-          s.result = await o.run(ds.id);
-          memo.keep();
-          const failing = s.result.checks.filter((c) => c.status === 'fail').length;
-          shell.log(t(o.key + '.done', { n: fmt(failing), s: fmt(s.result.seconds) }), failing ? 'warn' : 'ok');
-        } catch (err) {
-          s.error = String((err && err.message) || err);
-          shell.log(s.error, 'error');
-        }
-        s.busy = false; draw();
-      }
+      const run = () => memo.start();
       async function mark(c) {
         const where = health.whereOf(c);
         const made = where ? await selection.setFromWhere(ds.id, where, [], `${word(c.id)} (${c.id})`) : null;
@@ -106,9 +93,10 @@
           r && o.note ? o.note(r) : null);
       }
       draw();
-      const memo = memory.of(el, ds, o.name, { run, get: () => s.result, error: () => s.error,
+      const memo = memory.of(el, ds, o.name, { state: s, draw, shell, read: () => o.run(ds.id),
+        done: (r) => { const n = r.checks.filter((c) => c.status === 'fail').length; shell.log(t(o.key + '.done', { n: fmt(n), s: fmt(r.seconds) }), n ? 'warn' : 'ok'); },
         found: (r) => ({ checks: r.checks.filter((c) => c.count).map((c) => ({ id: c.id, severity: c.severity, count: c.count })), ...(r.exempt ? { exempt: r.exempt } : {}), ...triedOf(r) }),
-        set: (r) => { if (s.busy) return; if (o.restored) o.restored(r); s.result = r; draw(); } });
+        kept: (r) => { if (o.restored) o.restored(r); return r; } });
       return { el, state: s, run };
     }
 

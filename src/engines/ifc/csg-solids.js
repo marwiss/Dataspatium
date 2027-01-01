@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Cylinders, cones and pyramids of CSG solids (P-1975). IFClite 19.0.0 makes nothing of IfcRightCircularCylinder, IfcRightCircularCone
+ * Cylinders, cones and pyramids of CSG solids (P-1975). IFClite 20.0.0 makes nothing of IfcRightCircularCylinder, IfcRightCircularCone
  * and IfcRectangularPyramid, and IfcOpenShell 0.9.0.post1 nothing of the first two: an element that is one is not drawn, and one that has
  * such a solid cut away or joined on is drawn without it, a hole too few, with no word about which. `find` says how each is to be written as a
  * solid the engines do make, with the same shape: a cylinder as an extruded circle, a cone and a pyramid as a body of plane faces, a

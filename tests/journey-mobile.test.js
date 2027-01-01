@@ -422,6 +422,13 @@
       p.app().back(); await until(() => p.at('start'), 3000, 'the start page'); await wait(200); w.scrollTo(0, 100000);
       const a = box.getBoundingClientRect(); const b = last().getBoundingClientRect(); notes.push(`message ${Math.round(a.top)}–${Math.round(a.bottom)}, the last button ${Math.round(b.top)}–${Math.round(b.bottom)}`);
       assert.ok(a.bottom <= b.top || b.bottom <= a.top, notes.join('; '));
+      // An error stands until it is closed (G1): at either end of the page, where no scroll helps, the first and the last button are free of it.
+      toast.show('Kunde inte läsa filen: den är tom.', { kind: 'error' }); const main = p.doc().querySelector('.dm-m-main'); const free = (/** @type {any} */ x) => { const c = box.getBoundingClientRect(); const d = x.getBoundingClientRect(); return c.bottom <= d.top || d.bottom <= c.top; };
+      for (const foot of [true, false]) {
+        // The page is scrolled there from its other end: where it stands already, nothing moves and nothing is chosen anew.
+        w.scrollTo(0, 0); await wait(200); box.toggleAttribute('data-foot', foot); w.scrollTo(0, 100000); await wait(400); assert.ok(free(last()), `the last button, from the ${foot ? 'foot' : 'top'}`);
+        box.toggleAttribute('data-foot', foot); w.scrollTo(0, 0); await wait(400); const first = p.all('button', main).filter((/** @type {any} */ x) => x.getBoundingClientRect().height > 0)[0]; assert.ok(free(first), `the first button, from the ${foot ? 'foot' : 'top'}`);
+      }
       return notes.join('; ');
     } finally { p.close(); }
   }, 60000);
