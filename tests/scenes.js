@@ -718,6 +718,17 @@
         await shot('dashboard', { before: async () => { await wait(1200); said(); } });
         if (q('[data-dash-item]')) await shot('menyn', { before: async () => { q('[data-dash-item] button').click(); await wait(400); } });
       } },
+      // The review before sharing (G2): what is read before the choices, with two finds and with ten.
+      { name: 'granska-fore', widths: [768, 390], async run() {
+        await s.app(); const datasets = D.require('data/datasets'); await D.ensure(['share']); const top = () => Array.from(document.querySelectorAll('dialog[open]')).pop();
+        const few = await datasets.create({ name: 'Boende', columns: [{ name: 'namn', type: 'text' }, { name: 'e-post', type: 'text' }, { name: 'rum', type: 'integer' }], rows: [['Anna Provsson', 'anna@exempel.invalid', 1], ['Bo Provman', 'bo@exempel.invalid', 2]] });
+        const cols = Array.from({ length: 10 }, (_x, i) => `E-post till bostad ${i + 1}`); const many = await datasets.create({ name: 'Kontakter', columns: cols.map((name) => ({ name, type: 'text' })), rows: [1, 2].map((r) => cols.map((_n, i) => `boende${r}.${i}@exempel.invalid`)) }); D.shell.store.set({ datasets: await datasets.list('all') });
+        const said = (what) => async () => { await wait(300); const x = top(); const b = x.querySelector('.dm-dialog-body') || x; const shown = (e) => e.getClientRects().length > 0 && !e.closest('details:not([open]) > :not(summary)');
+          console.error(`T1 | granskning ${what} | ${innerWidth} | words ${D.require('tests/task-cost').wordsIn(x.innerText).length} | choices ${Array.from(x.querySelectorAll('select')).filter(shown).length} | the dialog ${Math.round(x.getBoundingClientRect().height)} of ${innerHeight} | windows ${(b.scrollHeight / b.clientHeight).toFixed(2)} | first choice at ${Math.round(x.querySelector('select').getBoundingClientRect().top - x.getBoundingClientRect().top)} px`); };
+        const review = D.require('ui/share/review'); void review.review(D.shell.ctx, [few.id], { to: { kind: 'bundle' } }); await until(() => top() && top().querySelector('select'), 'the review', 30000); await shot('tva-fynd', { before: said('two finds') });
+        const fold = top().querySelector('[data-review-how]'); if (fold) { fold.open = true; await shot('sa-fungerar', { before: said('opened') }); } for (const e of top().querySelectorAll('dm-select')) { /** @type {any} */ (e).value = 'keep'; e.dispatchEvent(new Event('change')); } if (fold) { fold.open = false; await shot('allt-behalls', { before: said('all kept') }); } top().close(); await wait(200);
+        void review.review(D.shell.ctx, [many.id], { to: { kind: 'bundle' } }); await until(() => top() && top().querySelectorAll('select').length > 9, 'the review of ten', 30000); await shot('tio-fynd', { before: said('ten finds') }); top().close();
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };
