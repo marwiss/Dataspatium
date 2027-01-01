@@ -83,12 +83,14 @@
         // Another import's result, or a source's page, gives way to the drop zone.
         if (!see('.dm-center dm-dropzone')) await press(() => named(D.t('import.another'))() || see('.dm-left [data-source="file"]'), 'the drop zone\'s page');
         const dz = await until('.dm-center dm-dropzone', 'the drop zone');
+        // What an earlier press left on the page (an empty paste) is not said of these files.
+        const old = see('.dm-center .dm-error');
         dz.dispatchEvent(new CustomEvent('dm-files', { detail: { files: list }, bubbles: true }));
         const t0 = performance.now(); let pressed = null;
         for (;;) {
           if (see('.dm-center .dm-success')) break;
           const error = see('.dm-center .dm-error');
-          if (error) throw new Error('refused at the import: ' + error.textContent);
+          if (error && error !== old) throw new Error('refused at the import: ' + error.textContent);
           const b = [D.t('common.import'), D.t('import.sort.run'), D.t('common.next')].map((x) => named(x)()).find(Boolean);
           const btn = b && b.querySelector('button');
           if (btn && !btn.disabled && b !== pressed && !b.hasAttribute('loading')) { pressed = b; btn.click(); }
