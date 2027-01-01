@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier', 'analysis/geo-tables'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier, tables) => {
+  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier', 'analysis/geo-tables', 'ui/analysis/tool-list'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier, tables, toolList) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['measure', 'points', 'nearest', 'buffer', 'overlay', 'dissolve', 'simplify', 'terrain'];
     /** The tools the tier in effect shows. */
@@ -33,6 +33,7 @@
       /** @type {Map<string, any[]>} */ const colsCache = new Map();
       let mappable = []; let mappableFor = '';
       let fieldsEl = null; let resultEl = null; let seq = 0; let running = false; let last = null;
+      /** The work Kör began: what says that it goes on, and for which content; let go by another tool or dataset. Apart from `seq`, which each drawing of the fields counts up. @type {{of: string, shows: any[]}|null} */ let work = null;
 
       const selected = () => { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; };
       async function columnsOf(id) { if (!colsCache.has(id)) colsCache.set(id, await datasets.columns(id).catch(() => [])); return colsCache.get(id); }
@@ -68,13 +69,13 @@
       function center() {
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('map', 20), t('geo.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = toolList.pick('geo');
         const tools = shownTools();
         // A tool the tier hides (the first open, or after the tier was lowered) gives way to the first it shows.
-        if (!tools.includes(s.tool)) { s.tool = tools[0] || 'points'; last = null; }
+        if (!tools.includes(s.tool)) { s.tool = tools[0] || 'points'; last = null; work = null; }
         tabs.tabs = tools.map((id) => ({ id, label: t('geo.tool.' + id) }));
         tabs.active = s.tool;
-        tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; last = null; renderFields(); renderResult(); if (options.rerenderRight) options.rerenderRight(); });
+        tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; last = null; work = null; renderFields(); renderResult(); if (options.rerenderRight) options.rerenderRight(); });
         fieldsEl = h('div', { class: 'dm-stack-sm' });
         resultEl = h('div', { class: 'dm-tool-result dm-center-fill' });
         renderFields(); renderResult();
@@ -134,19 +135,20 @@
         const ds = selected();
         if (!ds || running || !tier.shows('geo:' + s.tool)) return;
         running = true; renderFields();
-        const my = ++seq;
         const progress = /** @type {any} */ (h('dm-progress', { value: '0', label: t('geo.running') }));
         const note = h('p', { class: 'dm-help', text: t('geo.running') });
-        replace(resultEl, progress, note);
+        const mine = work = { of: contentKey(), shows: [progress, note] }; renderResult();
         const onProgress = (done, total) => { progress.setAttribute('value', String(Math.round(done / Math.max(1, total) * 100))); note.textContent = t('geo.progress', { done: i18n.formatNumber(done), total: i18n.formatNumber(total) }); };
         try {
           const out = await tables.geoTable(ds.id, s.tool, s, { onProgress });
-          if (my !== seq) return;
+          if (work !== mine) return;
+          work = null;
           last = Object.assign(out, { contentKey: contentKey(), source: ds });
           renderResult();
         } catch (err) {
-          if (my !== seq) return;
-          replace(resultEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
+          if (work !== mine) return;
+          work = null;
+          if (resultEl) replace(resultEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
           shell.log('Geo: ' + ((err && err.message) || err), 'error');
         } finally { running = false; renderFields(); }
       }
@@ -170,6 +172,7 @@
 
       function renderResult() {
         if (!resultEl) return;
+        if (work) { replace(resultEl, ...work.shows); return; }
         if (!last) { replace(resultEl, h('p', { class: 'dm-help', text: t('geo.result.empty') })); return; }
         const out = last;
         const table = /** @type {any} */ (h('dm-table'));
@@ -212,8 +215,8 @@
       }
       /** What the result on screen was computed from; a save of the same content must not clear it. */
       const contentKey = () => { const ds = selected(); return ds ? `${ds.id}#${datasets.contentMarker(ds.id)}` : ''; };
-      function datasetChanged() { mappableFor = ''; if (!(last && last.contentKey === contentKey())) last = null; if (fieldsEl) { renderFields(); renderResult(); } }
-      function destroy() { seq++; fieldsEl = null; resultEl = null; }
+      function datasetChanged() { mappableFor = ''; if (!(last && last.contentKey === contentKey())) last = null; if (work && work.of !== contentKey()) work = null; if (fieldsEl) { renderFields(); renderResult(); } }
+      function destroy() { seq++; work = null; fieldsEl = null; resultEl = null; }
       return { center, inspector, datasetChanged, destroy, state: s };
     }
     return { create, TOOLS };

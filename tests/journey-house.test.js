@@ -135,10 +135,13 @@
   }
   /** The model's tools as one list, as a narrow window has them, when it has a tool or a group of that name. @param {string} name @returns {any} */
   const toolList = (name) => inside('.dm-tool-pick select').filter(seen).find((el) => Array.from(el.querySelectorAll('option, optgroup')).some((x) => squash(/** @type {any} */ (x).label) === name)) || null;
+  const lines = (/** @type {string} */ name) => inside('.dm-left [data-tool-list] [data-part="main"]').filter((x) => seen(x) && !x.hasAttribute('data-tool-recent') && (x.hasAttribute('data-tool') || x.hasAttribute('aria-expanded')) && squash((x.querySelector('.dm-tree-label') || x).textContent) === name);
   /** How many times a tool or a group is offered on the screen, as a tab or in the list. @param {string} name */
-  const offered = (name) => inside('[role="tab"]').filter((x) => seen(x) && squash(x.textContent) === name).length + inside('.dm-tool-pick select').filter(seen).flatMap((el) => Array.from(el.querySelectorAll('option, optgroup'))).filter((x) => squash(/** @type {any} */ (x).label) === name).length;
+  const offered = (name) => lines(name).length + inside('[role="tab"]').filter((x) => seen(x) && squash(x.textContent) === name).length + inside('.dm-tool-pick select').filter(seen).flatMap((el) => Array.from(el.querySelectorAll('option, optgroup'))).filter((x) => squash(/** @type {any} */ (x).label) === name).length;
   /** A tab, or the same in the list the last ones go into when the row is too narrow for them (dm-tabs), or in the list of tools. @param {string} name */
   async function tab(name) {
+    // In Analysera the tools are a list in the object panel, in groups (A1): a group is unfolded, and a tool pressed.
+    const line = lines(name)[0]; if (line) { if (line.getAttribute('aria-expanded') !== 'true') await press(line); return; }
     const list = find(name, { sel: '[role="tab"]' }) ? null : toolList(name);
     if (list) {
       const option = Array.from(list.options).find((/** @type {any} */ x) => squash(x.label) === name); await press(list); if (!option) return; // a group's name is a heading there

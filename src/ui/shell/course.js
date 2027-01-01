@@ -131,7 +131,7 @@
             case 'welcome': return { paragraphs: [p('p1'), p('p2', { example: strong(t('preset.befolkning.name')), modes: D.require('ui/shell').shownModes().map((m) => t('mode.' + m)).join(' → ') }), p('p3')] };
             case 'import': return { paragraphs: [p('p1')], task: p('task', { mode: mode('inhamta'), source: strong(t(shell.store.get().datasets.length ? 'examples.title' : 'first.example')), button: strong(t('common.import')), name: strong(t('preset.befolkning.name')) }), done: p('done', { short: code(shortName()) }) };
             case 'manage': return { paragraphs: [p('p1', { mode: mode('hantera'), short: code(shortName()) }), p('p2', { backup: strong(t('datasets.backup.do')) })], task: p('task', { mode: mode('hantera') }), done: p('done') };
-            case 'search': return { paragraphs: [p('p1', { mode: mode('soka') })], task: p('task', { mode: mode('soka'), query: code(QUERY), run: strong(t('soka.run')) }), done: p('done', { save: strong(t('soka.save.list')), lists: strong(t('soka.tabs.listor')) }) };
+            case 'search': return { paragraphs: [p('p1', { mode: mode('soka') })], task: p('task', { mode: mode('soka'), query: code(QUERY), run: strong(t('soka.run')) }), done: p('done', { save: strong(t('soka.save.list')), lists: strong(t('soka.lists')) }) };
             case 'share': return { paragraphs: [p('p1', { mode: mode('dela') })], task: p('task', { mode: mode('dela') }), done: p('done', { bundle: strong(t('bundle.create')), receive: strong(t('dela.tabs.receive')) }) };
             case 'draw': return { paragraphs: [p('p1', { mode: mode('rita'), process: mode('bearbeta') })], task: p('task', { mode: mode('rita') }), done: p('done', { new: strong(t('newdataset.button')), manage: mode('hantera'), mode: mode('rita') }) };
             case 'process': return {
@@ -144,8 +144,8 @@
               task: p('task', { mode: mode('kontrollera'), rules: strong(t('bearbeta.rules')), type: strong(t('rules.type')), unique: strong(t('rules.type.unique')), column: code(KEY_COLUMN), add: strong(t('rules.add')), close: strong(t('common.close')) }),
               done: p('done', { own: strong(t('kontrollera.own')), column: code(KEY_COLUMN) }),
             };
-            case 'sql': return { paragraphs: [p('p1', { mode: mode('analysera'), data: code('data') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.sql')), run: strong(t('sql.run')) }), code: sqlCode(), done: p('done', { save: strong(t('sql.save.dataset')) }) };
-            case 'r': return { paragraphs: [p('p1', { read: code('dm_read()'), write: code('dm_write()') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.r')), run: strong(t('analysera.run')) }), code: rCode(), done: p('done') };
+            case 'sql': return { paragraphs: [p('p1', { mode: mode('analysera'), data: code('data') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.code') + ' → ' + t('analysera.tabs.sql')), run: strong(t('sql.run')) }), code: sqlCode(), done: p('done', { save: strong(t('sql.save.dataset')) }) };
+            case 'r': return { paragraphs: [p('p1', { read: code('dm_read()'), write: code('dm_write()') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.code') + ' → ' + t('analysera.tabs.r')), run: strong(t('analysera.run')) }), code: rCode(), done: p('done') };
             case 'viz': return {
               paragraphs: [p('p1')],
               task: p('task', { mode: mode('visualisera'), new: strong(t('viz.new')), builder: strong(t('viz.kind.vega')), type: strong(t('viz.charttype.barh')), x: strong(t('viz.channel.x')), y: strong(t('viz.channel.y')), save: strong(t('viz.save')) }),

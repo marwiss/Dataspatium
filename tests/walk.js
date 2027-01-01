@@ -179,7 +179,8 @@
       // Over http the first visit loads the mode's own files, and until then only the panels' buttons are there, the same three times in a row.
       if (o.only) for (let i = 0; i < 150 && !own().length; i++) await wait(100);
       if (sources) for (let i = 0; i < 20; i++) { const folded = Array.from(V.p.root.querySelectorAll('.dm-left [data-key^="group:"] [data-part="main"][aria-expanded="false"], .dm-left [data-key^="group:"][aria-expanded="false"] [data-part="main"]')).find(shown); if (!folded) break; /** @type {HTMLElement} */ (folded).click(); await wait(60); }
-      const views = sources ? rows().map((r) => String(r.getAttribute('data-key'))) : own().map((x) => squash(x.textContent)).filter((x) => o.only || !(mode === 'analysera' && (x === t('analysera.tabs.python') || x === t('analysera.tabs.r'))));
+      const ways = mode === 'analysera' ? D.require('tests/open-check').tabs(V.p.root) : null;
+      const views = ways ? ways.map((x) => x.name).filter((x) => o.only || (x !== t('analysera.tabs.python') && x !== t('analysera.tabs.r'))) : sources ? rows().map((r) => String(r.getAttribute('data-key'))) : own().map((x) => squash(x.textContent));
       if (o.only && !views.includes(o.only)) return { faults: [`${kind}, ${mode}: no view "${o.only}" among ${views.join(', ')}`], pressed: 0, missing: true };
       /** The view as it was before a press that led somewhere else. */
       const back = async (view) => {
@@ -191,6 +192,7 @@
           if (row) { /** @type {any} */ (row.querySelector('[data-part="main"]') || row).click(); await wait(source === view ? 40 : 120); await calm(); source = view; }
           return;
         }
+        if (ways) { await /** @type {any} */ (ways.find((x) => x.name === view)).go(); await wait(60); await calm(); if (o.prepare) await o.prepare(); return; }
         const tab = own().find((x) => squash(x.textContent) === view);
         if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); await wait(60); await calm(); }
         if (o.prepare) await o.prepare();

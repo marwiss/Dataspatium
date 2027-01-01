@@ -67,6 +67,19 @@
     } finally { await datasets.remove(ds.id); }
   });
 
+  test('review: the choices stand first, one line says what to look for, and the rest is folded (G2)', async (assert) => {
+    const ds = await datasets.create({ name: 'Boende', columns: ['namn', 'e-post'].map((name) => ({ name, type: 'text' })), rows: [['Anna Lind', 'anna@exempel.invalid'], ['Bo Ek', 'bo@exempel.invalid']] }); const t = D.t;
+    const specs = /** @type {any[]} */ ([]); const ctx = { store: { get: () => ({ datasets: [ds], trash: [] }) }, ui: { dialog: { open: async (/** @type {any} */ spec) => { specs.push(spec); return false; } } } };
+    try {
+      assert.equal(await review.review(ctx, [ds.id], { to: { kind: 'bundle' } }), null); const body = specs[0].body; const how = body.querySelector('[data-review-how]'); const log = body.querySelector('[data-review-log]'); const picks = Array.from(body.querySelectorAll('dm-select'));
+      assert.ok(!how.open && ['review.help', 'review.note', 'review.note.log', 'review.note.extras'].every((key) => how.textContent.includes(t(key))), 'nothing is lost');
+      const front = body.textContent.replace(how.textContent, ''); assert.ok(front.includes(t('review.short')) && !front.includes(t('review.help')), front); assert.equal(picks.length, 2); assert.ok(picks[0].compareDocumentPosition(how) & Node.DOCUMENT_POSITION_FOLLOWING);
+      assert.equal(log.hidden, false, 'codes change the copy, so its log stays behind');
+      const pick = (/** @type {any} */ el, /** @type {string} */ v) => { el.value = v; el.dispatchEvent(new Event('change')); }; pick(picks[0], 'keep'); assert.equal(log.hidden, false); pick(picks[1], 'keep'); assert.equal(log.hidden, true, 'nothing is changed'); pick(picks[0], 'drop'); assert.equal(log.hidden, false);
+      return 'ok';
+    } finally { await datasets.remove(ds.id); }
+  });
+
   test('review: a page of a dataset has no original files with it, so it asks nothing about them (G92)', async (assert) => {
     const shareScan = D.require('data/share-scan');
     const inspect = shareScan.inspect;
@@ -362,4 +375,31 @@
       return 'ok';
     } finally { await datasets.remove(made.id).catch(() => {}); }
   }, 60000);
+  test('review: Tillbaka opens the box that came before it as it was left, and what was chosen in the review stands (D4)', async (assert) => {
+    const t = D.t; await D.ensure(['share']); const ui = Object.assign({}, D.require('ui/overlays'), { button: D.require('ui/basic').button }); const made = []; const left = /** @type {any[]} */ ([]);
+    const people = async (/** @type {string} */ name) => { const ds = await datasets.create({ name, columns: ['namn', 'e-post'].map((x) => ({ name: x, type: 'text' })), rows: [['Anna Lind', 'anna@exempel.invalid'], ['Bo Ek', 'bo@exempel.invalid']] }); made.push(ds.id); return ds; };
+    const waitFor = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { for (let i = 0; i < 400; i++) { const v = fn(); if (v) return v; await new Promise((r) => { setTimeout(r, 25); }); } throw new Error('timeout waiting for ' + what); };
+    const shown = (/** @type {string} */ title) => waitFor(() => Array.from(document.querySelectorAll('dialog[open]')).find((d) => d.querySelector('h2').textContent === title), title);
+    const press = (/** @type {any} */ dlg, /** @type {string} */ label) => { const b = Array.from(dlg.querySelectorAll('.dm-dialog-actions button')).find((/** @type {any} */ x) => x.textContent.trim() === label); assert.ok(b, label); /** @type {any} */ (b).click(); };
+    const set = (/** @type {any} */ el, /** @type {any} */ v) => { if (typeof v === 'boolean') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    try {
+      const a = await people('Boende norr'); const b = await people('Boende söder'); const list = [a, b];
+      const files = { safeName: (/** @type {string} */ n, /** @type {string} */ x) => `${n}.${x}`, download: (/** @type {Blob} */ blob, /** @type {string} */ name) => left.push([name, blob]) };
+      const ctx = { ui, store: { get: () => ({ datasets: list, trash: [] }), set() {} }, shell: { log() {}, setStatus() {} }, services: { files, exporter: D.require('io/export'), workspace: D.require('data/workspace') } };
+      // Without a box before it there is nothing to go back to.
+      const alone = review.review(ctx, [a.id], { to: { kind: 'menu' } }); let look = await shown(t('review.title')); assert.ok(!look.querySelector('[data-review-to-box]')); press(look, t('common.cancel')); assert.equal(await alone, null);
+      // The package: a dataset taken away, a message written, a choice made in the review, and back.
+      const going = D.require('ui/share/bundle').shareBundle(ctx, { datasetIds: [a.id, b.id], deliver: async (/** @type {Blob} */ blob, /** @type {string} */ name) => { left.push([name, blob]); } }); let box = await shown(t('bundle.title'));
+      const sw = (/** @type {any} */ dlg, /** @type {string} */ name) => /** @type {any} */ (Array.from(dlg.querySelectorAll('dm-switch')).find((x) => String(x.getAttribute('label')).startsWith(name))); const field = (/** @type {any} */ dlg, /** @type {string} */ label) => /** @type {any} */ (dlg.querySelector(`dm-input[label="${label}"]`));
+      set(sw(box, 'Boende söder'), false); field(box, t('bundle.name')).value = 'Till grannen'; set(sw(box, t('bundle.include.scripts')), false); press(box, t('bundle.create'));
+      look = await shown(t('review.title')); assert.deepEqual(Array.from(look.querySelectorAll('.dm-dialog-actions button')).map((/** @type {any} */ x) => x.textContent.trim()), [t('common.cancel'), t('common.back'), t('review.continue')]); set(look.querySelector('[data-review-column="namn"]'), 'keep'); press(look, t('common.back'));
+      box = await shown(t('bundle.title')); assert.deepEqual([sw(box, 'Boende norr').checked, sw(box, 'Boende söder').checked, field(box, t('bundle.name')).value, sw(box, t('bundle.include.scripts')).checked], [true, false, 'Till grannen', false], 'the box as it was'); assert.equal(left.length, 0, 'nothing has left');
+      set(sw(box, 'Boende söder'), true); press(box, t('bundle.create')); look = await shown(t('review.title')); const picks = Array.from(look.querySelectorAll('[data-review-column]')).map((/** @type {any} */ x) => `${x.getAttribute('data-review-column')}: ${x.value}`); assert.deepEqual(picks, ['e-post: hash', 'namn: keep', 'e-post: hash', 'namn: hash'], 'what was chosen stands, and the new one starts on codes');
+      press(look, t('review.continue')); const res = await going; assert.ok(res && res.counts.datasets === 2 && left.length === 1, JSON.stringify(res && res.counts));
+      // The container: back and then no more.
+      const packing = D.require('ui/share/icdd').create(ctx, { datasetIds: [a.id] }); box = await shown(t('icdd.title')); field(box, t('icdd.name')).value = 'Container ett'; press(box, t('icdd.create')); look = await shown(t('review.title')); press(look, t('common.back'));
+      box = await shown(t('icdd.title')); assert.deepEqual([field(box, t('icdd.name')).value, box.querySelector(`[data-icdd-dataset="${a.id}"]`).checked, box.querySelector(`[data-icdd-dataset="${b.id}"]`).checked], ['Container ett', true, false]); press(box, t('common.cancel')); assert.equal(await packing, null); assert.equal(left.length, 1);
+      return 'ok';
+    } finally { for (const d of document.querySelectorAll('dialog[open]')) /** @type {any} */ (d).close(); for (const id of made) { await D.require('data/review-memory').forget(id, { kind: 'bundle' }).catch(() => null); await datasets.remove(id).catch(() => null); } }
+  }, 90000);
 })();

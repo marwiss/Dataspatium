@@ -429,10 +429,9 @@
       const chart = (await charts.list()).find((c) => c.datasetId === meta.id); chartIds.push(chart.id); (open.querySelector('button') || open).click();
       await waitFor(() => shell.store.get().mode === 'visualisera' && root.querySelector(`[data-viz-chart="${chart.id}"][aria-current="true"]`), 20000, 'the saved chart open, not the gallery');
       shell.activate('analysera');
-      await waitFor(() => tabByText(t('analysera.tabs.graph')), 5000, 'Graf tab');
-      tabByText(t('analysera.tabs.graph')).click();
-      await waitFor(() => tabByText(t('graph.tool.pagerank')) && tabByText(t('graph.tool.pattern')) && tabByText(t('graph.tool.layout')), 5000, 'new tools');
-      tabByText(t('graph.tool.pagerank')).click();
+      const way = D.require('tests/open-check'); await way.analysis(root, 'graph');
+      await waitFor(() => ['pagerank', 'pattern', 'layout'].every((x) => way.offers(root).includes('graph:' + x)), 5000, 'new tools');
+      await way.analysis(root, 'graph', 'pagerank');
       await waitFor(() => buttonByText(t('common.run')), 5000, 'run button');
       buttonByText(t('common.run')).click();
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length === 4, 10000, 'four pagerank rows');
@@ -440,7 +439,7 @@
       await datasets.save(meta.id);
       await wait(300);
       assert.equal(root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length, 4, 'the result stays after a save');
-      tabByText(t('graph.tool.pattern')).click();
+      await way.analysis(root, 'graph', 'pattern');
       await waitFor(() => buttonByText(t('common.run')), 5000, 'pattern run');
       buttonByText(t('common.run')).click();
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length === 4, 10000, 'four pattern rows (every edge)');
@@ -448,10 +447,10 @@
       assert.ok(/MATCH \(a\)-\[r\]->\(b\)/.test(root.querySelector('.dm-tool-result .dm-graph-sql').textContent), 'generated Cypher shown');
       // The name typed for the result is kept while another tab is shown (P-1539).
       const resultName = () => /** @type {any} */ (root.querySelector('.dm-tool-result .dm-api-save dm-input')); assert.ok(resultName().value, 'a name is proposed');
-      resultName().value = 'Mina kanter'; resultName().dispatchEvent(new Event('input')); tabByText(t('analysera.tabs.cypher')).click(); await waitFor(() => root.querySelector('.dm-center dm-code'), 5000, 'the other tab');
-      tabByText(t('analysera.tabs.graph')).click(); await waitFor(() => !root.querySelector('.dm-center dm-code') && resultName(), 5000, 'the result again'); assert.equal(resultName().value, 'Mina kanter', 'the name typed stands');
+      resultName().value = 'Mina kanter'; resultName().dispatchEvent(new Event('input')); await way.analysis(root, 'cypher'); await waitFor(() => root.querySelector('.dm-center dm-code'), 5000, 'the other tab');
+      await way.analysis(root, 'graph'); await waitFor(() => !root.querySelector('.dm-center dm-code') && resultName(), 5000, 'the result again'); assert.equal(resultName().value, 'Mina kanter', 'the name typed stands');
       // Cypher tab: a writing statement becomes recipe steps.
-      tabByText(t('analysera.tabs.cypher')).click();
+      await way.analysis(root, 'cypher');
       await waitFor(() => root.querySelector('.dm-center dm-code'), 5000, 'editor');
       const editor = /** @type {any} */ (root.querySelector('.dm-center dm-code'));
       editor.value = "CREATE (x:Person {id: 'p9', name: 'Xenia'})"; editor.dispatchEvent(new Event('input'));

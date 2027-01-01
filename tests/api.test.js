@@ -130,6 +130,26 @@
     } finally { globalThis.fetch = realFetch; }
   });
 
+  test('api: an answer that falls silent or breaks off after its headers ends with what to do, and a slow one that lives is read to its end', async (assert) => {
+    const realFetch = globalThis.fetch; const http = D.require('api/http'); const t = D.require('ui/i18n').t; const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)); let sent = 0;
+    const word = new TextEncoder().encode('\uFEFFhej \u00e5');
+    globalThis.fetch = /** @type {any} */ ((/** @type {any} */ input, /** @type {any} */ init) => {
+      const url = String(input); if (!/^https:\/\/tyst\.example\//.test(url)) return realFetch(input, init); sent++;
+      return Promise.resolve(new Response(new ReadableStream({ async start(c) {
+        if (/slow/.test(url)) { for (const b of word) { await wait(250); c.enqueue(new Uint8Array([b])); } c.close(); return; }
+        c.enqueue(word); await wait(30); if (/broken/.test(url)) c.error(new TypeError('network error'));
+      } })));
+    });
+    const ask = (/** @type {string} */ path, /** @type {any} */ more = {}) => Promise.race([http.request(Object.assign({ url: 'https://tyst.example/' + path, silence: 1200 }, more)).then((/** @type {any} */ r) => r.text, (/** @type {any} */ err) => [err.kind, err.message]), wait(9000).then(() => 'waits for ever')]);
+    try {
+      const name = t('api.answer', { host: 'tyst.example' });
+      assert.deepEqual(await ask('silent'), ['lost', t('downloads.err.silent', { name })]); assert.deepEqual(await ask('silent', { responseType: 'arraybuffer' }), ['lost', t('downloads.err.silent', { name })]);
+      assert.deepEqual(await ask('broken', { method: 'POST', body: '{}' }), ['lost', t('downloads.err.broken', { name })]); assert.equal(sent, 3, 'none is sent twice: the service has had it');
+      assert.equal(await ask('slow'), 'hej \u00e5', 'the signs are whole, without the mark of the order of bytes');
+    } finally { globalThis.fetch = realFetch; }
+    return 'ok';
+  }, 60000);
+
   test('api: request builder handles path, query, repeat, querylines, templates and JSON bodies', (assert) => {
     const ep = {
       id: 'x', name: 'X', method: 'GET', path: '/data/{kpi}/year/{year}',

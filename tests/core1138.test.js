@@ -26,8 +26,8 @@
       [`slab ${slab} is built up in parts, so its form cannot be changed as it stands: ${back}`, 'core.err.built', { wall: slab }],
       [`slab ${slab} is built up in parts already`, 'core.err.built.already', { wall: slab }],
       [`slab ${slab} has no layers through it to build up: give it a type with layers first (define_type, then change_type)`, 'core.err.built.nolayers', { wall: slab }],
-      [`slab ${slab} is cut by another element or a plane, and only slabs of one outline and one thickness are built up in parts so far`, 'core.err.built.slab.form', { slab }],
-      [`layer 2: slab ${slab} falls toward drains, so its layers bend along the lines between them, where no joist and no sheet of a width is laid: give the layer whole, as sheet, insulation, membrane, cladding or solid`, 'core.err.built.slab.falls', { layer: '2', slab }],
+      [`slab ${slab} is cut by another element or a plane, and is not one outline drawn through its thickness beneath that, and only slabs of one outline and one thickness are built up in parts so far`, 'core.err.built.slab.form', { slab }],
+      [`layer 2: slab ${slab} falls toward drains, so its layers bend along the lines between them, where a joist would have to bend too: give the layer whole or in sheets of a width, and lay joists in a layer under the one that takes up the fall, in a slab with a level underside`, 'core.err.built.slab.falls', { layer: '2', slab }],
       [`slab ${slab} slopes, and its rafters run up the slope: leave direction null`, 'core.err.built.slab.slope', { slab }],
       [`${slab} is no wall or slab that layers_to_parts built up`, 'core.err.built.not', { element: slab }],
       [`roof #9 'Tak' has its layers in its slabs: name those, #10 'Tak 1', #11 'Tak 2'`, 'core.err.built.roof', { roof: "#9 'Tak'", slabs: "#10 'Tak 1', #11 'Tak 2'" }],
@@ -54,6 +54,7 @@
     await ready(['ai', 'analysera', 'kontrollera']); const ifc = D.require('engines/ifc'); const { whole, built } = files(); const id = idOf(built); const net = (24 - 1.5) * 0.277;
     try {
       const [one] = await ifc.bodies(bytesOf(whole), ['IFCSLAB']); assert.ok(Math.abs(volume(one) - net) < 1e-3, 'one body ' + volume(one));
+      const kept = (await facts(built)).keptBody; assert.ok(kept && kept.kind === 'extrusion' && kept.profile.ring.length === 4, 'the solid it keeps is told apart from a body'); assert.ok(!(await facts(whole)).keptBody);
       const own = (await ifc.bodies(bytesOf(built), ['IFCSLAB'])).filter((/** @type {any} */ b) => b.ix.length > 2); assert.equal(own.length, 0, 'the slab itself draws nothing');
       const got = await D.require('data/wall-parts').bodies(ifc, bytesOf(built), ['IFCSLAB', 'IFCBEAM', 'IFCPLATE']); assert.deepEqual(got.map((/** @type {any} */ b) => [b.id, b.type]), [[id, 'IFCSLAB']], 'the parts come as the slab, once');
       assert.ok(Math.abs(volume(got[0]) - net) < 1e-3, 'as much as the body: ' + volume(got[0]));

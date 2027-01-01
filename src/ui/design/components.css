@@ -262,6 +262,13 @@ dm-kv { display: grid; grid-template-columns: minmax(min(calc(var(--dm-tool-labe
 dm-kv dt { color: var(--dm-text-muted); min-width: 0; overflow-wrap: anywhere; }
 dm-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 dm-kv.dm-kv-lines dd { white-space: pre-line; }
+/* A value that is pressed to be changed, where it stands. */
+.dm-edit-value { display: inline-flex; align-items: center; gap: var(--dm-s-2); max-width: 100%; margin: 0 calc(-1 * var(--dm-s-1)); padding: 0 var(--dm-s-1); border: none; border-radius: var(--dm-radius-sm); background: none; color: inherit; font: inherit; text-align: start; white-space: pre-line; overflow-wrap: anywhere; cursor: pointer; }
+dm-kv dt:has(+ dd :is(.dm-edit-value, dm-select)) { align-self: center; }
+.dm-edit-value:hover { background: var(--dm-surface-hover); }
+.dm-edit-value > dm-icon { color: var(--dm-text-faint); }
+.dm-edit-value:hover > dm-icon { color: var(--dm-accent); }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-edit-value { min-width: 44px; min-height: 44px; } }
 
 /* Out of sight and of reach, with its room kept: what comes in its place moves nothing. */
 .dm-unseen { visibility: hidden; }
@@ -523,7 +530,8 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
   /* The wide target lies over the free space after the name, so that the name keeps it. */
   .dm-tree-check { margin-left: calc(-1 * (var(--dm-s-1) + var(--dm-s-2))); }
 }
-@media (max-width: 759px) { .dm-tree .dm-list-sub { display: none; } .dm-tree .dm-tree-version .dm-list-sub { display: block; } }
+@media (max-width: 759px) { .dm-tree .dm-list-sub { display: none; } .dm-tree :is(.dm-tree-version, .dm-tree-alike) .dm-list-sub { display: block; }
+  .dm-tree-wrap:not(.dm-tree-virtual) .dm-tree-alike .dm-list-sub { white-space: nowrap; overflow: hidden; } }
 
 /* Menu (ui/menu): the tree's snabbmeny and Fler alternativ */
 .dm-menu {
@@ -720,6 +728,9 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-field-grid > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field), .dm-field-grid > :is(p, div) { grid-column: 1 / -1; }
 .dm-field-grid > dm-button { justify-self: start; }
 .dm-field-grid > [data-long] { grid-column: 1 / -1; }
+/* Questions one under another, each with its choice beside it. */
+.dm-field-halves > dm-select[inline] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.dm-field-halves > dm-select[inline] > .dm-label { max-width: none; overflow-wrap: anywhere; }
 /* In a narrow window the label stands over its field, so that a choice shows whole. */
 @media (max-width: 1099px) { .dm-field-grid { align-items: end; } .dm-field-grid > :is(dm-input, dm-select)[inline] { grid-template-columns: minmax(0, 1fr); row-gap: 2px; } }
 /* A line with a choice of its own: the choices stand in one column, below the line where it is narrow. */

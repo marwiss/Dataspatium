@@ -657,6 +657,7 @@
       'src/ui/kinds/column-facts.js',
       'src/ui/kinds/provenance-view.js',
       'src/ui/kinds/comment-block.js',
+      'src/ui/kinds/about-fields.js',
       'src/ui/kinds/insight-cards.js',
       'src/data/process-guide.js',
       'src/ui/kinds/process-card.js',
@@ -671,7 +672,7 @@
       'src/data/run-steps.js', 'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
       'src/ai/ref-paths.js',
       'src/ai/write-forms.js',
-      'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
+      'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/op-needs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
       'src/ai/step-names.js',
       'src/ai/person-only.js',
       'src/ai/write-tools.js',
@@ -1159,6 +1160,7 @@
       'src/analysis/cypher.js',
       'src/analysis/tool-tables.js',
       'src/analysis/cypher-write.js',
+      'src/ui/analysis/tool-list.js',
       'src/ui/analysis/graph-panel.js',
       'src/ui/bearbeta/ids-lint-view.js',
       'src/data/model-status.js',
@@ -1738,7 +1740,9 @@
       'src/ui/modes/model-checks.js',
       'src/ui/modes/kontrollera.js',
     ] },
-    { name: 'analysera', needs: ['comparing', 'draw', 'docgen', 'engines', 'model-new', 'wall-tops', 'cards'], scripts: [
+    // What was chosen last, for the tools of Analysera and the formats of Exportera.
+    { name: 'last-used', needs: [], scripts: ['src/ui/last-used.js'] },
+    { name: 'analysera', needs: ['comparing', 'draw', 'docgen', 'engines', 'model-new', 'wall-tops', 'cards', 'last-used'], scripts: [
       'src/api/klimatdatabas.js', 'src/analysis/climate-br18.js', 'src/analysis/climate-co2data.js', 'src/analysis/climate-source.js',
       'src/analysis/inventory.js', 'src/analysis/material-flow.js', 'src/analysis/service-life.js',
       'src/analysis/element-impact.js',
@@ -1820,7 +1824,7 @@
       'src/ui/modes/visualisera.js',
     ] },
     // The generator of Exportera's Dokument; the checks open it too.
-    { name: 'format-used', needs: [], scripts: ['src/ui/share/format-used.js'] },
+    { name: 'format-used', needs: ['last-used'], scripts: ['src/ui/share/format-used.js'] },
     { name: 'documents', needs: ['docgen', 'format-used'], scripts: ['src/ui/docs/document-panel.js'] },
     // Exportera opens on the data's formats alone; Diagram and Dokument load their groups when they are shown (P-3158).
     { name: 'exportera', needs: ['share', 'format-used'], scripts: [
@@ -1970,7 +1974,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.1-20270101-0803';
+  const BUILD = 'dataspatium-0.9.1-20270101-1010';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

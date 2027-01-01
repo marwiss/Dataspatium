@@ -534,17 +534,16 @@
           await check(mode + ' (none)');
         }
         shell.store.set({ selectedId: meta.id });
-        // Hantera: the metadata and the details.
+        // Hantera: the details alone; what the person says of the dataset is in its card (H1).
         await shell.activate('hantera');
-        await check('hantera', () => right.querySelector('[data-pane-section="facts"]'));
-        assert.deepEqual(Array.from(right.querySelectorAll(':scope > dm-collapsible')).map((el) => el.getAttribute('data-pane-section')), ['meta', 'facts'], 'Hantera: Metadata and Uppgifter');
-        assert.ok(right.querySelector('[data-pane-section="meta"] [data-sensitivity]'), 'the sensitivity under Metadata');
-        assert.ok(!right.querySelector('[data-sensitivity-offer]'), 'no mark is offered without a marked source');
+        const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center')); await check('hantera', () => right.querySelector('dm-kv code') && center.querySelector('[data-sensitivity]'));
+        assert.ok(!right.querySelector('dm-collapsible, textarea, [data-sensitivity]'), 'Hantera: one part alone, and nothing to write in');
+        assert.ok(!center.querySelector('[data-sensitivity-offer]'), 'no mark is offered without a marked source');
         // Made of an internal one before the mark was passed on: it is offered, and given when the person says so (P-3190).
         const kept = D.require('data/datasets'); const src = await kept.create({ name: 'Internt underlag', columns: [{ name: 'ort', type: 'text' }], rows: [['Lund']] }); const one = await kept.createFromQuery(src.id, 'select ort from data', { name: 'Gammalt urval' });
         try {
           await kept.updateMeta(src.id, { sensitivity: 'internal' }); const has = () => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === src.id && d.sensitivity === 'internal');
-          for (let i = 0; i < 100 && !has(); i++) await wait(30); shell.store.set({ selectedId: one.id }); const offer = () => right.querySelector('[data-sensitivity-offer="internal"]');
+          for (let i = 0; i < 100 && !has(); i++) await wait(30); shell.store.set({ selectedId: one.id }); const offer = () => center.querySelector('[data-sensitivity-offer="internal"]');
           for (let i = 0; i < 100 && !offer(); i++) await wait(30); assert.ok(offer() && offer().textContent.includes('Internt underlag'), 'the mark is offered'); assert.equal((await kept.get(one.id)).sensitivity || '', '', 'and not given');
           offer().querySelector('dm-button').click(); for (let i = 0; i < 100 && (offer() || !(await kept.get(one.id)).sensitivity); i++) await wait(30);
           assert.equal((await kept.get(one.id)).sensitivity, 'internal'); assert.ok(!offer(), 'answered');
@@ -569,14 +568,14 @@
         // Analysera: the statistics' tool and dataset, SQL's columns, short names and functions, Regex's syntax.
         await shell.activate('analysera');
         await check('analysera stats', () => right.querySelector('[data-pane-section="dataset"]'));
-        await tabTo(t('analysera.tabs.sql'));
+        await D.require('tests/open-check').analysis(root, 'sql'); await settle();
         await check('analysera sql', () => right.querySelector('[data-pane-section="shortnames"]'));
         const short = /** @type {any} */ (right.querySelector('[data-pane-section="shortnames"]'));
         assert.ok(short, 'SQL\'s short names');
         assert.equal(short.querySelector('summary').getAttribute('data-tip'), t('sql.shortnames.hint'), 'the explanation in the heading\'s tip');
-        await tabTo(t('analysera.tabs.regex'));
+        await D.require('tests/open-check').analysis(root, 'regex'); await settle();
         await check('analysera regex', () => right.querySelector('.dm-regex-syntax'));
-        await tabTo(t('analysera.tabs.stats'));
+        await D.require('tests/open-check').analysis(root, 'stats'); await settle();
         // Bearbeta's table: a line until a column is chosen, then the column, Snabbåtgärder, the top values and the comments.
         await shell.activate('bearbeta');
         const table = await (async () => { for (let i = 0; i < 100; i++) { const el = root.querySelector('.dm-center dm-table'); if (el) return el; await wait(30); } return null; })();
@@ -608,10 +607,10 @@
     try {
       await withApp(async (shell, root) => {
         const right = /** @type {HTMLElement} */ (root.querySelector('aside.dm-right .dm-pane-body'));
-        shell.store.set({ selectedId: meta.id });
+        shell.store.set({ selectedId: D.require('ui/modes/hantera').WORKSPACE });
         await shell.activate('hantera');
-        const facts = await (async () => { for (let i = 0; i < 100; i++) { const el = /** @type {any} */ (right.querySelector('[data-pane-section="facts"]')); if (el) return el; await wait(30); } return null; })();
-        assert.ok(facts && facts.open, 'Uppgifter, open');
+        const facts = await (async () => { for (let i = 0; i < 100; i++) { const el = /** @type {any} */ (right.querySelector('[data-pane-section="storage"]')); if (el) return el; await wait(30); } return null; })();
+        assert.ok(facts && facts.open, 'Lagring, open');
         if (!facts.open) { facts.querySelector('summary').click(); await wait(0); }
         facts.querySelector('summary').click();
         await wait(0);
@@ -619,10 +618,9 @@
         await shell.activate('exportera');
         await wait(100);
         await shell.activate('hantera');
-        await wait(150);
-        const back = /** @type {any} */ (right.querySelector('[data-pane-section="facts"]'));
+        const back = await (async () => { for (let i = 0; i < 100; i++) { const el = /** @type {any} */ (right.querySelector('[data-pane-section="storage"]')); if (el) return el; await wait(30); } return null; })();
         assert.ok(back && !back.open, 'still folded when the mode comes back');
-        assert.ok(!tree.memory('pane.right.hantera', true).isOpen('facts'), 'kept under pane.right.hantera');
+        assert.ok(!tree.memory('pane.right.hantera', true).isOpen('storage'), 'kept under pane.right.hantera');
         back.querySelector('summary').click();
         await wait(0);
         assert.ok(back.open, 'unfolded again');

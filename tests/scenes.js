@@ -563,6 +563,30 @@
         await tab(1); await shot('diagram-tom'); D.shell.store.set({ selectedId: ds.id }); await tab(2); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800); await shot('dokument'); await shot('dokument-knappar', { show: '.dm-doc-actions' });
         const edit = q('[data-doc-edit] button'); if (edit) { edit.click(); await wait(600); await shot('dokument-mallen'); q('[data-doc-edit] button').click(); await wait(200); }
       } },
+      // What Statistik opens on for a table with and without dates, and Mängder for a model, until somebody has chosen (A2).
+      { name: 'a2-oppnar', widths: [390], async run() {
+        const dated = await s.table(); const plain = await s.file('plain.csv', 'Rum;Area\nKök;12\nHall;6\nBad;5\nSovrum;14', 'Rum utan datum'); const model = await s.house(); const drawn = (x) => x && x.getClientRects().length; const wordsIn = D.require('tests/task-cost').wordsIn; let took = 0;
+        const said = (what) => { const on = all('.dm-center [role="tab"][aria-selected="true"]').filter(drawn).map((x) => x.textContent.trim()); const pick = all('.dm-center [data-tool-pick]').map((x) => x.active); const box = q('.dm-center'); console.error(`A2 | ${what} | ${innerWidth} | open on ${on.concat(pick).join(' > ')} | answer after ${took} ms | words ${wordsIn(box.innerText).length} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)}`); };
+        for (const [name, ds, ready] of [['datumtabell', dated, '.dm-stats-result'], ['tabell', plain, '.dm-stats-result'], ['modell', model, '.dm-center [data-model-result]:not([hidden])']]) { const at = performance.now(); D.shell.store.set({ selectedId: ds.id }); await D.shell.activate('analysera'); await until(() => q(ready), name, 60000); took = Math.round(performance.now() - at); await wait(2500); await shot(name, { before: async () => { await wait(200); said(name); } }); }
+      } },
+      // The templates offered for a table of rooms and for a model (E2): the names to read, and those that fit.
+      { name: 'e2-mallar', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const sel = () => q('.dm-doc-head dm-select'); const wordsIn = D.require('tests/task-cost').wordsIn;
+        const said = (what) => { const o = Array.from(sel().querySelectorAll('option'), (x) => ({ label: x.textContent, group: x.parentElement.label || '' })); const groups = Array.from(new Set(o.map((x) => x.group || ''))); console.error(`E2 | ${what} | ${innerWidth} | templates ${o.length} | ${groups.map((g) => `"${g}": ${o.filter((x) => (x.group || '') === g).length}`).join(', ')} | words ${wordsIn(o.map((x) => x.label).join(' ')).length} | ${o.map((x) => x.label).join(' / ')}`); };
+        const open = async () => { const box = sel().querySelector('select'); box.size = Math.min(22, box.querySelectorAll('option, optgroup').length); box.style.height = 'auto'; await wait(200); };
+        await s.mode('exportera', ds); all('.dm-center dm-tabs [role="tab"]')[2].click(); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(900); said('a table'); await shot('tabell');
+        await open(); await shot('tabell-listan'); D.shell.store.set({ selectedId: model.id }); await wait(2500); said('a model'); await open(); await shot('modell-listan');
+        D.shell.store.set({ selectedId: ds.id }); await wait(1500); await set('.dm-doc-head dm-select', 'builtin-materialpass'); await wait(1200); await shot('materialpass');
+      } },
+      // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
+      { name: 'e6-kraver', widths: [390], async run() {
+        const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));
+        for (const id of ['model-cityjson', 'model-byggnad', 'model-control-plan']) {
+          const el = sel(); el.value = id; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(1200); const run = q('.dm-center [data-export-run]'); const off = run.disabled || run.querySelector('button').disabled; if (!off) { press(run); await wait(6000); }
+          const line = q('[data-export-lacks]'); console.error(`E6 | ${id} | ${innerWidth} | in the list "${sel().options.find((o) => o.value === id).label}" | Exportera ${off ? 'off' : 'pressed'} | errors ${all('.dm-toast').map((x) => x.textContent.trim()).join(' / ') || '-'} | the way ${line ? line.textContent.trim() : '-'} | windows ${(q('.dm-center').scrollHeight / q('.dm-center').clientHeight).toFixed(2)}`);
+          await shot(id.slice(6)); for (const x of all('.dm-toast button')) x.click(); await wait(300);
+        }
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());
@@ -576,7 +600,7 @@
       { name: 'matt-analysera', widths: [390], async run() {
         const table = await s.table(); const model = await s.house(); const seen = (e) => e.getClientRects().length && (!e.checkVisibility || e.checkVisibility());
         const said = (what) => { const rows = all('.dm-center [role="tablist"]').filter(seen); const first = all('.dm-center :is(input, select, textarea, .CodeMirror)').filter(seen).find((e) => !e.closest('[role="tablist"]')); const box = q('.dm-center'); let of = 1; for (const e of [box, ...box.querySelectorAll('*')]) if (e.clientHeight > innerHeight * 0.3 && /auto|scroll/.test(getComputedStyle(e).overflowY)) of = Math.max(of, e.scrollHeight / e.clientHeight);
-          console.error(`T1 | analysera ${what} | ${innerWidth} | rows of tabs ${rows.length} | tabs ${all('.dm-center [role="tab"]').filter(seen).length} | first field at ${first ? Math.round((100 * first.getBoundingClientRect().top) / innerHeight) + ' %' : '-'} | windows ${of.toFixed(2)}`); };
+          console.error(`T1 | analysera ${what} | ${innerWidth} | rows of tabs ${rows.length} | tabs ${all('.dm-center [role="tab"]').filter(seen).length} | first field at ${first ? Math.round((100 * first.getBoundingClientRect().top) / innerHeight) + ' %' : '-'} | windows ${of.toFixed(2)} | left ${(() => { const b = q('.dm-left .dm-pane-body') || q('.dm-left'); return seen(b) ? (Math.max(b.scrollHeight, ...Array.from(b.querySelectorAll('*'), (e) => (/auto|scroll/.test(getComputedStyle(e).overflowY) ? e.scrollHeight : 0))) / b.clientHeight).toFixed(2) : '-'; })()} | tools in sight ${all('.dm-left [data-tool]').filter((e) => seen(e) && e.getBoundingClientRect().bottom <= innerHeight).length}`); };
         for (const [name, ds] of [['tabell', table], ['modell', model]]) { await s.mode('analysera', ds); await wait(2500); await shot(name, { before: async () => { await wait(300); said(name); } }); }
       } },
       // Enheter: how far the page is scrolled and whether the blue button is in sight, before a device is connected, with the code shown and with all opened (D3).
@@ -720,7 +744,7 @@
         } finally { p.testKey = real; dlg.close(); }
       } },
       { name: 'regex-exempel', widths: [768, 390], async run() {
-        const ds = await s.table(); await s.mode('analysera', ds); (await until(() => all('.dm-center dm-tabs button').find((x) => x.textContent.trim() === D.t('analysera.tabs.regex')), 'the tab')).click(); const box = await until(() => q('.dm-regex-preview'), 'the values'); await until(() => q('.dm-regex-preview tbody tr'), 'the values', 20000); await wait(600);
+        const ds = await s.table(); await s.mode('analysera', ds); await D.require('tests/open-check').analysis(document, 'regex'); const box = await until(() => q('.dm-regex-preview'), 'the values'); await until(() => q('.dm-regex-preview tbody tr'), 'the values', 20000); await wait(600);
         const said = (what) => async () => { await wait(400); const b = q('.dm-regex-preview'); const page = (() => { let x = b.parentElement; while (x && !/auto|scroll/.test(getComputedStyle(x).overflowY)) x = x.parentElement; return x || document.body; })(); const first = b.querySelector('tbody tr').getBoundingClientRect(); const fields = Array.from(q('.dm-center').querySelectorAll('dm-select, dm-input, dm-switch')).filter((x) => x.getClientRects().length && !x.closest('details:not([open])'));
           console.error(`T1 | regex ${what} | ${innerWidth} | the list ${(b.scrollHeight / b.clientHeight).toFixed(2)} of its box | the page ${(page.scrollHeight / page.clientHeight).toFixed(2)} windows | first value at ${Math.round(first.top)} of ${innerHeight} px | last at ${Math.round(Array.from(b.querySelectorAll('tbody tr')).pop().getBoundingClientRect().bottom)} | rows ${b.querySelectorAll('tbody tr').length} | fields ${fields.length}: ${fields.map((x) => x.getAttribute('label')).join(', ')}`); };
         void box; await shot('utan-monster', { before: said('utan') }); const field = all('.dm-center dm-input').find((x) => x.getAttribute('label') === D.t('regex.pattern')); field.value = '[1-9]$'; field.dispatchEvent(new Event('input', { bubbles: true })); await until(() => q('.dm-regex-preview mark'), 'the matches', 20000); await wait(600); await shot('med-monster', { before: said('med') });
@@ -741,6 +765,39 @@
           console.error(`T1 | sex diagram | ${innerWidth} | windows ${(b.scrollHeight / b.clientHeight).toFixed(2)} | sideways ${(b.scrollWidth / b.clientWidth).toFixed(2)} | buttons on the cards ${own.filter((e) => !e.closest('.dm-link') && !e.matches('.dm-link')).length} | not to be reached ${covered} | a chart ${Math.round(chart.width)} px wide`); };
         await shot('dashboard', { before: async () => { await wait(1200); said(); } });
         if (q('[data-dash-item]')) await shot('menyn', { before: async () => { q('[data-dash-item] button').click(); await wait(400); } });
+      } },
+      // The review before sharing (G2): what is read before the choices, with two finds and with ten.
+      { name: 'granska-fore', widths: [768, 390], async run() {
+        await s.app(); const datasets = D.require('data/datasets'); await D.ensure(['share']); const top = () => Array.from(document.querySelectorAll('dialog[open]')).pop();
+        const few = await datasets.create({ name: 'Boende', columns: [{ name: 'namn', type: 'text' }, { name: 'e-post', type: 'text' }, { name: 'rum', type: 'integer' }], rows: [['Anna Provsson', 'anna@exempel.invalid', 1], ['Bo Provman', 'bo@exempel.invalid', 2]] });
+        const cols = Array.from({ length: 10 }, (_x, i) => `E-post till bostad ${i + 1}`); const many = await datasets.create({ name: 'Kontakter', columns: cols.map((name) => ({ name, type: 'text' })), rows: [1, 2].map((r) => cols.map((_n, i) => `boende${r}.${i}@exempel.invalid`)) }); D.shell.store.set({ datasets: await datasets.list('all') });
+        const said = (what) => async () => { await wait(300); const x = top(); const b = x.querySelector('.dm-dialog-body') || x; const shown = (e) => e.getClientRects().length > 0 && !e.closest('details:not([open]) > :not(summary)');
+          console.error(`T1 | granskning ${what} | ${innerWidth} | words ${D.require('tests/task-cost').wordsIn(x.innerText).length} | choices ${Array.from(x.querySelectorAll('select')).filter(shown).length} | the dialog ${Math.round(x.getBoundingClientRect().height)} of ${innerHeight} | windows ${(b.scrollHeight / b.clientHeight).toFixed(2)} | first choice at ${Math.round(x.querySelector('select').getBoundingClientRect().top - x.getBoundingClientRect().top)} px`); };
+        const review = D.require('ui/share/review'); void review.review(D.shell.ctx, [few.id], { to: { kind: 'bundle' } }); await until(() => top() && top().querySelector('select'), 'the review', 30000); await shot('tva-fynd', { before: said('two finds') });
+        const fold = top().querySelector('[data-review-how]'); if (fold) { fold.open = true; await shot('sa-fungerar', { before: said('opened') }); } for (const e of top().querySelectorAll('dm-select')) { /** @type {any} */ (e).value = 'keep'; e.dispatchEvent(new Event('change')); } if (fold) { fold.open = false; await shot('allt-behalls', { before: said('all kept') }); } top().close(); await wait(200);
+        void review.review(D.shell.ctx, [many.id], { to: { kind: 'bundle' } }); await until(() => top() && top().querySelectorAll('select').length > 9, 'the review of ten', 30000); await shot('tio-fynd', { before: said('ten finds') }); top().close();
+      } },
+      // Back from the review to the box before it (D4): what the box has when it comes again, and how the three buttons stand.
+      { name: 'tillbaka-granskning', widths: [768, 390], async run() {
+        await s.app(); const datasets = D.require('data/datasets'); await D.ensure(['share']); const t = D.t; const top = () => Array.from(document.querySelectorAll('dialog[open]')).pop();
+        for (const name of ['Boende norr', 'Boende söder', 'Boende öster']) await datasets.create({ name, columns: [{ name: 'namn', type: 'text' }, { name: 'e-post', type: 'text' }], rows: [['Anna Provsson', 'anna@exempel.invalid'], ['Bo Provman', 'bo@exempel.invalid']] }); D.shell.store.set({ datasets: await datasets.list() });
+        const titled = (key) => until(() => top() && top().querySelector('h2').textContent === t(key) && top(), key, 30000); const button = (label) => Array.from(top().querySelectorAll('.dm-dialog-actions button')).find((x) => x.textContent.trim() === label);
+        const said = (what) => async () => { await wait(300); const on = Array.from(top().querySelectorAll('dm-switch')); const rows = new Set(Array.from(top().querySelectorAll('.dm-dialog-actions button')).map((x) => Math.round(x.getBoundingClientRect().top))).size; console.error(`T1 | tillbaka ${what} | ${innerWidth} | switches on ${on.filter((x) => /** @type {any} */ (x).checked).length} of ${on.length} | buttons ${top().querySelectorAll('.dm-dialog-actions button').length} in ${rows} rows`); };
+        void D.require('ui/share/bundle').shareBundle(D.shell.ctx); await titled('bundle.title'); for (const x of top().querySelectorAll('dm-switch')) if (/söder|öster/.test(x.getAttribute('label'))) { /** @type {any} */ (x).checked = false; x.dispatchEvent(new Event('change')); } top().querySelector(`dm-input[label="${t('bundle.name')}"]`).value = 'Till grannen';
+        await shot('rutan', { before: said('the box') }); button(t('bundle.create')).click(); await titled('review.title'); await shot('granskningen', { before: said('the review') });
+        button(t('common.back')).click(); await titled('bundle.title'); await shot('rutan-igen', { before: said('the box again') }); top().close();
+      } },
+      // One description, in one place (H1): the dataset's page and the portal's tab, with the inspector as it stands at the width.
+      { name: 'beskrivningen', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); const t = D.t; const kit = D.require('tests/task-cost');
+        const said = (what) => async () => { await wait(500); const c = q('.dm-center .dm-view-body'); const seen = (sel) => all(sel).filter((e) => e.getClientRects().length && !e.closest('details:not([open]) > :not(summary), [closed] .dm-collapsible-body'));
+          const about = seen('.dm-center :is(dt, .dm-label), .dm-right :is(dt, .dm-label)').map((e) => e.textContent.trim()); const times = (key) => about.filter((x) => x === t(key)).length;
+          console.error(`T1 | beskrivning ${what} | ${innerWidth} | ${t('common.description')} ${times('common.description')} | ${t('common.size')} ${times('common.size')} | ${t('datasets.tags')} ${times('datasets.tags')} | fields ${seen('.dm-center :is(input, select, textarea), .dm-right :is(input, select, textarea)').length} | windows ${(c.scrollHeight / c.clientHeight).toFixed(2)} | words ${kit.wordsIn(c.innerText).length} + ${kit.wordsIn((q('.dm-right') || {}).innerText || '').length}`); };
+        await until(() => q('.dm-center dm-kv'), 'the card'); await shot('oversikt', { before: said('the page') });
+        const edit = q('[data-about-edit="description"]'); if (edit) { edit.click(); await wait(200); await shot('oversikt-skriv', { before: said('written') }); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200); }
+        all('.dm-center dm-tabs [role="tab"]').find((x) => x.textContent.trim() === t('dcat.tab')).click(); await until(() => all('.dm-center dm-input').some((x) => x.getAttribute('label') === t('dcat.publisher')), 'the form'); await shot('portalen', { before: said('the portal') });
+        const own = q('[data-dcat-own]'); if (own) { own.checked = true; own.dispatchEvent(new Event('change')); await shot('portalen-egen', { before: said('a text of its own') }); }
+        const house = await s.house(); await s.mode('hantera', house); const first = await until(() => all('.dm-center dm-tabs [role="tab"]').find((x) => x.textContent.trim() === t('datasets.overview')), 'the tabs'); first.click(); await until(() => q('[data-model-fold="facts"]'), 'the model'); await shot('modellen', { before: said('a model') });
       } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
@@ -782,7 +839,20 @@
         await s.mode('soka', ds); await shot('tom'); await seek('kök'); await shot('traffar'); q('.dm-search-result .dm-chip').click(); await wait(1200); await shot('filter'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('posten');
         const place = q('.dm-center details'); place.open = true; await wait(200); await shot('plats'); place.open = false; press('.dm-search-result dm-button[data-tip], .dm-search-result dm-button'); await wait(400); if (q('dialog[open]')) { await shot('spara-lista'); const save = all('dialog[open] dm-button').pop(); press(save); await wait(500); }
         await tab('fraga'); await shot('fraga'); const qt = D.shell.modes.get('soka').queryTab; await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: qt.state.metas.get(ds.id).columns.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: qt.state.metas.get(ds.id).columns[2].name, cmp: '>', value: '20' }] }, orderBy: [], limit: 1000 }); await shot('fraga-byggd'); await qt.run(); await wait(500); await shot('fraga-svar');
-        await qt.saveAsList('Rum över 20 m²'); await tab('listor'); await shot('listor'); await tab('sok'); D.shell.store.set({ selectedId: model.id }); await wait(300); await seek('IfcWall'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('modell');
+        await qt.saveAsList('Rum över 20 m²'); await tab('sok'); await set('.dm-center dm-input', ''); await wait(600); await shot('listor'); D.shell.store.set({ selectedId: model.id }); await wait(300); await seek('IfcWall'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('modell');
+      } },
+      // The saved lists as they are met in Söka (S1): none, three and twelve of them, and one run; words, windows and how far down the first Kör stands.
+      { name: 'soka-listor', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const lists = D.require('data/lists'); const cost = D.require('tests/task-cost'); const made = []; const first = () => q('.dm-center [data-list] dm-button');
+        const said = (what) => { const box = q('.dm-center'); const b = first(); console.error(`S1 | ${what} | ${innerWidth} | tabs ${q('.dm-center dm-tabs').tabs.length} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | words ${cost.wordsIn(box.innerText).length} | lists ${all('.dm-center [data-list]').length} | first Kör ends at ${b ? Math.round((100 * b.getBoundingClientRect().bottom) / innerHeight) + ' %' : '-'}`); };
+        const save = async (n, o) => { made.push(await lists.save(Object.assign({ name: 'Lista ' + n, datasetId: ds.id, text: 'kök' }, o))); await wait(30); };
+        const there = async () => { if (q('.dm-center dm-tabs').tabs.some((x) => x.id === 'listor')) { q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'listor' } })); await wait(700); } };
+        await s.mode('soka', ds); await wait(700); await shot('utan', { before: async () => said('no lists') });
+        await save(1, { name: 'Väggar utan brandklass', datasetId: model.id, text: 'IfcWall', hits: 12 }); await save(2, { name: 'Kök', hits: 2 }); await save(3, { name: 'Rum på plan 1', text: '"plan 1"', hits: 5 }); await wait(600); await shot('tre', { before: async () => said('three lists, as met') });
+        await there(); if (q('.dm-center dm-tabs').active === 'listor') await shot('tre-i-fliken', { before: async () => said('three lists, in their tab') });
+        for (let i = 4; i <= 12; i++) await save(i, { hits: i }); await wait(600); await shot('tolv', { before: async () => said('twelve lists') });
+        await save(13, { name: 'Lista 12', datasetId: model.id, text: 'IfcDoor' }); await wait(600); await shot('samma-namn', { before: async () => said('two of the same name') });
+        press(first()); await until(() => q('.dm-search-result'), 'the hits'); await wait(900); await shot('kord', { before: async () => said('one run') }); for (const x of made) await lists.remove(x.id);
       } },
       // A box with a text written in it, closed with its cross and with Escape (G3).
       { name: 'rutan-med-text', widths: [390], async run() {
@@ -806,17 +876,17 @@
       } },
       // B-433: Analysera as it is met with a table, a test's form, SQL with an answer, Regex, a notebook, a model's tools, a notebook that has been run, what Statistik answers, and a table with many columns.
       { name: 'gang-analysera', widths: [390], async run() {
-        const ds = await s.table(); const model = await s.house(); await s.mode('analysera', ds); await until(() => q('.dm-stats-result'), 'the form'); await wait(900); await shot('statistik'); { const x = all('.dm-center dm-tabs button').find((y) => y.textContent.trim() === D.t('stats.tool.test')); if (x) x.click(); } await wait(500); await shot('test');
-        const go = async (id) => { (await until(() => all('.dm-center dm-tabs button').find((x) => x.textContent.trim() === D.t(id.includes('.') ? id : 'analysera.tabs.' + id)), 'the tab ' + id)).click(); await wait(900); }; await go('sql'); const ed = await until(() => { const x = q('.dm-center dm-code'); return x && x.cm ? x : null; }, 'the editor'); ed.value = 'select * from data limit 20'; press('.dm-center .dm-page-head dm-button'); await wait(1200); await shot('sql'); await go('regex'); await shot('regex'); await go('notebook'); await shot('anteckningsbok');
+        const ds = await s.table(); const model = await s.house(); await s.mode('analysera', ds); await until(() => q('.dm-stats-result'), 'the form'); await wait(900); await shot('statistik'); await D.require('tests/open-check').analysis(document, 'stats', 'test'); await wait(500); await shot('test');
+        const go = async (id, tool) => { await D.require('tests/open-check').analysis(document, id, tool); await wait(900); }; await go('sql'); const ed = await until(() => { const x = q('.dm-center dm-code'); return x && x.cm ? x : null; }, 'the editor'); ed.value = 'select * from data limit 20'; press('.dm-center .dm-page-head dm-button'); await wait(1200); await shot('sql'); await go('regex'); await shot('regex'); await go('notebook'); await shot('anteckningsbok');
         // The tab one stood in is kept when another dataset is chosen: the model's own is pressed.
         await s.mode('analysera', model); await go('model'); await until(() => q('.dm-center .dm-tool-result'), 'the tools of the model'); await wait(2500); await shot('modell');
         // R answers for real here, the first time after it has started.
         const run = async () => { s.button(new RegExp('^' + D.t('stats.run') + '$'), '.dm-center'); await until(() => q('.dm-stats-result .dm-stats-table, .dm-stats-result .dm-error'), 'the answer of R', 180000); if (q('.dm-stats-result .dm-error')) throw new Error(q('.dm-stats-result .dm-error').textContent); await wait(900); };
-        await s.mode('analysera', ds); await go('stats'); await go('stats.tool.describe'); await until(() => q('.dm-columns-pick'), 'the columns to describe'); await run(); await shot('beskrivande-svar');
+        await s.mode('analysera', ds); await go('stats', 'describe'); await until(() => q('.dm-columns-pick'), 'the columns to describe'); await run(); await shot('beskrivande-svar');
         const books = D.require('analysis/notebooks'); const book = await books.save(await books.runAll(books.create('Rumsrapport', ds)));
         D.shell.store.set({ openNotebookId: book.id }); await s.mode('hantera'); await s.mode('analysera', ds); await until(() => q('.dm-nb-cell'), 'the notebook'); await wait(900); await shot('anteckningsbok-ifylld');
         const cols = Array.from({ length: 40 }, (_x, i) => 'Mätvärde ' + (i + 1)); const wide = await s.file('matvarden.csv', [cols].concat(Array.from({ length: 30 }, (_x, r) => cols.map((_y, c) => String(20 + (r * 7 + c * 3) % 50)))).map((r) => r.join(';')).join('\n'), 'Mätvärden, 40 kolumner');
-        await s.mode('analysera', wide); await go('stats'); await go('stats.tool.describe'); await until(() => all('.dm-columns-pick dm-switch').length === 40, 'forty columns to choose from'); await shot('manga-kolumner'); await run(); await shot('manga-kolumner-svar');
+        await s.mode('analysera', wide); await go('stats', 'describe'); await until(() => all('.dm-columns-pick dm-switch').length === 40, 'forty columns to choose from'); await shot('manga-kolumner'); await run(); await shot('manga-kolumner-svar');
       } },
       { name: 'ids-simba', widths: [390], async run() {
         const ds = await s.house(); await D.require('data/country').set('NO'); await D.ensure(['analysera']);

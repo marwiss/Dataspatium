@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models', 'ui/find-field'], (base, datasets, stats, models, findField) => {
+  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models', 'ui/analysis/tool-list', 'ui/find-field', 'ui/last-used'], (base, datasets, stats, models, toolList, findField, lastUsed) => {
     const { h, t, i18n, replace } = base;
     const NUMERIC = ['integer', 'number'];
     const TOOLS = stats.TOOLS.concat(['models']);
@@ -35,8 +35,8 @@
     /** @param {any} ctx shell context @param {{rerenderRight?: () => void}} [options] */
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
-      const s = { tool: 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, /** The lists of columns that stand open, by tool and field. @type {Record<string, boolean>} */ open: {}, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
-      let fieldsEl = null; let codeEl = null; let resultEl = null; let tabsEl = null; let seq = 0;
+      const s = { /** The same first tool for every table, and then the one chosen last (A2). */ tool: TOOLS.includes(lastUsed.tools.get('table')) ? lastUsed.tools.get('table') : 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, /** The lists of columns that stand open, by tool and field. @type {Record<string, boolean>} */ open: {}, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
+      let fieldsEl = null; let codeEl = null; let resultEl = null; let seq = 0;
 
       const selected = () => { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; };
       /** Whether the dataset holds something else than when its columns were read. A dataset that is closed has not been changed. */
@@ -45,11 +45,10 @@
 
       function center() {
         const ds = selected(); const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('chart-column', 20), t('stats.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = toolList.pick('stats');
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('stats.tool.' + id) }));
         tabs.active = s.tool;
-        tabsEl = tabs;
-        tabs.addEventListener('dm-change', (e) => { s.chosen = true; s.tool = /** @type {any} */ (e).detail.id; s.result = s.kept[s.tool] || null; s.error = ''; draw(); if (options.rerenderRight) options.rerenderRight(); });
+        tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; lastUsed.tools.set('table', s.tool); s.result = s.kept[s.tool] || null; s.error = ''; draw(); if (options.rerenderRight) options.rerenderRight(); });
         fieldsEl = h('div', { class: 'dm-stack-sm' });
         codeEl = h('div', { class: 'dm-stack-sm' });
         resultEl = h('div', { class: 'dm-tool-result dm-stats-result dm-stack' });
@@ -72,7 +71,6 @@
           const same = s.columnsFor === ds.id && s.columns.map((c) => c.name).join('\n') === columns.map((c) => c.name).join('\n');
           s.columns = columns; s.columnsFor = ds.id; s.content = content; if (!same) { s.params = {}; s.open = {}; } s.kept = {}; s.result = null;
           s.series = series ? series.columns[0] : '';
-          if (!s.chosen) { s.tool = series ? 'trend' : 'describe'; if (tabsEl) tabsEl.active = s.tool; if (options.rerenderRight) options.rerenderRight(); }
         }
         if (my !== seq || !fieldsEl) return;
         renderFields();

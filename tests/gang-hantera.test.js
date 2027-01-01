@@ -41,7 +41,7 @@
     const a = await has(g, 'ort;antal\nLund;1\n', 's.csv', 'Sidorna'); await g.show(a, 'hantera'); for (const tab of ['datasets.columns', 'comments.title', 'dcat.tab', 'provenance.title', 'datasets.log']) { await g.press(t(tab), { inside: '.dm-center' }); await wait(700); g.say(`${t(tab)}: ${g.read()} || ${g.names('.dm-center').join(' | ')}`); }
     await g.press(t('comments.title'), { inside: '.dm-center' }); await wait(400); await g.press(t('comments.add')); await wait(400); g.say('an empty comment: ' + g.read('.dm-toast')); await g.write(t('comments.new'), 'Kolla Lund'); await g.press(t('comments.add')); await g.says('Kolla Lund', '.dm-center'); g.say('comment: ' + g.read());
     await g.press(t('dcat.tab'), { inside: '.dm-center' }); await wait(400); await g.write('Kontaktadress (e-post)', 'fel'); await g.press(t('common.save'), { inside: '.dm-center' }); await wait(400); g.say('a wrong address: ' + g.read() + ' || ' + g.read('.dm-toast'));
-    await g.write(t('common.description'), 'Rum i Kvarnen'); await wait(600); assert.ok(true); return `saved: ${(await D.require('data/datasets').get(a.id)).description}; ${g.read('.dm-toast')}`;
+    await g.press(new RegExp(t('about.edit.tip', { what: t('common.description') }) + '$'), { inside: '.dm-center' }); await wait(200); await g.write(t('common.description'), 'Rum i Kvarnen'); /** @type {any} */ (document.activeElement).blur(); await wait(600); assert.ok(true); return `saved: ${(await D.require('data/datasets').get(a.id)).description}; ${g.read('.dm-toast')}`;
   });
   step('Verktygsraden och tangenterna', async (assert, g) => {
     const a = await has(g, 'ort;antal\nLund;1\n', 'v.csv', 'Verktygen'); await g.show(a, 'hantera'); await wait(500);

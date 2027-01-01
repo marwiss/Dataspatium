@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/text-panel', ['ui/base', 'ui/basic', 'analysis/text', 'data/datasets', 'analysis/tool-tables'], (base, basic, textAnalysis, datasets, tables) => {
+  D.define('ui/analysis/text-panel', ['ui/base', 'ui/basic', 'analysis/text', 'data/datasets', 'analysis/tool-tables', 'ui/analysis/tool-list'], (base, basic, textAnalysis, datasets, tables, toolList) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['summary', 'words', 'kwic', 'pairs'];
     const TOPS = [50, 100, 200, 500, 1000];
@@ -64,7 +64,7 @@
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('text-search', 20), t('text.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
         if (!usable(selected())) return { head, body: [h('dm-empty-state', { icon: 'file-text', heading: t('text.no.dataset'), text: t('text.intro') })] };
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = toolList.pick('text');
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('text.tool.' + id) }));
         tabs.active = s.tool;
         tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; renderFields(); schedule(0); if (options.rerenderRight) options.rerenderRight(); });

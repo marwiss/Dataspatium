@@ -98,6 +98,26 @@
     return res.matched + ' av ' + res.rows;
   }, 60000);
 
+  test('geo: what Kör works out stands when the list of datasets changes meanwhile, and goes with another dataset or tool', async (assert) => {
+    const { create } = await D.ensure(['analysera'], () => D.require('ui/analysis/geo-panel')); const tables = D.require('analysis/geo-tables'); const real = tables.geoTable; const { t } = D.require('ui/i18n');
+    const made = []; for (const name of ['Ytan', 'Den andra ytan']) { const d = await datasets.create({ name, columns: [col('namn', 'text'), col('geometry', 'text')], rows: [['ruta', JSON.stringify(SQ_WGS)]] }); created.push(d.id); made.push(d); }
+    const state = { datasets: made, selectedId: made[0].id }; const host = document.createElement('div'); document.body.appendChild(host);
+    const ui = Object.assign({ icon: D.require('ui/icons').icon }, D.require('ui/basic'), D.require('ui/overlays')); const panel = create({ ui, store: { get: () => state }, shell: { log() {} } });
+    const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { const end = performance.now() + 5000; for (;;) { const v = fn(); if (v) return v; if (performance.now() > end) throw new Error('timeout waiting for ' + what + ': ' + host.innerText.slice(0, 300)); await new Promise((r) => setTimeout(r, 20)); } };
+    const show = () => { const c = panel.center(); host.replaceChildren(c.head, ...c.body); }; const table = () => host.querySelector('.dm-tool-result dm-table');
+    let open = () => {}; let asked = 0; tables.geoTable = async (/** @type {any[]} */ ...a) => { asked++; await new Promise((ok) => { open = () => ok(null); }); return real(...a); };
+    const go = async () => { const was = asked; const btn = await until(() => Array.from(host.querySelectorAll('dm-button')).find((x) => x.getAttribute('label') === t('geo.run') && !x.hasAttribute('disabled')), 'the button'); btn.querySelector('button').click(); await until(() => asked > was, 'the work begun'); };
+    const still = () => new Promise((r) => setTimeout(r, 200));
+    try {
+      show(); await go(); panel.datasetChanged(); assert.ok(host.querySelector('.dm-tool-result dm-progress'), 'still said to be at work'); open(); await until(table, 'the result after the list changed');
+      await go(); show(); assert.ok(host.querySelector('.dm-tool-result dm-progress'), 'at work in the page drawn anew too'); open(); await until(table, 'the result in the page drawn anew');
+      await go(); state.selectedId = made[1].id; panel.datasetChanged(); open(); await still(); assert.ok(!table() && !host.querySelector('.dm-tool-result dm-progress'), 'another dataset: none of the first one\'s');
+      await go(); const pick = host.querySelector('dm-tabs, [data-tool-pick]'); pick.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'buffer' } })); open(); await still(); assert.ok(!table() && !host.querySelector('.dm-tool-result dm-progress'), 'another tool: none of the first one\'s');
+      await go(); open(); await until(table, 'the next tool\'s own');
+    } finally { open(); tables.geoTable = real; panel.destroy(); host.remove(); }
+    return 'ok';
+  }, 60000);
+
   test('geo-ops: cleanup', async (assert) => {
     for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* ignore */ } }
     assert.ok(true);

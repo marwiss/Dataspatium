@@ -242,10 +242,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === savedTable.id), 3000, 'dataset');
       shell.store.set({ selectedId: model.id });
       shell.activate('analysera');
-      const outer = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('analysera.tabs.model')), 10000, 'the model tab');
-      outer.click();
-      const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('model.tool.issues')), 10000, 'the tool tab');
-      tab.click();
+      await D.require('tests/open-check').analysis(root, 'model', 'issues');
       const result = await waitFor(() => { const el = root.querySelector('.dm-tool-result'); return el && el.querySelector('dm-table') && el.textContent.includes(savedTable.name) ? el : null; }, 10000, 'the counts for the saved table');
       assert.ok(result, 'the note names the table');
       const tableSel = Array.from(root.querySelectorAll('dm-select')).find((x) => x.getAttribute('label') === t('model.issues.table'));

@@ -11,7 +11,8 @@ Before the suite a page without the app is asked for a canvas (P-1673): where th
 Safari shows no focus (:focus, :focus-visible, :focus-within) while a question of its own, such as the one for the position, lies over the page, and
 nobody answers it here; so the lines tell when the page loses the keyboard and has it again, and tests/setup.js answers for the person (P-2968).
 Safari here at times lets every timer of a page that is seen and has the keyboard wait for the next whole second, and a walk of sixty tools then takes a
-quarter of an hour instead of four minutes (P-3318). The lines tell when it begins and ends; tests/setup.js keeps a spot of the page moving against it.
+quarter of an hour instead of four minutes (P-3318). Neither a display kept awake nor a page that
+paints all the time hinders it, and why Safari does it is not known. The lines tell when it begins and ends, and gang rita has longer limits in Safari.
 Only the standard library is used, and nothing outside this computer is called.
 
     python3 -I tools/safari_tests.py "tests/index.html?shard=1/4" [--width 1400] [--height 1000] [--timeout 3600] [--file]

@@ -48,13 +48,15 @@
 
     /**
      * One request to the link's host, after its consent. @param {string} url @param {any} options `fetch` (tests), `view` where a yes for once
-     * holds, `signal` @param {string} [method]
+     * holds, `signal`, `silence` (tests: how long nothing may come, platform/downloads) @param {string} [method] @param {string} [name] what is fetched, for an error
      */
-    async function request(url, options, method = 'GET') {
+    async function request(url, options, method = 'GET', name = consent.hostOf(url)) {
       const host = consent.hostOf(url);
       await consent.require('url', { host, perHost: true, openView: options.view });
-      let res;
-      try { res = await (options.fetch || fetch)(url, { method, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'manual', signal: options.signal }); } catch (err) {
+      let res; const own = new AbortController(); const stop = () => own.abort();
+      if (options.signal) { if (options.signal.aborted) stop(); else options.signal.addEventListener('abort', stop, { once: true }); }
+      try { res = await D.downloads.heard((options.fetch || fetch)(url, { method, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'manual', signal: own.signal }), { name, stop, silence: options.silence, alone: true }); } catch (err) {
+        if (err && /** @type {any} */ (err).silent) throw err;
         if (err && /** @type {any} */ (err).name === 'AbortError') throw err;
         D.log('link-import', host, err); throw Object.assign(new Error(t('link.err.cors', { host })), { kind: 'network', host });
       }
@@ -64,13 +66,13 @@
     /** The number of bytes a response says that it has, or null. @param {Response} res */
     const lengthOf = (res) => { const n = Number(res.headers.get('content-length')); return Number.isFinite(n) && n > 0 ? n : null; };
     const tooLarge = () => new Error(t('link.err.size', { max: D.require('ui/i18n').formatBytes(MAX_BYTES) }));
-    /** The body, broken off past `max`. @param {Response} res @param {number} max @param {(n: number) => void} [onBytes] @returns {Promise<Blob>} */
-    async function bodyOf(res, max, onBytes) {
+    /** The body, broken off past `max`. @param {Response} res @param {number} max @param {((n: number) => void)|null} [onBytes] @param {{name?: string, silence?: number}} [spec] @returns {Promise<Blob>} */
+    async function bodyOf(res, max, onBytes, spec = {}) {
       const reader = res.body && res.body.getReader ? res.body.getReader() : null;
       if (!reader) { const b = await res.blob(); if (b.size > max) throw tooLarge(); return b; }
       const parts = []; let n = 0;
       for (;;) {
-        const { done, value } = await reader.read(); if (done) return new Blob(parts);
+        const { done, value } = await D.downloads.heard(reader.read(), { name: spec.name || t('url.file.name'), silence: spec.silence, alone: true, stop: () => { reader.cancel().catch(() => {}); } }); if (done) return new Blob(parts);
         n += value.byteLength; if (n > max) { reader.cancel().catch(() => {}); throw tooLarge(); }
         parts.push(value); if (onBytes) onBytes(n);
       }
@@ -103,14 +105,14 @@
      */
     async function get(link, options = {}) {
       if (link.size && link.size > MAX_BYTES) throw tooLarge();
-      const res = await request(link.url, options);
+      const res = await request(link.url, options, 'GET', link.name);
       if (!res.ok) throw Object.assign(new Error(t('url.err.status', { status: `${res.status}${res.statusText ? ' ' + res.statusText : ''}` })), { status: res.status });
       if (options.until && options.until(res)) { if (res.body) res.body.cancel().catch(() => {}); return null; }
       const type = (res.headers.get('content-type') || '').split(';')[0].trim(); const total = lengthOf(res);
       const name = plain(urlImport.fileName(link.url, type)) || link.name;
       if (/^text\/html$/i.test(type) && !/\.html?$/i.test(name)) throw new Error(t('link.err.page', { host: link.host }));
       if (total && total > MAX_BYTES) { if (res.body) res.body.cancel().catch(() => {}); throw tooLarge(); }
-      const blob = await bodyOf(res, MAX_BYTES, options.onProgress && ((n) => options.onProgress(n, total)));
+      const blob = await bodyOf(res, MAX_BYTES, options.onProgress && ((n) => options.onProgress(n, total)), { name: link.name, silence: options.silence });
       return new File([blob], name, { type });
     }
     return { MAX_BYTES, addressIn, target, ask, get };

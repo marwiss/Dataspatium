@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/model-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/model', 'analysis/model', 'data/issues', 'ui/analysis/climate-panel', 'ui/analysis/energy-panel', 'ui/analysis/building-panel', 'ui/analysis/inventory-panel', 'ui/analysis/clash-panel', 'ui/analysis/board-panel', 'ui/analysis/rule-date', 'analysis/ids-presets', 'platform/tier', 'analysis/schedule', 'data/country', 'analysis/energy', 'ai/write-tools', 'analysis/quantity-list', 'analysis/quantity-coverage', 'ui/sign-in', 'data/ruleset-choice', 'analysis/model-tables'], (base, basic, datasets, model, analysis, issuesLogic, climateModule, energyModule, buildingModule, inventoryModule, clashModule, boardModule, ruleDate, idsPresets, tier, schedule, country, energy, writeTools, quantityList, quantityCoverage, signIn, choice, tables) => {
+  D.define('ui/analysis/model-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/model', 'analysis/model', 'data/issues', 'ui/analysis/climate-panel', 'ui/analysis/energy-panel', 'ui/analysis/building-panel', 'ui/analysis/inventory-panel', 'ui/analysis/clash-panel', 'ui/analysis/board-panel', 'ui/analysis/rule-date', 'analysis/ids-presets', 'platform/tier', 'analysis/schedule', 'data/country', 'analysis/energy', 'ai/write-tools', 'analysis/quantity-list', 'analysis/quantity-coverage', 'ui/sign-in', 'data/ruleset-choice', 'analysis/model-tables', 'ui/last-used'], (base, basic, datasets, model, analysis, issuesLogic, climateModule, energyModule, buildingModule, inventoryModule, clashModule, boardModule, ruleDate, idsPresets, tier, schedule, country, energy, writeTools, quantityList, quantityCoverage, signIn, choice, tables, lastUsed) => {
     const { h, t, i18n, replace } = base;
     /** The OpenCDE family, with the group 'cde' (src/boot.js) loaded the first time a tool talks to the server. */
     const openCde = () => D.ensure(['cde'], () => D.require('api/families/opencde'));
@@ -38,7 +38,7 @@
     const IFC_TOOLS = ['summary', 'board', 'quantities', 'road', 'areas', 'energy', 'building', 'list', 'schedule', 'climate', 'inventory', 'service', 'air', 'pressure', 'sound', 'electric', 'properties', 'entities', 'issues', 'validate', 'ids', 'clash', 'structure', 'psets', 'select', 'geometry', 'graph', 'runoff'];
     /** The tools that try the model against requirements: they open in Kontrollera, not in Analysera (B-143). */
     const CHECK_TOOLS = ['validate', 'ids', 'clash'];
-    /** The tools of Analysera in groups (P-1324): the first row of tabs is the group, the second its tools. */
+    /** The tools of Analysera in groups (P-1324), as its list of tools has them. */
     const GROUPS = [['overview', ['summary', 'board', 'structure', 'entities', 'issues']], ['amounts', ['quantities', 'road', 'areas', 'list', 'schedule', 'geometry']],
       ['climate', ['energy', 'building', 'air', 'pressure', 'sound', 'electric', 'climate', 'inventory', 'service']], ['ground', ['runoff']], ['data', ['properties', 'psets', 'select', 'graph']]];
     /** The tools that rest on a country's rules, by the subject that tells. Without Swedish rules they have words of their own (B-289). */
@@ -53,6 +53,13 @@
     /** Whether a model has a road's or a railway's line, which the quantities along it need (analysis/road-quantities). @param {any} ds */
     const lined = (ds) => !!(ds && ds.model && (ds.model.types || []).some((/** @type {any} */ x) => x && x.name === 'IfcAlignment' && x.count > 0));
     const DXF_TOOLS = ['summary', 'quantities', 'entities'];
+    /** The tools that have something to do for a model. @param {any} ds @returns {string[]} */
+    const shownFor = (ds) => (model.isDxf(ds) ? DXF_TOOLS : IFC_TOOLS.filter((id) => country.shows('model-tool:' + id) && (id !== 'road' || lined(ds))));
+    /** Analysera's tools for a model in their groups; a drawing's three need none. @param {any} ds @returns {Array<{id: string, label: string, tools: string[]}>} */
+    function groupsFor(ds) {
+      const list = shownFor(ds); if (model.isDxf(ds)) return [{ id: 'model', label: t('analysera.tabs.model'), tools: list }];
+      return GROUPS.map(([id, tools]) => ({ id: String(id), label: t('model.toolgroup.' + id), tools: /** @type {string[]} */ (tools).filter((x) => list.includes(x)) })).filter((g) => g.tools.length);
+    }
     /** The choice among the properties that shows how far all of them are filled in (analysis/fill-rate). */
     const FILL = '*';
     /** The prefix of an IDS dataset's id among the IDS files offered. */
@@ -78,10 +85,9 @@
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
       const s = { tool: 'summary', group1: 'typ', group2: '', source: 'file', against: '', category: 'byggdel', property: '', layer1: 'lager', layer2: '', issuesId: '', igroup1: 'topic_status', igroup2: 'element_typ', express: true, validator: 'ifclite', idsEngine: 'app', ifcClass: 'IfcElement', qtos: false, query: '', ids: null, idsPreset: '', pirs: /** @type {any[]|null} */ (null), pirBusy: false, pirError: '',
-        /** The tool last open in each group. */ lastIn: /** @type {Record<string, string>} */ ({}),
         schedule: { template: 'doors', text: '', open: false, columns: false, groups: /** @type {string[]} */ ([]) }, areasBy: 'storeys', areasWarm: 'warm', energyBy: 'parts', energyRules: 'bfs2026', energyFrom: 'bfs2026', energyBuilding: 'multi',
         graph: { busy: false, progress: '', error: '', result: /** @type {any} */ (null), resultFor: '' }, };
-      let fieldsEl = null; let resultEl = null; let seq = 0;
+      let fieldsEl = null; let resultEl = null; let seq = 0; /** The kind of model the tools were last opened for. */ let begunFor = '';
       /** @type {{id: string, list: any[]}|null} */ let names = null;
       /** The lint shown for the IDS file chosen (ui/bearbeta/ids-lint-view), kept while the file stays. @type {{bytes: Uint8Array, el: HTMLElement}|null} */ let lintShown = null;
       /** @type {any} */ let clPanel = null;
@@ -104,7 +110,7 @@
       const usable = (ds) => !!ds && ds.kind === 'model';
       // The tools are the same in every country (B-289); one that belongs to a package would have its row in data/country SCOPES (F590 a).
       const offered = options.tools || IFC_TOOLS.filter((id) => !CHECK_TOOLS.includes(id));
-      const toolsFor = (ds) => (model.isDxf(ds) ? DXF_TOOLS.filter((id) => offered.includes(id)) : offered.filter((id) => country.shows('model-tool:' + id) && (id !== 'road' || lined(ds))));
+      const toolsFor = (ds) => shownFor(ds).filter((id) => offered.includes(id));
       /** A check asked of the panel that does not offer it opens in Kontrollera, with the same wish. */
       function elsewhere(asked) {
         store.set({ openModelTool: asked });
@@ -116,8 +122,11 @@
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(checks ? 'list-checks' : 'ruler', 20), checks && ds ? ds.name : t('model.tool.title'), ' ', !checks && ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null),
           options.back ? h('div', { class: 'dm-toolbar' }, ui.button({ label: t('kontrollera.checks.back'), icon: 'chevron-left', variant: 'ghost', title: t('kontrollera.checks.back.hint'), 'data-model-checks-back': '', onClick: options.back })) : null);
-        const tabs = /** @type {any} */ (h('dm-tabs', { 'data-model-analysis-tools': '' }));
+        const tabs = checks ? /** @type {any} */ (h('dm-tabs', { 'data-model-analysis-tools': '' })) : D.require('ui/analysis/tool-list').pick('model', { 'data-model-tool-pick': '' });
         const list = toolsFor(selected());
+        // The first time the quantities, and then the tool chosen last for the kind, when this model has it (A2).
+        const kind = model.isDxf(selected()) ? 'drawing' : 'model'; const last = lastUsed.tools.get(kind);
+        if (!checks && usable(selected()) && (begunFor !== kind || !list.includes(s.tool))) { begunFor = kind; s.tool = list.includes(last) ? last : 'quantities'; }
         const asked = store.get().openModelTool; let answer = false;
         if (asked) {
           store.set({ openModelTool: null });
@@ -127,35 +136,18 @@
           if (s.tool === 'ids' && (asked.ids || asked.preset || asked.file)) { s.ids = null; s.idsPreset = asked.ids ? DS + asked.ids : asked.preset || ''; (asked.file ? idsNamed(asked.file) : Promise.resolve(s.idsPreset)).then(choosePreset).then(() => { renderFields(); run(); }); }
         }
         if (!list.includes(s.tool)) s.tool = 'summary';
-        // A building model has some twenty tools, which made three rows of tabs without an order; a drawing's three need no groups.
-        const grouped = !checks && list.length > 6;
-        const groups = /** @type {any} */ (grouped ? h('dm-tabs', { class: 'dm-tool-tabs', 'data-model-analysis-groups': '' }) : null);
-        const inGroup = (group) => (GROUPS.find(([id]) => id === group) || ['', []])[1].filter((id) => list.includes(id));
-        /** On a phone the two rows of tabs are one list, with the groups as its headings (shell.css shows one or the other). */
-        const pick = grouped ? basic.select(t('model.tool.pick'), GROUPS.flatMap(([id]) => inGroup(id).map((x) => ({ value: x, label: toolText(x), group: t('model.toolgroup.' + id) }))), s.tool, (v) => { s.tool = v; changed(); }, { class: 'dm-tool-pick', inline: '', 'data-model-tool-pick': '' }) : null;
-        const labelled = (ids) => ids.map((id) => ({ id, label: toolText(id) }));
-        showTool = () => {
-          if (groups) {
-            s.lastIn[groupOf(s.tool)] = s.tool;
-            groups.active = groupOf(s.tool);
-            tabs.tabs = labelled(inGroup(groupOf(s.tool)));
-          }
-          tabs.active = s.tool;
-          if (pick) pick.value = s.tool;
-        };
-        if (groups) tabs.classList.add('dm-tool-tabs');
-        if (groups) groups.tabs = GROUPS.map(([id]) => ({ id, label: t('model.toolgroup.' + id), hint: inGroup(id).map((x) => toolText(x)).join(', ') })).filter((g) => inGroup(g.id).length);
-        else tabs.tabs = labelled(list);
+        // Kontrollera's three checks are tabs; Analysera lists its some twenty tools in the object panel, in groups (ui/analysis/tool-list, A1).
+        tabs.tabs = checks ? list.map((id) => ({ id, label: toolText(id) })) : groupsFor(ds).flatMap((g) => g.tools.filter((x) => list.includes(x)).map((id) => ({ id, label: toolText(id), group: g.label })));
+        showTool = () => { tabs.active = s.tool; };
         showTool();
-        const changed = () => { showTool(); renderFields(); run(); if (options.rerenderRight) options.rerenderRight(); };
+        const changed = () => { if (!checks) lastUsed.tools.set(kind, s.tool); showTool(); renderFields(); run(); if (options.rerenderRight) options.rerenderRight(); };
         tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; changed(); });
-        if (groups) groups.addEventListener('dm-change', (e) => { const offers = inGroup(/** @type {any} */ (e).detail.id); const last = s.lastIn[/** @type {any} */ (e).detail.id]; s.tool = offers.includes(last) ? last : offers[0]; changed(); });
         fieldsEl = h('div', { class: 'dm-stack-sm' });
         resultEl = h('div', { class: 'dm-tool-result dm-center-fill' });
         renderFields(); run();
         // Asked as a question it is answered at once; the choices stand over the answer, for another try.
         if (answer) { const ds = selected(); queueMicrotask(() => { if (ds && s.tool === 'clash') datasets.unlessRemoved(clashPanel().ask(ds)); }); }
-        return { head, body: [pick, groups, tabs, fieldsEl, resultEl].filter(Boolean) };
+        return { head, body: [tabs, fieldsEl, resultEl] };
       }
 
       const select = basic.select;
@@ -833,6 +825,6 @@
       function destroy() { seq++; if (clashView) clashView.hide(); fieldsEl = null; resultEl = null; }
       return { center, inspector, datasetChanged, destroy, state: s };
     }
-    return { create, CHECK_TOOLS, IFC_TOOLS, DXF_TOOLS, GROUPS, groupOf, toolText, lined };
+    return { create, CHECK_TOOLS, IFC_TOOLS, DXF_TOOLS, GROUPS, groupsFor, groupOf, toolText, lined };
   });
 })();

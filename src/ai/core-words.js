@@ -163,7 +163,12 @@
       { re: /^slab (.+) falls toward drains and has a level underside, so one of its layers takes up the fall/, key: 'core.err.built.taper.which', names: ['slab'] },
       { re: /^layer (\d+) of slab (.+) is (\S+) m thick, and its deepest drain lies (\S+) m below its edges/, key: 'core.err.built.taper.thin', names: ['layer', 'slab', 'thickness', 'depth'] },
       { re: /^the underside of slab (.+) has other corners than its top/, key: 'core.err.built.taper.corners', names: ['slab'] },
-      { re: /^slab (.+) has a curved edge, along which joists and sheets of a width are not laid so far/, key: 'core.err.built.slab.curved', names: ['slab'] },
+      { re: /^layer (\d+) of slab (.+) takes up the fall, so it is one body/, key: 'core.err.built.taper.width', names: ['layer', 'slab'] },
+      // Built up again as it was, and a slab that is cut (core 1.175.0 and 1.176.0, P-3293, P-3294).
+      { re: /^layers may be left out only for what parts_to_layers took back earlier in the same change set, which (?:wall |slab )?(.+) was not: give a rule per layer$/, key: 'core.err.built.again.none', names: ['element'] },
+      { re: /^the rules (?:wall |slab )?(.+) was built up by cannot be told from its parts: (.+)\. Give a rule per layer$/, key: 'core.err.built.again.untold', names: ['element', 'untold'] },
+      { re: /^(?:wall |slab )?(.+) has other layers than when it was built up: give a rule per layer$/, key: 'core.err.built.again.layers', names: ['element'] },
+      { re: /^the geometry kernel makes no solid of a part of slab (.+) as it is cut, so the slab cannot be built up in parts$/, key: 'core.err.built.slab.cut', names: ['slab'] },
       { re: /^slab (.+) slopes, and its rafters run up the slope: leave direction null$/, key: 'core.err.built.slab.slope', names: ['slab'] },
       { re: /^slab (.+) is too narrow for joists (\S+) m thick$/, key: 'core.err.built.slab.narrow', names: ['slab', 'thickness'] },
       { re: /^the frame of slab (.+) would have (\d+) parts, at most (\d+); space the joists wider or split the slab$/, key: 'core.err.built.slab.many', names: ['slab', 'count', 'limit'] },
@@ -1520,6 +1525,8 @@
       { of: 'slab %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
       { of: 'the layer set usage of slab %s said that its layers are of one thickness, which they are not, so parts_to_layers gives none back; its type keeps the layers', key: 'core.note.falls.usage', names: ['slab'] },
       { of: 'slab %s has the layers of its type and falls over a level underside, so they are not of one thickness and it has no layer set usage; layers_to_parts builds it up with taper on the layer that takes up the fall', key: 'core.note.falls.uneven', names: ['slab'] },
+      { re: /^(?:wall |slab )?(.+) is built up as it was, but (.+)$/, key: 'core.note.built.again', names: ['element', 'untold'] },
+      { re: /^layer (.+) of slab (.+) lies wholly in what cuts the slab, so nothing was made of it$/, key: 'core.note.built.away', names: ['layers', 'slab'] },
       { of: 'the layers of slab %s do not say what its joists were of: %s', key: 'core.note.built.joists', names: ['wall', 'material'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
@@ -2061,6 +2068,7 @@
       { re: /^the frame of (?:wall|slab) (.+) in layer (\d+) \((\d+) parts?\), which is not as the rules lay it$/, key: 'core.lost.frame', names: ['wall', 'layer', 'count'] },
       { re: /^the parts of layer (\d+) of (?:wall|slab) (.+), which do not fill the layer as it was built$/, key: 'core.lost.fill', names: ['layer', 'wall'] },
       { re: /^(.+), which reaches out of the (?:wall|slab) and will stay a part of it, lying partly in its body$/, key: 'core.lost.reaches', names: ['element'] },
+      { re: /^the form of (.+), which is not cut as the slab is$/, key: 'core.lost.cut', names: ['element'] },
       { re: /^(\w+) of the type is changed or gone, and is drawn as it was$/, key: 'core.lost.fill.role', names: ['fillparts'] },
       { re: /^the material of ['"](.+?)['"], (.+)$/, key: 'core.lost.fill.material', names: ['fillparts', 'material'] },
       { re: /^the part ['"](.+)['"] of the type$/, key: 'core.lost.fill.part', names: ['fillparts'] },
@@ -2077,6 +2085,17 @@
     const FACTS = /** @type {Record<string, string>} */ ({ 'properties': 'core.lost.fact.properties', 'classification': 'core.lost.fact.classification', 'documents': 'core.lost.fact.documents', 'requirements': 'core.lost.fact.requirements', 'tasks, groups or costs': 'core.lost.fact.tasks', 'type': 'core.lost.fact.type', 'parts': 'core.lost.fact.parts', 'openings': 'core.lost.fact.openings', 'description or tag': 'core.lost.fact.description' });
     /** The parts of a door or a window as the core names them (Frame, leaf and handle), in the app's words. @param {string} text @returns {string} */
     const fillPartsOf = (text) => text.replace(/\b(frame|leaf|sash|glass|handle|threshold|casing)\b/gi, (/** @type {string} */ x) => { const word = t('core.fillpart.' + x.toLowerCase()); return /^[A-Z]/.test(x) ? word.charAt(0).toUpperCase() + word.slice(1) : word; }).replace(/ and /g, ` ${t('core.and')} `);
+    /** Why the parts do not tell the rule a layer was built up by, or what is taken instead, one thing each. @type {Array<{re: RegExp, key: string, names: string[]}>} */
+    const UNTOLD = [
+      { re: /^the frame in layer (\d+) is not as the rules lay it$/, key: 'core.untold.frame', names: ['layer'] },
+      { re: /^the frame in layer (\d+) is not of one material$/, key: 'core.untold.material', names: ['layer'] },
+      { re: /^layer (\d+) holds more than a frame and what fills it$/, key: 'core.untold.more', names: ['layer'] },
+      { re: /^layer (\d+) is made of parts of different kinds$/, key: 'core.untold.kinds', names: ['layer'] },
+      { re: /^the (\d+) parts of layer (\d+) are not sheets of one width$/, key: 'core.untold.sheets', names: ['count', 'layer'] },
+      { re: /^no one layer takes up the fall$/, key: 'core.untold.taper', names: [] },
+      { re: /^layer (\d+) is too short to tell the spacing of its frame, so (\S+) m is taken$/, key: 'core.untold.short', names: ['layer', 'spacing'] },
+      { re: /^layer (\d+) is one sheet, so the width of a sheet cannot be told and it is made whole$/, key: 'core.untold.one', names: ['layer'] },
+    ];
     /** The things lost, or what one of them has, in the app's words. @param {string} text @returns {string} */
     const lostOf = (text) => text.split('; ').map((x) => said(LOST, x)).join('; ');
     /** "1 cladding, 5 sheet" in the words of the tool's count. @param {string} text @returns {string} */
@@ -2117,7 +2136,7 @@
       if (m) return m[1] ? t('core.section.hole', { n: m[1], section: sectionOf(m[4]) }) : m[2] ? t('core.section.outline', { section: sectionOf(m[4]) }) : t('core.section.between', { n: m[3], section: sectionOf(m[4]) });
       return n ? t('core.section', { n: n[1] }) : text;
     };
-    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'fillparts' ? fillPartsOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'differs' ? text.split(', ').map((x) => (i18n.has('model.types.differs.' + x) ? t('model.types.differs.' + x) : x)).join(', ') : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
+    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'untold' ? text.split('; ').map((x) => said(UNTOLD, x)).join('; ') : name === 'fillparts' ? fillPartsOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'differs' ? text.split(', ').map((x) => (i18n.has('model.types.differs.' + x) ? t('model.types.differs.' + x) : x)).join(', ') : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
     function said(patterns, message) {
       const text = String(message || '').trim();
       // One of create_elements' items is named by its number, which says nothing to a person.

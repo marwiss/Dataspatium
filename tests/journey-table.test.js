@@ -347,7 +347,7 @@
     write(name, ''); await primary();
     assert.ok(dialog() && name.getAttribute('error'), 'a list needs a name');
     write(name, 'Umeålistan'); await primary(); await closed();
-    await tab(t('soka.tabs.listor'));
+    await tab(t('soka.tabs.sok')); write(one('.dm-center dm-input[data-course="search"]'), ''); // the lists stand there while the field is empty
     await press(t('soka.lists.run'), () => all('[data-list]').find((x) => x.textContent.includes('Umeålistan')));
     await until(card, 'the list run again');
   });
@@ -380,7 +380,7 @@
   part(7, 'a question in SQL and a notebook', async (assert) => {
     await mode('analysera');
     await choose('jan');
-    await tab(t('analysera.tabs.sql'));
+    await tab(t('analysera.tabs.code')); await tab(t('analysera.tabs.sql'));
     const typed = async (sel, text) => { const el = await until(() => { const x = all(sel).pop(); return x && x.cm ? x : null; }, 'the editor', 20000); el.cm.focus(); el.cm.setValue(text); };
     await typed('dm-code[language="sql"]', 'select Ort, sum(Antal) as Antal from data group by Ort order by 2 desc');
     await press(t('sql.run'));
@@ -519,7 +519,7 @@
     for (const key of Object.keys(J.facts)) assert.deepEqual(back[key], J.facts[key], 'the same ' + key);
     // The list that came with it runs.
     await mode('soka');
-    await tab(t('soka.tabs.listor'));
+    await tab(t('soka.tabs.sok')); write(one('.dm-center dm-input[data-course="search"]'), ''); // the lists stand there while the field is empty
     await press(t('soka.lists.run'), () => all('[data-list]').find((x) => x.textContent.includes('Umeålistan')));
     await until(() => one(`.dm-search-result[data-dataset="${J.ids.jan}"]`), 'the list run in the new workspace');
   }, 150000);

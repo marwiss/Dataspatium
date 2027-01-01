@@ -302,19 +302,14 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset');
       shell.store.set({ selectedId: meta.id });
       shell.activate('analysera');
-      const tab = await waitFor(() => tabByText(t('analysera.tabs.stats')), 5000, 'the tab');
-      const names = tabs().map((b) => b.textContent.trim());
-      assert.ok(names.indexOf(t('analysera.tabs.stats')) === names.indexOf(t('analysera.tabs.regex')) + 1, 'right after Regex');
-      assert.ok(names.indexOf(t('analysera.tabs.stats')) < names.indexOf(t('analysera.tabs.notebook')), 'before the notebook');
-      tab.click();
-      await waitFor(() => tabByText(t('stats.tool.regression')), 5000, 'the tools');
+      const way = D.require('tests/open-check'); const tool = (id) => way.analysis(root, 'stats', id); await way.analysis(root, 'stats');
       assert.ok(await waitFor(() => { const c = root.querySelector('.dm-stats-code'); return c && /dm_read/.test(c.value || c.textContent || ''); }, 5000, 'the code in the form'));
       await waitFor(() => buttonByText(t('stats.run')), 3000, 'run');
       buttonByText(t('stats.run')).click();
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length >= 2, 60000, 'the result table');
       assert.ok(root.querySelector('.dm-tool-result').textContent.includes(t('stats.col.medel')), 'translated headings');
       // A regression that can be saved as a model.
-      tabByText(t('stats.tool.regression')).click();
+      await tool('regression');
       const offered = () => Array.from(root.querySelectorAll('dm-switch')).map((x) => x.getAttribute('label'));
       await waitFor(() => offered().includes('g'), 3000, 'the predictors');
       assert.deepEqual(offered(), ['y', 'g'], 'the target does not explain itself');
@@ -343,12 +338,12 @@
       /** @type {any} */ (more).checked = true; more.dispatchEvent(new Event('change', { bubbles: true }));
       assert.equal(stale.hidden, false, 'said so');
       // Each tool keeps its latest result (G66).
-      tabByText(t('stats.tool.describe')).click();
+      await tool('describe');
       await waitFor(() => root.querySelector('.dm-tool-result').textContent.includes(t('stats.col.medel')), 3000, 'the first result again');
-      tabByText(t('stats.tool.regression')).click();
+      await tool('regression');
       await waitFor(() => buttonByText(t('stats.model.save')), 3000, 'and the regression again');
       // A test of two groups starts with a column that has two values, and the result names them.
-      tabByText(t('stats.tool.test')).click();
+      await tool('test');
       const group = await waitFor(() => Array.from(root.querySelectorAll('dm-select')).find((e) => e.getAttribute('label') === t('stats.field.group.required')), 3000, 'the group');
       assert.equal(/** @type {any} */ (group).value, 'g');
       buttonByText(t('stats.run')).click();
@@ -522,15 +517,18 @@
     assert.ok(size(small) > 100, 'has a size: ' + size(small));
     return 'ok';
   }, 60000);
-  test('stats: the inspector is told when a time series makes Trend the tool, and its button stands in the fields\' row', async (assert) => {
+  test('stats: a time series opens on Beskrivande like every table, and the button stands in the fields\' row (A2)', async (assert) => {
     const rows = Array.from({ length: 12 }, (_, i) => [`2024-${String(i + 1).padStart(2, '0')}-01`, i * 2]);
     const meta = await make('Serie för inspektören', [['tid', 'date'], ['varde', 'number']], rows);
-    let told = 0; const store = { get: () => ({ datasets: [meta], selectedId: meta.id }), set() {} };
-    const panel = D.require('ui/analysis/stats-panel').create({ ui: { button: D.require('ui/basic').button, icon: D.require('ui/icons').icon }, store, shell: { log() {} } }, { rerenderRight: () => { told++; } });
+    const { tools } = D.require('ui/last-used'); const was = localStorage.getItem(tools.KEY); localStorage.removeItem(tools.KEY);
+    const store = { get: () => ({ datasets: [meta], selectedId: meta.id }), set() {} };
+    const panel = D.require('ui/analysis/stats-panel').create({ ui: { button: D.require('ui/basic').button, icon: D.require('ui/icons').icon }, store, shell: { log() {} } });
+    if (was !== null) localStorage.setItem(tools.KEY, was);
     const { body } = panel.center();
-    for (let i = 0; i < 100 && !told; i++) await new Promise((r) => setTimeout(r, 50));
-    assert.equal(panel.state.tool, 'trend'); assert.equal(told, 1);
-    assert.equal(panel.inspector()[0].title, D.require('ui/i18n').t('stats.tool.trend'));
+    for (let i = 0; i < 100 && !panel.state.columnsFor; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(panel.state.columnsFor, meta.id, 'the columns are read'); assert.equal(panel.state.tool, 'describe');
+    for (let i = 0; i < 100 && !body[1].querySelector('.dm-row-end dm-button'); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(panel.inspector()[0].title, D.require('ui/i18n').t('stats.tool.describe'));
     assert.ok(body[1].querySelector('.dm-row-end dm-button'), 'Kör beside the fields');
     panel.destroy();
     return 'ok';
@@ -572,9 +570,9 @@
     const person = D.require('tests/person'); const p = await person.start();
     try {
       p.shell.store.set({ selectedId: null }); await p.shell.activate('analysera');
-      const tabs = await waitFor(() => { const all = Array.from(p.root.querySelectorAll('.dm-center dm-tabs')[0]?.querySelectorAll('[role="tab"]') || []); return all.length > 4 ? all : null; }, 8000, 'the tabs');
-      assert.equal(tabs.find((x) => x.getAttribute('aria-selected') === 'true').textContent.trim(), t('analysera.tabs.stats'));
-      assert.deepEqual(tabs.map((x) => x.textContent.trim()), ['r', 'python', 'sql', 'regex', 'stats', 'notebook'].map((id) => t('analysera.tabs.' + id)));
+      const tabs = await waitFor(() => { const all = Array.from(p.root.querySelectorAll('.dm-center dm-tabs')[0]?.querySelectorAll('[role="tab"]') || []); return all.length > 2 ? all : null; }, 8000, 'the tabs');
+      assert.equal(tabs.find((x) => x.getAttribute('aria-selected') === 'true').textContent.trim(), t('analysera.tabs.tools')); assert.equal(D.require('tests/open-check').at(p.root), 'stats');
+      assert.deepEqual(tabs.map((x) => x.textContent.trim()), ['tools', 'code', 'notebook'].map((id) => t('analysera.tabs.' + id)));
       assert.ok(p.root.querySelector('.dm-center').textContent.includes(t('stats.needs')), 'and it says what is needed');
     } finally { await p.leave(); }
     return 'ok';

@@ -423,34 +423,21 @@
       tabByText(t('bearbeta.tab.model')).click();
       await waitFor(() => root.querySelector('.dm-model-canvas'), 30000, 'the model again');
       shell.activate('analysera');
-      const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('analysera.tabs.model')), 5000, 'the Modell tab');
-      tab.click();
+      const way = D.require('tests/open-check'); const tool = (id) => way.tool(root, id); await way.analysis(root, 'model', 'summary');
       await waitFor(() => root.querySelector('.dm-center') && root.querySelector('.dm-center').textContent.includes('IFC4'), 8000, 'the summary');
-      const names = Array.from(root.querySelectorAll('.dm-center [role="tab"], .dm-center dm-tabs button')).map((b) => b.textContent.trim());
-      assert.ok(names.indexOf(t('analysera.tabs.model')) > names.indexOf(t('analysera.tabs.regex')), 'after Regex');
-      assert.ok(names.indexOf(t('analysera.tabs.model')) < names.indexOf(t('analysera.tabs.notebook')), 'before the notebook');
-      // Egenskaper opens on the model's first property at once, not on a sentence that there is none.
-      // The tools stand in groups (P-1324): the first row has the groups, the second only the tools of the one open; on a narrow window they are one list.
-      const way = D.require('tests/open-check'); const list = () => way.toolList(root); const tool = (id) => way.tool(root, id);
+      // The tools stand in groups (P-1324, A1), all of them in the object panel and on a narrow window in one select.
       const { GROUPS, IFC_TOOLS, CHECK_TOOLS } = D.require('ui/analysis/model-panel');
       assert.deepEqual(GROUPS.flatMap(([, ids]) => ids).sort(), IFC_TOOLS.filter((x) => !CHECK_TOOLS.includes(x)).sort(), 'every tool stands in one group');
-      const named = (els) => Array.from(els, (x) => x.textContent.trim());
-      if (list()) {
-        const heads = Array.from(list().querySelectorAll('optgroup')); const groups = GROUPS.map(([id]) => t('model.toolgroup.' + id));
-        assert.deepEqual(heads.map((g) => g.label), groups.filter((g) => heads.some((x) => x.label === g)), 'the groups are the headings, in their order'); assert.ok(heads.length > 2, 'several of them');
-        assert.deepEqual(named(heads[0].children), GROUPS[0][1].map((id) => t('model.tool.' + id)), 'the first group');
-      }
-      else assert.deepEqual(named(root.querySelectorAll('.dm-center [data-model-analysis-tools] button')), GROUPS[0][1].map((id) => t('model.tool.' + id)), 'the first group');
+      const heads = way.toolList(root) ? Array.from(way.toolList(root).querySelectorAll('optgroup'), (g) => g.label) : Array.from(root.querySelectorAll('.dm-left [data-tool-group^="model:"] .dm-tree-label'), (x) => x.textContent.trim());
+      const groups = GROUPS.map(([id]) => t('model.toolgroup.' + id)); assert.deepEqual(heads.filter((x, i) => groups.includes(x) && heads.indexOf(x) === i), groups.filter((g) => heads.includes(g)), 'the groups are the headings, in their order'); assert.ok(heads.length > 2, 'several of them');
+      assert.deepEqual(way.offers(root).slice(0, GROUPS[0][1].length), GROUPS[0][1].map((id) => 'model:' + id), 'the first group');
+      // Egenskaper opens on the model's first property at once, not on a sentence that there is none.
       await tool('properties');
       const values = await waitFor(() => root.querySelector('[data-model-result="properties"]:not([hidden])'), 8000, 'the first property');
       await waitFor(() => values.querySelector('.dm-tr'), 5000, 'its values');
       assert.ok(!root.querySelector('.dm-center').textContent.includes(t('model.properties.none')));
       await tool('list');
-      if (list()) { await tool('properties'); assert.equal(list().value, 'properties', 'the list says the tool in use'); await tool('list'); } else {
-        await way.tab(root, t('model.toolgroup.data'));
-        assert.equal(root.querySelector('.dm-center [data-model-analysis-tools] [aria-selected="true"]').textContent.trim(), t('model.tool.properties'), 'a group opens on the tool last used in it');
-        await way.tab(root, t('model.toolgroup.amounts'));
-      }
+      await tool('properties'); assert.equal(way.toolNow(root), 'properties', 'the list says the tool in use'); await tool('list');
       await waitFor(() => { const el = root.querySelector('[data-model-result="list"]'); return el && el.textContent.includes(t('model.code.langd')); }, 8000, 'the kind of a quantity in words');
       // A drawing opens as SVG with its layers in the inspector.
       const drawingMeta = await imports.run(fixtures.dxfFile(), { format: 'model' }, null, 'Vyritning');
