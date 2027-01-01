@@ -160,7 +160,7 @@
     const mine = []; for (const name of ['Orterna', 'Träden', 'Vägarna', 'Husen']) mine.push(await D.require('io/import').run(new File(['a;b\n1;2'], name + '.csv', { type: 'text/csv' }), {}, null, name));
     const had = await p2p.peers(); assert.equal(had.length, 0, 'no device is paired here');
     try { await inDela(async ({ shell, root, open }) => {
-      await waitFor(() => mine.every((m) => shell.store.get().datasets.some((d) => d.id === m.id)), 5000, 'the datasets'); shell.store.set({ selectedId: mine[0].id }); await open('devices');
+      await waitFor(() => mine.every((m) => shell.store.get().datasets.some((d) => d.id === m.id)), 5000, 'the datasets'); shell.store.set({ selectedId: mine[0].id }); await open('devices'); await waitFor(() => root.querySelector('.dm-center .dm-devices-identity'), 8000, 'the panel');
       const at = (sel) => /** @type {any} */ (root.querySelector('.dm-center ' + sel)); const button = (key) => Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.getAttribute('label') === t(key)); const going = () => at('[data-devices-going]');
       const heads = Array.from(at('.dm-devices-identity').closest('.dm-card').parentElement.querySelectorAll('h3, [role="heading"]')).map((x) => x.textContent); assert.deepEqual(heads, ['1. ' + t('devices.connect.title'), '2. ' + t('devices.send.title'), t('devices.this.title'), t('devices.local.title'), t('devices.peers.title')]);
       assert.ok(['this', 'local', 'peers'].every((id) => !at(`[data-devices-fold="${id}"]`).open) && !at('.dm-devices-identity').getClientRects().length, 'folded');

@@ -547,7 +547,7 @@
         const edit = q('[data-doc-edit] button'); if (edit) { edit.click(); await wait(600); await shot('dokument-mallen'); q('[data-doc-edit] button').click(); await wait(200); }
       } },
       // Enheter: how far the page is scrolled and whether the blue button is in sight, before a device is connected, with the code shown and with all opened (D3).
-      { name: 'enheter-i-dela', async run() {
+      { name: 'enheter-i-dela', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('dela', ds); D.shell.store.set({ selectedIds: [ds.id, model.id] }); D.shell.store.set({ delaTab: 'devices', selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await until(() => q('.dm-center .dm-devices-identity'), 'the panel', 20000); await wait(600);
         const said = (what) => { const box = q('.dm-center'); let of = q('.dm-center .dm-devices-identity').closest('.dm-card'); while (of && of !== document.body && !(of.scrollHeight > of.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(of).overflowY))) of = of.parentElement; of = of && of !== document.body ? of : box;
           const low = (label) => { const b = all('.dm-center button').find((x) => x.textContent.trim() === label && x.getClientRects().length); return b ? Math.round((100 * b.getBoundingClientRect().bottom) / innerHeight) + ' %' : '-'; };
