@@ -204,6 +204,7 @@
           { help: t(d.kind === 'section' ? 'drawing.form.hidden.section' : 'drawing.form.hidden.help'), 'data-drawing-hidden': '' }));
         if (drawn) fields.push(choose(t('drawing.form.phase'), drawings.PHASES.map((p) => ({ value: p, label: t('drawing.form.phase.' + (p || 'all')) })), d.phase || '', (v) => { d.phase = v || undefined; },
           { help: t('drawing.form.phase.help'), 'data-drawing-phase': '' }));
+        if (drawn) fields.push(...parts.sheetMore(d));
         if (drawn && phases.length) fields.push(phasesField(d));
         if (drawn && gridded) {
           const el = /** @type {any} */ (h('dm-switch', { label: t('drawing.form.grid'), title: t('drawing.form.grid.help'), 'data-drawing-grid': '' }));

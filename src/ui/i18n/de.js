@@ -29667,7 +29667,6 @@
     'drawing.form.measures.outer': 'Nur Außenmaße',
     'drawing.form.measures.none': 'Keine',
     'drawing.form.measures.help': 'Die Innenmaße werden in den Räumen (IfcSpace) genommen, quer und längs, wo der Raum am längsten ist.',
-    'drawing.form.sheet.group': 'Papier und Text',
     'drawing.form.paper': 'Papier',
     'drawing.form.orientation': 'Ausrichtung',
     'drawing.form.orientation.landscape': 'Querformat',

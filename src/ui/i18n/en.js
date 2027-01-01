@@ -30562,7 +30562,6 @@
     'drawing.form.measures.outer': 'Only outside measures',
     'drawing.form.measures.none': 'None',
     'drawing.form.measures.help': 'The inside measures are taken in the rooms (IfcSpace), across and along each room where it is longest.',
-    'drawing.form.sheet.group': 'Paper and text',
     'drawing.form.paper': 'Paper',
     'drawing.form.orientation': 'Orientation',
     'drawing.form.orientation.landscape': 'Landscape',
