@@ -62,7 +62,7 @@
       choose(waits); await shell.activate('hantera'); assert.ok((await said('Hantera')).textContent.includes(answer));
       choose(clear); await waitFor(() => root.querySelector(`[data-dataset-page="${clear.id}"] dm-kv`), 20000, 'the page of the other'); await silent('Hantera');
 
-      await shell.activate('analysera'); await tab('sql'); await silent('Analysera');
+      await shell.activate('analysera'); await D.require('tests/open-check').analysis(root, 'sql'); await silent('Analysera');
       choose(waits); assert.ok((await said('Analysera')).textContent.includes(answer), 'said when the model is chosen, in the tab that stands');
       assert.equal(root.querySelectorAll('.dm-center [data-unapproved-note="2"]').length, 1, 'once');
 
