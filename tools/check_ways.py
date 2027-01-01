@@ -121,7 +121,7 @@ def functions(register):
     }
 
 
-# What the interface does at a shared server and no other list has, by the words in its code that do it.
+# What the interface does at a shared server, or at an outside viewing service, and no other list has, by the words in its code that do it.
 AT_SERVER = {
     "compare": ("src/ui/bearbeta/model-compare.js", "opencde.versionDiff("),
     "trash": ("src/ui/datasets/server-trash.js", "trashContainer("),
@@ -130,6 +130,7 @@ AT_SERVER = {
     "teams": ("src/ui/datasets/server-send.js", "containerTeams("),
     "large-model": ("src/ui/bearbeta/model-view.js", "geometry === 'server'"),
     "tiles": ("src/ui/viz/tiles-dialog.js", "via: state.via"),
+    "national-interest": ("src/ui/kinds/site-sources-view.js", "interests.picture("),
 }
 
 

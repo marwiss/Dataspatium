@@ -2956,6 +2956,18 @@
           if (!q('[data-plancheck-finding="sunk"]')) state.errors.push('no finding of a sunken house'); if (/går igenom prövningarna/.test(q('[data-plancheck-result]').textContent)) state.errors.push('a sunken house is said to pass'); await shot('mot-planen', { show: '[data-plancheck-result]' }); await country.set('NO'); await s.mode('hantera'); await s.mode('kontrollera', ds, 'norway-check'); press(await until(() => q('[data-norway-run]'), 'Mål')); await until(() => q('[data-norway-measures]'), 'the measures', 60000); if (!q('[data-norway-sunk]')) state.errors.push('no note of a sunken house'); await shot('norska-kortet', { show: '[data-norway-measures]' });
         } finally { meter.groundsOf = real; }
       } },
+      // A national interest from a viewing service round the building; the map is made up (P-714).
+      { name: 'riksintresse-bild', widths: [390], async run() {
+        const interests = D.require('api/national-interests'); const at = 'dataspatium-asset://tests/scenes/wms'; const c = document.createElement('canvas'); c.width = c.height = 1000; const g = /** @type {any} */ (c.getContext('2d')); g.fillStyle = '#fff'; g.fillRect(0, 0, 1000, 1000);
+        g.beginPath(); g.moveTo(0, 180); g.lineTo(420, 90); g.lineTo(760, 380); g.lineTo(690, 820); g.lineTo(240, 1000); g.lineTo(0, 1000); g.closePath(); g.save(); g.clip(); g.strokeStyle = '#e60000'; g.lineWidth = 3; for (let i = -1000; i < 1000; i += 18) { g.beginPath(); g.moveTo(i, 1000); g.lineTo(i + 1000, 0); g.stroke(); } g.restore(); g.strokeStyle = '#e60000'; g.lineWidth = 5; g.stroke();
+        const png = Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), (x) => x.charCodeAt(0));
+        const caps = '<WMS_Capabilities xmlns="http://www.opengis.net/wms"><Capability><Layer><Title>Riksintressen</Title><Layer><Name>78</Name><Title>Riksantikvarieämbetet - Kulturmiljövård 6 §</Title></Layer></Layer></Capability></WMS_Capabilities>';
+        D.net.virtual('tests/scenes/wms', (u) => Promise.resolve(/GetMap/.test(u) ? { kind: 'binary', data: png.buffer.slice(0) } : { kind: 'text', data: caps })); interests.setView(at);
+        try {
+          const [E, N] = D.require('data/geo').wgs84ToSweref(15.2035, 59.274); await s.plan(); const ds = await s.drawn({ style: true, map: [Math.round(E), Math.round(N)] }); await s.mode('kontrollera', ds, 'plan-check'); press(await until(() => q('[data-plancheck-run]'), 'Kontrollera'));
+          await until(() => q('[data-site-fetch="view"]'), 'the button', 60000); await shot('innan', { show: '[data-site-fetch="view"]' }); const b = q('[data-site-fetch="view"]'); press(b.querySelector('button') || b); await until(() => q('[data-site-view] svg'), 'the picture'); await shot('bilden', { show: '[data-site-view]' });
+        } finally { interests.setView(null); D.net.unvirtual('tests/scenes/wms'); }
+      } },
       // A wall cut by a roof with its handle for the height, boreholes with their shear strength (P-2233), and the climate's rows of materials (P-2241, P-2246).
       { name: 'rest4-takskuren-vagg', async run() {
         const ds = await s.model(D.require('tests/fixtures/plan-house').house, 'Huset med tak'); await s.draw(ds, [88]); const part = await until(() => q('[data-model-inspector-section="shape"] summary'), 'Form', 20000); if (!part.parentElement.open) part.click();

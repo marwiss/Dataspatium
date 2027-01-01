@@ -31,15 +31,5 @@
     'proposals.err.already.approved': 'The proposal is approved already, so it could not be rejected.',
     'proposals.err.already.rejected': 'The proposal is rejected already.',
     'proposals.err.notready': 'The server is still trying the proposal. Try again when the trial is over.',
-    'interests.service': 'Boverket\'s map service',
-    'interests.county': 'the county administrative board',
-    'interests.view': 'Show the national interest here',
-    'interests.view.hint': 'Fetches a map picture from Boverket\'s viewing service: one kind of national interest round the building. Only a box round the building is sent, rounded to 10 m.',
-    'interests.view.kind': 'National interest to show',
-    'interests.view.alt': 'Map picture: {kind} round the building, which is ringed',
-    'interests.view.support': 'The picture is {side} km wide, and the building is ringed. What is drawn is the national interest; an empty picture means that nothing is mapped here. Source: Boverket\'s viewing service. Boverket does not promise that the map is current: ask the authority responsible or the county administrative board. Not mapped in the service: {kinds}.',
-    'interests.view.source': 'Source: Boverket',
-    'interests.view.page': 'Boverket\'s page about the maps',
-    'interests.err.layer': 'Boverket\'s map service has no layer for this national interest at the moment.',
   }));
 })();
