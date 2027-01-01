@@ -775,6 +775,11 @@
         const own = q('[data-dcat-own]'); if (own) { own.checked = true; own.dispatchEvent(new Event('change')); await shot('portalen-egen', { before: said('a text of its own') }); }
         const house = await s.house(); await s.mode('hantera', house); const first = await until(() => all('.dm-center dm-tabs [role="tab"]').find((x) => x.textContent.trim() === t('datasets.overview')), 'the tabs'); first.click(); await until(() => q('[data-model-fold="facts"]'), 'the model'); await shot('modellen', { before: said('a model') });
       } },
+      // A wall drawn and ended with Esc, and Vägg chosen in the menu once more: whether the next click draws (R5).
+      { name: 'verktyget-igen', widths: [390], async run() {
+        await s.draw(await s.house()); await storey(); const held = () => { const v = q('[data-model-plan] .dm-model-plan-map')._dmStorey; return !!(v && v.tool && v.tool()); };
+        await s.menu('build', 'wall'); await wait(900); const first = held(); await s.menu('build', 'wall'); await wait(900); await shot('igen', { before: async () => { await wait(200); console.error(`T1 | vagg igen | ${innerWidth} | in hand after the first choice ${first}, after the second ${held()}`); } });
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };
