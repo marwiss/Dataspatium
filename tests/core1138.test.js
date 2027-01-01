@@ -54,6 +54,7 @@
     await ready(['ai', 'analysera', 'kontrollera']); const ifc = D.require('engines/ifc'); const { whole, built } = files(); const id = idOf(built); const net = (24 - 1.5) * 0.277;
     try {
       const [one] = await ifc.bodies(bytesOf(whole), ['IFCSLAB']); assert.ok(Math.abs(volume(one) - net) < 1e-3, 'one body ' + volume(one));
+      const kept = (await facts(built)).keptBody; assert.ok(kept && kept.kind === 'extrusion' && kept.profile.ring.length === 4, 'the solid it keeps is told apart from a body'); assert.ok(!(await facts(whole)).keptBody);
       const own = (await ifc.bodies(bytesOf(built), ['IFCSLAB'])).filter((/** @type {any} */ b) => b.ix.length > 2); assert.equal(own.length, 0, 'the slab itself draws nothing');
       const got = await D.require('data/wall-parts').bodies(ifc, bytesOf(built), ['IFCSLAB', 'IFCBEAM', 'IFCPLATE']); assert.deepEqual(got.map((/** @type {any} */ b) => [b.id, b.type]), [[id, 'IFCSLAB']], 'the parts come as the slab, once');
       assert.ok(Math.abs(volume(got[0]) - net) < 1e-3, 'as much as the body: ' + volume(got[0]));

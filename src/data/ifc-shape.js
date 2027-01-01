@@ -166,7 +166,7 @@
             out.ring = closed ? c.pts.slice(0, last) : c.pts;
             out.curve = { id: ref(e.a[2]), ids: c.ids, order: c.order || null, list: c.list, all: c.pts, closed: closed, straight: c.straight, users: c.users };
           }
-          if (e.n === 'IFCARBITRARYPROFILEDEFWITHVOIDS') { out.holes = refs(e.a[3]).length; var voids = refs(e.a[3]).map(edgeOf); out.voids = voids.every(Boolean) ? voids : null; }
+          if (e.n === 'IFCARBITRARYPROFILEDEFWITHVOIDS') { out.holes = refs(e.a[3]).length; var voids = refs(e.a[3]).map(edgeOf); out.voids = voids.every(Boolean) ? voids : null; out.bentVoid = refs(e.a[3]).some(function (r) { var v = circleOf(r) ? null : curve(r); return !v || !v.straight; }); }
           var round = circleOf(ref(e.a[2]));
           if (round) {
             out.round = { o: round.o.map(tidy), radius: tidy(round.r), wall: 0 };
@@ -430,7 +430,7 @@
         // A slab built up in parts: its solid is kept under the name Reference, which is no body, and is read as what the slab is (core 1.138.0).
         if (/^IFCSLAB/.test(name)) {
           var kept = !out.items.length && out.parts.length ? refs((ent(out.shape) || { a: [] }).a[2]).map(ent).filter(function (r) { return r && text(r.a[1]) === 'Reference'; })[0] : null;
-          out.keptForm = !!kept && out.reps.some(function (r) { return r[0] === 'FootPrint'; });
+          out.keptForm = !!kept && out.reps.some(function (r) { return r[0] === 'FootPrint'; }); if (out.keptForm) out.keptBody = item(refs(kept.a[3])[0], 0);
         }
         if (/^IFCSLAB/.test(name) && out.items.length === 1 && out.items[0].kind === 'brep') out.levelUnder = levelUnder(ref(ent(out.items[0].id).a[0]));
         // The openings in a slab, each with its own body, for the corners of the holes.

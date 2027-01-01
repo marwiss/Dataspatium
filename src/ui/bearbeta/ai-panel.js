@@ -745,7 +745,7 @@
           s.opsTools = await opencde.opsTools(connector).catch(() => null); s.mostCopies = (await opencde.mostCopies(connector).catch(() => null)) || s.mostCopies; s.opsRefused = ''; s.opsRefusedStep = null;
           // An older core knows an operation by name and not all it does now: the forms of the slabs built up tell which steps those are (P-3319).
           s.catalogue = await opencde.opsCatalogue(connector).catch(() => null); s.slabForms = null; const needs = D.require('ai/op-needs');
-          if (needs.behind(s.catalogue)) { const ds = await datasets.get(options.datasetId); const id = options.datasetId; s.slabForms = await needs.formsOf(s.changeset.ops, (/** @type {number} */ x) => D.require('data/ifc-step').shape(id + ':' + ((ds && ds.updatedAt) || '') + datasets.waits(id), async () => ((await D.require('data/model').original(id)) || {}).bytes || null, x)); }
+          if (needs.behind(s.catalogue)) { const ds = await datasets.get(options.datasetId); const id = options.datasetId; s.slabForms = await needs.formsOf(s.changeset.ops, (/** @type {number} */ x) => D.require('data/ifc-step').shape(id + ':' + ((ds && ds.updatedAt) || '') + datasets.waits(id), async () => ((await D.require('data/model').original(id)) || {}).bytes || null, x), async (/** @type {string[]} */ guids) => { const r = await (await datasets.ensureOpen(id)).engine.exec(`select guid, id from data where guid in (${guids.map((g) => `'${g}'`).join()})`); return new Map((r[0] ? r[0].values : []).map((/** @type {any[]} */ v) => [String(v[0]), Number(v[1])])); }); }
         }
         /** The server's precheck of the candidate, for a model fetched from a Dataregium the user is signed in to; its failure is a line, not an error. */
         async function precheckOf(bytes) {
