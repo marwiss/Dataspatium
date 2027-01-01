@@ -34,7 +34,7 @@
   step('En tabell: första mötet, filtret, sorteringen, kolumnen', async (assert, g) => {
     const a = await has(g, w.at.made, ROOMS, 'rum.csv', 'Rummen'); await open(g, a); g.say('met by: ' + g.read()); g.say('the row of tools: ' + g.names('.dm-toolrow, .dm-tool-row, .dm-view-bar').join(' | ')); g.say('right: ' + g.read('.dm-right'));
     for (const x of ['plan 1', 'ängs', 'ÄNGS', '12,5', '1 234,5', '50 %', '%', '_', 'kök plan', 'tom', 'finnsinte']) g.say(`"${x}": ${(await filter(g, x)).join(' ; ')} ${g.read('.dm-center dm-badge')}`); await filter(g, '');
-    const head = (/** @type {string} */ n) => g.seen('.dm-center .dm-th').find((/** @type {any} */ x) => x.textContent.trim() === n); const arrow = () => head('area').map((/** @type {any} */ x) => x.querySelector('.dm-th-sort')); await g.reach(() => head('area')); await wait(700); g.say('chosen: ' + rows(g).join(' ; ')); g.say('the column: ' + g.read('.dm-right') + ' || ' + g.names('.dm-right').join(' | '));
+    const head = (/** @type {string} */ n) => g.seen('.dm-center .dm-th').find((/** @type {any} */ x) => x.textContent.trim() === n); const arrow = () => head('area')?.querySelector('.dm-th-sort'); await g.reach(() => head('area')); await wait(700); g.say('chosen: ' + rows(g).join(' ; ')); g.say('the column: ' + g.read('.dm-right') + ' || ' + g.names('.dm-right').join(' | '));
     await g.reach(arrow); await wait(400); g.say('sorted: ' + rows(g).join(' ; ')); await g.reach(arrow); await wait(400); await g.reach(arrow); await wait(400); g.say('pressed three times: ' + rows(g).join(' ; ')); assert.equal(rows(g).length, 6); return 'ok';
   });
   step('Skriva i cellerna: Enter, Tab, Esc, fel, Ångra, Gör om', async (assert, g) => {
