@@ -40,14 +40,18 @@
       to('2d'); await until(plan, 'a plan'); await storey('Havsnivå');
       const on = await until(() => { const p = plan(); return p && p.view.name === 'Havsnivå' ? p : null; }, 'the empty storey');
       const line = () => q('[data-model-plan-empty]'); await until(() => line() && !line().hidden, 'the line that says it is empty');
-      await use('build', 'wall'); await until(() => on.view.tool(), 'Vägg on the plan');
       const spot = () => { on.view.map.updateSize(); on.view.map.renderSync(); const p = on.view.pixelOf([3, 2]); const r = on.el.getBoundingClientRect(); return [r.left + p[0], r.top + p[1]]; };
-      const first = spot(); const still = (what) => { const now = spot(); assert.ok(plan().view === on.view && Math.hypot(now[0] - first[0], now[1] - first[1]) < 1, `${what}: ${first} became ${now}`); };
+      const seen = []; const rowsOf = () => Array.from(q('[data-model-pane]').children).concat(Array.from(q('[data-model-plan]').children)).filter((x) => x.offsetHeight).map((x) => `${x.className.split(' ').pop()} ${x.offsetHeight}`).join(', ');
+      const told = (what) => { const look = on.view.map.getView(); seen.push(`${what}: window ${innerWidth}x${innerHeight}, plan ${on.el.offsetWidth}x${on.el.offsetHeight}, map ${on.view.map.getSize()}, middle ${look.getCenter()}, resolution ${look.getResolution()}, rows ${rowsOf()}`); };
+      // Where the plan stood the moment each row of the tool came, and where it stands once they have: a row moves nothing in between.
+      const moments = /** @type {number[][]} */ ([]); const rows = new MutationObserver((list) => { if (list.every((x) => on.el.contains(x.target))) return; told('a row'); moments.push(spot()); }); rows.observe(q('[data-model-pane]'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+      await use('build', 'wall'); await until(() => on.view.tool(), 'Vägg on the plan'); await new Promise((r) => setTimeout(r, 400)); rows.disconnect(); told('before');
+      const first = spot(); const last = moments[moments.length - 1] || first; assert.ok(Math.hypot(last[0] - first[0], last[1] - first[1]) < 1, `the tool's last row: ${last} became ${first} || ${seen.join(' || ')}`); told('first'); const still = (what) => { told(what); const now = spot(); assert.ok(plan().view === on.view && Math.hypot(now[0] - first[0], now[1] - first[1]) < 1, `${what}: ${first} became ${now} || ${seen.join(' || ')}`); };
       for (const p of [[0, 0], [4, 0]]) { const px = on.view.pixelOf(p); on.view.tool().click(px[0], px[1], {}); }
       await until(() => line().hidden, 'the line gone with the wall'); still('the wall drawn');
       q('[data-model-tools-undo]').click();
-      await until(() => !line().hidden, 'the line back'); still('undone');
-      return 'ok';
+      await until(() => !line().hidden, 'the line back'); still('undone'); await new Promise((r) => setTimeout(r, 500)); still('later');
+      return seen.join(' || ');
     });
   }, 120000);
 
