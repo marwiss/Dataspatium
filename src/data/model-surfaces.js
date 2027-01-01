@@ -136,7 +136,7 @@
      * @param {any} ds the dataset's meta @returns {Promise<{kept: string[], missing: string[]}>}
      */
     function outside(ds) {
-      const key = ds.id + ':' + ds.updatedAt;
+      const key = ds.id + ':' + ds.updatedAt + datasets.waits(ds.id);
       if (!known.has(key)) {
         if (known.size > 20) known.clear();
         known.set(key, (async () => {

@@ -453,7 +453,7 @@
       const file = net.ports.size || (bare && net.nodes.size) ? await model.original(datasetId).catch((err) => { D.log('network', err); return null; }) : null;
       const places = file ? await ifcStep.placements(file.bytes).catch((err) => { D.log('network', err); return null; }) : null;
       const ran = places ? Array.from(net.nodes.values()).filter((n) => RUN.test(n.typ) && (bare || n.ports.length)).map((n) => n.id) : [];
-      const key = datasetId + ':' + ((ds && ds.updatedAt) || ''); const bytes = async () => new Uint8Array(/** @type {any} */ (file).bytes);
+      const key = datasetId + ':' + ((ds && ds.updatedAt) || '') + datasets.waits(datasetId); const bytes = async () => new Uint8Array(/** @type {any} */ (file).bytes);
       const mapped = (work) => work.then((x) => new Map(x)).catch((err) => { D.log('network', err); return null; });
       const runs = ran.length ? await mapped(ifcStep.runShapes(key, bytes, ran)) : null; const sizes = places && net.ports.size ? await mapped(ifcStep.portSizes(key, bytes, Array.from(net.ports.keys()))) : null;
       const lone = mouths && places ? Array.from(net.nodes.values()).filter((n) => !RUN.test(n.typ) && !n.ports.length).map((n) => n.id) : [];

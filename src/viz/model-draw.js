@@ -15,7 +15,7 @@
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
-    /** @type {{key: string, state: string, stop: AbortController, asking: number, meshes: Promise<any>, of: {engine: any, at: number}|null}|null} */ let cache = null;
+    /** @type {{key: string, state: string, stop: AbortController, asking: number, meshes: Promise<any>, waits: string}|null} */ let cache = null;
     /** The width of a drawn point in CSS pixels (a point cloud, io/importers/las). */
     const POINT_SIZE = 2;
     /** The sign of a fault over an element, across, in CSS pixels. */
@@ -47,8 +47,9 @@
       if (!meta) throw new Error(D.t('err.dataset.gone'));
       // The IFC engine (with IFClite's detail) is part of the key, so that a model is drawn again when another is chosen (F561 a).
       const key = keyOf(datasetId, meta.updatedAt, await ifc.engineKey(), options.left);
-      const kept = cache; if (kept && kept.key === key && await stands(kept, datasetId) && cache === kept) return shared(kept, options.signal);
-      const of = await fileAt(datasetId); const state = await datasets.version(datasetId); const file = await model.original(datasetId);
+      // A change approved a moment ago waits to be saved, and has the time of the version before it.
+      const waits = datasets.waits(datasetId); if (cache && cache.key === key && cache.waits === waits) return shared(cache, options.signal);
+      const state = await datasets.version(datasetId); const file = await model.original(datasetId);
       // A large model from the server (data/model-server) has no IFC file: its glTF is read instead (engines/gltf). Both are part of
       // the group 'cde' (src/boot.js), loaded for such a model only.
       const server = file ? null : await D.ensure(['cde'], () => D.require('data/model-server').geometry(datasetId));
@@ -58,16 +59,9 @@
       const meshes = file
         ? (thorough ? openShellMeshes(file.bytes, options, datasetId).catch((err) => failed(err, [file.bytes], 'ifcopenshell')) : surfaces.meshed(file.bytes, datasetId, (b) => ifc.meshes(b, { engine: chosenOf(datasetId), onProgress: options.onProgress, signal: stop.signal, leave: options.left ? options.left.ids : null }).catch((err) => failed(err, [b], chosenOf(datasetId)))).then((m) => { ifc.release(); return indexed(m); }))
         : D.ensure(['cde'], () => D.require('engines/gltf').meshes(server.bytes, { onProgress: options.onProgress })).then(indexed);
-      cache = { key, meshes, stop, asking: 0, state, of };
+      cache = { key, meshes, stop, asking: 0, state, waits };
       meshes.catch(() => { if (cache && cache.meshes === meshes) cache = null; });
       return shared(cache, options.signal);
-    }
-    /** Where the files of an open dataset stand: another number when they may have altered (engines/sqlite `filed`). @param {string} id */
-    async function fileAt(id) { if (!datasets.isOpen(id)) return null; const { engine } = await datasets.ensureOpen(id); return { engine, at: engine.filed }; }
-    /** Whether the meshes kept are of the file as it is: a change approved a moment ago waits to be saved, and has the time of the version before it. @param {any} kept @param {string} id */
-    async function stands(kept, id) {
-      const now = await fileAt(id); if (!now) return true;
-      return kept.of && kept.of.engine === now.engine ? kept.of.at === now.at : (await datasets.version(id)).endsWith('#0');
     }
     const keyOf = (/** @type {string} */ id, /** @type {any} */ updatedAt, /** @type {string} */ engine, /** @type {any} */ left) => id + '|' + updatedAt + '|' + geometryOf(id) + '|' + engine + (left ? '|' + left.key : '');
     /**

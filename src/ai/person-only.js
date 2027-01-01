@@ -35,7 +35,7 @@
     const kept = new Map();
     /** @param {string} datasetId @returns {Promise<Set<string>>} */
     async function approvalsOf(datasetId) {
-      const meta = await D.require('data/datasets').get(datasetId); const key = datasetId + ':' + ((meta && meta.updatedAt) || '');
+      const meta = await D.require('data/datasets').get(datasetId); const key = datasetId + ':' + ((meta && meta.updatedAt) || '') + D.require('data/datasets').waits(datasetId);
       if (!kept.has(key)) {
         if (kept.size > 7) kept.clear();
         kept.set(key, (async () => {

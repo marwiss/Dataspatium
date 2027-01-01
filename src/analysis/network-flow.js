@@ -70,7 +70,7 @@
      */
     async function sized(datasetId, open, bytes) {
       if (!open.length) return;
-      const ds = await datasets.get(datasetId); const key = datasetId + ':' + ((ds && ds.updatedAt) || ''); const own = async () => new Uint8Array(bytes);
+      const ds = await datasets.get(datasetId); const key = datasetId + ':' + ((ds && ds.updatedAt) || '') + datasets.waits(datasetId); const own = async () => new Uint8Array(bytes);
       const read = (work) => work.then((x) => new Map(x)).catch((err) => { D.log('network-flow', err); return new Map(); });
       const runs = Array.from(new Set(open.filter((p) => /SEGMENT$/i.test(p.owner.typ)).map((p) => p.owner.id)));
       const bodies = runs.length ? await read(ifcStep.runShapes(key, own, runs)) : new Map(); const sizes = await read(ifcStep.portSizes(key, own, open.map((p) => p.port)));
@@ -145,7 +145,7 @@
       const { net } = await network.load(datasetId); const file = await model.original(datasetId); const ids = Array.from(net.nodes.values()).filter((/** @type {any} */ n) => /SEGMENT$/i.test(n.typ)).map((/** @type {any} */ n) => n.id);
       const said = await typedAs(datasetId); const held = Array.from(net.nodes.values()).filter((/** @type {any} */ n) => /^IFCJUNCTIONBOX$/i.test(n.typ) || said.get(n.id) === 'JUNCTIONBOX'); const boxes = held.map((/** @type {any} */ n) => n.id); if (!file || !(ids.length || boxes.length)) return { segs: [], joints: [], boxes: [] };
       const meshes = () => D.require('engines/ifc-said').bodies(file.bytes, Array.from(new Set(held.map((/** @type {any} */ n) => String(n.typ).toUpperCase()))), { ids: boxes }).catch((/** @type {any} */ err) => { D.log('network-flow', err); return []; });
-      const ds = await datasets.get(datasetId); const key = datasetId + ':' + ((ds && ds.updatedAt) || ''); const own = async () => file.bytes; const places = await ifcStep.placements(file.bytes);
+      const ds = await datasets.get(datasetId); const key = datasetId + ':' + ((ds && ds.updatedAt) || '') + datasets.waits(datasetId); const own = async () => file.bytes; const places = await ifcStep.placements(file.bytes);
       return Object.assign(segmentsOf(net, new Map(ids.length ? await ifcStep.runShapes(key, own, ids) : []), places, new Set(boxes), said), { boxes: boxes.length ? boxesOf(net, await ifcStep.mouths(key, own, boxes), places, await meshes()) : [] });
     }
     return { flowOf, read, segmentsOf, boxesOf, segments };

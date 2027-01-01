@@ -47,7 +47,7 @@
       const [ds, original] = await Promise.all([datasets.get(modelId), model.original(modelId)]);
       if (!original) throw new Error(D.t('clash.err.nofile', { name: ds ? ds.name : modelId }));
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
-      const got = await ifcStep.details('alignments', `${modelId}:clearance:${ds ? ds.updatedAt : ''}`, async () => bytes.slice());
+      const got = await ifcStep.details('alignments', `${modelId}:clearance:${ds ? ds.updatedAt : ''}${datasets.waits(modelId)}`, async () => bytes.slice());
       return { bytes, lines: got.alignments.map((a) => ({ key: a.guid || String(a.id), guid: a.guid || '', id: a.id, name: a.name || '#' + a.id, line: alignment.lineOf(a) })).filter((x) => x.line && x.line.length > 0) };
     }
     /**
