@@ -79,7 +79,7 @@
       cell(0, 'type').click(); cell(0, 'name').click(); await wait(50); assert.ok(!field(), 'the name and the type are not written here');
       cell(0, 'unit').click(); assert.ok(field() && cell(0, 'unit').contains(field()), 'one press makes the cell a field'); key('Enter');
       assert.ok(cell(1, 'unit').contains(field()), 'Enter goes to the next row'); field().value = 'm²'; key('Enter'); assert.ok(cell(2, 'unit').contains(field()), 'and the next, though the first is being kept'); field().value = 'm';
-      await until(async () => (await datasets.columns(meta.id))[1].unit === 'm²', 'the unit kept'); await wait(400);
+      await until(async () => (await datasets.columns(meta.id))[1].unit === 'm²', 'the unit kept'); await shell.reloadDatasets(); await wait(400);
       assert.ok(field() && field().value === 'm', 'what is being written stays though the page has a change to show'); key('Enter'); assert.ok(!field(), 'after the last row nothing is written in');
       await until(async () => (await datasets.columns(meta.id))[2].unit === 'm', 'the last unit'); await until(() => cell(2, 'unit').textContent === 'm' && cell(1, 'unit').textContent === 'm²', 'the cells');
       cell(1, 'label').click(); field().value = 'Yta'; key('Escape'); await wait(200); assert.equal((await datasets.columns(meta.id))[1].label, 'area', 'Escape leaves it');
