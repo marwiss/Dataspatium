@@ -339,6 +339,8 @@
         at.test = t.name;
         // What points is the device's own again after a test that pressed with another pointer (ui/finger).
         if (D.has('ui/finger')) D.require('ui/finger').set('');
+        // And the tool a test chose in Analysera is not the one the next begins with (ui/last-used).
+        const TOOLS = 'dataspatium.analysis.tools'; const tools = localStorage.getItem(TOOLS);
         const t0 = performance.now(); const before = refusals ? refusals() : 0; const before3d = drawn3d();
         let line;
         const deadline = deadlineFor(t);
@@ -361,7 +363,7 @@
         if (refusals && (refusals() > before || no3d)) { without.add(t.name); notRun++; if (line.startsWith('OK')) pass--; else fail--; line = `NOT RUN | ${t.name} :: no canvas on this machine; it ended with ${line.slice(0, 4).trim()} ${line.slice(line.indexOf(' :: ') + 4, line.indexOf(' :: ') + 160)}`; }
         const f = perFile.get(t.file) || { ms: 0, n: 0 };
         f.ms += performance.now() - t0; f.n++; perFile.set(t.file, f);
-        report(line);
+        report(line); if (tools === null) localStorage.removeItem(TOOLS); else localStorage.setItem(TOOLS, tools);
         const still = leftOpen(); const fresh = still.filter((x) => !open.has(x.el)); for (const x of still) open.add(x.el);
         if (fresh.length) report(`LEFT OPEN | ${t.name} :: ${fresh.map((x) => `"${x.words}"`).join(', ')}`);
         // The tests of a file may share a dialog; the next file begins without one.
