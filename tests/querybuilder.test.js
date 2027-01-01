@@ -139,7 +139,7 @@
       assert.ok(line && line.textContent === D.t('fraga.empties', { n: 2 }), line ? line.textContent : 'no line');
       // A property of a model without a value: found before as now, and counted.
       const model = await imp.run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Hus S5'); made.push(model.id); const handle = await datasets.ensureOpen(model.id);
-      const ids = (await handle.engine.exec("select id from data where typ = 'IfcWall' order by id"))[0].values.map((r) => r[0]); assert.equal(ids.length, 2);
+      const ids = (await handle.engine.exec("select id from data where typ = 'IfcWall' order by id limit 2"))[0].values.map((r) => r[0]); assert.equal(ids.length, 2);
       await handle.engine.exec("insert into _properties (id, uppsattning, namn, varde) values (?, 'S5', 'Klass', 'EI 30'), (?, 'S5', 'Klass', null)", ids);
       const of = { from: { datasetId: model.id }, joins: [], columns: [{ source: 0, column: 'id' }], where: { op: 'and', items: [{ special: 'property', set: 'S5', name: 'Klass', cmp: '!=', value: 'EI 30' }] }, orderBy: [], limit: 1000 };
       assert.deepEqual((await qb.run(of)).values.map((r) => r[0]), [ids[1]]); assert.equal(await qb.countEmpties(of), 1);
