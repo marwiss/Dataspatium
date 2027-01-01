@@ -131,14 +131,16 @@
     const { code } = D.require('ui/last-used'); const was = localStorage.getItem(code.KEY); localStorage.removeItem(code.KEY); const way = D.require('tests/open-check'); const stats = D.require('analysis/stats'); const real = stats.run; const asked = /** @type {string[]} */ ([]);
     stats.run = async (/** @type {any} */ _tool, /** @type {any} */ _params, /** @type {any} */ _ds, /** @type {string} */ lang) => { asked.push(lang); throw new Error('no engine in the test'); };
     const fold = (/** @type {any} */ g) => g.root.querySelector('.dm-center [data-stats-code]'); const said = (/** @type {any} */ g) => (fold(g) ? fold(g).querySelector('summary').textContent : ''); const names = { r: t('stats.code', { lang: 'R' }), python: t('stats.code', { lang: 'Python' }) };
+    // The code is there when the form is filled in: what explains the answer is chosen by the person.
+    const filled = async (/** @type {any} */ g) => { const first = await waitFor(() => g.seen('.dm-columns-pick dm-switch')[0], 10000, 'the columns'); if (!g.seen('.dm-columns-pick dm-switch').some((/** @type {any} */ x) => x.checked)) { first.querySelector('input, button').click(); await wait(200); } };
     try {
       await own(async (g, made) => {
         const a = await has(g, made, 'rum;area;hojd\nKök;12;2\nHall;7;3\nSal;30;4\nBad;5;2\n', 'a.csv', 'Språket'); await g.show(a, 'analysera');
-        for (const tool of ['describe', 'regression', 'tree', 'cluster']) { await way.analysis(g.root, 'stats', tool); await waitFor(() => said(g) === names.r, 10000, `${tool}: ${said(g)}`); const all = Array.from(g.root.querySelectorAll('.dm-center [data-stats-lang]')); assert.deepEqual([all.length, all.every((x) => fold(g).contains(x)), fold(g).open], [1, true, false], tool + ': one choice, folded with the code'); }
+        for (const tool of ['describe', 'regression', 'tree', 'cluster']) { await way.analysis(g.root, 'stats', tool); await filled(g); await waitFor(() => said(g) === names.r, 10000, `${tool}: ${said(g)}`); const all = Array.from(g.root.querySelectorAll('.dm-center [data-stats-lang]')); assert.deepEqual([all.length, all.every((x) => fold(g).contains(x)), fold(g).open], [1, true, false], tool + ': one choice, folded with the code'); }
         fold(g).open = true; await wait(100); const el = /** @type {any} */ (fold(g).querySelector('[data-stats-lang]')); el.value = 'python'; el.dispatchEvent(new Event('change', { bubbles: true })); await waitFor(() => said(g) === names.python, 5000, 'Python'); assert.ok(fold(g).open, 'still open');
         await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => asked.length, 5000, 'run'); assert.deepEqual(asked, ['python']);
       });
-      await own(async (g, made) => { const a = await has(g, made, 'rum;area\nKök;12\nHall;7\n', 'b.csv', 'Språket igen'); await g.show(a, 'analysera'); await way.analysis(g.root, 'stats', 'regression'); await waitFor(() => said(g) === names.python, 10000, 'the one chosen last: ' + said(g)); });
+      await own(async (g, made) => { const a = await has(g, made, 'rum;area\nKök;12\nHall;7\n', 'b.csv', 'Språket igen'); await g.show(a, 'analysera'); await way.analysis(g.root, 'stats', 'regression'); await filled(g); await waitFor(() => said(g) === names.python, 10000, 'the one chosen last: ' + said(g)); });
     } finally { stats.run = real; if (was === null) localStorage.removeItem(code.KEY); else localStorage.setItem(code.KEY, was); }
   }, 120000);
   test('analysera: a table with dates opens on Beskrivande and a model on Mängder, and then on what was chosen last for the kind (A2)', async (assert) => {
