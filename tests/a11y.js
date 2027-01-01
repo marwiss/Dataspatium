@@ -23,7 +23,7 @@
       for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
         const cs = getComputedStyle(n);
         if (cs.display === 'none' || cs.visibility === 'hidden') return false;
-        if (n.tagName === 'DETAILS' && !n.hasAttribute('open') && n !== el && !el.closest('summary')) return false;
+        if (n.tagName === 'DETAILS' && !n.hasAttribute('open') && n !== el && !(el.closest('summary') && el.closest('summary').parentElement === n)) return false;
       }
       return true;
     }
