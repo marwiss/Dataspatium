@@ -293,8 +293,10 @@
       const author = () => (sender === 'keep' ? String(options.author || '').trim() : '');
       if (!found.size && !others.length && !unread.length && !extrasUnread && !sensitive.length && !alike && !options.versions && !signed) return { transform: {}, extras: {}, findings: found, author: author() };
       const names = new Map(ctx.store.get().datasets.concat(ctx.store.get().trash || []).map((d) => [d.id, d.name]));
+      // A copy that is changed leaves its log and recipe behind: said as soon as a choice changes something (G2).
+      const log = h('p', { class: 'dm-small', 'data-review-log': '', hidden: '', text: t('review.log') });
       /** @type {Map<string, string>} */
-      const choices = new Map();
+      const choices = Object.assign(new Map(), { set(/** @type {string} */ k, /** @type {string} */ v) { Map.prototype.set.call(this, k, v); log.hidden = !Array.from(this.values()).some((c) => c !== 'keep' && c !== 'asis'); return this; } });
       /** The parts by key, for what a choice carries along (the pieces of a model's free text). */
       const partsByKey = new Map();
       const ifcPickers = [];
@@ -374,12 +376,11 @@
         unreadBlock(unread.map((id) => names.get(id) || id).concat(extrasUnread ? [t('review.extras')] : [])),
         alike,
         question ? question.el : null,
-        rows.length ? h('p', { class: 'dm-help', text: t('review.help') }) : null,
-        rows.length ? h('div', { class: 'dm-stack-sm' }, rows) : null,
-        bySender,
-        h('p', { class: 'dm-help dm-small', text: t('review.note') }),
-        h('p', { class: 'dm-help dm-small', text: t('review.note.log') }),
-        h('p', { class: 'dm-help dm-small', text: t('review.note.extras') }));
+        rows.length || bySender ? h('div', { class: 'dm-stack-sm dm-field-halves' }, rows, bySender) : null,
+        h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-help dm-small', text: t(rows.length ? 'review.short' : 'review.short.missed') }), log),
+        // How it works, for the one who wants to know: the question stands first (G2).
+        h('details', { class: 'dm-more', 'data-review-how': '' }, h('summary', { text: t('review.how') }), h('div', { class: 'dm-stack-sm' }, [rows.length ? 'review.help' : '', 'review.note', 'review.note.log', 'review.note.extras'].filter(Boolean).map((key) => h('p', { class: 'dm-help dm-small', text: t(key) })))));
+      for (const el of body.querySelectorAll('.dm-field-halves > dm-select')) el.setAttribute('inline', '');
       // Answered before, for every kind there is: it goes as answered. What else the person is to see is shown all the same.
       const quiet = !!question && !question.asked && !sensitive.length && !unread.length && !extrasUnread && !alike && !others.length && !options.versions && !signed;
       const ok = quiet || await ctx.ui.dialog.open({ careful: 'review.copy', title: t('review.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length || unread.length || extrasUnread ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true, check: question ? question.check : undefined }] });

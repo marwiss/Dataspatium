@@ -67,6 +67,19 @@
     } finally { await datasets.remove(ds.id); }
   });
 
+  test('review: the choices stand first, one line says what to look for, and the rest is folded (G2)', async (assert) => {
+    const ds = await datasets.create({ name: 'Boende', columns: ['namn', 'e-post'].map((name) => ({ name, type: 'text' })), rows: [['Anna Lind', 'anna@exempel.invalid'], ['Bo Ek', 'bo@exempel.invalid']] }); const t = D.t;
+    const specs = /** @type {any[]} */ ([]); const ctx = { store: { get: () => ({ datasets: [ds], trash: [] }) }, ui: { dialog: { open: async (/** @type {any} */ spec) => { specs.push(spec); return false; } } } };
+    try {
+      assert.equal(await review.review(ctx, [ds.id], { to: { kind: 'bundle' } }), null); const body = specs[0].body; const how = body.querySelector('[data-review-how]'); const log = body.querySelector('[data-review-log]'); const picks = Array.from(body.querySelectorAll('dm-select'));
+      assert.ok(!how.open && ['review.help', 'review.note', 'review.note.log', 'review.note.extras'].every((key) => how.textContent.includes(t(key))), 'nothing is lost');
+      const front = body.textContent.replace(how.textContent, ''); assert.ok(front.includes(t('review.short')) && !front.includes(t('review.help')), front); assert.equal(picks.length, 2); assert.ok(picks[0].compareDocumentPosition(how) & Node.DOCUMENT_POSITION_FOLLOWING);
+      assert.equal(log.hidden, false, 'codes change the copy, so its log stays behind');
+      const pick = (/** @type {any} */ el, /** @type {string} */ v) => { el.value = v; el.dispatchEvent(new Event('change')); }; pick(picks[0], 'keep'); assert.equal(log.hidden, false); pick(picks[1], 'keep'); assert.equal(log.hidden, true, 'nothing is changed'); pick(picks[0], 'drop'); assert.equal(log.hidden, false);
+      return 'ok';
+    } finally { await datasets.remove(ds.id); }
+  });
+
   test('review: a page of a dataset has no original files with it, so it asks nothing about them (G92)', async (assert) => {
     const shareScan = D.require('data/share-scan');
     const inspect = shareScan.inspect;
