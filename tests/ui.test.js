@@ -744,4 +744,24 @@
       failed(null, word + 'd'); assert.equal(shown(word + 'd').length, 1, 'without a shell, a text');
     } finally { shown(word).forEach((el) => el.remove()); }
   });
+
+  test('table: yes and no are chosen in the words shown and found by them in the filter, and a choice stepped to waits for Enter (B6)', async (assert) => {
+    const { t } = D.require('ui/i18n'); const datasets = D.require('data/datasets'); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:0; top:0; width:1300px; height:800px;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search);
+    const ds = await datasets.create({ name: 'Ja och nej', columns: [{ name: 'rum', type: 'text' }, { name: 'klart', type: 'boolean' }], rows: [['Kök', 1], ['Hall', 0], ['Jarl', null], ['Bad', 1]] });
+    const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { for (const end = performance.now() + 8000; performance.now() < end;) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error('timed out: ' + what); };
+    const kept = async () => (await datasets.query(ds.id, { limit: 10 })).map((/** @type {any[]} */ r) => r[1]); const found = async (/** @type {string} */ search) => (await datasets.query(ds.id, { limit: 10, search })).map((/** @type {any[]} */ r) => r[0]);
+    try {
+      const yes = t('common.yes'); const no = t('common.no');
+      assert.deepEqual([await found(yes), await found(no.toLowerCase()), await found('bad')], [D.require('ui/i18n').language() === 'en' ? ['Kök', 'Bad'] : ['Kök', 'Jarl', 'Bad'], ['Hall'], ['Bad']], 'the words, and the texts that hold them');
+      assert.equal(await datasets.count(ds.id, { search: yes }), (await found(yes)).length, 'counted alike');
+      const shell = await D.require('app').start(root); await until(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === ds.id), 'the dataset in the list'); shell.store.set({ selectedId: ds.id }); await shell.activate('bearbeta');
+      const cells = () => Array.from(root.querySelectorAll('.dm-center dm-table .dm-tr'), (r) => r.querySelectorAll('[role="gridcell"]')[1]); await until(() => cells().length === 4, 'the rows'); const at = (/** @type {number} */ i) => cells()[i]; assert.deepEqual([at(0).textContent, at(1).textContent], [yes, no]);
+      const open = async (/** @type {number} */ i) => { at(i).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return until(() => root.querySelector('.dm-center dm-table .dm-cell-editor'), 'the editor'); }; const turn = (/** @type {any} */ el, /** @type {string} */ v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+      const first = await open(0); assert.deepEqual([first.tagName, first.selectedOptions[0].textContent, Array.from(first.options, (/** @type {any} */ o) => o.textContent)], ['SELECT', yes, ['', yes, no]], 'opens on what the cell shows');
+      turn(first, '0'); await until(async () => (await kept())[0] === 0, 'a choice pressed is made'); await until(() => at(0).textContent === no, 'and shown');
+      const key = (/** @type {any} */ el, /** @type {string} */ k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); const second = await open(1); key(second, 'ArrowUp'); turn(second, '1'); await new Promise((r) => setTimeout(r, 200)); assert.ok(second.isConnected, 'still open'); assert.equal((await kept())[1], 0, 'not yet'); key(second, 'Enter'); await until(async () => (await kept())[1] === 1, 'Enter');
+      const third = await open(2); assert.equal(third.value, '', 'empty is empty'); turn(third, '1'); await until(async () => (await kept())[2] === 1, 'filled in'); turn(await open(2), ''); await until(async () => (await kept())[2] === null, 'and emptied'); const last = await open(3); last.value = '0'; key(last, 'Escape'); await new Promise((r) => setTimeout(r, 200)); assert.equal((await kept())[3], 1, 'Esc leaves it');
+    } finally { history.replaceState(null, '', location.pathname + location.search); root.remove(); await datasets.remove(ds.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
 })();

@@ -591,6 +591,11 @@
         const only = q('[data-menu-item="cell-only"]'); if (only) { only.click(); await wait(1200); await shot('bara'); }
       } },
       // The columns in Statistik and Regex (A4).
+      // A cell with yes or no, opened (B6).
+      { name: 'b6-ja-nej', widths: [390], async run() {
+        const data = D.require('data/datasets'); const ds = await data.create({ name: 'Rum med status', columns: [{ name: 'rum', type: 'text', label: 'Rum' }, { name: 'klart', type: 'boolean', label: 'Klart' }], rows: [['Kök', 1], ['Hall', 0], ['Bad', 1]] }); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the table');
+        q('.dm-center dm-table .dm-tr').querySelectorAll('[role="gridcell"]')[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(400); const el = q('.dm-cell-editor'); console.error(`B6 | the cell opened | ${innerWidth} | ${el.tagName} ${el.selectedOptions ? el.selectedOptions[0].textContent : el.value}`); await shot('rutan');
+      } },
       { name: 'a4-rubriker', widths: [390], async run() {
         const ds = await s.table(); await s.mode('analysera', ds); await wait(2500); console.error(`A4 | statistik | ${innerWidth} | ${all('.dm-columns-pick dm-switch').map((x) => x.getAttribute('label')).join(', ')}`); await shot('statistik');
         await D.require('tests/open-check').analysis(q('#app'), 'regex'); await wait(1500); const el = all('.dm-center dm-select').find((x) => x.getAttribute('label') === D.t('regex.column')); console.error(`A4 | regex | ${innerWidth} | ${el ? el.options.map((o) => o.label).join(', ') : '-'}`); await shot('regex');
