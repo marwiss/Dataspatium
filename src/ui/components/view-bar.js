@@ -307,10 +307,13 @@
         const slim = Array.from(this.querySelectorAll('.dm-view-bar-lead [data-bar-slim]'));
         for (const el of slim) el.removeAttribute('data-slim');
         for (const el of worded) el.removeAttribute('icon-only');
+        // One whose name can stand whole (`data-bar-whole`: Våning: Plan 1) does so while all fits, and is its short name before any word goes (R4).
+        const whole = worded.filter((el) => el.hasAttribute('data-bar-whole')); for (const el of whole) el.setAttribute('whole', '');
         more.hidden = !always.length;
         this._folded = always;
         if (!this.clientWidth) return;
         const over = () => this.scrollWidth > this.clientWidth + 0.5;
+        for (const el of whole) { if (!over()) break; el.removeAttribute('whole'); }
         for (const el of worded) { if (!over()) break; el.setAttribute('icon-only', ''); }
         for (const el of slim) { if (!over()) break; el.setAttribute('data-slim', ''); }
         if (!over()) return;

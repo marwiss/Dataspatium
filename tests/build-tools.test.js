@@ -323,6 +323,28 @@
     } finally { x.done(); }
   }, 30000);
 
+  test('build tools: Ny våning stands in Lägg till under Bjälklag och tak too, and opens the same form (R4)', async (assert) => {
+    await ai(); const t = D.require('ui/i18n').t; const x = toolsOf();
+    const storey = () => x.bar.strip.querySelector('[data-model-tools-storey]') || x.q('[data-model-tools-storey]'); const add = () => (x.bar.strip.querySelector('[data-model-tools-group="build"]') || x.q('[data-model-tools-group="build"]')).items();
+    try {
+      const list = add(); const at = list.findIndex((/** @type {any} */ i) => i.id === 'storey'); const head = list.slice(0, at).reverse().find((/** @type {any} */ i) => i.separator); assert.deepEqual([list[at].label, head.label, list[at].tab], [t('model.edit.storey.new'), t('model.edit.section.build.slabs'), 'building']);
+      list[at].onSelect(); assert.ok(x.bar.state.storeyOpen && x.bar.el.querySelector('[data-model-tools-storey-name]'), 'the form'); assert.ok(storey().items().find((/** @type {any} */ i) => i.id === 'new').checked, 'the same as the storey\'s menu opens');
+      storey().items().find((/** @type {any} */ i) => i.id === 'new').onSelect(); assert.ok(!x.bar.state.storeyOpen);
+    } finally { x.done(); }
+    return 'ok';
+  });
+
+  test('build tools: the storey\'s button says Våning: Plan 1 where there is room, Plan 1 where there is less, and is a symbol last (R4)', async (assert) => {
+    await ai(); const t = D.require('ui/i18n').t; const { h } = D.require('ui/base'); const viewBar = D.require('ui/view-bar'); const label = t('model.edit.storey.now', { name: 'Plan 1' });
+    const btn = /** @type {any} */ (h('dm-menu-button', { label, title: label, short: 'Plan 1', 'data-bar-whole': '', icon: 'layers', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-bar-overflow': '' })); const bar = /** @type {any} */ (viewBar.create({ label: 'Rad', lead: [btn] })); const box = h('div', { style: 'position:fixed; left:0; top:0; width:600px;' }, bar); document.body.appendChild(box);
+    const at = (/** @type {number} */ w) => { box.style.width = w + 'px'; bar.fitSides(); return [btn.hasAttribute('icon-only') ? '' : btn.labelEl.textContent, btn.querySelector('button').getAttribute('aria-label')]; };
+    try {
+      assert.deepEqual(at(600), [label, label]); const need = Math.ceil(btn.getBoundingClientRect().width); const gone = [];
+      for (let w = need + 40; w > 20; w -= 4) { const said = at(w)[0]; if (gone[gone.length - 1] !== said) gone.push(said); } assert.deepEqual(gone, [label, 'Plan 1', ''], 'one step at a time'); assert.equal(at(600)[0], label, 'and back');
+    } finally { box.remove(); }
+    return 'ok';
+  });
+
   test('build tools: a facility has a plan of its own: chosen in the storey menu or Hör till, followed by the plan, and left again (P-763)', async (assert) => {
     await ai();
     const t = D.require('ui/i18n').t; const E4 = '3HgLy8Jdj4VA250KHCg0uu'; const asked = []; const plans = { [E4]: { axes: [{ id: 7, pts: [[0, 0], [1, 0]] }], outlines: [], fills: [], dimensions: [] } };

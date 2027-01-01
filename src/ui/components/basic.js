@@ -14,7 +14,7 @@
     const { h, DmElement, define } = base;
 
     class DmButton extends DmElement {
-      static get observedAttributes() { return ['disabled', 'loading', 'icon', 'label', 'icon-only', 'short', 'type', 'title', 'pressed', 'waiting']; }
+      static get observedAttributes() { return ['disabled', 'loading', 'icon', 'label', 'icon-only', 'short', 'whole', 'type', 'title', 'pressed', 'waiting']; }
       connectedCallback() {
         if (!this.btn) {
           this.labelEl = h('span', { class: 'dm-btn-label' });
@@ -50,8 +50,8 @@
         const tip = this.tipText || '';
         if (label !== null) {
           if (this.hasFlag('icon-only')) { this.btn.setAttribute('aria-label', label); this.btn.setAttribute('data-tip', tip || label); this.labelEl.textContent = ''; }
-          // `short` is what stands on the button (Plan 1); its whole name (Våning: Plan 1) is read and is its tip.
-          else if (this.hasAttribute('short')) { this.labelEl.textContent = this.getAttribute('short'); this.btn.setAttribute('aria-label', label); this.btn.setAttribute('data-tip', tip || label); }
+          // `short` is what stands on the button (Plan 1); its whole name (Våning: Plan 1) is read and is its tip, and stands there too while it is `whole`.
+          else if (this.hasAttribute('short')) { this.labelEl.textContent = this.hasFlag('whole') ? label : this.getAttribute('short'); this.btn.setAttribute('aria-label', label); this.btn.setAttribute('data-tip', tip || label); }
           else { this.labelEl.textContent = label; this.btn.removeAttribute('aria-label'); if (tip) this.btn.setAttribute('data-tip', tip); else this.btn.removeAttribute('data-tip'); }
         } else if (tip) this.btn.setAttribute('data-tip', tip);
         // A button with an icon alone and an aria-label of its own: the name belongs on the button itself, where it is read.

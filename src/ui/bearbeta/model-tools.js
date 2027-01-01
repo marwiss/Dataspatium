@@ -4189,15 +4189,17 @@
         // Asked for as the menu opens, since a plan can have come or gone since the button was drawn.
         const homesNow = () => (shownHome() || shownPlan() || !storeys().length || FACILITY.includes(s.tool) ? facilities() : []);
         const label = at ? t('model.edit.home.now', { name: placeName(at) }) : list.length ? t('model.edit.storey.now', { name: now }) : t('model.edit.nostorey.short');
-        const btn = /** @type {any} */ (h('dm-menu-button', { label, icon: 'layers', 'icon-only': true, size: 'sm', variant: 'ghost', title: label, short: planName() || null, 'data-model-tools-storey': now || '', 'data-bar-overflow': '' }));
+        const btn = /** @type {any} */ (h('dm-menu-button', { label, icon: 'layers', 'icon-only': true, size: 'sm', variant: 'ghost', title: label, short: planName() || null, 'data-bar-whole': planName() ? '' : null, 'data-model-tools-storey': now || '', 'data-bar-overflow': '' }));
         // The storeys as they are when the menu opens: a step may have made some since the button was drawn (En våning per sida).
         btn.items = () => { const homes = homesNow(); const now = storeyNow(); const list = storeys(); const twin = (x) => homes.some((y) => y !== x && placeName(y) === placeName(x)); return list.map((x) => ({ id: keyOf(x), label: x.planned ? t('model.edit.storey.planned', { name: keyOf(x) }) : keyOf(x), icon: 'layers', checked: keyOf(x) === now, onSelect: () => chooseStorey(keyOf(x)) }))
           .concat(homes.length && list.length ? [{ separator: true, label: '' }] : [], homes.map((x) => ({ id: x.guid, label: twin(x) ? `${placeName(x)} (${x.type})` : placeName(x), icon: 'route', checked: x.guid === now, onSelect: () => chooseStorey(x.guid) })))
           .concat(options.pale && options.pale.on() && (options.pale.now() || options.pale.name('below') || options.pale.name('above')) ? [{ separator: true, label: '' }].concat(['below', 'above'].flatMap((way) => { const name = options.pale.name(way); const on = options.pale.now() === way;
             return !name && !on ? [] : { id: 'pale-' + way, label: t(`model.edit.storey.pale.${way}`) + (name ? `: ${name}` : ''), icon: 'layers', tip: t('model.edit.storey.pale.tip'), checked: on, onSelect: () => options.pale.set(on ? '' : way) }; })) : [])
-          .concat(options.looks && options.looks() ? [] : [{ separator: true, label: '' }].slice(list.length || homes.length ? 0 : 1), options.looks && options.looks() ? [] : [{ id: 'new', label: t('model.edit.storey.new'), icon: 'plus', tip: t('model.edit.storey.new.tip'), checked: s.storeyOpen, onSelect: toggleStoreyForm }]); };
+          .concat(options.looks && options.looks() ? [] : [{ separator: true, label: '' }].slice(list.length || homes.length ? 0 : 1), newStorey('new')); };
         return btn;
       }
+      /** Ny våning as a menu's item, in the storey's menu and in Lägg till under Bjälklag och tak (R4); none where the model is only looked at. @param {string} id */
+      function newStorey(id) { return options.looks && options.looks() ? [] : [{ id, label: t('model.edit.storey.new'), icon: 'plus', tip: t('model.edit.storey.new.tip'), checked: s.storeyOpen, onSelect: toggleStoreyForm }]; }
       /** The status everything drawn from now on gets (P-2545), kept with the model; '' for none. @param {string} v */
       function chooseStatus(v) {
         s.props.status = v; if (options.drawnAs) options.drawnAs.set(v);
@@ -4514,7 +4516,7 @@
           const names = sections.flatMap(([, list]) => list);
           const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': sections.length > 1 ? '' : null, tabbed: group === 'build' ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
           const under = (/** @type {string} */ key) => (/** @type {any} */ x) => (group === 'build' ? Object.assign(x, { tab: toolOrder.tabOf(key) }) : x);
-          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n)))).map(under(key)));
+          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n))), group === 'build' && key === 'slabs' ? newStorey('storey') : []).map(under(key)));
           if (group === 'build') btn.tabs = () => ({ open: toolOrder.opensOn(options.classes ? options.classes() : []), list: ['building', 'land'].filter((x) => sections.some(([key]) => toolOrder.tabOf(key) === x)).map((id) => ({ id, label: t('model.edit.tab.' + id) })) });
           return btn;
         };
