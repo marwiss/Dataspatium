@@ -463,6 +463,22 @@
     }
   }, 60000);
 
+  test('geodata: the ready-made services are named in the page\'s language, and found by the name as written too', async (assert) => {
+    const list = JSON.parse(await D.assets.loadText('presets/geodata/services.json')).services; const { i18n } = D.require('ui/base'); const was = i18n.language();
+    /** Names of registers, authorities and services as others write them. */
+    const THEIRS = ['naturvardsverket-wfs'];
+    const own = list.filter((/** @type {any} */ s) => ['SE', 'AX'].includes(s.country) && !THEIRS.includes(s.id));
+    assert.deepEqual(own.filter((/** @type {any} */ s) => !s.i18n || !s.i18n.en.name || s.i18n.en.name === s.name || !s.i18n.de.name).map((/** @type {any} */ s) => s.id), [], 'an English and a German name');
+    assert.deepEqual(list.filter((/** @type {any} */ s) => /gällande|områden|vatten|öppna|kommun|centralen/.test(connectors.localize(s, 'en').name)).map((/** @type {any} */ s) => s.id), [], 'no Swedish words left in the English names');
+    try {
+      await i18n.loadLanguage('en'); i18n.setLanguage('en', { persist: false });
+      const ready = D.require('ui/api/family-dialog').readyList({}, () => {}); const names = () => Array.from(ready.el.querySelectorAll('.dm-geodata-ready-item .dm-truncate:first-child')).map((x) => x.textContent);
+      await waitFor(() => names().length === list.length, 8000, 'the whole list');
+      for (const word of ['protected areas', 'skyddsområden']) { ready.show(word); assert.ok(names().includes('Åland: protected areas'), word + ': ' + names().join(', ')); }
+    } finally { i18n.setLanguage(was, { persist: false }); }
+    return own.length + ' names';
+  });
+
   test('geodata: NGP\'s other datasets are sources of their own that take the plan source\'s login and the keys given there', async (assert) => {
     const list = JSON.parse(await D.assets.loadText('presets/geodata/services.json')).services;
     const others = list.filter((s) => /^lantmateriet-ngp-/.test(s.id) && s.id !== 'lantmateriet-ngp-detaljplan');

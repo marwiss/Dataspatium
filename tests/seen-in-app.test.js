@@ -264,7 +264,7 @@
       return await withApp(async () => [], async ({ shell, q }) => {
         consent.setAsker(async () => { asked += 1; return { allow: false, remember: false }; });
         await shell.activate('inhamta'); location.hash = '#/inhamta/url';
-        const field = await until(() => q('dm-input[type="url"] input'), 8000, 'the address'); field.value = 'https://prov.invalid/tal.csv'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const field = await until(() => { const x = q('dm-input[type="url"] input'); return x && x === document.activeElement ? x : null; }, 8000, 'the address asked for'); field.value = 'https://prov.invalid/tal.csv'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         const way = await until(() => q('[data-consent-way="url"]'), 8000, 'the way on'); assert.equal(asked, 0, 'the kept answer holds'); press(way);
         await until(() => asked === 1, 5000, 'asked anew'); await until(() => q('[data-consent-way="url"]'), 5000, 'the way on again'); return 'ok';
       });

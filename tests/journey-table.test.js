@@ -447,6 +447,7 @@
     await press(t('doc.save.copy'));
     await until(async () => (await D.require('docgen/documents').list()).some((d) => !d.builtin && d.body.startsWith('# Resans rapport')), 'the template saved');
     J.files.length = 0;
+    await fill(t('doc.format'), 'html'); // Word is the first choice, then the last one used (E3)
     await press(t('doc.create'));
     const report = await until(() => J.files[0], 'the report', 60000);
     const html = await report.blob.text();

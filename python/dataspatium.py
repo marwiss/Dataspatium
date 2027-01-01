@@ -1873,7 +1873,7 @@ def _ifc_part(model, touched, rows):
         for cls, n in ((touched.was[i][3] if i in touched.was else None, -1), (now.is_a() if now is not None else None, 1)):
             if cls:
                 kinds[cls] = kinds.get(cls, 0) + n
-    return {"ids": sorted(found), "touched": sorted(touched.old | touched.made), "after": _ifc_part_text(model, found, void), "rows": b"\n".join(rows.after).decode("latin-1") + "\n",
+    return {"ids": sorted(found), "guards": len(_ifc_guards(model)), "touched": sorted(touched.old | touched.made), "after": _ifc_part_text(model, found, void), "rows": b"\n".join(rows.after).decode("latin-1") + "\n",
             "kinds": {k: n for k, n in kinds.items() if n}, "splices": [(at, gone, new.decode("latin-1")) for at, gone, new in rows.splices]}, found
 
 

@@ -10,9 +10,9 @@ Dataspatium.assets.addEntries({
  "python/dataspatium.py": {
   "file": "python/dataspatium.py.js",
   "encoding": "text",
-  "size": 470451,
+  "size": 470486,
   "library": "dataspatium",
-  "fileSize": 492666
+  "fileSize": 492703
  },
  "python/ifc-model-ops/ifc_model_ops.py": {
   "file": "python/ifc-model-ops/ifc_model_ops.py.js",
@@ -640,9 +640,9 @@ Dataspatium.assets.addEntries({
  "presets/geodata/services.json": {
   "file": "presets/geodata/services.json.js",
   "encoding": "text",
-  "size": 52805,
+  "size": 57271,
   "library": "dataspatium",
-  "fileSize": 56991
+  "fileSize": 61997
  },
  "presets/ids/Dataspatium_Loggbok.ids": {
   "file": "presets/ids/Dataspatium_Loggbok.ids.js",

@@ -151,7 +151,9 @@
       const first = await datasets.ensureOpen(meta.id); const ctx = ops.makeContext(first.engine, first.columns);
       const code = steps.map(([op, params]) => ops.get(op).toR(params, ctx)).join('\n');
       let r; try {
-        const got = await codeSteps.runCode('r', ctx, `function(df) {\n${code}\ndf\n}`, {});
+        // A run as of another day (?datum=, tests/setup.js) moves the page's clock and not R's: R is told the page's day.
+        const as = /** @type {any} */ (Date).movedDays ? code.replace(/Sys\.Date\(\)/g, `as.Date('${new Date().toISOString().slice(0, 10)}')`) : code;
+        const got = await codeSteps.runCode('r', ctx, `function(df) {\n${as}\ndf\n}`, {});
         try { r = [got.columns.map((c) => c.name), await valuesOf(got.tmp, got.columns), said(got.columns)]; } finally { got.tmp.terminate(); }
       } catch (err) { r = [['R: ' + String((err && err.message) || err).slice(0, 300)], [], []]; }
       for (const [op, params] of steps) await recipes.apply(meta.id, op, JSON.parse(JSON.stringify(params)));

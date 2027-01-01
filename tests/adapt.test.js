@@ -364,13 +364,14 @@
     const sweref = await make('Sweref', [['e', 'number'], ['n', 'number']], [[757000, 7087000]]);
     const converted = JSON.parse(await (await exporter.toGeoJson(sweref.id)).text());
     assert.ok(converted.features[0].geometry.coordinates[0] < 30, 'projected points in WGS 84: ' + converted.features[0].geometry.coordinates);
+    localStorage.removeItem('dataspatium.export.formats');
     await withApp(async (shell, root) => {
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === plain.id), 3000, 'dataset');
       shell.store.set({ selectedId: plain.id });
       shell.activate('exportera');
-      // The map's formats are not among those of a table without places, which says when they come (P-2399).
-      const said = await waitFor(() => root.querySelector('[data-export-without]'), 5000, 'what is left out');
-      assert.ok(said.textContent === t('export.without.places') && !root.querySelector('option[value="geojson"]'), said.textContent);
+      // The map's formats are not among those of a table without places, and nothing is said of them there (P-2399, E4).
+      await waitFor(() => root.querySelector(`optgroup[label="${t('export.group.common')}"]`) && !root.querySelector('option[value="geojson"]'), 5000, 'the formats without the map\'s');
+      assert.equal(root.querySelector('[data-export-losses]').hidden, true, 'nothing is lost in an Excel file');
       const first = root.querySelector(`optgroup[label="${t('export.group.common')}"]`); assert.deepEqual(Array.from(first.querySelectorAll('option')).map((o) => o.value), ['xlsx', 'csv', 'pdf']);
       assert.equal(first.closest('dm-select').value, 'xlsx', 'Excel is chosen from the start');
     });
@@ -844,7 +845,7 @@
       /** @type {any} */ (select).value = 'csv';
       select.dispatchEvent(new Event('change', { bubbles: true }));
       const note = await waitFor(() => root.querySelector('[data-loses]'), 2000, 'what is lost');
-      assert.equal(note.textContent, t('export.loses.graph'));
+      assert.equal(note.textContent.trim(), t('export.loses.graph'));
     });
     return 'ok';
   }, 45000);

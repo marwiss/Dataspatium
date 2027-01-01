@@ -142,8 +142,8 @@
      * Makes the tables anew from the file that the model has, which is not touched (data/tables-later). Nobody has changed anything: it is no step and
      * is not told of as one. @param {string} id @param {{name: string, bytes: Uint8Array}} file
      */
-    async function rebuildTables(id, file) {
-      const handle = await datasets.ensureOpen(id); const facts = await replaceOriginal({ engine: handle.engine, datasetId: id, same: true }, file.bytes, file.name);
+    async function rebuildTables(id, file, still = () => true) {
+      const handle = await datasets.ensureOpen(id); const facts = await replaceOriginal({ engine: handle.engine, datasetId: id, same: true, still }, file.bytes, file.name);
       await datasets.refreshCounts(handle); await datasets.saveWhole(id); return facts;
     }
     async function replaceOriginal(ctx, bytes, fileName, part) {
@@ -170,9 +170,12 @@
       summary.file = fileName;
       summary.maxId = Math.max(Number(summary.maxId) || 0, before);
       if (converted) summary.converted = converted;
-      await next.swap([...(ctx.same ? [] : [`delete from ${files.TABLE} where kind = 'original'`,
+      // Asked in the moment before the tables take their place: who began something meanwhile goes before them.
+      const made = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); // the rows have other numbers from here on (data/undo-keep madeOf)
+      const put = () => { if (ctx.still && !ctx.still()) throw Object.assign(new Error('the model is being changed'), { code: 'moved' }); return [...(ctx.same ? [{ sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['tablesMade', made] }] : [`delete from ${files.TABLE} where kind = 'original'`,
         { sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [fileName, 'original', 'application/x-step', bytes.byteLength, bytes] }]),
-        { sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['model', JSON.stringify(summary)] }, ...typePartMarks(inTypes)]);
+        { sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['model', JSON.stringify(summary)] }, ...typePartMarks(inTypes)]; };
+      try { await next.swap(put); } catch (err) { if (ctx.still) await next.drop(); throw err; }
       return told(summary);
       /** The open handle's record is what gets saved and listed: its facts are kept current too. @param {any} facts */
       async function told(facts) {

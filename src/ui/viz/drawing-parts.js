@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * What a drawing's form (ui/viz/drawing-form) has beside the drawing's own settings, each in a foldable section that stays as it was
- * left: *Papper och skala* (the paper, its orientation, the scale, the texts' height, the materials' hatching; P-141, P-408, P-137),
- * *Område och detaljer* (the part of the drawing shown, by two clicks in the preview or by its limits in metres, and a detail made of
+ * left: *Område och detaljer* (the part of the drawing shown, by two clicks in the preview or by its limits in metres, and a detail made of
  * a part at a larger scale; P-517, P-408), *På samma blad* (ui/viz/drawing-also, P-496), *Texter* (free texts and texts with a leader, placed by clicks in the preview; P-408), *Tecken* (ui/viz/drawing-signs, P-951) and
  * *Ritningar i modellen* (the IfcAnnotation DRAWINGs of the file, each removed through the model's change set; P-562). A click is read
  * as metres on the drawing's plane from the sheet's own scale and place (viz/plan-sheet build's view); Esc leaves a click undone.
@@ -51,7 +50,7 @@
      * and select as fields, removeFromModel(drawing) or null, fetchFromModel()
      * to add the model's drawings to the definition and carried() what that could not take over ({lines, left: Set of GlobalIds}).
      * @param {HTMLElement} img the preview @param {any} form
-     * @returns {{preview: HTMLElement, kind: (d: any) => HTMLElement, plan: (d: any) => HTMLElement[], cut: (d: any) => HTMLElement[], along: (d: any) => HTMLElement[], sections: (d: any) => HTMLElement[], stop: () => void, picking: () => boolean}}
+     * @returns {{preview: HTMLElement, kind: (d: any) => HTMLElement, plan: (d: any) => HTMLElement[], planFront: (d: any) => HTMLElement[], sheetFront: (d: any) => HTMLElement[], sheetMore: (d: any) => HTMLElement[], cut: (d: any) => HTMLElement[], along: (d: any) => HTMLElement[], sections: (d: any) => HTMLElement[], stop: () => void, picking: () => boolean}}
      */
     function create(img, form) {
       const band = h('div', { class: 'dm-sheet-band', hidden: true }); const rule = h('div', { class: 'dm-sheet-line', hidden: true });
@@ -164,28 +163,33 @@
       /** A new section by its line, drawn on the plan that is shown. @param {any} d */
       const newSection = (d) => small({ label: t('drawing.form.line.new'), icon: 'plus', title: t('drawing.form.line.new.tip'), 'data-drawing-line-new': '',
         onClick: () => askLine((line) => form.add(Object.assign(asKind({ kind: 'plan' }, 'section', form.storeys(), drawings.flat(form.all())), { line }, d.phase ? { phase: d.phase } : {})), undefined, angleOf(d)) });
-      /** What a plan has of its own here: its measures and what is shown over its cut. */
-      const plan = (d) => [
-        ...along(d),
+      /** What is chosen for most plans: the measures, and what the rooms are coloured by. @param {any} d */
+      const planFront = (d) => [
         form.select(t('drawing.form.measures'), drawings.MEASURES.map((m) => ({ value: m, label: t('drawing.form.measures.' + m) })), d.measures || 'walls', (v) => { d.measures = v === 'walls' ? undefined : v; },
           { help: t('drawing.form.measures.help'), 'data-drawing-measures': '' }),
         d.kind === 'plan' ? form.select(t('drawing.form.colours'), [{ value: '', label: t('drawing.form.colours.none') }].concat(drawings.COLOURS.map((c) => ({ value: c, label: t('drawing.form.colours.' + c) }))), d.colours || '', (v) => { d.colours = v || undefined; },
-          { help: t('drawing.form.colours.help'), 'data-drawing-colours': '' }) : null,
+          { help: t('drawing.form.colours.help'), 'data-drawing-colours': '' }) : null].filter(Boolean);
+      /** What else a plan has of its own: what is shown over its cut, and a section drawn on it. */
+      const plan = (d) => [
+        ...along(d),
         d.kind === 'plan' ? form.number(t('drawing.form.above'), d.above, (v) => { d.above = v || undefined; }, { help: t('drawing.form.above.help'), min: '0', 'data-drawing-above': '' }) : null, d.kind === 'plan' ? newSection(d) : null].filter(Boolean);
 
-      function sheetSection(d) {
+      /** The paper and the scale, in front. @param {any} d */
+      const sheetFront = (d) => [
+        form.select(t('drawing.form.paper'), drawings.PAPERS.map((p) => ({ value: p, label: p })), d.paper || 'A3', (v) => { d.paper = v === 'A3' ? undefined : v; }, { 'data-drawing-paper': '' }),
+        form.select(t('drawing.form.scale'), [{ value: '', label: t('drawing.form.scale.auto') }].concat((d.scale && !drawings.SCALES.includes(d.scale) ? drawings.SCALES.concat(d.scale) : drawings.SCALES).map((s) => ({ value: String(s), label: `1:${s}` }))), d.scale ? String(d.scale) : '',
+          (v) => { d.scale = Number(v) || undefined; }, { 'data-drawing-scale': '' })];
+      /** What else the sheet has: how it lies, its texts' height and the materials' hatching. @param {any} d */
+      const sheetMore = (d) => {
         const styled = form.styled();
-        return section('sheet', t('drawing.form.sheet.group'), h('div', { class: 'dm-form-grid' },
-          form.select(t('drawing.form.paper'), drawings.PAPERS.map((p) => ({ value: p, label: p })), d.paper || 'A3', (v) => { d.paper = v === 'A3' ? undefined : v; }, { 'data-drawing-paper': '' }),
+        return [
           form.select(t('drawing.form.orientation'), ['landscape', 'portrait'].map((v) => ({ value: v, label: t('drawing.form.orientation.' + v) })), d.orientation || 'landscape',
             (v) => { d.orientation = v === 'landscape' ? undefined : v; }, { 'data-drawing-orientation': '' }),
-          form.select(t('drawing.form.scale'), [{ value: '', label: t('drawing.form.scale.auto') }].concat((d.scale && !drawings.SCALES.includes(d.scale) ? drawings.SCALES.concat(d.scale) : drawings.SCALES).map((s) => ({ value: String(s), label: `1:${s}` }))), d.scale ? String(d.scale) : '',
-            (v) => { d.scale = Number(v) || undefined; }, { 'data-drawing-scale': '' }),
           form.select(t('drawing.form.text'), [{ value: '', label: t('drawing.form.text.usual') }].concat((d.text && !drawings.TEXT_HEIGHTS.includes(d.text) ? drawings.TEXT_HEIGHTS.concat(d.text).sort((a, b) => a - b) : drawings.TEXT_HEIGHTS).map((v) => ({ value: String(v), label: `${i18n.formatNumber(v)} mm` }))), d.text ? String(d.text) : '',
             (v) => { d.text = Number(v) || undefined; }, { help: t('drawing.form.text.help'), 'data-drawing-text': '' }),
           styled.length ? form.select(t('drawing.form.styles'), ['model', 'app'].map((v) => ({ value: v, label: t('drawing.form.styles.' + v) })), d.styles || 'model', (v) => { d.styles = v === 'app' ? 'app' : undefined; },
-            { help: t('drawing.form.styles.help', { materials: styled.join(', ') }), 'data-drawing-styles': '' }) : null));
-      }
+            { help: t('drawing.form.styles.help', { materials: styled.join(', ') }), 'data-drawing-styles': '' }) : null].filter(Boolean);
+      };
       function areaSection(d) {
         const limit = (i, key) => form.number(t('drawing.form.area.' + key), d.crop ? d.crop[i] : null, (v) => {
           const crop = (d.crop || [null, null, null, null]).slice(); crop[i] = v === undefined ? null : v;
@@ -235,7 +239,7 @@
             small({ label: t('drawing.form.model.remove', { name: x.name || x.guid }), icon: 'trash-2', 'icon-only': true, variant: 'ghost', title: t('drawing.form.model.remove', { name: x.name || x.guid }), 'data-drawing-model-remove': '',
               onClick: () => form.removeFromModel(x) })))));
       }
-      return { preview, kind, plan, cut, along, sections: (d) => (d.kind === 'schedule' ? [modelSection()] : [sheetSection(d), section('also', t('drawing.also.group'), ...alsoUi.content(d, form)), areaSection(d), notesSection(d), section('signs', t('drawing.signs'), ...signs.content(d)), modelSection()]).filter(Boolean), stop, pick: ask, picking: () => !!pick };
+      return { preview, kind, plan, planFront, sheetFront, sheetMore, cut, along, sections: (d) => (d.kind === 'schedule' ? [modelSection()] : [section('also', t('drawing.also.group'), ...alsoUi.content(d, form)), areaSection(d), notesSection(d), section('signs', t('drawing.signs'), ...signs.content(d)), modelSection()]).filter(Boolean), stop, pick: ask, picking: () => !!pick };
     }
     return { create, asKind, detailOf };
   });

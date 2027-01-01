@@ -31,7 +31,7 @@
      *   bytes: the file shown; schedule: the schedule shown in the strip; pick: a task shown there
      */
     function create(o) {
-      const s = { gone: false, loading: true, error: '', read: /** @type {any} */ (null), schedule: 0, chosen: '', got: /** @type {any} */ (null) };
+      const s = { gone: false, weeks: false, loading: true, error: '', read: /** @type {any} */ (null), schedule: 0, chosen: '', got: /** @type {any} */ (null) };
       const el = h('div', { class: 'dm-stack-xs', 'data-resload': '' });
       let turn = 0; let drawing = 0; let drawn = /** @type {any} */ (null);
       const finalize = () => { if (drawn) drawn.finalize(); drawn = null; };
@@ -118,7 +118,7 @@
           h('tbody', null, g.loads.map((y) => h('tr', { 'data-resload-row': y.id, 'aria-current': String(y === x) }, h('td', null, h('button', { type: 'button', class: 'dm-link', 'data-tip': t('resload.choose.tip'), 'aria-pressed': String(y === x), text: y.name || t('schedule4d.unnamed'), onClick: () => choose(y.id) })),
             h('td', { text: t('ai.change.resource.kind.' + y.kind) }), h('td', Object.assign({ text: say(y.most) }, num)), h('td', Object.assign({ text: y.available === null ? '–' : say(y.available) }, num)), h('td', Object.assign({ text: y.over.days ? t('resload.over.days', { n: y.over.days }) : '–' }, num)))))),
         lack(x), place,
-        h('details', { class: 'dm-more' }, h('summary', { class: 'dm-small', text: t('resload.weeks', { n: x.weeks.length }) }),
+        h('details', { class: 'dm-more', open: s.weeks ? true : null, ontoggle: (/** @type {any} */ ev) => { s.weeks = ev.target.open; } }, h('summary', { class: 'dm-small', text: t('resload.weeks', { n: x.weeks.length }) }),
           h('table', { class: 'dm-columns-table dm-costs', 'data-resload-weeks': String(x.weeks.length) }, h('thead', null, h('tr', null, head('vecka'), head('behov', num), x.weeks[0].hours === null ? null : head('timmar', num))),
             h('tbody', null, x.weeks.map((w) => h('tr', null, h('td', { text: w.week }), h('td', Object.assign({ text: say(w.most) }, num)), w.hours === null ? null : h('td', Object.assign({ text: say(w.hours) }, num))))))),
         h('p', { class: 'dm-help dm-small', text: t('resload.how') }));

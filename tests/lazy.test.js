@@ -241,7 +241,7 @@
 
     test('lazy: pasted text and a web address are read through the importers', async (assert) => {
       let t0 = performance.now();
-      click(await sourceButton('paste'));
+      shell.modes.get('inhamta').openSource('paste');
       const box = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-input[type="textarea"]'), 5000, 'the text box'));
       box.value = 'namn,antal\nA,1\nB,2\n';
       click(await waitFor(() => button(t('import.paste.use')), 3000, 'Använd'));
@@ -251,7 +251,7 @@
       D.net.virtual('tests/lazy/punkter.csv', (url) => { served.push(url); return Promise.resolve({ kind: 'text', data: 'plats,lon,lat\nLund,13.19,55.70\n' }); });
       try {
         t0 = performance.now();
-        click(await sourceButton('url'));
+        shell.modes.get('inhamta').openSource('url');
         const input = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-input[type="url"]'), 5000, 'the address'));
         input.value = BASE + '/punkter.csv';
         click(await waitFor(() => button(t('import.url.fetch')), 3000, 'Hämta'));
@@ -470,7 +470,7 @@
       await shell.activate('inhamta');
       const seen = [];
       for (const [id, sel] of [['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['neo4j', '[data-source-form="neo4j"]'], ['database', '[data-source-form="database"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
-        if (['owngeodata', 'boundaries'].includes(id)) shell.modes.get('inhamta').openSource(id); else click(await sourceButton(id));
+        if (['owngeodata', 'boundaries', 'url'].includes(id)) shell.modes.get('inhamta').openSource(id); else click(await sourceButton(id));
         await waitFor(() => root.querySelector('.dm-center ' + sel), 15000, 'the view of ' + id);
         seen.push(id);
       }

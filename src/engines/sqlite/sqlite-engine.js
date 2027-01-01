@@ -66,6 +66,8 @@
         };
         this.worker.onerror = (ev) => {
           const err = new Error('SQLite worker error: ' + (ev.message || 'unknown'));
+          // One that never got its files answers nothing: the next start makes another.
+          const dead = this.worker; if (dead && dead.dmFailed) { dead.terminate(); this.worker = null; this.ended = err; }
           for (const p of this.pending.values()) p.reject(err);
           this.pending.clear();
         };
@@ -193,6 +195,8 @@
       mendFile(rid, splices, bytes, given = false) { return this.call('mendFile', { rid, splices, bytes }, given ? [bytes.buffer] : []); }
       /** Lays a patch on the dataset, all of it or nothing. @param {any} patch @param {string[]} [but] the tables left as they are @param {string[]} [keys] the facts in _meta left as they are */
       patch(patch, but, keys) { this.epoch++; return this.call('patch', { patch, but, keys }); }
+      /** What takes the last patch laid back again, once; null without one. @returns {Promise<any|null>} */
+      laid() { return this.call('laid'); }
       /** @returns {Promise<ArrayBuffer>} the database file */
       export() { return this.call('export'); }
       /** @returns {Promise<string>} */

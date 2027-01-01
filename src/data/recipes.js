@@ -266,7 +266,7 @@
       const hold = async (patch) => {
         if (options.noUndo) return;
         const label = options.undoLabel || describe(opId, params);
-        undoEntry = patch ? { patch, label } : op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
+        undoEntry = patch ? { patch, label, made: await undoKeep.madeOf(handle.engine) } : op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
         if (hidesSecret(op)) undoEntry.secret = true;
         pushUndo(id, undoEntry);
         if (!options.redo) redoStacks.delete(id);
@@ -411,17 +411,56 @@
      * @returns {Promise<any>} the entry for the way back
      */
     async function rowsBack(id, entry, action, lists) {
-      const handle = await datasets.ensureOpen(id); const w = workOf(id); const rows = await datasets.follow(handle); const back = /** @type {any} */ ({ label: entry.label });
+      const handle = await datasets.ensureOpen(id); const w = workOf(id); const made = await undoKeep.madeOf(handle.engine); if (handle.meta.kind === 'model' && entry.made !== made) return fileBack(id, handle, entry, action);
+      const unproved = await unsure(handle); const rows = await datasets.follow(handle); const back = /** @type {any} */ ({ label: entry.label, made });
       // A dataset that cannot be followed (it has moved to a folder since) keeps the whole file for the way back.
-      if (!rows) back.bytes = await handle.engine.export();
+      if (!rows) Object.assign(back, { bytes: await handle.engine.export(), unproved });
       try {
-        await datasets.replaceBytes(id, { patch: entry.patch, then: async () => { if (rows) { const got = await rows.changes(); if (got) back.patch = got.back; else D.log('recipes', 'the step cannot be gone over again', id); rows.done(); if (back.patch && !('source' in entry)) w.next = lists(back); } } }, { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) });
+        await datasets.replaceBytes(id, { patch: entry.patch, then: async () => { if (rows) { const got = await rows.changes(); if (got) back.patch = got.back; rows.done(); if (!got) { back.bytes = await asItWas(handle); back.unproved = unproved; } if (back.patch && !('source' in entry)) w.next = lists(back); } } }, { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) });
       } catch (err) {
         // The rows are laid all or none: a file that is another than the one the step made is left as it is.
         if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
       } finally { w.next = null; if (rows) rows.done(); }
-      if (back.patch && D.has('data/tables-later')) D.require('data/tables-later').begin(id, back.patch);
+      if (rows && D.has('data/tables-later')) D.require('data/tables-later').begin(id, back.patch || null);
+      // Said now, not at the next press.
+      if (!back.patch && !back.bytes) datasets.notify('way-lost', { id, action });
       return back;
+    }
+    /** Whether the log has a step that may be the person's own in a model's tables. @param {any} handle @returns {Promise<boolean>} */
+    async function handSteps(handle) { const [n] = await handle.engine.exec("select count(*) from _log where action = 'op' and details not like '%\"op\":\"ifc\\_%' escape '\\'"); return Number(n.values[0][0]) > 0; }
+    /** Whether a model's tables wait to be compared with its file, and would be made anew from it without taking anything of the person's: a copy of them taken now is compared when it comes back. @param {any} handle @returns {Promise<boolean>} */
+    const unsure = async (handle) => handle.meta.kind === 'model' && !!handle.unproved && !(await handSteps(handle));
+    /** A copy of the whole dataset stands again: what waited to be compared is gone, but for what the copy itself had waiting. @param {string} id @param {any} entry */
+    async function copyBack(id, entry) {
+      const later = entry.unproved ? await D.ensure(['model'], () => D.require('data/tables-later')) : D.has('data/tables-later') ? D.require('data/tables-later') : null;
+      if (later) later.forget(id); if (entry.unproved) later.begin(id, null);
+    }
+    /**
+     * The same when the rows may have other numbers now than when the step was made: the IFC file and all that is no table of the model get what they had, and the tables are
+     * read from the file. What takes it back is the whole dataset. @param {string} id @param {any} handle @param {any} entry @param {'undo'|'redo'} action @returns {Promise<any>}
+     */
+    async function fileBack(id, handle, entry, action) {
+      // What the person has changed in the tables by hand is not in the file. The file is read for it only when the log has such a step; what cannot be tried is said.
+      const own = await handSteps(handle) && (await D.ensure(['model'], () => D.require('data/tables-later')).then((later) => later.byHand(id)).catch(() => ['?'])).length > 0;
+      const model = await D.ensure(['model'], () => D.require('data/model')); const back = { label: entry.label, unproved: await unsure(handle), bytes: await handle.engine.export() }; const said = { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) }; let laid = false;
+      // Nothing is saved in the middle of it.
+      handle.stepping = (handle.stepping || 0) + 1; let held = true; const done = () => { if (held) { held = false; handle.stepping -= 1; } };
+      try {
+        await datasets.replaceBytes(id, { patch: entry.patch, but: Object.keys(model.TABLE_FIELDS), then: async () => { laid = true; await model.rebuildTables(id, await model.original(id)); done(); if (D.has('data/tables-later')) D.require('data/tables-later').forget(id); } }, said);
+      } catch (err) {
+        done(); if (laid) await datasets.replaceBytes(id, back.bytes);
+        if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
+      } finally { done(); }
+      if (own) datasets.notify('hand-lost', { id, action });
+      return back;
+    }
+    /** The whole dataset as it was before the patch just laid, when the journal cannot tell its rows; null when that cannot be made either. @param {any} handle @returns {Promise<ArrayBuffer|null>} */
+    async function asItWas(handle) {
+      const engine = new (D.require('engines/sqlite').SqliteEngine)();
+      try {
+        const was = await handle.engine.laid(); if (!was) throw new Error('nothing was laid');
+        await engine.start(); await engine.open(await handle.engine.export()); await engine.patch(was); return await engine.export();
+      } catch (err) { D.log('recipes', 'the step cannot be gone over again', handle.meta.id, err); return null; } finally { engine.terminate(); }
     }
     /** The whole dataset as it was before a step that is held as rows, made from what stands now by taking back what came after it. @param {string} id @param {any} entry @returns {Promise<ArrayBuffer>} */
     async function wholeBefore(id, entry) {
@@ -449,10 +488,9 @@
         const back = await rowsBack(id, entry, 'undo', (x) => [stack.slice(), redo.concat(x).slice(-UNDO_LIMIT)]).catch((err) => { stack.push(entry); throw err; });
         await sourceBack(id, entry, back); if (back.patch || back.bytes) redo.push(back);
       } else {
-        const now = await (await datasets.ensureOpen(id)).engine.export();
-        const back = /** @type {any} */ ({ bytes: now, label: entry.label });
+        const handle = await datasets.ensureOpen(id); const back = /** @type {any} */ ({ unproved: await unsure(handle), bytes: await handle.engine.export(), label: entry.label });
         if (entry.secret) back.after = true;
-        await datasets.replaceBytes(id, bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) }); if (D.has('data/tables-later')) D.require('data/tables-later').forget(id);
+        await datasets.replaceBytes(id, bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) }); await copyBack(id, entry);
         await sourceBack(id, entry, back);
         redo.push(back);
       }
@@ -471,10 +509,10 @@
       else if (entry.patch) { const back = await rowsBack(id, entry, 'redo', (x) => [(undoStacks.get(id) || []).concat(x).slice(-UNDO_LIMIT), stack.slice()]).catch((err) => { stack.push(entry); throw err; }); if (back.patch || back.bytes) pushUndo(id, back); await sourceBack(id, entry, back); }
       else if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
       else {
-        const back = /** @type {any} */ ({ bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });
+        const handle = await datasets.ensureOpen(id); const back = /** @type {any} */ ({ unproved: await unsure(handle), bytes: await handle.engine.export(), label: entry.label });
         if (entry.after) back.secret = true;
         pushUndo(id, back);
-        await datasets.replaceBytes(id, bytes, { action: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) }); if (D.has('data/tables-later')) D.require('data/tables-later').forget(id);
+        await datasets.replaceBytes(id, bytes, { action: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) }); await copyBack(id, entry);
         await sourceBack(id, entry, back);
       }
       return entry.label;
