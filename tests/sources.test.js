@@ -66,7 +66,7 @@
         assert.deepEqual(groups.new, D.require('ui/datasets/new-dataset').shownItems().map((i) => 'new:' + i.id));
         assert.equal(pane.querySelector('[data-new-forms] .dm-tree-label').textContent, t('newdataset.inhantera'));
         for (const id of ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved']) assert.ok(!pane.querySelector(`[data-source="${id}"]`), 'not a source: ' + id);
-        assert.deepEqual(groups.common, ['file', 'paste', 'url', 'opencde', 'mobile'], 'Vanliga källor');
+        assert.deepEqual(groups.common, ['file', 'opencde', 'mobile'], 'Vanliga källor: a file, an address and a text are one page (I1)');
         assert.deepEqual(groups.databases, ['database', 'bridge', 'neo4j'], 'Databaskällor');
         assert.deepEqual(groups.apis, ['catalog', 'apifile'], 'API-källor');
         assert.deepEqual(groups.geodata, ['geodata'], 'Geodatakällor: one page with one search for the ready-made services, Geodataportalen, an address of one\'s own and the boundaries (I5)');
@@ -110,7 +110,7 @@
         assert.deepEqual(groupsOf(shell).apis, ['catalog', 'apifile'], 'the others open');
         toggleOf(pane, 'common').click();
         /** @type {HTMLElement} */ (pane.querySelector('[data-source-group="databases"]')).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-        assert.deepEqual(groupsOf(shell).common, ['file', 'paste', 'url', 'opencde', 'mobile'], 'unfolded with the arrow');
+        assert.deepEqual(groupsOf(shell).common, ['file', 'opencde', 'mobile'], 'unfolded with the arrow');
         assert.deepEqual(groupsOf(shell).databases, ['database', 'bridge', 'neo4j'], 'and with Right');
         // A tap on a source opens it and marks it.
         /** @type {HTMLElement} */ (pane.querySelector('[data-source="examples"]')).click();
@@ -299,7 +299,7 @@
       // The palette: one command per source the tier shows, in a group of its own.
       const cmds = await shell.palette.collect();
       const ids = cmds.filter((c) => c.id.startsWith('source:')).map((c) => c.id.slice(7));
-      for (const id of ['file', 'mobile', 'database', 'neo4j', 'catalog', 'apifile', 'geodata', 'owngeodata', 'boundaries', 'examples', 'guides']) assert.ok(ids.includes(id), 'in the palette: ' + id);
+      for (const id of ['file', 'paste', 'url', 'mobile', 'database', 'neo4j', 'catalog', 'apifile', 'geodata', 'owngeodata', 'boundaries', 'examples', 'guides']) assert.ok(ids.includes(id), 'in the palette: ' + id);
       assert.equal(cmds.find((c) => c.id === 'source:owngeodata').label, t('geodata.own.short'), 'Egen geodatakälla by its name');
       assert.ok(cmds.filter((c) => c.id.startsWith('source:')).every((c) => c.group === t('palette.group.sources')));
       await shell.activate('hantera');

@@ -241,7 +241,7 @@
 
     test('lazy: pasted text and a web address are read through the importers', async (assert) => {
       let t0 = performance.now();
-      click(await sourceButton('paste'));
+      shell.modes.get('inhamta').openSource('paste');
       const box = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-input[type="textarea"]'), 5000, 'the text box'));
       box.value = 'namn,antal\nA,1\nB,2\n';
       click(await waitFor(() => button(t('import.paste.use')), 3000, 'Använd'));
@@ -251,7 +251,7 @@
       D.net.virtual('tests/lazy/punkter.csv', (url) => { served.push(url); return Promise.resolve({ kind: 'text', data: 'plats,lon,lat\nLund,13.19,55.70\n' }); });
       try {
         t0 = performance.now();
-        click(await sourceButton('url'));
+        shell.modes.get('inhamta').openSource('url');
         const input = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-input[type="url"]'), 5000, 'the address'));
         input.value = BASE + '/punkter.csv';
         click(await waitFor(() => button(t('import.url.fetch')), 3000, 'Hämta'));

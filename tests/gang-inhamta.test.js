@@ -40,7 +40,7 @@
   step('Välj en mapp (Fler alternativ)', async (assert, g) => {
     await zone(g); const files = D.require('platform/files'); const real = files.pick; const at = (/** @type {string} */ path, /** @type {string} */ text) => { const f = new File([text], path.split('/').pop() || ''); Object.defineProperty(f, 'webkitRelativePath', { value: path }); return f; };
     files.pick = async (/** @type {any} */ o) => { g.say('asked for ' + JSON.stringify(o)); return [at('Projekt/a.csv', 'x;y\n1;2\n'), at('Projekt/b.csv', 'x;y\n3;4\n'), at('Projekt/okand.qqq', '\u0001\u0002')]; };
-    try { await g.press(t('common.more'), { inside: '.dm-center' }); await g.press(t('import.folder')); await waitFor(() => g.names('.dm-center').includes(t('import.sort.run')), 15000, 'the files sorted; ' + g.read()); g.say('sorted: ' + g.read()); await g.press(t('import.sort.run')); await waitFor(() => g.read().includes(t('import.another')), 20000, 'the end'); } finally { files.pick = real; }
+    try { await g.press(t('import.folder')); await waitFor(() => g.names('.dm-center').includes(t('import.sort.run')), 15000, 'the files sorted; ' + g.read()); g.say('sorted: ' + g.read()); await g.press(t('import.sort.run')); await waitFor(() => g.read().includes(t('import.another')), 20000, 'the end'); } finally { files.pick = real; }
     for (const d of g.shell.store.get().datasets.slice(0, 2)) w.at.made.push(d.id); assert.ok(true); return g.read();
   });
   step('Valen för en fil: hur den läses och kolumnerna', async (assert, g) => {
@@ -58,8 +58,8 @@
     assert.deepEqual(silent, [], 'each says why'); return 'ok';
   });
   step('Tomt och fel i Klistra in, Webbadress och API från fil', async (assert, g) => {
-    await g.press(/^Klistra in/, { inside: '.dm-left' }); await g.press(t('import.paste.use')); g.say('empty text: ' + g.seen('.dm-center .dm-error').map((/** @type {any} */ x) => x.innerText).join());
-    await g.press(/^Webbadress/, { inside: '.dm-left' }); for (const url of ['', 'hej', 'http://exempel.invalid/a.csv', 'javascript:alert(1)', 'file:///C:/hemligt.txt', 'https://exempel.invalid/a.csv']) { await g.write(t('import.url.label'), url); await g.press(t('import.url.fetch')); await wait(700); if (g.top()) { g.say('asked: ' + g.read()); await g.press(/Tillåt inte|Neka|Avbryt/); await wait(300); } g.say(`address "${url}": ` + g.seen('.dm-center .dm-error').map((/** @type {any} */ x) => x.innerText).join()); }
+    await g.press(t('common.more'), { inside: '.dm-center' }); await g.press(t('import.paste.use')); g.say('empty text: ' + g.seen('.dm-center .dm-error').map((/** @type {any} */ x) => x.innerText).join());
+    for (const url of ['', 'hej', 'http://exempel.invalid/a.csv', 'javascript:alert(1)', 'file:///C:/hemligt.txt', 'https://exempel.invalid/a.csv']) { await g.write(t('import.url.label'), url); await g.press(t('import.url.fetch')); await wait(700); if (g.top()) { g.say('asked: ' + g.read()); await g.press(/Tillåt inte|Neka|Avbryt/); await wait(300); } g.say(`address "${url}": ` + g.seen('.dm-center .dm-error').map((/** @type {any} */ x) => x.innerText).join()); }
     await g.press(/^API från fil/, { inside: '.dm-left' }); g.say('API från fil: ' + g.read() + ' || right: ' + g.read('.dm-right')); g.seen('.dm-center dm-dropzone')[0].dispatchEvent(new CustomEvent('dm-files', { detail: { files: [new File(['{"a":1}'], 'fel.api.json')] }, bubbles: true })); await wait(700); g.say('a file that is none: ' + g.read() + ' ' + g.read('.dm-toast'));
     assert.ok(true); return 'ok';
   });
@@ -93,7 +93,7 @@
       Object.defineProperty(globalThis, 'showOpenFilePicker', { configurable: true, writable: true, value: undefined });
       await g.mode('hantera'); await zone(g); assert.ok(!g.names('.dm-center').includes(t('linked.pick')), 'no button that could only fail');
       assert.ok(g.seen('.dm-center dm-dropzone').length, 'a file is opened or dropped');
-      await g.press(t('common.more'), { inside: '.dm-center' }); assert.ok(g.names('.dm-center').includes(t('import.folder')), 'a folder is chosen');
+      assert.ok(g.names('.dm-center').includes(t('import.folder')), 'a folder is chosen');
       await drop(g, [csv('vanlig.csv', 'a;b\n1;2\n')]); await ready(g); assert.ok(/vanlig/.test(nameField(g)), nameField(g));
     } finally { if (own) Object.defineProperty(globalThis, 'showOpenFilePicker', own); else delete /** @type {any} */ (globalThis).showOpenFilePicker; await g.leave(); }
     return 'ok';
