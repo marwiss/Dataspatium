@@ -383,7 +383,7 @@
           if (shell.showInspector) shell.showInspector();
           const section = /** @type {any} */ (settingsEl && settingsEl.closest('dm-collapsible'));
           if (section && section.reveal) section.reveal();
-          const first = settingsEl && /** @type {HTMLElement|null} */ (settingsEl.querySelector('select, input, button'));
+          const first = settingsEl && /** @type {HTMLElement|null} */ (settingsEl.querySelector('select:not([hidden]), input, button'));
           if (first) first.focus();
         }
 

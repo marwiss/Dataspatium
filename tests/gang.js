@@ -133,7 +133,7 @@
       async function choose(label, want) {
         let f = /** @type {any} */ (typeof label === 'object' && label.nodeType ? label : await field(label)); const offers = () => Array.from((f.querySelector && f.querySelector('select') ? f.querySelector('select') : f).options || []).map((/** @type {any} */ x) => ({ value: x.value, label: squash(x.label || x.textContent), off: !!x.disabled }));
         const hit = await waitFor(() => offers().find((x) => fits(want, x.label) && !x.off), 8000, `"${want}" in "${label}", which offers ${offers().map((x) => x.label).join(' | ').slice(0, 900)}`);
-        let inner = /** @type {any} */ (null); const why = await reach(async () => { if (!f.isConnected && !(typeof label === 'object' && label.nodeType)) f = await field(label); inner = f.querySelector && f.querySelector('select') ? f.querySelector('select') : f; return inner; }); if (why) throw new Error(`the list "${label}" is ${why}`);
+        let inner = /** @type {any} */ (null); const why = await reach(async () => { if (!f.isConnected && !(typeof label === 'object' && label.nodeType)) f = await field(label); inner = f.querySelector && f.querySelector('select') ? f.querySelector('select') : f; return (f.querySelector && f.querySelector('.dm-select-face')) || inner; }); if (why) throw new Error(`the list "${label}" is ${why}`);
         inner.value = hit.value; inner.dispatchEvent(new Event('input', { bubbles: true })); inner.dispatchEvent(new Event('change', { bubbles: true })); say(`chose "${hit.label}" in "${typeof label === 'object' ? squash(f.getAttribute('label')) : label}"`); await wait(30); return hit;
       }
       /** The text a part of the screen shows. @param {string} [sel] */
