@@ -55,6 +55,37 @@
     });
   }, 120000);
 
+  for (const way of ['the tool told', 'pressed at once', 'pressed calmly']) test(`drawing view: the first wall of an empty storey as a person sees it, ${way}: the plan painted stays, and the wall ends where it was pressed`, async (assert) => {
+    const text = D.require('tests/fixtures/drawing-house').ifcText({ gridAt: -47 }).replace(/(,\(#\d+),#\d+(\),#\d+\);\s*ENDSEC;\s*END-ISO)/, '$1$2');
+    return inApp(text, async ({ q, plan, storey, to, use }) => {
+      to('2d'); await until(plan, 'a plan'); await storey('Havsnivå');
+      const on = await until(() => { const p = plan(); return p && p.view.name === 'Havsnivå' ? p : null; }, 'the empty storey');
+      const line = () => q('[data-model-plan-empty]'); await until(() => line() && !line().hidden, 'the line that says it is empty');
+      const pause = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)); const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))); await pause(300);
+      // Where a point is in the picture painted last: nothing is drawn or told of a size here.
+      const map = on.view.map; const at = (/** @type {number[]} */ p) => { const px = map.getPixelFromCoordinate(p); const r = on.el.getBoundingClientRect(); return px ? [r.left + px[0], r.top + px[1]] : [NaN, NaN]; };
+      const t0 = performance.now(); const seen = []; let last = ''; let going = true; const near = (/** @type {number} */ v) => Math.round(v * 10) / 10;
+      const rows = () => Array.from(q('[data-model-pane]').children).concat(Array.from(q('[data-model-plan]').children)).filter((/** @type {any} */ x) => x.offsetHeight).map((/** @type {any} */ x) => `${x.className.split(' ').filter((/** @type {string} */ c) => c !== 'dm-row-wrap').pop()} ${x.offsetHeight}`).join(', ');
+      const look = () => { if (!going) return; const now = `${at([3, 2]).map(near)} in ${on.el.offsetWidth}x${on.el.offsetHeight} (${rows()})`; if (now !== last) { last = now; seen.push(`${Math.round(performance.now() - t0)} ms ${now}`); } requestAnimationFrame(() => setTimeout(look, 0)); }; look();
+      const mark = (/** @type {string} */ what) => { seen.push(`${Math.round(performance.now() - t0)} ms [${what}]`); };
+      const press = async (/** @type {number[]} */ p) => { const o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: p[0], clientY: p[1], pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0 }; const vp = map.getViewport();
+        vp.dispatchEvent(new PointerEvent('pointermove', Object.assign({}, o, { button: -1 }))); await pause(20); vp.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ buttons: 1 }, o))); await pause(20); document.dispatchEvent(new PointerEvent('pointerup', o)); vp.dispatchEvent(new PointerEvent('pointerup', o)); };
+      try {
+        mark(`window ${innerWidth}x${innerHeight}, a metre is ${near(1 / map.getView().getResolution())} px`); await use('build', 'wall'); await until(() => on.view.tool(), 'Vägg on the plan'); mark('the tool in hand');
+        if (way === 'pressed calmly') await pause(800); await frames();
+        const first = at([3, 2]); const aims = [[2, 3], [4, 6]].map(at); mark('before the first press');
+        if (way === 'the tool told') for (const a of aims) { const r = on.el.getBoundingClientRect(); on.view.tool().click(a[0] - r.left, a[1] - r.top, {}); }
+        else { await press(aims[0]); mark('pressed once'); await pause(way === 'pressed calmly' ? 800 : 320); mark(`the second point now at ${at([4, 6]).map(near)}, pressed at ${aims[1].map(near)}`); await press(aims[1]); }
+        mark('pressed twice'); await until(() => line().hidden, 'the line gone with the wall'); mark('the line gone'); await frames(); const soon = at([3, 2]); await pause(700); await frames(); const then = at([3, 2]);
+        const wall = map.getAllLayers().flatMap((/** @type {any} */ l) => { const src = l.getSource && l.getSource(); return src && src.getFeatures ? src.getFeatures() : []; }).find((/** @type {any} */ f) => f.get('dmDraft') === 'wall'); const box = wall ? wall.getGeometry().getExtent().map((/** @type {number} */ v) => Math.round(v * 1000) / 1000) : []; mark(`the wall ${box}, from 2, 3 to 4, 6`);
+        const off = (/** @type {number[]} */ p) => Math.hypot(p[0] - first[0], p[1] - first[1]); const told = ` || ${seen.join(' || ')}`;
+        assert.ok(off(soon) < 1 && off(then) < 1, `the picture: ${first.map(near)} became ${soon.map(near)} and ${then.map(near)}` + told);
+        assert.ok(box.length === 4 && Math.abs((box[0] + box[2]) / 2 - 3) < 0.12 && Math.abs((box[1] + box[3]) / 2 - 4.5) < 0.12 && Math.abs(box[3] - box[1] - 3.11) < 0.2, 'the wall where it was pressed' + told);
+        return seen.join(' || ');
+      } finally { going = false; }
+    });
+  }, 120000);
+
   test('drawing view: the 3D view keeps its height and the model its place when a tool starts, says an error and ends (P-1020)', async (assert) => {
     await inApp(D.require('tests/house-fixture').house({}).text, async ({ q, host, view, use }) => {
       const canvas = host.querySelector('canvas.dm-model-canvas');
