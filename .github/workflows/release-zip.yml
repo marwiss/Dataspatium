@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+# Makes a release's ZIP out of its tag and puts it in the release, which must still be a draft. Started by hand, with the sum of the files that
+# were tested (`contents` from tools/release_zip.py): anything else is not uploaded. It never publishes, and it never touches a release that is
+# out. This is the only job that may write to the repo's releases, and only its last step has the key for it.
+#
+#   gh workflow run release-zip.yml -f tag=v1.2.3 -f contents=<64 hex digits>
+name: Release ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v1.2.3
+        required: true
+        type: string
+      contents:
+        description: The sum of the tested files, "contents" from tools/release_zip.py
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-zip
+  cancel-in-progress: false
+
+jobs:
+  zip:
+    name: the release's ZIP
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      CONTENTS: ${{ inputs.contents }}
+    steps:
+      - name: What was asked for is a version and a sum
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version's tag"; exit 1; }
+          [[ "$CONTENTS" =~ ^[0-9a-f]{64}$ ]] || { echo "not a sum"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Make the ZIP and compare its files with the tested ones
+        run: |
+          python3 -I tools/release_zip.py make "$RUNNER_TEMP/out" HEAD | tee "$RUNNER_TEMP/said.txt"
+          grep -qx "contents  $CONTENTS" "$RUNNER_TEMP/said.txt" || { echo "the files are not those that were tested"; exit 1; }
+          test -f "$RUNNER_TEMP/out/dataspatium-${TAG#v}.zip" || { echo "the tag and the app's version differ"; exit 1; }
+      - name: Put it in the release, if that is still a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          f="$RUNNER_TEMP/out/dataspatium-${TAG#v}.zip"
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "no draft of $TAG"; exit 1; }
+          gh release upload "$TAG" "$f" --clobber
+          want="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+          got="$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"$(basename "$f")\") | .digest")"
+          echo "$got"; [ "$got" = "$want" ]
