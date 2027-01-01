@@ -755,7 +755,9 @@
         // A search with a letter no number is written with cannot be in one: a column of numbers is then only looked at where a value
         // is a text after all (texts sort after numbers in SQLite, so that is a comparison, not a conversion).
         const texts = writings(String(options.search)); const numeric = texts.some((x) => /^[-+.\dEeINFinf]*$/.test(x));
-        const has = (c) => (numeric || (c.type !== 'integer' && c.type !== 'number') ? '' : `${q(c.name)} >= '' and `) + `(${texts.map((x) => holdsText(`cast(${q(c.name)} as text)`, x, 'contains', (v) => { params.push(v); return '?'; })).join(' or ')})`;
+        // Yes and no are found by the words the table shows them in, from their first letters (B6).
+        const word = String(options.search).trim().toLowerCase(); const shown = (c) => (c.type !== 'boolean' || !word ? '' : ['common.no', 'common.yes'].map((key, i) => (D.t(key).toLowerCase().startsWith(word) ? ` or ${q(c.name)} = ${i}` : '')).join(''));
+        const has = (c) => (numeric || (c.type !== 'integer' && c.type !== 'number') ? '' : `${q(c.name)} >= '' and `) + `(${texts.map((x) => holdsText(`cast(${q(c.name)} as text)`, x, 'contains', (v) => { params.push(v); return '?'; })).join(' or ')}${shown(c)})`;
         // `nulls`: the empty cells count as holding the word written, the one the table shows in them (P-2375).
         clauses.push('(' + columns.map(has).concat(options.nulls ? columns.map((c) => `${q(c.name)} is null`) : []).join(' or ') + ')');
       }

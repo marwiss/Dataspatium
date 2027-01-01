@@ -306,9 +306,11 @@
         const cell = row.children[colIndex + (this.showRowNumbers ? 1 : 0)];
         if (!cell) return;
         const current = this.cellValue(rowIndex, colIndex);
-        const input = /** @type {HTMLInputElement} */ (h('input', { class: 'dm-cell-editor', type: 'text', 'aria-label': col.label || col.key }));
+        // Yes and no are chosen in the words the cell shows, never written as the 1 and 0 that are kept (B6).
+        const choice = col.type === 'boolean'; const label = col.label || col.key;
+        const input = /** @type {HTMLInputElement} */ (choice ? h('select', { class: 'dm-cell-editor', 'aria-label': label }, [['', ''], ['1', t('common.yes')], ['0', t('common.no')]].map(([value, text]) => h('option', { value, text, 'aria-label': text || t('table.cell.empty') }))) : h('input', { class: 'dm-cell-editor', type: 'text', 'aria-label': label }));
         // A number is written as it is shown and read (data/operations cellDecimal): 1.234 with a point would be taken for a thousand and more.
-        const written = current === null || current === undefined ? '' : col.type === 'number' && i18n.language() !== 'en' && /^-?\d+\.\d+$/.test(String(current)) ? String(current).replace('.', ',') : String(current);
+        const written = current === null || current === undefined ? '' : choice ? (formatCell(current, 'boolean') === t('common.yes') ? '1' : '0') : col.type === 'number' && i18n.language() !== 'en' && /^-?\d+\.\d+$/.test(String(current)) ? String(current).replace('.', ',') : String(current);
         input.value = written;
         cell.textContent = '';
         cell.appendChild(input);
@@ -335,8 +337,10 @@
           e.stopPropagation();
         });
         input.addEventListener('blur', () => finish(true, false));
+        // A choice pressed is made; one stepped to with the arrows waits for Enter, Tab or another field, as a text does.
+        if (choice) { let keys = false; input.addEventListener('keydown', () => { keys = true; }); input.addEventListener('pointerdown', () => { keys = false; }); input.addEventListener('change', () => { if (!keys) finish(true); }); }
         input.focus();
-        input.select();
+        if (!choice) input.select();
       }
 
       selectRow(index, scrollIntoView) {
