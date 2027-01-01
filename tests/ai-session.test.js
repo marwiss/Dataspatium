@@ -201,7 +201,7 @@
       const own_ = await flows.run(flow); assert.ok(own_.ok, JSON.stringify(own_.steps)); assert.deepEqual(ran.splice(0), whole(''), 'the person\'s flow'); await commands.run('render_chart', { chart: made[0].name, format: 'png' }, { trusted: true }); assert.deepEqual(ran.splice(0), drawn('', ['r']), 'the person\'s command');
       // No memory beside the person's own: a no with the reason, and nothing is run in theirs instead.
       await D.require('data/ai-engines').end(); own.r.engine = {}; sizes.roomBeside = () => false; const no = await commands.run('render_chart', { chart: made[0].name, format: 'png' }, { ai: true, by: { way: 'bridge', name: 'Claude' } }); assert.deepEqual([no.ok, no.error, ran.splice(0)], [false, D.t('code.ai.memory', { engines: 'R' }), []]);
-      const told = await commands.run('generate_document', { document: doc.name, dataset: d.name, format: 'html' }, { ai: true, by: { way: 'bridge', name: 'Claude' } }); assert.ok(JSON.stringify(told).includes(D.t('code.ai.memory', { engines: 'R' })), JSON.stringify(told)); assert.deepEqual(ran.splice(0), []);
+      const told = await commands.run('generate_document', { document: doc.name, dataset: d.name, format: 'html' }, { ai: true, approve: async () => true, by: { way: 'bridge', name: 'Claude' } }); assert.ok(JSON.stringify(told).includes(D.t('code.ai.memory', { engines: 'R' })), JSON.stringify(told)); assert.deepEqual(ran.splice(0), []);
     } finally { own.r.engine = null; sizes.roomBeside = roomBeside; if (flow) await flows.remove(flow.id); if (doc) await documents.remove(doc.id); if (dash) await dashboards.remove(dash.id); for (const c of made) await charts.remove(c.id); await D.require('data/datasets').remove(d.id); }
   }), 120000);
 
