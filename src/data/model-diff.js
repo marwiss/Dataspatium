@@ -429,11 +429,11 @@
      * this version's elements had before (`moves`, data/guid-moves): what it calls removed and added is one element, changed only when
      * the two rows say something else than the GlobalId (`guidThere` the former). The rest are in `renamed`: the server has not said whether they changed otherwise.
      * What the server pairs itself (`replaced`, and `replaced_unsure` as unsure) is in `renewed`, as in `compare` (P-2921).
-     * @param {any} here the engine of this version @param {any} json the server's answer @param {string} label @param {any} ref
+     * @param {any} here the engine of this version, null when the app does not hold it: a host is then named by its GlobalId @param {any} json the server's answer @param {string} label @param {any} ref
      * @param {Record<string, string>} [moves] {was: now} @param {string} [unit] the file's length unit (its facts' units.LENGTHUNIT)
      */
     async function fromServer(here, json, label, ref, moves = {}, unit = '') {
-      const a = await elementsOf(here);
+      const a = here ? await elementsOf(here) : new Map();
       const byStep = json.by === 'step';
       const steps = (e) => {
         if (!byStep) return {};

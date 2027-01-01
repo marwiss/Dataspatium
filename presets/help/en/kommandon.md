@@ -4454,6 +4454,37 @@ await dm_run("cde_list_versions", source="Dataregium", project="Bygglov", file="
 dm_run("cde_list_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", limit = 10)
 ```
 
+### cde_compare_versions
+
+Compares two versions of an IFC model on the server.
+
+Reads; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
+- `project` (text): the project's id or exact name (cde_list_projects).
+- `file` (text): the file's exact name or document id.
+- `a` (whole number): the earlier version, by its number in cde_list_versions.
+- `b` (whole number): the later version, in the same way.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `file`, `document_id`, `a`, `b`, `counts`, `added`, `removed`, `changed`, `new_guids`, `apart`, `withheld`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_compare_versions --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc", "a": 3, "b": 4, "limit": null}'
+```
+
+```python
+await dm_run("cde_compare_versions", source="Dataregium", project="Bygglov", file="hus.ifc", a=3, b=4, limit=None)
+```
+
+```r
+dm_run("cde_compare_versions", source = "Dataregium", project = "Bygglov", file = "hus.ifc", a = 3, b = 4, limit = NULL)
+```
+
 ### cde_fetch_file
 
 Fetches a file from the server as a dataset: the latest version or an older one.

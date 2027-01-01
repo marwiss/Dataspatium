@@ -113,9 +113,26 @@ def functions(register):
         "module": writers(),
         # What the person alone does with the log of an AI and while it works (P-2839, P-2840).
         "ai-work": [x for f in ("ai-work", "ai-log-view") for x in re.findall(r"'data-ai-([a-z-]+)': ''(?:, onClick| \}\))", source(f"src/ui/ai/{f}.js"))],
+        "server": at_server(),
         "internal": internal_operations(),
         "ai": ai_tools(register),
     }
+
+
+# What the interface does at a shared server and no other list has, by the words in its code that do it.
+AT_SERVER = {
+    "compare": ("src/ui/bearbeta/model-compare.js", "opencde.versionDiff("),
+    "trash": ("src/ui/datasets/server-trash.js", "trashContainer("),
+    "reject": ("src/ui/bearbeta/proposals-card.js", "opencde.rejectProposal("),
+    "approve": ("src/ui/bearbeta/proposals-card.js", "approveProposal("),
+    "teams": ("src/ui/datasets/server-send.js", "containerTeams("),
+    "large-model": ("src/ui/bearbeta/model-view.js", "geometry === 'server'"),
+    "tiles": ("src/ui/viz/tiles-dialog.js", "via: state.via"),
+}
+
+
+def at_server():
+    return [name for name, (path, words_of) in AT_SERVER.items() if words_of in source(path)]
 
 
 FOLDERS = ("data", "analysis", "api", "docgen", "io", "viz")

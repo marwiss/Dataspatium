@@ -1808,6 +1808,10 @@
       assert.ok(moves.length >= 1 && moves.every((/** @type {any} */ e) => e.fields.find((/** @type {any} */ f) => f.name === 'placering').by === '0.000, 0.250, 0.000'), 'only what moved, and 0.25 m: ' + short(moves, 1500));
       assert.ok(moves.length < json.changed.filter((/** @type {any} */ e) => e.attributes.some((/** @type {any} */ x) => x.path === 'ObjectPlacement')).length, 'the numbers of every placement differ, and that is no move');
       const entre = got.changed.find((/** @type {any} */ e) => e.guid === door[1]); assert.ok(entre && /^IfcWall/.test(String(entre.hostName)) && entre.host, 'the door says which wall it is in: ' + short(entre));
+      // The command says what the panel says (B-404), and the host by its name once the app holds the version.
+      const commands = await D.ensure(['ai', 'cde'], () => D.require('data/commands')); const told = await commands.run('cde_compare_versions', { source: who.officer.id, project: shared.project, file: doc, a: 1, b: 2, limit: null }); assert.ok(told.ok, short(told, 1500));
+      assert.deepEqual([told.result.counts.changed, told.result.changed.map((/** @type {any} */ e) => e.guid).sort()], [got.counts.changed, got.changed.map((/** @type {any} */ e) => e.guid).sort()], 'the panel\'s and the command\'s'); const leaf2 = told.result.changed.find((/** @type {any} */ e) => e.guid === door[1]); assert.equal(leaf2.host, entre.host);
+      const renewed = await commands.run('cde_compare_versions', { source: who.officer.id, project: shared.project, file: doc, a: 2, b: 3, limit: null }); assert.deepEqual(renewed.result && renewed.result.new_guids.map((/** @type {any} */ e) => [e.guid, e.was]), [[anew, wall]], short(renewed, 1500));
       const last = await diff.fromServer(engine, await compared(3, 2), 'v2', {}, {}, unit);
       assert.deepEqual(last.renewed.map((/** @type {any} */ e) => [e.guid, e.guidThere, e.sure, e.why]), [[anew, wall, true, 'place']], 'one wall with a new GlobalId'); assert.deepEqual([last.counts.onlyHere, last.counts.onlyThere], [0, 0], short(last.counts));
       return `${moves.length} moved of ${json.changed.length}`;

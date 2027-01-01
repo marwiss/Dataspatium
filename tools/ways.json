@@ -247,6 +247,32 @@
       "functions": [
         "module:docgen/plan-web-detail"
       ]
+    },
+    {
+      "reason": "Taking away at a server that others share is the person's own; what is in the app's own list has delete_dataset.",
+      "functions": [
+        "server:trash"
+      ]
+    },
+    {
+      "reason": "Deciding on a proposal at a shared server is the person's own: an AI never approves, nor rejects (B-404).",
+      "functions": [
+        "server:approve",
+        "server:reject"
+      ]
+    },
+    {
+      "reason": "Only shows, in the view: a large model as the server draws it, and a project's map tiles, which are pictures and no dataset for add_map_layer.",
+      "functions": [
+        "server:large-model",
+        "server:tiles"
+      ]
+    },
+    {
+      "reason": "The teams are asked for only while the person sends a new document, to choose who sees it; they also name members, and no command makes a document.",
+      "functions": [
+        "server:teams"
+      ]
     }
   ],
   "without_dm_run": [],
