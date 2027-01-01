@@ -640,9 +640,9 @@ Dataspatium.assets.addEntries({
  "presets/geodata/services.json": {
   "file": "presets/geodata/services.json.js",
   "encoding": "text",
-  "size": 52805,
+  "size": 57271,
   "library": "dataspatium",
-  "fileSize": 56991
+  "fileSize": 61997
  },
  "presets/ids/Dataspatium_Loggbok.ids": {
   "file": "presets/ids/Dataspatium_Loggbok.ids.js",
