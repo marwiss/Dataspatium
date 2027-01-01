@@ -71,7 +71,7 @@
     /** The gigabytes that an AI's own Python or R is given beside the person's (data/ai-engines): more than the 0.5 to 1.2 measured on 2027-01-01 (P-3206). */
     const BESIDE = 1.5;
     /** Whether a second Python or R may start beside the one there is: never on a phone or a tablet or with 4 GB or less, a browser that does not tell among them. @param {number} bytes the model that the code opens, 0 for none @param {any} [nav] */
-    const roomBeside = (bytes, nav = navigator) => needs(bytes) + BESIDE <= memoryOf(nav);
+    const roomBeside = (bytes, nav = navigator) => memoryOf(nav) > 4 && needs(bytes) + BESIDE <= memoryOf(nav);
     /** The gigabytes that may be counted on, as `roomAhead` says: 0 on a phone or a tablet, and where the browser says 4 or less. @param {any} nav @returns {number} */
     function memoryOf(nav) {
       if (/iPhone|iPad|iPod|Android|Mobile/.test(nav.userAgent || '') || (/Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1)) return 0;
