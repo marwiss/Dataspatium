@@ -77,6 +77,8 @@
       return record;
     }
     async function remove(id, ruleId) { const rules = (await list(id)).filter((r) => r.id !== ruleId); await save(id, rules); return rules; }
+    /** A rule taken away put back where it stood, beside what has been added since (B7). @param {string} id @param {any} rule @param {number} at its place in the list @returns {Promise<any[]>} */
+    async function putBack(id, rule, at) { const rules = (await list(id)).slice(); if (!rules.some((r) => r.id === rule.id)) { rules.splice(Math.min(Math.max(at, 0), rules.length), 0, rule); await save(id, rules); } return rules; }
 
     /** SQL condition of a value that is missing: none, or only blanks. The one Kontrollera counts by too (K2, P-3326). @param {string} name the column's */
     const missing = (name) => `(${q(name)} is null or trim(cast(${q(name)} as text), char(9, 10, 13, 32, 160)) = '')`;
@@ -349,6 +351,6 @@
       return lines.join('\n') + '\n';
     }
 
-    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, codeNames, toMarkdown, missing, violation, prepare, limits: LIMITS };
+    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, putBack, run, suggest, failingRows, describe, codeNames, toMarkdown, missing, violation, prepare, limits: LIMITS };
   });
 })();

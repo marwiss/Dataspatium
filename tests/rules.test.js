@@ -105,4 +105,19 @@
     } finally { rules.limits.sql = was; await datasets.remove(meta.id); }
     return 'ok';
   }, 60000);
+
+  test('rules: a rule deleted in the dialog can be taken back where it stood, beside one added since (B7)', async (assert) => {
+    const rules = D.require('data/rules'); const datasets = D.require('data/datasets'); const ds = await datasets.create({ name: 'Ångrade regler', columns: [{ name: 'rum', type: 'text', label: 'Rum' }, { name: 'area', type: 'number', label: 'Area' }], rows: [['Kök', 12], [null, 7]] });
+    const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { for (const end = performance.now() + 8000; performance.now() < end;) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error('timed out: ' + what); };
+    const ids = async () => (await rules.list(ds.id)).map((/** @type {any} */ r) => r.id); let dlg = /** @type {any} */ (null);
+    try {
+      const made = []; for (const r of [{ type: 'notnull', column: 'rum' }, { type: 'range', column: 'area', min: '5', max: '10' }, { type: 'unique', columns: ['rum'] }]) made.push(await rules.add(ds.id, r)); const all = made.map((r) => r.id);
+      void D.require('ui/dialogs').rulesDialog({ datasetId: ds.id, kind: 'table', columns: await datasets.columns(ds.id) }); const drop = (/** @type {string} */ id) => dlg.querySelector(`[data-rule-delete="${id}"]`); dlg = await until(() => Array.from(document.querySelectorAll('dialog[open]')).find((x) => x.querySelector('[data-rule-delete]')), 'the dialog');
+      const back = () => until(() => Array.from(dlg.querySelectorAll('.dm-toast')).filter((x) => x.textContent.includes(D.t('rules.removed', { rule: rules.describe(made[1], (/** @type {string} */ n) => (n === 'area' ? 'Area' : n)) }))).map((x) => Array.from(x.querySelectorAll('button')).find((b) => b.textContent.trim() === D.t('common.undo'))).pop(), 'Ångra in the message, over the dialog');
+      drop(all[1]).click(); await until(async () => (await ids()).length === 2, 'gone'); await until(() => !drop(all[1]), 'gone from the list'); const later = (await rules.add(ds.id, { type: 'notnull', column: 'area' })).id;
+      (await back()).click(); await until(async () => (await ids()).length === 4, 'taken back'); assert.deepEqual(await ids(), [...all, later], 'where it stood, and the one added since is kept'); await until(() => drop(all[1]), 'in the list again');
+      assert.deepEqual((await rules.list(ds.id))[1], made[1], 'the whole rule'); assert.equal((await rules.putBack(ds.id, made[1], 1)).length, 4, 'never twice');
+    } finally { if (dlg) dlg.close(); await datasets.remove(ds.id); }
+    return 'ok';
+  }, 30000);
 })();

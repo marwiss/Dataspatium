@@ -312,6 +312,7 @@
     'rules.ok': 'Satisfied',
     'rules.broken': 'Broken',
     'rules.notrun': 'Not run',
+    'rules.removed': 'The rule is removed: {rule}',
     'rules.none': 'No rules yet. Add one below or let the app suggest rules from the data quality profile.',
     'rules.add': 'Add rule',
     'rules.type': 'Rule type',

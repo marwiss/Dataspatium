@@ -232,6 +232,7 @@
     'rules.ok': 'Erfüllt',
     'rules.broken': 'Verletzt',
     'rules.notrun': 'Nicht ausgeführt',
+    'rules.removed': 'Die Regel ist entfernt: {rule}',
     'rules.none': 'Noch keine Regeln. Unten eine hinzufügen oder die App Regeln aus dem Datenqualitätsprofil vorschlagen lassen.',
     'rules.add': 'Regel hinzufügen',
     'rules.type': 'Art der Regel',
