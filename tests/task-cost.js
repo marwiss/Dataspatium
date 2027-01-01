@@ -266,12 +266,12 @@
       } },
       // ---- the tasks that begin with what is in the app already ----
       { id: 'excel', name: 'Få ut listan i Excel', from: 'listan finns i appen', given: async () => ({ buy: await put(BUY()) }), async run(g, { step, given, store }) {
-        const n = g.saved.length; await step('välj listan', () => row(g, 'Utgifter'), chosen(g, given.buy)); await step('gå till Exportera', () => g.mode('exportera'), () => field(t('export.format')));
-        await step('välj Excel', () => g.choose(t('export.format'), /^Excel/), () => true); await step('exportera', () => g.press(t('export.run'), { inside: '.dm-center' }), () => g.saved.length > n); return `${g.saved[n].name || 'en fil'}; ${store().mode}`;
+        const n = g.saved.length; await step('välj listan', () => row(g, 'Utgifter'), chosen(g, given.buy)); await step('gå till Exportera', () => g.mode('exportera'), () => q('.dm-center [data-format="xlsx"]'));
+        await step('välj Excel', () => g.press(/^Excel/, { inside: '.dm-center' }), () => q('.dm-center [data-format="xlsx"] [aria-pressed="true"]')); await step('exportera', () => g.press(t('export.run'), { inside: '.dm-center' }), () => g.saved.length > n); return `${g.saved[n].name || 'en fil'}; ${store().mode}`;
       } },
       { id: 'excel+', name: 'Få ut listan i Excel', from: 'listan finns i appen', given: async () => ({ buy: await put(BUY()) }), async run(g, { step, given, palette }) {
-        const n = g.saved.length; await step('Ctrl+K, listan', () => palette('utg', /^Utgifter/), chosen(g, given.buy)); await step('Ctrl+K, exportera', () => palette('exp', /^Exportera Utgifter/), () => field(t('export.format')));
-        await step('välj Excel', () => g.choose(t('export.format'), /^Excel/), () => true); await step('exportera', () => g.press(t('export.run'), { inside: '.dm-center' }), () => g.saved.length > n); return String(g.saved[n].name || 'en fil');
+        const n = g.saved.length; await step('Ctrl+K, listan', () => palette('utg', /^Utgifter/), chosen(g, given.buy)); await step('Ctrl+K, exportera', () => palette('exp', /^Exportera Utgifter/), () => q('.dm-center [data-format="xlsx"]'));
+        await step('välj Excel', () => g.press(/^Excel/, { inside: '.dm-center' }), () => q('.dm-center [data-format="xlsx"] [aria-pressed="true"]')); await step('exportera', () => g.press(t('export.run'), { inside: '.dm-center' }), () => g.saved.length > n); return String(g.saved[n].name || 'en fil');
       } },
       { id: 'tillbaka', name: 'Hitta tillbaka till det jag gjorde sist', from: 'tre listor, en av dem ändrad sist', given: async () => { const buy = await put(BUY()); await put(new File([FILES.MEMBERS], 'medlemmar.csv')); await put(new File([FILES.PAID], 'betalt.csv')); return { buy }; }, async run(g, { step, given }) {
         await step('välj listan', () => row(g, 'Utgifter'), chosen(g, given.buy)); await step('öppna', () => g.press(t('import.open.bearbeta'), { inside: '.dm-center' }), () => cell('Mat')); return 'tabellen';

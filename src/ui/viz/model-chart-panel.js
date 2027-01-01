@@ -17,7 +17,7 @@
 
     /**
      * `ctx` (the shell's store and shell) lets a drawing's form hand its drawings to the model's change set in Bearbeta (B-147).
-     * @param {{chart: any, onChange: (def: any) => void, log: Function, onInspect?: () => void, ctx?: any}} options
+     * @param {{chart: any, onChange: (def: any) => void, log: Function, onInspect?: () => void, onShown?: (drawing: boolean) => void, ctx?: any}} options onShown: whether a drawing is shown now, and no 3D view
      */
     function create(options) {
       const { chart } = options;
@@ -64,6 +64,7 @@
         if (!def.datasetId) { replace(preview, h('p', { class: 'dm-help', text: t('model.chart.pick') })); return; }
         meta = await datasets.get(def.datasetId);
         if (my !== seq) return;
+        if (options.onShown) options.onShown(drawingShown());
         if (drawingShown()) {
           const state = { index: Number(def.drawing) };
           sheet = drawingForm.create(def.datasetId, state, { log: options.log, ctx: options.ctx, onPick: (i) => { def.drawing = i; changed(); } });

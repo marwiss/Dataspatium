@@ -142,7 +142,8 @@
           const menu = /** @type {any} */ (h('dm-menu-button', { label: t('dash.item.more', { name: chart.name }), icon: 'more-horizontal', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('dash.item.more', { name: chart.name }), 'data-dash-item': '' }));
           menu.items = () => [
             { id: 'open', label: t('viz.gallery.open'), icon: 'pencil', onSelect: () => options.onOpenChart(chart) },
-            { id: 'wider', label: t('dash.item.wider'), icon: 'columns-3', onSelect: () => { item.span = (item.span || 1) >= cols ? 1 : (item.span || 1) + 1; changed(); renderGrid(); } },
+            // One chart across below 760 px (shell.css): there is no width to change.
+            ...(matchMedia('(max-width: 759px)').matches ? [] : [{ id: 'wider', label: t('dash.item.wider'), icon: 'columns-3', onSelect: () => { item.span = (item.span || 1) >= cols ? 1 : (item.span || 1) + 1; changed(); renderGrid(); } }]),
             { id: 'up', label: t('dash.item.up'), icon: 'arrow-up', disabled: index === 0, onSelect: () => move(index, -1) },
             { id: 'down', label: t('dash.item.down'), icon: 'arrow-down', disabled: index === resolved.length - 1, onSelect: () => move(index, 1) },
             { id: 'remove', label: t('dash.item.remove'), icon: 'x', onSelect: () => { dash.items.splice(index, 1); changed(); reload().then(renderHead); } },

@@ -484,6 +484,7 @@
   /** Exportera with a format chosen by its name; the file the browser is given. @param {string} format @returns {Promise<Blob>} */
   async function save(format) {
     await mode('exportera');
+    for (const x of /** @type {any} */ (document.querySelectorAll('[data-format-more]'))) x.open = true; // Fler alternativ has every format (X3)
     await fill(t('export.format'), format);
     j.saved = null;
     await click(t('export.run'));

@@ -552,7 +552,8 @@
           renderMain(d);
         });
         const lossa = loose || o.loose === false ? null : ui.button({ label: t('bearbeta.loose'), icon: 'external-link', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('bearbeta.loose.hint'), 'data-table-loose': '', onClick: () => loosen(own) });
-        const wrap = h('div', { class: 'dm-view-tabs-wrap' }, tabs, lossa);
+        const more = KIND_VIEWS[own] && KIND_VIEWS[own].beside;
+        const wrap = h('div', { class: 'dm-view-tabs-wrap' }, tabs, more ? more(ctx, ds, () => (kindViewFor === own && kindView && kindView.state && kindView.state.id === ds.id ? kindView : null)) : null, lossa);
         tabsShown = { el: wrap, own, o };
         return wrap;
       }
@@ -713,7 +714,7 @@
         const src = tableSource(ds);
         const linked = src !== ds.id;
         el.source = src;
-        el.editable = !linked;
+        el.editable = !linked; el.picks = !linked;
         if (linked) el.setAttribute('data-table-linked', '');
         el.deletable = !linked && (ds.kind || 'table') === 'table';
         el.addEventListener('dm-row-delete', (e) => deleteRow(ds, /** @type {any} */ (e).detail.index));

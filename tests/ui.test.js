@@ -311,6 +311,28 @@
     return 'ok';
   });
 
+  test('components: where a column can be chosen its heading only chooses it, and the arrow beside the name sorts (B4)', async (assert) => {
+    const table = /** @type {any} */ (document.createElement('dm-table')); table.style.cssText = 'display:block; width:500px; height:200px;'; table.picks = true; document.body.appendChild(table);
+    try {
+      const rows = [['Ö', 3], ['a', 1], ['B', 2]]; const chosen = []; table.addEventListener('dm-column', (/** @type {any} */ e) => chosen.push(e.detail.column.key));
+      table.setData({ columns: [{ key: 'n', label: 'Namn', type: 'text' }, { key: 'v', label: 'Värde', type: 'boolean' }], rowCount: 3, rowProvider: async (/** @type {number} */ s, /** @type {number} */ c) => rows.slice(s, s + c) });
+      const shown = () => Array.from(table.querySelectorAll('.dm-tr')).sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)).map((r) => r.querySelector('.dm-td:nth-child(2)').textContent).join('');
+      const arrow = () => table.querySelectorAll('.dm-th-sort')[1]; const head = () => table.querySelectorAll('.dm-th:not(.dm-rownum)')[1];
+      await waitFor(() => shown() === 'ÖaB', 3000, 'as given'); table.querySelectorAll('.dm-th-pick')[1].click(); head().click(); await wait(200);
+      assert.deepEqual(chosen, ['v', 'v']); assert.equal(shown(), 'ÖaB', 'the rows lie as they did'); assert.ok(!head().hasAttribute('aria-sort'));
+      for (const [want, sort] of [['aBÖ', 'ascending'], ['ÖBa', 'descending'], ['ÖaB', null]]) {
+        arrow().focus(); arrow().click(); await waitFor(() => shown() === want, 3000, `${want}, not ${shown()}`);
+        assert.equal(head().getAttribute('aria-sort'), sort); assert.ok(document.activeElement === arrow(), 'the keyboard stays on the arrow');
+      }
+      assert.equal(chosen.length, 2, 'sorting chooses nothing'); assert.ok(arrow().getAttribute('aria-label').includes('Värde') && arrow().dataset.tip, 'the arrow says what it does');
+      const th = head().getBoundingClientRect(); const td = table.querySelector('.dm-tr .dm-td:nth-child(3)').getBoundingClientRect(); assert.ok(Math.abs(th.left - td.left) < 1 && Math.abs(th.width - td.width) < 1, 'the cells stand under their heading');
+      const label = head().querySelector('.dm-th-label'); assert.ok(label.scrollWidth <= label.clientWidth, 'the name is whole beside the arrow'); const coarse = matchMedia('(max-width: 1099px), (any-pointer: coarse)').matches; const r = arrow().getBoundingClientRect(); if (coarse) assert.ok(r.width >= 43.5 && r.height >= 42.5, `a finger's size: ${r.width} x ${r.height}`);
+      table.rowProvider = async () => []; table.updateData({ rowCount: 20001 }); assert.equal(table.querySelectorAll('.dm-th-sort').length, 0, 'no arrow where the rows cannot be sorted');
+      table.picks = false; table.setData({ columns: [{ key: 'n', label: 'Namn', type: 'text' }], rowCount: 3, rowProvider: async () => rows }); table.querySelector('.dm-th:not(.dm-rownum)').click(); await waitFor(() => shown() === 'aBÖ', 3000, 'a list with no columns to choose sorts by its heading');
+    } finally { table.remove(); }
+    return 'ok';
+  });
+
   test('components: a day half typed is said under its field, and the word goes when the day is whole', async (assert) => {
     const el = document.createElement('dm-input'); el.setAttribute('type', 'date'); document.body.appendChild(el);
     try {

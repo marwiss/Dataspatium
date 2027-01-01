@@ -562,6 +562,15 @@
           console.error(`T1 | analysera ${what} | ${innerWidth} | rows of tabs ${rows.length} | tabs ${all('.dm-center [role="tab"]').filter(seen).length} | first field at ${first ? Math.round((100 * first.getBoundingClientRect().top) / innerHeight) + ' %' : '-'} | windows ${of.toFixed(2)} | left ${(() => { const b = q('.dm-left .dm-pane-body') || q('.dm-left'); return seen(b) ? (Math.max(b.scrollHeight, ...Array.from(b.querySelectorAll('*'), (e) => (/auto|scroll/.test(getComputedStyle(e).overflowY) ? e.scrollHeight : 0))) / b.clientHeight).toFixed(2) : '-'; })()} | tools in sight ${all('.dm-left [data-tool]').filter((e) => seen(e) && e.getBoundingClientRect().bottom <= innerHeight).length}`); };
         for (const [name, ds] of [['tabell', table], ['modell', model]]) { await s.mode('analysera', ds); await wait(2500); await shot(name, { before: async () => { await wait(300); said(name); } }); }
       } },
+      // Enheter: how far the page is scrolled and whether the blue button is in sight, before a device is connected, with the code shown and with all opened (D3).
+      { name: 'enheter-i-dela', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); await s.mode('dela', ds); D.shell.store.set({ selectedIds: [ds.id, model.id] }); D.shell.store.set({ delaTab: 'devices', selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await until(() => q('.dm-center .dm-devices-identity'), 'the panel', 20000); await wait(600);
+        const said = (what) => { const box = q('.dm-center'); let of = q('.dm-center .dm-devices-identity').closest('.dm-card'); while (of && of !== document.body && !(of.scrollHeight > of.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(of).overflowY))) of = of.parentElement; of = of && of !== document.body ? of : box;
+          const low = (label) => { const b = all('.dm-center button').find((x) => x.textContent.trim() === label && x.getClientRects().length); return b ? Math.round((100 * b.getBoundingClientRect().bottom) / innerHeight) + ' %' : '-'; };
+          console.error(`T1 | enheter ${what} | ${innerWidth} | windows ${(of.scrollHeight / of.clientHeight).toFixed(2)} | Visa QR-kod ends at ${low('Visa QR-kod')} | Skicka ends at ${low('Skicka')}`); };
+        await shot('borjan', { before: async () => { await wait(200); said('borjan'); } });
+        const folds = all('.dm-center dm-collapsible > details > summary'); for (const x of folds) x.click(); if (folds.length) { await wait(300); await shot('allt-oppet', { before: async () => { await wait(200); said('allt oppet'); } }); for (const x of all('.dm-center dm-collapsible > details > summary')) x.click(); }
+      } },
       // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
       { name: 'gang-dela', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const tabTo = async (id) => { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1500); };
@@ -577,6 +586,14 @@
         await s.mode('dela', ds); await at(ds); await shot('tabell', { before: async () => said('tabell, 2 datamängder') }); await at(model); await shot('modell', { before: async () => said('modell, 2 datamängder') });
         for (let i = 1; i <= 10; i++) await s.file(`lista${i}.csv`, 'a;b\n1;2\n', 'Lista ' + i); await at(ds); await shot('tolv', { before: async () => said('tabell, 12 datamängder') });
         if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
+      } },
+      // The handbook's search, with what its hits cost to look through: windows, height and words; also the last hit, with all of them.
+      { name: 'hjalp-traffar', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const cost = D.require('tests/task-cost'); const p = await D.shell.showHelp(); const box = p.el.querySelector('.dm-help-content');
+        const said = (what) => console.error(`J2 | ${what} | ${innerWidth} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | height ${box.scrollHeight} of ${box.clientHeight} px | hits ${box.querySelectorAll('.dm-help-hit').length} | words ${cost.wordsIn(box.innerText).length}`);
+        p.search('spara'); await until(() => box.querySelector('.dm-help-hit'), 'the hits'); await wait(1500); await shot('spara', { before: async () => said('spara') });
+        p.search('vägg'); await wait(800); await shot('vagg', { before: async () => said('vägg') });
+        const more = box.querySelector('[data-help-all] button'); if (more) { more.click(); await wait(400); await shot('alla', { before: async () => said('vägg, alla') }); }
       } },
       // Inhämta, geodata: what the ready-made services, a word, the national catalogue, an address and the boundaries cost to look through, and the rows of the group in the left column. A list that scrolls by itself is counted as the height of what it holds.
       { name: 'geodata-sok', widths: [390], async run() {
@@ -609,6 +626,32 @@
         console.error(`T1 | forslag tid | open ${Math.round(open)} ms | the pictures ${done ? Math.round(done) + ' ms' : 'never here'}`);
         await wait(1500); await shot('tabell', { before: async () => said('tabell') }); await s.mode('visualisera', model); await wait(4000); await shot('modell', { before: async () => said('modell') });
         q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); await shot('rutan', { before: async () => { const b = q('dialog[open] .dm-dialog-body') || q('dialog[open]'); console.error(`T1 | forslag rutan | ${innerWidth} | windows ${(b.scrollHeight / b.clientHeight).toFixed(2)} | words ${cost.wordsIn(b.innerText).length} | ${all('dialog[open] .dm-op-tile strong').map((e) => e.textContent).join(', ')}`); } });
+      } },
+      // The ways to a model's drawings, and what stands with them (X2).
+      { name: 'ritningar-ingang', widths: [390], async run() {
+        const ds = await s.house(); const cost = D.require('tests/task-cost'); const said = (what) => { const head = q('.dm-center .dm-view-head'); const hr = head.getBoundingClientRect(); const seen = Array.from(head.querySelectorAll('button')).filter((e) => { const r = e.getBoundingClientRect(); const x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width && x && e.contains(x); }); console.error(`T1 | ritningar ${what} | ${innerWidth} | head ${Math.round(hr.height)} px | presses in it ${seen.map((e) => (e.getAttribute('aria-label') || e.innerText).trim()).join(', ')} | words ${cost.wordsIn(q('.dm-center').innerText).length}`); };
+        for (const mode of ['bearbeta', 'rita']) { await s.mode(mode, ds); await until(() => q('.dm-center [data-view-tabs]') && !q('.dm-model-loading'), 'the model', 60000); await wait(2500); await shot(mode + '-3d', { before: async () => said(mode + ' 3d') }); }
+        q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } })); await until(() => q('[data-model-plan] .dm-model-plan-map'), 'the plan', 60000); await wait(1500); await shot('rita-2d', { before: async () => said('rita 2d') });
+        D.shell.store.set({ openModelDrawings: { datasetId: ds.id } }); await D.shell.activate('visualisera'); await until(() => q('[data-drawing-preview][src]'), 'a drawing', 90000); await wait(3000); await shot('ritningen', { before: async () => said('ritningen') });
+        q('[data-chart-tool="export"] button').click(); await until(() => q('dialog[open]'), 'the export'); await wait(500); await shot('exportera');
+      } },
+      // The menu Data of a model, and the formats of Exportera (X3).
+      { name: 'data-och-format', widths: [390], async run() {
+        const ds = await s.house(); const cost = D.require('tests/task-cost');
+        for (const mode of ['bearbeta', 'rita']) { await s.mode(mode, ds); await until(() => q('.dm-center [data-view-tabs]') && !q('.dm-model-loading'), 'the model', 60000); await wait(2500); await shot(mode + '-data', { before: async () => {
+          const b = /** @type {any} */ (document.querySelector('[data-model-group="data"]')); const opened = () => /** @type {any} */ (Array.from(document.querySelectorAll('.dm-menu')).find((x) => x.getClientRects().length)); if (!opened()) b.querySelector('button').click(); await wait(400); const m = opened(); const items = Array.from(m ? m.querySelectorAll('[role^="menuitem"]') : []); const r = m ? m.getBoundingClientRect() : { height: 0 };
+          console.error(`T1 | data ${mode} | ${innerWidth} | choices ${items.length} | headings ${b.items().filter((x) => x.separator && x.label).length} | menu ${Math.round(r.height)} px, scrolls ${m ? (m.scrollHeight / m.clientHeight).toFixed(2) : 0} | ${b.items().map((x) => (x.separator ? '— ' : '') + x.label).join('; ')}`); } }); const menus = D.require('ui/menu'); if (menus.current()) menus.current().close(false); await wait(300); }
+        const table = await s.table(); for (const [what, of] of /** @type {any[]} */ ([['modell', ds], ['tabell', table]])) { await s.mode('exportera', of); await until(() => q('.dm-center dm-select'), 'the form', 30000); await wait(1500); await shot('exportera-' + what, { before: async () => { const c = q('.dm-center'); const f = Array.from(c.querySelectorAll('dm-select')).find((x) => /** @type {any} */ (x).options.length > 8);
+          console.error(`T1 | exportera ${what} | ${innerWidth} | formats in the list ${/** @type {any} */ (f).options.length}, seen ${/** @type {any} */ (f).offsetParent ? 'yes' : 'no'} | buttons ${Array.from(c.querySelectorAll('[data-format]')).map((x) => /** @type {any} */ (x).innerText.trim()).join(', ') || 'none'} | words ${cost.wordsIn(c.innerText).length} | windows ${(c.scrollHeight / c.clientHeight).toFixed(2)}`); } }); }
+      } },
+      // A column's figures read and the rows sorted, by the heading: what is pressed, and whether the rows keep their order.
+      { name: 'kolumnrubrik', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('bearbeta', ds); const table = await until(() => { const x = q('.dm-center dm-table'); return x && x.querySelector('.dm-tr') ? x : null; }, 'the rows');
+        const rows = () => Array.from(table.querySelectorAll('.dm-tr')).sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)).map((x) => x.textContent.replace(/^\d+/, '')).join('|'); const head = () => Array.from(table.querySelectorAll('.dm-th')).find((x) => x.textContent.trim().startsWith('Area'));
+        table.showColumn(table.columns.find((c) => (c.label || c.key).startsWith('Area')).key); await wait(300); await shot('fore-tryck'); const before = rows(); const press = async () => { const th = head(); (th.querySelector('.dm-th-pick') || th).click(); await wait(900); };
+        await press(); const kept = rows() === before; const sheet = Math.round(innerWidth); await shot('statistik', { before: async () => {} }); let back = 0; while (rows() !== before && back < 4) { await press(); back++; }
+        const arrow = head().querySelector('.dm-th-sort'); const r = arrow && arrow.getBoundingClientRect(); const w = head().getBoundingClientRect();
+        console.error(`T1 | rubrik | ${sheet} | the rows keep their order ${kept ? 'yes' : 'no'} | presses to get it back ${back} | heading ${Math.round(w.width)} x ${Math.round(w.height)} px | arrow ${r ? Math.round(r.width) + ' x ' + Math.round(r.height) + ' px' : 'none'} | table ${Math.round(table.querySelector('.dm-table-head').getBoundingClientRect().width)} px wide | stops for the keyboard ${table.querySelectorAll('.dm-table-head button').length}`);
       } },
       // A dashboard of six charts: the buttons on its cards, what can be reached, and how long it is.
       { name: 'sex-diagram', widths: [390], async run() {
@@ -1224,7 +1267,7 @@
         await sheets(ds); await shot('installning', { show: '[data-drawing-grid]' }); await drawnSheet(); await shot('plan', { show: '[data-drawing-preview]' });
         const list = (await D.require('data/model-drawings').read(ds.id)).drawings; const pick = async (kind, label) => { const e = q('[data-drawing-pick]'); e.value = String(list.findIndex((d) => d.kind === kind)); e.dispatchEvent(new Event('change', { bubbles: true })); await drawnSheet(); await shot(label, { show: '[data-drawing-preview]' }); };
         await pick('section', 'sektion'); await pick('elevation', 'fasad');
-        await s.open(ds); await D.shell.activate('rita'); await storey(); await until(() => q('.dm-view-actions:not(.dm-unseen) [data-model-drawings-head]'), 'Ritningar in the head'); await shot('vag-fran-2d');
+        await s.open(ds); await D.shell.activate('rita'); await storey(); await until(() => q('.dm-view-tabs-wrap [data-model-drawings-head]'), 'Ritningar in the head'); await shot('vag-fran-2d');
         // P-887: the elevation of the house whose grid and cube stand 47 m under it, named and left out.
         const deep = await s.model(D.require('tests/fixtures/drawing-house').ifcText({ gridAt: -47 }), 'Kvarnen med riktkub'); await sheets(deep); const beside = q('[data-drawing-size="beside"]'); if (beside) { press(beside); await drawnSheet(); }
         const own = (await D.require('data/model-drawings').read(deep.id)).drawings.findIndex((d) => d.kind === 'elevation'); const choice = q('[data-drawing-pick]'); choice.value = String(own); choice.dispatchEvent(new Event('change', { bubbles: true })); await drawnSheet(); await shot('fasad-utan-riktkub', { show: '[data-drawing-preview]' });
@@ -2928,6 +2971,18 @@
           const [E, N] = D.require('data/geo').wgs84ToSweref(15.2035, 59.274); await s.plan(); const ds = await s.drawn({ style: true, map: [Math.round(E), Math.round(N)] }); await s.mode('kontrollera', ds, 'plan-check'); press(await until(() => q('[data-plancheck-run]'), 'Kontrollera')); await until(() => q('[data-plancheck-result]'), 'the result', 60000);
           if (!q('[data-plancheck-finding="sunk"]')) state.errors.push('no finding of a sunken house'); if (/går igenom prövningarna/.test(q('[data-plancheck-result]').textContent)) state.errors.push('a sunken house is said to pass'); await shot('mot-planen', { show: '[data-plancheck-result]' }); await country.set('NO'); await s.mode('hantera'); await s.mode('kontrollera', ds, 'norway-check'); press(await until(() => q('[data-norway-run]'), 'Mål')); await until(() => q('[data-norway-measures]'), 'the measures', 60000); if (!q('[data-norway-sunk]')) state.errors.push('no note of a sunken house'); await shot('norska-kortet', { show: '[data-norway-measures]' });
         } finally { meter.groundsOf = real; }
+      } },
+      // A national interest from a viewing service round the building; the map is made up (P-714).
+      { name: 'riksintresse-bild', widths: [390], async run() {
+        const interests = D.require('api/national-interests'); const at = 'dataspatium-asset://tests/scenes/wms'; const c = document.createElement('canvas'); c.width = c.height = 1000; const g = /** @type {any} */ (c.getContext('2d')); g.fillStyle = '#fff'; g.fillRect(0, 0, 1000, 1000);
+        g.beginPath(); g.moveTo(0, 180); g.lineTo(420, 90); g.lineTo(760, 380); g.lineTo(690, 820); g.lineTo(240, 1000); g.lineTo(0, 1000); g.closePath(); g.save(); g.clip(); g.strokeStyle = '#e60000'; g.lineWidth = 3; for (let i = -1000; i < 1000; i += 18) { g.beginPath(); g.moveTo(i, 1000); g.lineTo(i + 1000, 0); g.stroke(); } g.restore(); g.strokeStyle = '#e60000'; g.lineWidth = 5; g.stroke();
+        const png = Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), (x) => x.charCodeAt(0));
+        const caps = '<WMS_Capabilities xmlns="http://www.opengis.net/wms"><Capability><Layer><Title>Riksintressen</Title><Layer><Name>78</Name><Title>Riksantikvarieämbetet - Kulturmiljövård 6 §</Title></Layer></Layer></Capability></WMS_Capabilities>';
+        D.net.virtual('tests/scenes/wms', (u) => Promise.resolve(/GetMap/.test(u) ? { kind: 'binary', data: png.buffer.slice(0) } : { kind: 'text', data: caps })); interests.setView(at);
+        try {
+          const [E, N] = D.require('data/geo').wgs84ToSweref(15.2035, 59.274); await s.plan(); const ds = await s.drawn({ style: true, map: [Math.round(E), Math.round(N)] }); await s.mode('kontrollera', ds, 'plan-check'); press(await until(() => q('[data-plancheck-run]'), 'Kontrollera'));
+          await until(() => q('[data-site-fetch="view"]'), 'the button', 60000); await shot('innan', { show: '[data-site-fetch="view"]' }); const b = q('[data-site-fetch="view"]'); press(b.querySelector('button') || b); await until(() => q('[data-site-view] svg'), 'the picture'); await shot('bilden', { show: '[data-site-view]' });
+        } finally { interests.setView(null); D.net.unvirtual('tests/scenes/wms'); }
       } },
       // A wall cut by a roof with its handle for the height, boreholes with their shear strength (P-2233), and the climate's rows of materials (P-2241, P-2246).
       { name: 'rest4-takskuren-vagg', async run() {

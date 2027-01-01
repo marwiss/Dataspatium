@@ -70,7 +70,7 @@
       await waitFor(async () => (await namesOf(ds.id)).includes('Lagad vägg'), 60000, 'the approved name in the model');
       assert.deepEqual(await typesOf(ds.id), types, 'every element left after the approval');
       await p.mode('exportera');
-      const format = await waitFor(() => p.all('.dm-center dm-select').find((x) => x.getAttribute('label') === t('export.format') && (x.options || []).some((o) => o.value === 'model-original')), 15000, 'the format IFC');
+      const format = await waitFor(() => Array.from(document.querySelectorAll('.dm-center dm-select')).find((x) => x.getAttribute('label') === t('export.format') && (x.options || []).some((o) => o.value === 'model-original')), 15000, 'the format IFC');
       format.value = 'model-original'; format.dispatchEvent(new Event('change', { bubbles: true }));
       await p.press(p.named(t('export.run')), t('export.run'));
       const out = await waitFor(() => p.saved.find((x) => /\.ifc$/i.test(x.name)), 30000, 'the file saved');

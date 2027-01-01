@@ -13,11 +13,11 @@
   const { waitFor, wait } = D.require('tests/person');
   const { V, calm, walk, end } = D.require('tests/walk');
   const asked = (() => { try { return new URLSearchParams(location.search).get('walk'); } catch (_e) { return null; } })();
-  /** A column chosen in the table, as a click on its head with Shift does. */
+  /** A column chosen in the table, as a press on its heading does. */
   async function column() {
-    const head = V.p.root.querySelector('.dm-center dm-table button[role="columnheader"]');
+    const head = V.p.root.querySelector('.dm-center dm-table .dm-th-pick');
     if (!head || V.p.root.querySelector('.dm-right [data-pane-section="quick"]')) return;
-    head.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    /** @type {HTMLElement} */ (head).click();
     await waitFor(() => V.p.root.querySelector('.dm-right [data-pane-section="quick"]'), 5000, 'the column in the inspector').catch(() => {});
     await wait(40); await calm();
   }
