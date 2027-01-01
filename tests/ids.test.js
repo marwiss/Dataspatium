@@ -192,6 +192,22 @@
     return 'ok';
   }, 120000);
 
+  test('ids: with Norway\'s rules the IDS check has a way to Statsbygg\'s SIMBA beside the choice of a file, and the app carries no such file (P-751)', async (assert) => {
+    const country = D.require('data/country'); const was = country.choice(); const model = await importer.run(fixtures.ifcFile({ walls: 1 }), { format: 'model' }, null, 'SIMBA-modell'); created.push(model.id);
+    const seen = async (/** @type {string} */ code) => {
+      await country.set(code); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
+      try {
+        history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); await waitFor(() => shell.store.get().datasets.some((d) => d.id === model.id), 5000, 'the model');
+        shell.store.set({ selectedId: model.id, openModelTool: { datasetId: model.id, tool: 'ids' } }); shell.activate('analysera'); const pick = await waitFor(() => root.querySelector('[data-ifc-ids-pick]'), 30000, 'the choice of a file'); const link = /** @type {any} */ (pick.parentElement.querySelector('[data-ifc-ids-elsewhere]'));
+        return link && { href: link.href, rel: link.rel, target: link.target, text: link.textContent };
+      } finally { root.remove(); }
+    };
+    try {
+      const no = await seen('NO'); assert.ok(no && new URL(no.href).host === 'simba.statsbygg.no' && no.target === '_blank' && /noopener/.test(no.rel), JSON.stringify(no)); assert.equal(no.text, t('model.ids.simba'));
+      assert.equal(await seen('SE'), null, 'not with Swedish rules'); assert.ok(!D.assets.names('presets/').some((/** @type {string} */ n) => /simba/i.test(n)), 'no file of it in the app'); return no.href;
+    } finally { await country.set(was); }
+  }, 120000);
+
   // ---- the lint without Python (data/ids-lint) -----------------------------------------------------------------------------------
   const lintMod = D.require('data/ids-lint');
   const spec = (name, versions, app, req = '') => `<specification name="${name}"${versions === null ? '' : ` ifcVersion="${versions}"`}><applicability minOccurs="0" maxOccurs="unbounded">${app}</applicability><requirements>${req}</requirements></specification>`;

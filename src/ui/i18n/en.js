@@ -19672,6 +19672,8 @@
     'model.tool.about.clash': 'Finds elements that run into each other or come too close, within the model, against another model or between the linked models, placed as in the 3D view.',
     'model.ids.pick': 'Choose IDS file',
     'model.ids.file': 'IDS file: {name}',
+    'model.ids.simba': 'Get Statsbygg\'s SIMBA (IDS)',
+    'model.ids.simba.hint': 'Opens Statsbygg\'s page in a new tab. The files are in a ZIP there: unpack it and choose one of the IDS files here. Statsbygg calls them a trial that does not cover every requirement of SIMBA.',
     'model.ids.none': 'No IDS file chosen.',
     'model.ids.run': 'Check',
     'model.ids.empty': 'Choose an IDS file (.ids) to check the model against. The file stays in the browser.',
