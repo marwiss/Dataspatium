@@ -19,7 +19,7 @@
     const follows = () => { try { return localStorage.getItem(FOLLOW) !== 'off'; } catch (_e) { return true; } };
     function setFollow(on) { try { localStorage.setItem(FOLLOW, on ? 'on' : 'off'); } catch (_e) { /* storage may be blocked */ } }
 
-    /** Who an entry is from, in words. @param {any} by */
+    /** Who an entry is from, in words; `after` is in entries from before an AI's code had a session of its own. @param {any} by */
     function whoOf(by) {
       if (by && by.way === 'code') return t(by.after ? 'ailog.who.code.after' : 'ailog.who.code', { language: by.name });
       if (by && by.way === 'flow') return t('ailog.who.flow', { name: by.name });

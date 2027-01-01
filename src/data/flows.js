@@ -211,7 +211,7 @@
             const bridge = await D.require('data/ai-engines').of(script.language, !!ctx.ai, { code: String(script.code), who: ctx.who });
             const res = await bridge.run(script.code, Object.assign({ commands: true, ai: !!ctx.ai, who: ctx.who }, askOf(ctx)));
             const failed = res.entries.find((e) => e.kind === 'error');
-            if (failed) throw new Error(D.require('data/code-commands').why(res.entries, failed.text));
+            if (failed) throw new Error(failed.text);
             const made = res.entries.filter((e) => e.kind === 'dataset').map((e) => e.meta.name);
             return { message: made.length ? t('flows.done.code.datasets', { name: script.name, datasets: made.join(', ') }) : t('flows.done.code', { name: script.name }) };
           },

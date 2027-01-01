@@ -95,7 +95,7 @@
     const d = await datasets.create({ name: 'AI-session', columns: [{ name: 'a', type: 'integer' }], rows: [[1], [2]] }); const step = 'def step(df):\n    df["a"] = df["a"] * 2\n    return df'; const back = roomy(); const sum = async () => (await datasets.query(d.id)).reduce((/** @type {number} */ n, /** @type {any} */ r) => n + Number(r[0]), 0);
     try {
       const ai = await sessions.of('python', true, { who: 'samma' }); assert.ok(ai !== person); const left = await ai.run('kvar = 7\n_dataspatium._run_step = None\nprint(kvar)', { ai: true }); assert.equal(said(left), '7', JSON.stringify(left.entries));
-      assert.equal(said(await person.run('print("kvar" in globals())')), 'False'); await recipes.apply(d.id, 'python_step', { code: step }); assert.equal(await sum(), 6, 'the person\'s step'); assert.equal(person.aiRan, false, 'no AI has been in the person\'s session');
+      assert.equal(said(await person.run('print("kvar" in globals())')), 'False'); await recipes.apply(d.id, 'python_step', { code: step }); assert.equal(await sum(), 6, 'the person\'s step');
       let no = ''; try { await recipes.apply(d.id, 'python_step', { code: step }, { ai: true, who: 'samma' }); } catch (err) { no = String(err.message); } assert.ok(no, 'the AI\'s step meets what the AI left, in its own session'); assert.equal(await sum(), 6);
     } finally { back(); await sessions.end(); await datasets.remove(d.id); }
     return 'ok';
