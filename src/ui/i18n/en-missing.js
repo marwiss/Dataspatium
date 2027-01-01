@@ -10,8 +10,6 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'commands.do.cde_compare_versions': 'Compare versions {a} and {b} of {file} on the server',
-    'commands.err.cde.same': 'Choose two different versions to compare.',
     'compare.host': ' · in {host}',
     'proposals.state.rejected': 'Rejected',
     'proposals.reject': 'Reject',

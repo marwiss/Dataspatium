@@ -5605,5 +5605,6 @@
     'changes.check.confirm': 'Die Änderung konnte nicht gegen das geprüft werden, was bereits im Modell ist. Trotzdem freigeben?',
     'rulesets.now.latest': 'Die neuesten des Landes',
     'rulesets.now.own': '{n} {n|eigene Wahl|eigene Wahlen}',
+    'commands.do.cde_compare_versions': 'Die Versionen {a} und {b} von {file} auf dem Server vergleichen',
   }));
 })();

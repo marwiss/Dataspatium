@@ -43201,5 +43201,7 @@
     'changes.check.step.rests': 'Baut auf Schritt {step} auf, der die Prüfung nicht bestanden hat',
     'rulesets.now.latest': 'Die neuesten des Landes',
     'rulesets.now.own': '{n} {n|eigene Wahl|eigene Wahlen}',
+    'commands.do.cde_compare_versions': 'Die Versionen {a} und {b} von {file} auf dem Server vergleichen',
+    'commands.err.cde.same': 'Wählen Sie zwei verschiedene Versionen zum Vergleichen.',
   }));
 })();
