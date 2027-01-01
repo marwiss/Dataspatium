@@ -57,8 +57,8 @@
           if (changed.includes('pendingManage') && state.pendingManage) { consumePending(state); return; }
           // The dataset a form of Ny datamängd just made is chosen by the shell; the form stays, with its buttons for what comes next.
           if (changed.includes('selectedId') && newUi && newDataset.idOfPage(shownId) && state.selectedId !== shownId && newUi.claims(state.selectedId)) { store.set({ selectedId: shownId }); return; }
-          // What a column was given is a change of the dataset: the page is not drawn anew under the next field.
-          if (tab === 'columns' && facts && facts.el.isConnected && facts.busy() && changed.every((x) => x === 'datasets') && state.selectedId === facts.id) { owed = true; return; }
+          // What a column was given is a change of the dataset: the page is not drawn anew under the next field (the list read again brings the trash too).
+          if (tab === 'columns' && facts && facts.el.isConnected && facts.busy() && changed.every((x) => x === 'datasets' || x === 'trash') && state.selectedId === facts.id) { owed = true; return; }
           if (changed.includes('datasets') || changed.includes('selectedId') || changed.includes('selectedIds') || (changed.includes('flowsTab') && state.flowsTab)) render();
         });
         // Re-render the workspace view when the portable folder finishes an automatic save.
