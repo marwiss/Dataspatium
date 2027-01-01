@@ -60,8 +60,8 @@
     return 'ok';
   }, 90000);
 
-  test('viz gallery: a model\'s drawings only looked at are left without a question, and changed ones are not (P-3223)', async (assert) => {
-    const p = await D.require('tests/person').start(); let id = '';
+  test('viz gallery: a model\'s drawings only looked at are left without a question, and changed ones are kept (P-3223)', async (assert) => {
+    const p = await D.require('tests/person').start(); let id = ''; const charts = D.require('viz/charts'); const mine = async () => (await charts.list()).filter((/** @type {any} */ c) => c.datasetId === id);
     try {
       const ds = await D.require('io/import').run(new File([D.require('tests/fixtures/drawing-house').ifcText({})], 'hus.ifc'), { format: 'model' }, null, 'Kvarnens hus'); id = ds.id;
       const open = async () => {
@@ -71,10 +71,10 @@
       };
       const away = () => /** @type {any} */ (p.root.querySelector('.dm-left [data-viz-gallery]')).click();
       await waitFor(() => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 8000, 'the model listed');
-      await open(); away(); await waitFor(() => dialog() || p.root.querySelector('.dm-center [data-viz-gallery]'), 10000, 'the gallery'); assert.ok(!dialog(), 'nothing asked');
+      await open(); away(); await waitFor(() => dialog() || p.root.querySelector('.dm-center [data-viz-gallery]'), 10000, 'the gallery'); assert.ok(!dialog(), 'nothing asked'); assert.equal((await mine()).length, 0, 'nor kept');
       const view = await open(); view.value = view.options.find((/** @type {any} */ o) => o.value !== 'drawings').value; view.dispatchEvent(new Event('change')); await wait(300);
-      away(); await waitFor(() => dialog() || p.root.querySelector('.dm-center [data-viz-gallery]'), 10000, 'an answer'); assert.ok(dialog(), 'a change is asked about'); dialog().close(); await wait(200);
-    } finally { await p.leave(); if (id) await D.require('data/datasets').remove(id).catch(() => {}); }
+      away(); await waitFor(() => dialog() || p.root.querySelector('.dm-center [data-viz-gallery]'), 10000, 'an answer'); assert.ok(!dialog(), 'nothing asked'); assert.equal((await mine()).length, 1, 'a change is kept');
+    } finally { await p.leave(); if (id) { for (const c of await mine()) await charts.remove(c.id); await D.require('data/datasets').remove(id).catch(() => {}); } }
     return 'ok';
   }, 150000);
 })();

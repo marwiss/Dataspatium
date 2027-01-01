@@ -243,7 +243,8 @@
         /** @param {any} record @param {boolean} [fresh] not saved yet */
         async function openChart(record, fresh = false) {
           const was = chart && chart.id;
-          if (!(await leave())) { shell.letView(); return; }
+          // For a new one that was asked about before its kind was chosen.
+          if (fresh) { fieldsIn(); await keep(); } else if (!(await leave())) { shell.letView(); return; }
           // The one shown was saved on the way: it is opened as it is kept now, not as the list had it.
           if (record.id && record.id === was && chart && chart.updatedAt !== record.updatedAt) record = (await charts.get(record.id)) || record;
           view = 'chart'; chart = JSON.parse(JSON.stringify(record)); chartBase = fresh ? null : JSON.parse(JSON.stringify(record)); dirty = false; dashboard = null; steps = []; settled = null; failed = false;
@@ -292,7 +293,7 @@
           nameInput.value = chart.name || '';
           const saveBtn = hiddenKind ? null : ui.button({ label: t('viz.save'), icon: 'save', size: 'sm', variant: 'primary', title: t('viz.save.hint'), 'data-chart-save': '', onClick: () => saveChart() });
           const said = h('span', { class: 'dm-help', role: 'status', 'data-chart-saved': '' });
-          const undoBtn = hiddenKind ? null : ui.button({ label: t('common.undo'), icon: 'undo-2', 'icon-only': matchMedia('(max-width: 759px)').matches, size: 'sm', variant: 'ghost', title: t('viz.undo.tip'), 'data-chart-undo': '', onClick: undoChart });
+          const undoBtn = hiddenKind ? null : ui.button({ label: t('common.undo'), icon: 'undo-2', size: 'sm', variant: 'ghost', title: t('viz.undo.tip'), 'data-chart-undo': '', onClick: undoChart });
           headKeep = hiddenKind ? null : { save: saveBtn, said, undo: undoBtn }; showKeep();
           // A graph's edges and a model's quantities can be charted as well as its main table.
           const chartTables = chart.kind === 'vega' ? (D.require('data/kinds').of(store.get().datasets.find((d) => d.id === chart.datasetId)).chartTables || []) : [];
