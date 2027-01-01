@@ -846,6 +846,8 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 /* Handbook (ui/help): search above, table of contents left, document right, version and links below. */
 .dm-help-panel { display: flex; flex-direction: column; gap: var(--dm-s-3); min-height: 0; }
 .dm-help-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--dm-s-4); height: min(56vh, 640px); min-height: 0; }
+.dm-help-where { display: none; align-items: center; gap: var(--dm-s-2); width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dm-help-where:hover { background: var(--dm-surface-hover); }
 .dm-help-nav { overflow: auto; border-right: 1px solid var(--dm-border); padding-right: var(--dm-s-2); }
 .dm-help-content { overflow: auto; max-width: none; padding-right: var(--dm-s-2); }
 .dm-help-content.dm-prose { gap: var(--dm-s-3); }
@@ -875,8 +877,10 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 .dm-help-hit span { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
 .dm-help-foot { font-size: var(--dm-text-xs); }
 @media (max-width: 759px) {
-  .dm-help-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .dm-help-nav { max-height: 120px; border-right: 0; border-bottom: 1px solid var(--dm-border); padding-right: 0; }
+  .dm-help-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--dm-s-2); }
+  .dm-help-nav { border-right: 0; padding-right: 0; }
+  .dm-help-where { display: flex; }
+  .dm-help-body[data-contents] > .dm-help-content, .dm-help-body:not([data-contents]) > .dm-help-nav { display: none; }
 }
 
 /* Presentation mode (ui/viz/present): the dashboard fills the window; a thin bar on top, the charts below. */

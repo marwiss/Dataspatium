@@ -104,6 +104,11 @@
       assert.ok(!panel.el.querySelector('.dm-help-nav [data-key^="soka#"]'), 'the other documents are folded');
       assert.ok(panel.el.querySelector('.dm-help-content [data-section="enheter"]'), 'heading in content');
       assert.ok(panel.el.querySelector('.dm-help-nav .dm-list-item[aria-current="true"]'), 'current document marked');
+      // On a phone the contents lie behind a row that says where one is (J1).
+      const row = panel.el.querySelector('[data-help-where]'); const place = panel.el.querySelector('.dm-help-body'); const narrow = matchMedia('(max-width: 759px)').matches; const seen = (/** @type {string} */ sel) => panel.el.querySelector(sel).getClientRects().length > 0;
+      assert.ok(/ › Enheter$/.test(row.textContent) && row.getAttribute('aria-label').startsWith(t('help.contents') + ': '), 'says where: ' + row.textContent); assert.deepEqual([seen('[data-help-where]'), seen('.dm-help-nav'), seen('.dm-help-content')], narrow ? [true, false, true] : [false, true, true], 'the row on a phone alone');
+      row.click(); assert.ok(place.hasAttribute('data-contents') && row.getAttribute('aria-expanded') === 'true', 'unfolded'); if (narrow) assert.ok(seen('.dm-help-nav') && !seen('.dm-help-content') && panel.el.querySelector('.dm-help-nav').contains(document.activeElement), 'the contents in place of the text');
+      /** @type {HTMLElement} */ (panel.el.querySelector('.dm-help-nav [data-key="soka"] .dm-list-item')).click(); await waitFor(() => panel.state.doc === 'soka' && !place.hasAttribute('data-contents'), 3000, 'chosen, and the text again'); assert.equal(row.getAttribute('aria-expanded'), 'false'); await panel.show('dela', 'enheter');
       // Search lists hits; a hit opens its section.
       panel.search('QR');
       const hit = /** @type {HTMLElement} */ (panel.el.querySelector('.dm-help-hit'));

@@ -605,6 +605,12 @@
         if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
       } },
       // The handbook's search, with what its hits cost to look through: windows, height and words; also the last hit, with all of them.
+      // The handbook's contents: what of the dialog the text has, and the list in windows of its own (J1).
+      { name: 'hjalp-innehall', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const p = await D.shell.showHelp(); await p.show('lagen', 'hantera'); await wait(900); const at = (sel) => p.el.querySelector(sel); const row = at('[data-help-where]');
+        const said = (what) => async () => { await wait(300); const nav = at('.dm-help-nav'); const text = at('.dm-help-content'); console.error(`T1 | hjalpen ${what} | ${innerWidth} | text ${Math.round((100 * text.clientHeight) / innerHeight)} % of the window | contents ${nav.clientHeight ? (nav.scrollHeight / nav.clientHeight).toFixed(1) + ' windows of ' + nav.clientHeight + ' px' : 'away'} | row ${row && row.getClientRects().length ? row.textContent : '-'}`); };
+        await shot('text', { before: said('the text') }); if (row) { row.click(); await shot('innehall', { before: said('the contents') }); }
+      } },
       { name: 'hjalp-traffar', widths: [390], async run() {
         const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const cost = D.require('tests/task-cost'); const p = await D.shell.showHelp(); const box = p.el.querySelector('.dm-help-content');
         const said = (what) => console.error(`J2 | ${what} | ${innerWidth} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | height ${box.scrollHeight} of ${box.clientHeight} px | hits ${box.querySelectorAll('.dm-help-hit').length} | words ${cost.wordsIn(box.innerText).length}`);
