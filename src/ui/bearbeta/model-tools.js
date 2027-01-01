@@ -2790,10 +2790,10 @@
       function underWay() {
         return !!(s.chain.length || s.base || s.picked || s.group.length || s.measure.length || s.measure3.length || s.kept.length || s.outline.length || s.typed || s.aim || s.axis || s.ref || s.end || locking());
       }
-      /** Chooses a tool, or none ('') to give the clicks back to the selection. @param {string} name */
-      function use(name) {
+      /** Chooses a tool, or none ('') to give the clicks back to the selection. The one in hand is put down, and with `again` it begins anew instead. @param {string} name @param {boolean} [again] */
+      function use(name, again = false) {
         const only = options.only ? options.only() : null;
-        const next = TOOLS.includes(name) && name !== s.tool && (!only || only.includes(name)) ? name : '';
+        const next = TOOLS.includes(name) && (again || name !== s.tool) && (!only || only.includes(name)) ? name : '';
         finish();
         s.pending = null; const was = planeKey();
         // On the elements where the view can find them: a roof's corner pressed in 3D would else be measured down on the storey's floor (P-1538).
@@ -2819,8 +2819,8 @@
         render();
         if (options.onTool) options.onTool(s.tool);
       }
-      /** A tool the person takes in hand with a press of their own, told to the view (`onHand`); one taken up again when the model is opened is not. @param {string} name */
-      function inHand(name) { use(name); if (name && s.tool === name && !['measure', 'walldims'].includes(name) && options.onHand) options.onHand(name); }
+      /** A tool the person takes in hand with a press of their own, told to the view (`onHand`); one taken up again when the model is opened is not. @param {string} name @param {boolean} [again] */
+      function inHand(name, again = false) { use(name, again); if (name && s.tool === name && !['measure', 'walldims'].includes(name) && options.onHand) options.onHand(name); }
       /**
        * A handle grabbed at an end of a wall in plan (G7): Ändpunkter with that wall and that end taken, so that the next point given,
        * snapped, typed or clicked, is the end's new place, as in Revit's and CadCraft's handles.
@@ -4430,12 +4430,12 @@
         // A model with nothing drawn yet has no 3D view to point in either: its first wall is drawn in the storey's plan.
         return { flat, opens: (flat || (!!acts.nothing && acts.nothing())) && !!acts.plan && !!storey() };
       }
-      /** A tool taken in hand from a menu or the command palette, with the storey's plan opened where the tool needs it. @param {string} name */
+      /** A tool taken in hand from a menu or the command palette, with the storey's plan opened where the tool needs it. The one in hand already stays there and begins anew (R5). @param {string} name */
       function take(name) {
         const elsewhere = awaitsPlan(name);
         if (planFor(name).opens) options.actions.plan(keyOf(/** @type {any} */ (storey())));
-        // In hand already, and brought to 3D: the plan is what was missing, and choosing it again would put it down (P-3186).
-        if (!elsewhere || s.tool !== name) inHand(name);
+        // In hand already, and brought to 3D: the plan is what was missing, and what was begun goes on there (P-3186).
+        if (!elsewhere || s.tool !== name) inHand(name, true);
       }
       /** Whether the storey's plan opens for a tool and is not what is shown. @param {string} name */
       function awaitsPlan(name) { return inPlan() === false && planFor(name).opens; }
