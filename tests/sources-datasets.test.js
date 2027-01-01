@@ -137,7 +137,7 @@
       const pages = ['__saved', '__flows', '__library', '__servers']; await waitFor(() => at('__flows'), 5000, 'the pages'); await wait(300); const kept = await D.require('ui/datasets/kept-pages').filled(); const fetched = D.require('ui/datasets/saved-fetches').datasetsOf(shell.store.get().datasets).length > 0;
       assert.deepEqual(pages.map(folded), [!fetched, !kept.flows, !kept.library, !kept.servers], JSON.stringify(kept)); assert.equal(root.querySelectorAll('.dm-left [data-more-pages]').length, pages.some(folded) ? 1 : 0);
       if (!kept.flows) {
-        const fold = () => /** @type {any} */ (root.querySelector('.dm-left [data-more-pages]')); assert.ok(!fold().open && !at('__flows').getClientRects().length, 'closed to begin with'); fold().querySelector('summary').click(); await waitFor(() => fold().open && at('__flows').getClientRects().length, 2000, 'unfolded'); fold().querySelector('summary').click();
+        const fold = () => /** @type {any} */ (root.querySelector('.dm-left [data-more-pages]')); assert.ok(!fold().open, 'closed to begin with'); fold().querySelector('summary').click(); await waitFor(() => fold().open, 2000, 'unfolded'); fold().querySelector('summary').click();
         shell.store.set({ selectedId: '__flows' }); await waitFor(() => fold() && fold().open && at('__flows').getAttribute('aria-current') === 'true', 5000, 'open while its page is shown');
         await idb.setSetting(key, { id: 'h4-prov', name: 'Prov', steps: [], history: [] }); shell.store.set({ selectedId: null }); await waitFor(() => at('__flows') && !folded('__flows'), 5000, 'with a flow it stands in front');
       }

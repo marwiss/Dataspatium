@@ -904,7 +904,7 @@
       } },
       // The rows below Hantera's tree for one who has fetched nothing (H4).
       { name: 'h4-rader', widths: [390], async run() {
-        const ds = await s.table(); await s.mode('hantera', ds); await wait(800); if (innerWidth < 760) { D.shell.showPanel('left'); await wait(400); } const list = all('.dm-left .dm-list-item').filter((x) => x.getClientRects().length); const left = q('.dm-left'); console.error(`H4 | ${innerWidth} | rows ${list.length + all('.dm-left [data-more-pages]').length}, words ${left.innerText.split(/\s+/).filter(Boolean).length}`); await shot('rader');
+        const ds = await s.table(); await s.mode('hantera', ds); await wait(800); if (innerWidth < 760) { D.shell.showPanel('left'); await wait(400); } const list = all('.dm-left .dm-list-item').filter((x) => x.getClientRects().length && !x.closest('details:not([open])')); const left = q('.dm-left'); console.error(`H4 | ${innerWidth} | rows ${list.length + all('.dm-left [data-more-pages]').length}, words ${left.innerText.split(/\s+/).filter(Boolean).length}`); await shot('rader');
       } },
       { name: 'gang-visualisera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('visualisera', ds); await shot('tomt'); const inspect = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
