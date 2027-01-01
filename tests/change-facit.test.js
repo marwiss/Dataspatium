@@ -28,7 +28,7 @@
 
   test('change facit: twenty changes do what was asked and leave the rest alone, and Ångra gives the file back', async (assert) => {
     if (!wanted()) return 'skipped: tried with ?python=1'; await D.ensure(['model', 'import', 'engines']);
-    const { bridge } = D.require('data/python-bridge'); const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const importer = D.require('io/import');
+    const { bridge } = D.require('data/python-bridge'); const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const importer = D.require('io/import'); const later = D.require('data/tables-later');
     await bridge.start(); await bridge.ensurePackages(['ifcopenshell']);
     const out = async (/** @type {string} */ code) => { const r = await bridge.run(code); const said = r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); if (!said) throw new Error('Python: ' + r.entries.map((/** @type {any} */ e) => e.text || '').join(' ').slice(-500)); return said; };
     // The rows of the check without their numbers: a new fault is one that the house did not have. The file is held for as long as its rows are told.
@@ -47,11 +47,13 @@
         const h = await load(x.house); const bad = /** @type {string[]} */ ([]); let known = 0;
         try {
           await recipes.apply(h.id, 'ifc_changeset', { changes: JSON.stringify(x.steps), changeset_id: 'facit-' + facit.CHANGES.indexOf(x) }); const bytes = await file(h.id); const after = same.read(latin(bytes));
+          // Compared here and now: how long the check below takes decides nothing.
+          const told = async (/** @type {string} */ when) => { if (!later.owes(h.id)) return; const t = await later.now(h.id); if (!t || !t.same) bad.push(`tabellerna ${when}: ${t ? t.where.join('; ') : 'inte jämförda'}`); }; await told('efter ändringen');
           const r = facit.judge(x, h.before, after, same); bad.push(...r.wrong); known = r.known.length; for (const k of r.known) say(`facit ${x.id}: känt fel: ${k}`); for (const k of r.mended) others.push(`${x.id}: rättat, ta bort ur known: ${k}`);
           const left = h.faults.slice(); const fresh = (await valid(bytes)).filter((/** @type {string} */ f) => { const i = left.indexOf(f); if (i >= 0) left.splice(i, 1); return i < 0; }); if (fresh.length) bad.push(`${fresh.length} nya fel mot schemat: ${fresh[0].slice(0, 200)}`);
           const plain = (/** @type {any} */ c) => !c.made.length && !c.gone.length && !c.changed.length; const back = same.compare(h.before, same.read(latin((await recipes.undo(h.id), await file(h.id))))); if (!plain(back)) spoiled.push(`${x.id}: ångra: ${JSON.stringify(back).slice(0, 300)}`);
           const again = same.compare(after, same.read(latin((await recipes.redo(h.id), await file(h.id))))); if (!plain(again)) spoiled.push(`${x.id}: gör om: ${JSON.stringify(again).slice(0, 300)}`);
-          await recipes.undo(h.id); if (!plain(same.compare(h.before, same.read(latin(await file(h.id)))))) spoiled.push(`${x.id}: ångra igen`);
+          await recipes.undo(h.id); await told('efter ångra'); if (!plain(same.compare(h.before, same.read(latin(await file(h.id)))))) spoiled.push(`${x.id}: ångra igen`);
         } catch (err) { bad.push(String((err && err.message) || err).slice(0, 400)); }
         if (bad.length || known) wrong++; if (known && !bad.length) held++; for (const b of bad) faults.push(`${x.id}: ${b}`); say(`facit ${x.id} (${x.name}): ${bad.length ? 'FEL ' + bad.join(' | ') : known ? 'gjort, med känt fel' : 'rätt'}`);
       }
