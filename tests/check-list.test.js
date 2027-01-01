@@ -250,7 +250,7 @@
   }, 120000);
 
   test('check list: every card that reads a model goes on in the card made anew while it reads, and gives it its answer, once', async (assert) => {
-    await D.ensure(['kontrollera', 'draw', 'ai-tools', 'engines', 'recipes', 'model-new']); const validation = D.require('data/ifc-validation'); const naming = D.require('data/naming'); const rules = await naming.list(); const sumOf = validation.fileSum; const errors = [];
+    await D.ensure(['kontrollera', 'draw', 'ai-tools', 'engines', 'recipes', 'model-new']); const validation = D.require('data/ifc-validation'); const naming = D.require('data/naming'); const rules = await naming.list(); const sumOf = validation.fileSum; const errors = []; const failed = [];
     const CARDS = /** @type {Array<[string, string, string]>} */ ([['health', 'health-card', '[data-health-counts]'], ['defects', 'defects-card', '[data-defects-counts]'], ['designations', 'designations-card', '[data-designations-findings]'],
       ['naming', 'naming-card', '[data-naming-count]:not([data-naming-count=""])'], ['bsdd', 'bsdd-card', '[data-bsdd-result]'], ['georef', 'georef-card', '[data-georef-file]'], ['rules', 'rules-card', '[data-rules-summary]'], ['permit', 'permit-card', '[data-permit-ready]'],
       ['plan-check', 'plan-check-card', '[data-plancheck-result]'], ['norway-check', 'norway-check-card', '[data-norway-measures]'], ['germany-check', 'germany-check-card', '[data-germany-measures]'], ['void-provisions', 'void-provision-card', '[data-voidprov-summary]'],
@@ -272,8 +272,10 @@
           const follows = anew.check.run(); go(); assert.deepEqual([await run, await follows], ['', ''], check + ': ' + errors.join());
           assert.ok(buttons(was) === 0 && buttons(anew) === 0 && was.querySelector(sign) && anew.querySelector(sign), check + ': the answer in both: ' + anew.textContent.slice(0, 300)); assert.equal(anew.querySelector(sign).outerHTML, was.querySelector(sign).outerHTML, check);
           assert.equal(kept, 1, check + ': kept once'); const r = validation.latestOf(await validation.results(id), check); assert.equal(r.sum, await sumOf(id), check + ': as of the file it was read from');
-        } finally { validation.fileSum = sumOf; go(); off(); was.remove(); if (anew) anew.remove(); }
+        } catch (err) { failed.push(check + ': ' + String((err && err.message) || err)); } finally { validation.fileSum = sumOf; go(); off(); was.remove(); if (anew) anew.remove(); }
       }
+      // Every card is tried, so that one fault does not hide another's.
+      assert.equal(failed.join('\n'), '');
     } finally { validation.fileSum = sumOf; await naming.save(rules); await clean(); }
     return 'ok';
   }, 240000);
