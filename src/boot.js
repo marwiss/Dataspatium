@@ -671,7 +671,7 @@
       'src/data/run-steps.js', 'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
       'src/ai/ref-paths.js',
       'src/ai/write-forms.js',
-      'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
+      'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/op-needs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
       'src/ai/step-names.js',
       'src/ai/person-only.js',
       'src/ai/write-tools.js',
@@ -1970,7 +1970,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.1-20270101-0803';
+  const BUILD = 'dataspatium-0.9.1-20270101-0842';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

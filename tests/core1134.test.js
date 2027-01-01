@@ -68,6 +68,10 @@
       let no = ''; try { await run([['create_opening', { wall_id: guid, offset: 3, width: 0.6, height: 0.6, sill: 1.2, fill: 'window' }]]); } catch (err) { no = words.refusalOf(err); }
       assert.ok(no.includes(t('model.edit.layerparts.back')) && !OURS.test(no), 'a window is refused with the way back: ' + (no || 'not refused'));
       const free = await run([['set_properties', { ids: [guid], pset: 'Pset_WallCommon', properties: [{ name: 'FireRating', value: 'EI 60' }] }], ['set_attributes', { items: [{ id: guid, description: 'Söder' }] }]]); assert.equal(free.report.errors || 0, 0, JSON.stringify(free.report.findings)); assert.ok(new TextDecoder().decode(free.bytes).includes('EI 60'), 'what is no form may be changed');
+      // Back to layers, a window moved in, and built up as it was, all in one change set (core 1.175.0, P-3293).
+      const window = ['create_opening', { wall_id: guid, offset: 3, width: 0.6, height: 0.6, sill: 1.2, fill: 'window' }]; const asItWas = ['layers_to_parts', { ids: [guid], layers: null }]; const more = await run([['parts_to_layers', { ids: [guid], lose: null }], window, asItWas]); assert.equal(more.report.errors || 0, 0, JSON.stringify(more.report.findings));
+      const studs = (/** @type {string} */ file) => (file.match(/=IFCMEMBER\(/g) || []).length; const then = new TextDecoder().decode(more.bytes); assert.ok(studs(then) > studs(await text()), `studs round the new window too: ${studs(await text())} before, ${studs(then)} with it`);
+      no = ''; try { await run([asItWas]); } catch (err) { no = words.refusalOf(err); } assert.ok(no && !OURS.test(no) && !/layers may be/.test(no), 'built up already: ' + (no || 'not refused'));
       // Back to layers from the same tool: the same body and openings.
       // A step taken back or forward lets go of what was chosen: the wall is chosen again, as a person does.
       const up1 = q('[data-object-bar]:not([hidden]) [data-object-up] button'); if (up1) up1.click(); await waitFor(() => !q('[data-object-bar]:not([hidden])'), 20000, () => 'the whole model; ' + said());
