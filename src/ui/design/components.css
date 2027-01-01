@@ -756,6 +756,20 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-tool-dock .dm-model-tool-fields > [data-long] { grid-column: 1 / -1; }
 .dm-model-tool-dock .dm-model-tool-fields > :not(dm-input, dm-select, dm-button, dm-menu-button, dm-switch) { grid-column: 1 / -1; }
 .dm-model-tool-dock .dm-model-tool-heading { margin: 0; }
+/* A tool's fields folded to a row on a phone (ui/bearbeta/tool-fold). */
+.dm-model-tool-dock:has(> .dm-tool-fold) { padding-top: 0; }
+.dm-model-tool-dock:has(> .dm-tool-fold:not([open])) { padding-bottom: 0; }
+.dm-tool-fold > summary { display: flex; align-items: center; gap: var(--dm-s-3); min-height: 44px; cursor: pointer; list-style: none; }
+.dm-tool-fold > summary::-webkit-details-marker { display: none; }
+.dm-tool-fold > summary:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-tool-fold-said { flex: 1 1 0; min-width: 0; }
+.dm-tool-fold-said > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-tool-fold-values { font-size: var(--dm-text-sm); }
+.dm-tool-fold-values[hidden] { display: none; }
+.dm-tool-fold-more { display: inline-flex; align-items: center; gap: var(--dm-s-1); flex: none; color: var(--dm-accent); font-size: var(--dm-text-sm); }
+.dm-tool-fold-arrow { display: inline-flex; transition: transform var(--dm-transition); }
+.dm-tool-fold[open] .dm-tool-fold-arrow { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .dm-tool-fold-arrow { transition: none; } }
 .dm-model-tool-dock [data-model-tools-creates] { display: none; }
 @media (max-width: 759px), (any-pointer: coarse) { .dm-model-tool-dock :is(dm-button, dm-menu-button) > button, .dm-model-tool-dock .dm-field, .dm-view-tool-dock :is(dm-button, dm-menu-button) > button, .dm-view-tool-dock .dm-field { min-height: 44px; } }
 /* The inspector's sections (B-154): a card that heads itself shows its heading as the section's, not again inside. */

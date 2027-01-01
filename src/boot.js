@@ -1386,6 +1386,7 @@
       'src/ui/bearbeta/ready-sizes.js',
       'src/ui/bearbeta/tool-order.js',
       'src/ui/bearbeta/near-row.js',
+      'src/ui/bearbeta/tool-fold.js',
       'src/ui/bearbeta/rebuild-holes.js',
       'src/ui/bearbeta/model-tools.js',
       // Form (P-75): how the chosen element's body is made, its measures and their steps.
