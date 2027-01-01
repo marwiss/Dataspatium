@@ -375,4 +375,20 @@
     } finally { await p.leave(); await clean(); }
     return 'ok';
   }, 120000);
+
+  test('check list: an example that gets its description while its suspected classes are looked for has the answer on the page (P-3300)', async (assert) => {
+    await D.ensure(['kontrollera', 'import']); const p = await start(); const { shell } = p; const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops')); const real = [ops.coreRead, datasets.updateMeta];
+    let end = /** @type {any} */ (null); let describe = () => {}; const asked = new Promise((ok) => { describe = () => ok(null); }); const was = new Set((await datasets.list('all')).map((d) => d.id));
+    try {
+      // The importer shows the model first and writes its description and origin afterwards: a slow computer leaves time to press in between.
+      datasets.updateMeta = async (/** @type {string} */ id, /** @type {any} */ patch, /** @type {any} */ o) => { if (patch.source && patch.source.preset) await asked; return real[1](id, patch, o); };
+      ops.coreRead = (/** @type {string} */ what) => (what === 'suspect_classes' ? new Promise((ok) => { end = ok; }) : Promise.reject(new Error(what)));
+      const taking = D.require('io/import').runPreset(D.require('presets').examples.find((/** @type {any} */ x) => x.id === 'bjorreds-vangar-hus'));
+      const ds = await waitFor(() => shell.store.get().datasets.find((/** @type {any} */ d) => !was.has(d.id)), 60000, 'the example'); made.push(ds.id); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      const card = await waitFor(() => step(p.root, 'suspects'), 20000, 'the card'); await p.press('[data-suspects-run]'); await waitFor(() => end, 10000, 'the shapes are read');
+      describe(); await taking; await waitFor(() => !card.isConnected, 10000, 'the page drawn anew'); end({ schema: 'IFC4', bodies: 12, findings: [], rules: {}, steps: [], room_steps: [], unread: [] });
+      await waitFor(() => p.see('[data-suspects-summary], [data-suspects-error]'), 10000, 'the suspected classes'); assert.ok(!p.see('[data-suspects-error]') && !p.see('[data-suspects-run]').loading, 'the answer, and the wait over');
+    } finally { describe(); [ops.coreRead, datasets.updateMeta] = real; await p.leave(); await clean(); }
+    return 'ok';
+  }, 120000);
 })();
