@@ -82,6 +82,9 @@
       return docs.filter((d) => (d.controlplan ? planned : d.context ? (d.context === 'requirements-doc' ? required : model) : d.findings ? found && (!d.builtin || compared === (d.id === findings.COMPARISON)) : true));
     }
 
+    /** What a template needs that `fitting` leaves out, as the formats say it (E2). @param {any} doc @returns {string} a key, '' for one filled from any dataset */
+    const needOf = (doc) => (doc.controlplan ? 'doc.needs.plan' : doc.context === 'requirements-doc' ? 'doc.needs.requirements' : doc.context ? 'doc.needs.model' : !doc.findings ? '' : doc.id === findings.COMPARISON ? 'doc.needs.comparison' : 'doc.needs.findings');
+
     /** The questions that stand, so that a preview and a document made meanwhile share one. @type {Map<string, Promise<boolean>>} */
     const asking = new Map();
     /**
@@ -193,6 +196,6 @@
       return { blob, count: names.length, files: names, errors, left, problems: Array.from(problems) };
     }
 
-    return { FORMATS, formatsFor, fitting, buildAst, generate, preview, batch };
+    return { FORMATS, formatsFor, fitting, needOf, buildAst, generate, preview, batch };
   });
 })();

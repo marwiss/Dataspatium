@@ -24,7 +24,7 @@
     function create(ctx, options = {}) {
       const { store, shell } = ctx;
       const el = h('div', { class: 'dm-stack' });
-      const state = { templates: [], doc: null, dirty: false, format: formatUsed.get(MADE) || 'docx', busy: false, error: '', wanted: /** @type {string|null} */ (null), edit: wasOpen() || !!draft };
+      const state = { templates: [], fits: /** @type {{key: string, ids: Set<string>}|null} */ (null), doc: null, dirty: false, format: formatUsed.get(MADE) || 'docx', busy: false, error: '', wanted: /** @type {string|null} */ (null), edit: wasOpen() || !!draft };
       let previewEl = null; let previewTimer = 0; let previewSeq = 0; let editor = null; let nameInput = null; let working = /** @type {{stop: AbortController, n: number}|null} */ (null);
       const unsubDocs = documents.subscribe(() => reload());
       function selectedDataset() { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; }
@@ -60,13 +60,29 @@
         state.edit = !state.edit; keepOpen(state.edit); render(true); if (options.onEdit) options.onEdit();
         const button = /** @type {HTMLElement|null} */ (el.querySelector('[data-doc-edit] button')); if (button) button.focus();
       }
+      /** The templates as they are offered: those the dataset can fill first, and under them the others with what they need, which can be chosen all the same (E2). @param {any} ds */
+      function offered(ds) {
+        const named = (/** @type {any} */ x) => x.name + (x.builtin ? ' (' + t('doc.builtin') + ')' : ''); const ids = ds && state.fits && state.fits.key === keyOf(ds) ? state.fits.ids : null;
+        if (!ids) return state.templates.map((x) => ({ value: x.id, label: named(x) }));
+        const fits = (/** @type {any} */ x) => ids.has(x.id) || !generate.needOf(x);
+        return [...state.templates.filter(fits).map((x) => ({ value: x.id, label: named(x), group: t('doc.group.fits', { name: ds.name }) })),
+          ...state.templates.filter((x) => !fits(x)).map((x) => ({ value: x.id, label: `${x.name}: ${t(generate.needOf(x))}`, group: t('doc.group.other') }))];
+      }
+      const keyOf = (/** @type {any} */ ds) => `${ds.id}:${ds.updatedAt}:${state.templates.map((x) => x.id).join()}`;
+      /** Finds out which templates the dataset can fill, which its columns tell. @param {any} ds @returns {Promise<boolean>} whether that is news */
+      async function sort(ds) {
+        if (!ds || (state.fits && state.fits.key === keyOf(ds))) return false;
+        const key = keyOf(ds); const ids = await generate.fitting(state.templates, ds).then((list) => new Set(list.map((x) => x.id)), (err) => { D.log('document-panel', err); return null; });
+        const now = selectedDataset(); if (!ids || !now || keyOf(now) !== key) return false;
+        state.fits = { key, ids }; return true;
+      }
       /** @param {boolean} [same] the same document: what is drawn of it stays */
       function render(same = false) {
         if (!state.doc) { replace(el, h('p', { class: 'dm-help', text: t('common.loading') })); return; }
         const doc = state.doc;
         const sel = /** @type {any} */ (h('dm-select', { label: t('doc.template') }));
-        sel.options = state.templates.map((x) => ({ value: x.id, label: x.name + (x.builtin ? ' (' + t('doc.builtin') + ')' : '') }));
-        sel.value = doc.id || '';
+        const list = () => { sel.options = offered(selectedDataset()); sel.value = doc.id || ''; }; list();
+        sort(selectedDataset()).then((fresh) => { if (fresh && sel.isConnected) list(); });
         sel.addEventListener('change', async () => {
           // What has been written in the template is not saved until the person says so.
           if (!(await mayLeave())) { sel.value = doc.id || ''; return; }
