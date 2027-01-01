@@ -316,6 +316,7 @@
     'rules.ok': 'Uppfylld',
     'rules.broken': 'Bryts',
     'rules.notrun': 'Inte körd',
+    'rules.removed': 'Regeln är borttagen: {rule}',
     'rules.none': 'Inga regler ännu. Lägg till en nedan eller låt appen föreslå utifrån datakvalitetsprofilen.',
     'rules.add': 'Lägg till regel',
     'rules.type': 'Regeltyp',

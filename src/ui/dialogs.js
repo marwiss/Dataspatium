@@ -303,7 +303,10 @@
                   h('td', { class: 'dm-num', text: res && res.failures !== null ? i18n.formatNumber(res.failures) + (res.failures ? ` (${i18n.formatNumber(res.share * 100, { maximumFractionDigits: 1 })} %)` : '') : '' }),
                   h('td', null, h('div', { class: 'dm-row' },
                     res && res.failures ? basic.button({ title: t('tip.rules.failing'), label: t('rules.failing.rows'), size: 'sm', onClick: async () => { const meta = await rulesMod.failingRows(ctx.datasetId, r); overlays.toast.show(t('rules.failing.created', { name: meta.name }), { kind: 'ok' }); if (ctx.onDerived) ctx.onDerived(meta); closeDialog(body); } }) : null,
-                    basic.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: async () => { rules = await rulesMod.remove(ctx.datasetId, r.id); lastRun = null; render(); } }))));
+                    basic.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', 'icon-only': true, 'data-rule-delete': r.id, onClick: async () => {
+                      const at = rules.findIndex((x) => x.id === r.id); rules = await rulesMod.remove(ctx.datasetId, r.id); lastRun = null; render();
+                      overlays.toast.show(t('rules.removed', { rule: rulesMod.describe(r, read) }), { kind: 'ok', timeout: 9000, action: { label: t('common.undo'), onClick: async () => { rules = await rulesMod.putBack(ctx.datasetId, r, at); lastRun = null; render(); } } });
+                    } }))));
               }))) : h('p', { class: 'dm-help', text: t('rules.none') }),
             h('h4', { text: t('rules.add') }), ruleForm());
         };
