@@ -720,6 +720,9 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-field-grid > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field), .dm-field-grid > :is(p, div) { grid-column: 1 / -1; }
 .dm-field-grid > dm-button { justify-self: start; }
 .dm-field-grid > [data-long] { grid-column: 1 / -1; }
+/* Questions one under another, each with its choice beside it. */
+.dm-field-halves > dm-select[inline] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.dm-field-halves > dm-select[inline] > .dm-label { max-width: none; overflow-wrap: anywhere; }
 /* In a narrow window the label stands over its field, so that a choice shows whole. */
 @media (max-width: 1099px) { .dm-field-grid { align-items: end; } .dm-field-grid > :is(dm-input, dm-select)[inline] { grid-template-columns: minmax(0, 1fr); row-gap: 2px; } }
 /* A line with a choice of its own: the choices stand in one column, below the line where it is narrow. */
