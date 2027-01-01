@@ -183,6 +183,7 @@
           this.follow((fn) => selectionMod.subscribe(fn), (s) => this.showSelection(s));
           this.setEngine('r', 'idle');
           this.setEngine('python', 'idle');
+          this.setEngine('ai', 'idle'); // hidden until an AI's code runs, and named all the same
           // The tool row at the bottom, in the window's full width (F588 a): the active view's bar, docked or floating (B-149).
           this.toolRow = toolRowMod.create({ key: 'dataspatium.toolrow', watch: this.slots.center });
           this.el = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'open', 'data-drawer': 'closed' },
