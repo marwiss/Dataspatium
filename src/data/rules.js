@@ -78,6 +78,9 @@
     }
     async function remove(id, ruleId) { const rules = (await list(id)).filter((r) => r.id !== ruleId); await save(id, rules); return rules; }
 
+    /** SQL condition of a value that is missing: none, or only blanks. The one Kontrollera counts by too (K2, P-3326). @param {string} name the column's */
+    const missing = (name) => `(${q(name)} is null or trim(cast(${q(name)} as text), char(9, 10, 13, 32, 160)) = '')`;
+
     /**
      * SQL condition (with params) that is true for the rows that BREAK the rule. `prepared` carries what
      * prepare() worked out from the data: the lookup table of a reference rule, the limits of an outlier rule.
@@ -97,10 +100,8 @@
         case 'identifier': return { sql: `(${filled} and dm_valid_id(${col}, ?) = 0)`, params: [ID_KINDS.includes(rule.kind) ? rule.kind : 'se_pnr'] };
         case 'compare': return { sql: `(${col} is not null and ${q(rule.column2)} is not null and not (${col} ${OPERATORS[rule.operator] || '<='} ${q(rule.column2)}))`, params: [] };
         case 'reference': return { sql: `(${filled} and ${keyOf(col)} not in (select v from temp.${prepared.table}))`, params: [] };
-        case 'completeness': return { sql: `(${col} is null or cast(${col} as text) = '')`, params: [] };
         case 'outliers': return { sql: `(${col} is not null and (${col} < ? or ${col} > ?))`, params: [prepared.low, prepared.high] };
-        // Blank is missing too, as Kontrollera counts it (K2).
-        case 'notnull': return { sql: `(${col} is null or trim(cast(${col} as text), char(9, 10, 13, 32, 160)) = '')`, params: [] };
+        case 'completeness': case 'notnull': return { sql: missing(rule.column), params: [] };
         case 'unique': {
           const cols = (rule.columns && rule.columns.length ? rule.columns : [rule.column]).map(q);
           return { sql: `(${cols.join(', ')}) in (select ${cols.join(', ')} from data group by ${cols.join(', ')} having count(*) > 1)`, params: [] };
@@ -348,6 +349,6 @@
       return lines.join('\n') + '\n';
     }
 
-    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, codeNames, toMarkdown, violation, prepare, limits: LIMITS };
+    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, codeNames, toMarkdown, missing, violation, prepare, limits: LIMITS };
   });
 })();

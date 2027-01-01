@@ -86,7 +86,7 @@
     /** A column name in SQL. @param {string} name */
     const q = (name) => '"' + String(name).replace(/"/g, '""') + '"';
     /** The condition of a value that is missing or blank. @param {string} name */
-    const emptyWhere = (name) => `${q(name)} is null or trim(cast(${q(name)} as text), char(9, 10, 13, 32, 160)) = ''`;
+    const emptyWhere = (name) => D.require('data/rules').missing(name);
     /** A column with more different texts than this is not a column of names that are repeated. */
     const MOST_TEXTS = 5000;
     /**
