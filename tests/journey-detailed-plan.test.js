@@ -23,6 +23,8 @@
   const box = (w, s, e, n) => [en(w, s), en(e, s), en(e, n), en(w, n)];
   const ring = (w, s, e, n) => [ll(w, s), ll(e, s), ll(e, n), ll(w, n), ll(w, s)];
   /** The choice of format in Exportera. */
+  /** Fler alternativ in Exportera, where every format is (X3). */
+  const openFormats = async () => { for (let i = 0; i < 100 && !document.querySelector('[data-format-more]'); i++) await new Promise((r) => setTimeout(r, 50)); for (const x of /** @type {any} */ (document.querySelectorAll('[data-format-more]'))) x.open = true; };
   const FORMAT = `.dm-center dm-select[label="${t('export.format')}"]`;
   const near = (a, b, d) => Math.abs(a - b) <= d;
 
@@ -220,7 +222,7 @@
 
   part('the plan map as a sheet, chosen in Exportera with its preview', async (assert, p) => {
     await p.mode('exportera');
-    await p.choose(FORMAT, 'plan-sheet-svg', 'the format');
+    await openFormats(); await p.choose(FORMAT, 'plan-sheet-svg', 'the format');
     await p.choose('[data-sheet-paper]', 'A2', 'the paper');
     await p.choose('[data-sheet-status]', /Samråd/, 'the document\'s status');
     await waitFor(() => /A2/.test((p.see('[data-sheet-about]') || {}).textContent || ''), 20000, 'the preview on A2');
@@ -236,7 +238,7 @@
   part('the provisions with purpose and motives in Word', async (assert, p) => {
     await p.mode('exportera');
     p.saved.length = 0;
-    await p.choose(FORMAT, 'plan-provisions', 'the format');
+    await openFormats(); await p.choose(FORMAT, 'plan-provisions', 'the format');
     await p.press('.dm-center [data-course="export"]', 'Exportera');
     const file = await waitFor(() => p.saved[0], 30000, 'the document');
     assert.ok(/\.docx$/.test(file.name), file.name);
@@ -249,7 +251,7 @@
   part('the plan description begun, with what the plan holds and the rest marked', async (assert, p) => {
     await p.mode('exportera');
     p.saved.length = 0;
-    await p.choose(FORMAT, 'plan-description', 'the format');
+    await openFormats(); await p.choose(FORMAT, 'plan-description', 'the format');
     await p.press('.dm-center [data-course="export"]', 'Exportera');
     const file = await waitFor(() => p.saved[0], 30000, 'the document');
     const zip = D.require('platform/storage/zip');

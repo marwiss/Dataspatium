@@ -18,6 +18,8 @@
     const formatSize = (n) => i18n.formatBytes(n);
     /** A file received that has failed so many times is not tried again of itself. */
     const TRIES = 2;
+    /** So many of the datasets that go are named; the others are counted. */
+    const NAMED = 3;
     async function copyText(ctx, text) {
       try { await navigator.clipboard.writeText(text); ctx.ui.toast.show(t('devices.copied'), { kind: 'ok' }); }
       catch (_err) { ctx.ui.toast.show(t('devices.copy.failed'), { kind: 'warn' }); }
@@ -315,29 +317,36 @@
         // A STUN server for transfers between networks: off unless set, and asked about (purpose stun) when a connection starts.
         const stunIn = keepText('devices.stun', h('dm-input', { label: t('devices.stun'), placeholder: 'stun:stun.example.org:3478', help: t('devices.stun.help'), 'data-devices-stun': '' }), state.stun || '');
         const saveStun = ui.button({ title: t('tip.device.stun'), label: t('common.save'), icon: 'check', size: 'sm', onClick: async () => { try { state.stun = await p2p.setStunServer(stunIn.value); forgetText('devices.stun'); ui.toast.show(t(state.stun ? 'devices.stun.saved' : 'devices.stun.off'), { kind: 'ok' }); } catch (err) { fail(err); } } });
-        const thisCard = h('div', { class: 'dm-card dm-stack' },
-          h('h3', { text: t('devices.this.title') }),
+        // What is rarely needed comes last, folded under its name; the folds are remembered in the browser (D3).
+        const fold = (/** @type {string} */ id, /** @type {string} */ heading, /** @type {any[]} */ parts, /** @type {any} */ attrs = {}) => h('dm-collapsible', Object.assign({ heading, rank: '3', memory: 'dela.devices', fold: id, closed: '', 'data-devices-fold': id }, attrs), h('div', { class: 'dm-stack' }, parts));
+        /** A step's heading: its number and what it is. */
+        const stepHead = (/** @type {number} */ n, /** @type {string} */ key) => h('h3', { text: `${n}. ${t(key)}` });
+        const thisFold = fold('this', t('devices.this.title'), [
           h('div', { class: 'dm-row-end' }, nameIn, saveName),
           h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-row-end' }, stunIn, saveStun)),
           h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-muted dm-small', text: t('devices.identity') }), h('code', { class: 'dm-devices-identity', text: idCode }), ui.button({ title: t('tip.copy'), label: t('devices.copy'), icon: 'copy', size: 'sm', onClick: () => copyText(ctx, idCode) })),
-          h('div', null, mobileBtn), mobileBox);
+          h('div', null, mobileBtn), mobileBox]);
         // Connect
         const target = /** @type {any} */ (h('dm-select', { label: t('devices.target') }));
         target.options = [{ value: 'new', label: t('devices.target.new') }].concat(state.peers.map((p) => ({ value: p.id, label: p.name || p.id.slice(0, 12) })), [{ value: 'code', label: t('devices.target.code') }]);
         target.value = state.target;
         target.addEventListener('change', () => { state.target = target.value; closeSession(); render(); });
-        const connectParts = [h('h3', { text: t('devices.connect.title') }), h('p', { class: 'dm-help', text: t('devices.connect.hint') }), target];
+        // Without a paired device there is nothing to choose among: a new device's QR code, or a code from another computer.
+        const choose = state.peers.length > 0;
+        const connectParts = [stepHead(1, 'devices.connect.title'), h('p', { class: 'dm-help', text: t(choose ? 'devices.connect.hint' : 'devices.connect.hint.new') }), choose ? target : null];
+        const turn = (/** @type {string} */ to) => { state.target = to; closeSession(); render(); };
         if (state.target === 'code') {
           const paste = typing('paste', h('dm-input', { type: 'textarea', rows: '3', label: t('devices.paste.label'), mono: true, placeholder: 'eyJ…' }));
           const go = ui.button({ title: t('tip.device.answer'), label: t('devices.connect'), icon: 'arrow-right-left', variant: session ? 'default' : 'primary', onClick: () => answerCode(paste.value) });
-          connectParts.push(h('div', { class: 'dm-row-wrap' }, paste, go,
+          connectParts.push(h('div', { class: 'dm-row-wrap' }, paste, go, choose || (session && !['closed', 'failed', 'disconnected'].includes(session.state)) ? null : ui.button({ label: t('devices.showQr'), icon: 'qr-code', variant: 'ghost', title: t('tip.device.offer'), 'data-devices-way': 'new', onClick: () => { turn('new'); startOffer().catch(fail); } }),
             qrScan.available() ? ui.button({ label: t('devices.scan'), icon: 'scan-line', title: t('devices.scan.hint.offer'), 'data-devices-scan': 'offer', onClick: () => scanInto((text) => { paste.value = text; answerCode(text); }) }) : null));
           if (session && session.answerPayload) {
             connectParts.push(h('p', { class: 'dm-help', text: t('devices.mycode') }), h('div', { class: 'dm-row-wrap' }, h('code', { class: 'dm-devices-identity dm-truncate', text: session.answerPayload }), ui.button({ title: t('tip.copy'), label: t('devices.copy'), icon: 'copy', size: 'sm', onClick: () => copyText(ctx, session.answerPayload) })));
           }
         } else {
           if (!session || session.state === 'closed' || session.state === 'failed' || session.state === 'disconnected') {
-            connectParts.push(h('div', null, ui.button({ title: t('tip.device.offer'), label: t('devices.showQr'), icon: 'qr-code', variant: 'primary', onClick: startOffer })));
+            connectParts.push(h('div', { class: 'dm-row-wrap' }, ui.button({ title: t('tip.device.offer'), label: t('devices.showQr'), icon: 'qr-code', variant: 'primary', onClick: startOffer }),
+              choose ? null : ui.button({ label: t('devices.havecode'), variant: 'ghost', title: t('devices.havecode.tip'), 'data-devices-way': 'code', onClick: () => turn('code') })));
           }
           if (session && session.offerPayload && !connected) {
             const qrBox = h('div', { class: 'dm-devices-qr' });
@@ -379,26 +388,36 @@
           // A form handed over just now is what is to be sent, whatever was chosen before it.
           if (state.pending !== (s.devicesPending || null)) { state.pending = s.devicesPending || null; state.what = ''; }
           if (state.what && what.options.some((/** @type {any} */ o) => o.value === state.what)) what.value = state.what;
-          what.addEventListener('change', () => { state.what = what.value; });
+          // The names of what goes, so that nobody sends more than was meant.
+          const going = h('p', { class: 'dm-small', 'data-devices-going': '' });
+          const name = () => {
+            const ids = what.value === 'all' ? s.datasets.map((d) => d.id) : what.value !== 'selected' ? [] : s.selectedIds && s.selectedIds.length ? s.selectedIds : s.selectedId ? [s.selectedId] : [];
+            const names = ids.map((id) => s.datasets.find((d) => d.id === id)).filter(Boolean).map((d) => d.name); const more = names.length - NAMED;
+            going.hidden = !names.length; going.textContent = more > 0 ? t('devices.going.more', { names: names.slice(0, NAMED).join(', '), n: more }) : names.join(', ');
+          };
+          what.addEventListener('change', () => { state.what = what.value; name(); }); name();
           const sendBtn = ui.button({ title: t('tip.device.send'), label: t('devices.send'), icon: 'upload', variant: connected ? 'primary' : 'default', onClick: () => sendNow(what.value, sendBtn) });
           if (!connected) { sendBtn.disabled = true; sendBtn.setAttribute('title', t('devices.send.first')); }
-          sendCard = h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('devices.send.title') }), h('p', { class: 'dm-help', text: t('devices.send.hint') }), h('div', { class: 'dm-row-wrap' }, what, sendBtn), receive ? null : transfersEl);
+          sendCard = h('div', { class: 'dm-card dm-stack' }, stepHead(2, 'devices.send.title'), h('div', { class: 'dm-row-wrap' }, what, sendBtn), going, h('p', { class: 'dm-help', text: t('devices.send.hint') }), receive ? null : transfersEl);
         }
         renderTransfers();
         // Receive (Inhämta): what the phone sends arrives here, with its transfers.
-        const receiveCard = receive ? h('div', { class: 'dm-card dm-stack', 'data-devices-receive': '' }, h('h3', { text: t('devices.receive.title') }), h('p', { class: 'dm-help', text: t('devices.receive.hint') }), transfersEl) : null;
+        const receiveCard = receive ? h('div', { class: 'dm-card dm-stack', 'data-devices-receive': '' }, stepHead(sendCard ? 3 : 2, 'devices.receive.title'), h('p', { class: 'dm-help', text: t('devices.receive.hint') }), transfersEl) : null;
         // Paired devices
         const peerRows = state.peers.map((p) => h('div', { class: 'dm-row' }, ui.icon('smartphone', 16), h('span', { class: 'dm-grow dm-truncate', text: p.name || p.id.slice(0, 12) }), h('span', { class: 'dm-muted dm-small', text: t('devices.peers.since', { date: i18n.formatDateTime ? i18n.formatDateTime(p.pairedAt) : p.pairedAt }) }), ui.button({ label: t('devices.peers.forget'), title: t('tip.unpair'), icon: 'trash-2', size: 'sm', variant: 'ghost', onClick: async () => { await p2p.forget(p.id); if (state.target === p.id) state.target = 'new'; await refreshPeers(); } })));
         // Mobil on this device: no network and no pairing, through the browser's own storage.
-        const localParts = [h('h3', { text: t('devices.local.title') }), h('p', { class: 'dm-help', text: t('devices.local.hint') })];
+        const localParts = [h('p', { class: 'dm-help', text: t('devices.local.hint') })];
         const localRow = [];
         if (s.devicesPending) localRow.push(ui.button({ label: t('devices.local.send'), icon: 'smartphone', title: t('devices.local.send.hint'), 'data-devices-local': 'send', onClick: () => toLocalMobile().catch(fail) }));
         if (state.localCount) localRow.push(ui.button({ label: t('devices.local.take', { n: i18n.formatNumber(state.localCount) }), icon: 'download', title: t('devices.local.take.hint'), 'data-devices-local': 'take', onClick: () => fromLocalMobile().catch(fail) }));
         localRow.push(h('a', { class: 'dm-small', 'data-devices-local': 'open', href: localUrl(), target: '_blank', rel: 'noopener', text: t('devices.local.open') }));
         localParts.push(h('div', { class: 'dm-row-wrap' }, localRow));
-        const localCard = h('div', { class: 'dm-card dm-stack', 'data-devices-local-card': '' }, localParts);
-        const peersCard = h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('devices.peers.title') }), peerRows.length ? h('div', { class: 'dm-stack-sm' }, peerRows) : h('p', { class: 'dm-help', text: t('devices.peers.none') }));
-        replace(el, p2p.supported() ? [leftCard(), thisCard, connectCard, sendCard, receiveCard, localCard, peersCard].filter(Boolean) : [h('div', { class: 'dm-card' }, h('p', { class: 'dm-help', text: t('devices.unsupported') })), leftCard(), localCard].filter(Boolean));
+        // Open while something waits there; else as it was left.
+        const waits = !!(s.devicesPending || state.localCount);
+        const localFold = fold('local', t('devices.local.title'), localParts, Object.assign({ 'data-devices-local-card': '' }, waits ? { memory: null, closed: null } : {}));
+        const peersFold = fold('peers', t('devices.peers.title'), [peerRows.length ? h('div', { class: 'dm-stack-sm' }, peerRows) : h('p', { class: 'dm-help', text: t('devices.peers.none') })], { count: i18n.formatNumber(peerRows.length) });
+        const rest = (/** @type {any[]} */ folds) => h('div', { class: 'dm-card' }, folds);
+        replace(el, p2p.supported() ? [leftCard(), connectCard, sendCard, receiveCard, rest([thisFold, localFold, peersFold])].filter(Boolean) : [h('div', { class: 'dm-card' }, h('p', { class: 'dm-help', text: t('devices.unsupported') })), leftCard(), rest([localFold])].filter(Boolean));
       }
 
       try { state.localCount = await handoff.count('app'); } catch (err) { D.log('devices', 'handoff', err); }

@@ -114,12 +114,14 @@ def functions(register):
         # What the person alone does with the log of an AI and while it works (P-2839, P-2840).
         "ai-work": [x for f in ("ai-work", "ai-log-view") for x in re.findall(r"'data-ai-([a-z-]+)': ''(?:, onClick| \}\))", source(f"src/ui/ai/{f}.js"))],
         "server": at_server(),
+        # What opens the browser's own window for printing.
+        "print": re.findall(r"'data-([a-z]+)-print': ''", source("src/ui/modes/visualisera.js")),
         "internal": internal_operations(),
         "ai": ai_tools(register),
     }
 
 
-# What the interface does at a shared server and no other list has, by the words in its code that do it.
+# What the interface does at a shared server, or at an outside viewing service, and no other list has, by the words in its code that do it.
 AT_SERVER = {
     "compare": ("src/ui/bearbeta/model-compare.js", "opencde.versionDiff("),
     "trash": ("src/ui/datasets/server-trash.js", "trashContainer("),
@@ -128,6 +130,7 @@ AT_SERVER = {
     "teams": ("src/ui/datasets/server-send.js", "containerTeams("),
     "large-model": ("src/ui/bearbeta/model-view.js", "geometry === 'server'"),
     "tiles": ("src/ui/viz/tiles-dialog.js", "via: state.via"),
+    "national-interest": ("src/ui/kinds/site-sources-view.js", "interests.picture("),
 }
 
 
