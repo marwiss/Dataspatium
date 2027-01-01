@@ -324,7 +324,9 @@
     /**
      * Buttons as a menu's items: each dm-button an item that presses it (its tip, enabled and disabled as it is; a button with
      * `pressed` or `data-toggle` a ticked item, on while it is pressed or `active`), each dm-menu-button its own items in its place
-     * between separators, and a hidden one left out unless `all`. @param {Element[]} buttons @param {{all?: boolean}} [o]
+     * between separators, and a hidden one left out unless `all`. An element with `data-menu-heading` is a heading over what follows it,
+     * left out when nothing does; a dm-menu-button with `data-menu-one` is one item, which opens its own menu at `anchor` (X3), and in its
+     * place its items where there is no anchor (the command palette). @param {Element[]} buttons @param {{all?: boolean, anchor?: Element}} [o]
      * @returns {MenuItem[]}
      */
     function itemsOf(buttons, o = {}) {
@@ -332,6 +334,12 @@
       const out = [];
       for (const b of /** @type {any[]} */ (buttons)) {
         if (!b || (b.hidden && !o.all)) continue;
+        if (b.hasAttribute('data-menu-heading')) { while (out.length && out[out.length - 1].separator) out.pop(); out.push({ separator: true, label: b.getAttribute('data-menu-heading') || '' }); continue; }
+        if (b.tagName === 'DM-MENU-BUTTON' && o.anchor && b.hasAttribute('data-menu-one')) {
+          const label = b.getAttribute('label') || ''; const own = () => (typeof b.items === 'function' ? b.items() : b.items || []);
+          out.push({ id: b.getAttribute('data-menu-one') || undefined, label: label + ' …', icon: b.getAttribute('icon') || undefined, tip: b.tipText || b.getAttribute('title') || undefined, onSelect: () => open({ items: own(), anchor: o.anchor, label }) });
+          continue;
+        }
         if (b.tagName === 'DM-MENU-BUTTON') {
           const sub = (typeof b.items === 'function' ? b.items() : (b.items || [])).filter(Boolean);
           if (!sub.length) continue;

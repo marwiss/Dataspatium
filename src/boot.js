@@ -1810,7 +1810,7 @@
       'src/ui/viz/drawing-block.js',
       'src/ui/viz/drawing-rooms.js', 'src/data/cross-sections.js', 'src/ui/viz/section-browser.js', 'src/ui/viz/profile-fields.js', 'src/ui/viz/sheet-run-form.js',
       'src/ui/viz/drawing-clashes.js', 'src/ui/viz/drawing-form.js',
-      'src/ui/viz/model-chart-panel.js',
+      'src/ui/viz/print-sheets.js', 'src/ui/viz/model-chart-panel.js',
       'src/ui/viz/gallery.js',
       'src/ui/viz/present.js',
       'src/ui/viz/dashboard-view.js',
@@ -1967,7 +1967,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.0-20270101-0233';
+  const BUILD = 'dataspatium-0.9.0-20270101-0235';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

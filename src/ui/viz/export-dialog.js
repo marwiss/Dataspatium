@@ -14,7 +14,7 @@
 
     /**
      * Export one chart. `options.rExport(format, {width, height})` handles R charts (returns a Blob).
-     * @param {any} chart @param {{rExport?: Function, defaultWidth?: number}} [options]
+     * @param {any} chart @param {{rExport?: Function, defaultWidth?: number, onAll?: () => void}} [options] onAll: the way to all the drawings of the model in one file, offered for a drawing
      */
     async function exportChart(chart, options = {}) {
       const format = /** @type {any} */ (h('dm-select', { label: t('viz.export.format') }));
@@ -39,7 +39,8 @@
       const body = h('div', { class: 'dm-stack' },
         code ? h('p', { class: 'dm-help', text: t('viz.export.code.note') }) : null,
         h('div', { class: 'dm-form-grid' }, format, background, ...(drawing ? [] : [width, height, scale]), filename));
-      const ok = await overlays.dialog.open({ help: 'visualisera', title: t('viz.export.title', { name: chart.name || '' }), body, actions: [{ label: t('common.cancel'), value: false }, { label: t('common.download'), variant: 'primary', value: true, primary: true }] });
+      const ok = await overlays.dialog.open({ help: 'visualisera', title: t('viz.export.title', { name: chart.name || '' }), body, actions: [{ label: t('common.cancel'), value: false }, ...(drawing && options.onAll ? [{ label: t('drawing.all'), title: t('drawing.all.tip'), value: 'all', attrs: { 'data-export-all-drawings': '' } }] : []), { label: t('common.download'), variant: 'primary', value: true, primary: true }] });
+      if (ok === 'all' && options.onAll) { options.onAll(); return null; }
       if (ok !== true) return null;
       const fmt = format.value;
       const opts = drawing ? { width: SHEET_WIDTH, scale: 1 } : { width: Number(width.value) || 960, height: Number(height.value) || undefined, scale: Number(scale.value) || 2 };

@@ -1530,6 +1530,8 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 /* Beside a main action the title gives a little more, so that the tabs stay where they are when 2D brings Ritningar. */
 .dm-model-head:has(> .dm-view-actions:not(:empty)) > .dm-view-title { flex-basis: calc(var(--dm-view-title-min-w) * 0.75); }
 @container (max-width: 710px) { .dm-model-head > .dm-view-tabs-wrap { order: 1; flex: 1 1 100%; } }
+/* With Ritningar beside the views and Rita at the end, the icons go first, so that the head keeps one row. */
+@container (min-width: 711px) and (max-width: 900px) { .dm-model-head > .dm-view-tabs-wrap :is([role="tab"], [data-model-drawings-head]) dm-icon { display: none; } }
 /* The model view's filters and controls, a row of their own between the head and the view. */
 /* The model view's head and its row under it in the narrowest layout: touch targets of 44 px (G8). */
 @media (max-width: 759px) {
@@ -1655,3 +1657,13 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 /* One under another the dialog scrolls, and nothing gives up its height for what comes after it. */
 @media (max-width: 1099px) { .dm-pm { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pictures { height: 50vh; } .dm-pm-side { overflow: visible; } }
 @media (max-width: 759px) { .dm-pm-pictures { grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pane { min-height: auto; } .dm-pm-board { flex: 0 0 auto; height: calc(var(--dm-s-12) * 4); } }
+/* Skriv ut (ui/viz/print-sheets): on the screen the sheets are not seen; on paper they are all there is, each on its own page. */
+.dm-print-sheets { display: none; }
+@media print {
+  html.dm-printing, html.dm-printing body { display: block; height: auto; overflow: visible; background: none; }
+  html.dm-printing body > :not(.dm-print-sheets) { display: none !important; }
+  .dm-print-sheets { display: block; }
+  .dm-print-sheet { break-after: page; break-inside: avoid; }
+  .dm-print-sheet:last-child { break-after: auto; }
+  .dm-print-sheet > svg { display: block; }
+}
