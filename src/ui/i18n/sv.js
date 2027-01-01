@@ -507,6 +507,8 @@
     'table.sort.by': 'Sortera efter {column}',
     'table.sort.turn': 'Vänd ordningen',
     'table.sort.none': 'Tillbaka till den ordning raderna hade',
+    'columns.fact.hint': 'Tryck på etiketten, enheten eller beskrivningen för att skriva. Enter går till nästa rad.',
+    'columns.fact.saved': 'Uppgifterna om {column} sparades',
     'table.filter.placeholder': 'Filtrera rader …',
     'table.rows.shown': '{shown} av {total} {total|rad|rader}',
     'table.rows.sofar': '{shown} {shown|rad|rader} hittills',

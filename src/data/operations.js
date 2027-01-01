@@ -98,6 +98,8 @@
         }
         return {};
       },
+      // Taken back by what the column said before, not by a copy of the whole dataset.
+      async inverse(ctx, p) { const col = ctx.column(p.column); return { op: 'set_label', params: { column: p.column, label: (col && col.label) || p.column, description: (col && col.description) || '', unit: (col && col.unit) || '' } }; },
       toSQL: () => [],
       toR: (p) => [`attr(df$${rstr(p.column)}, "label") <- ${rstr(p.label || '')}`].concat(['description', 'unit'].filter((a) => p[a] !== undefined).map((a) => `attr(df$${rstr(p.column)}, "${a}") <- ${p[a] ? rstr(p[a]) : 'NULL'}`)).join('\n'),
     });

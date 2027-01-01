@@ -48,6 +48,8 @@
         /** Set `editable = true` to allow in-place editing (double-click or Enter); emits dm-cell-commit. */
         this.editable = false;
         this.deletable = false;
+        /** Set `writes = true` (with `editable`) where the cells are written one after another: a press makes the cell a field, and Enter goes on to the next row. */
+        this.writes = false;
         /** Set `picks = true` where a column pressed shows something (its statistics): the heading then only chooses it, and an arrow beside it sorts. */
         this.picks = false;
         this.activeCol = -1;
@@ -321,7 +323,7 @@
         };
         this.editing.finish = finish;
         input.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+          if (e.key === 'Enter') { e.preventDefault(); finish(true); if (this.writes && rowIndex + 1 < this.rowCount) { this.selectRow(rowIndex + 1, true); this.activeCol = colIndex; this.render(); this.startEdit(rowIndex + 1, colIndex); } }
           else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
           else if (e.key === 'Tab') { e.preventDefault(); finish(true); const next = Math.min(this.columns.length - 1, colIndex + (e.shiftKey ? -1 : 1)); this.activeCol = next; this.markActiveCell(); setTimeout(() => this.startEdit(rowIndex, next), 0); }
           e.stopPropagation();
@@ -426,8 +428,9 @@
           // What an AI has just changed in the row (`changed`: the columns' keys).
           if (values.changed && values.changed.includes(col.key)) td.setAttribute('data-change', 'changed');
           if (index === this.selectedIndex && c === this.activeCol) td.classList.add('dm-td-active');
-          td.addEventListener('click', () => { this.activeCol = c; this.markActiveCell(); });
-          if (this.editable) td.addEventListener('dblclick', () => { if (this.stale.has(tr)) return; this.selectRow(index, false); this.activeCol = c; this.startEdit(index, c); });
+          const writes = this.writes && this.editable && !col.readonly && !values.readonly; if (writes) td.setAttribute('data-writes', '');
+          td.addEventListener('click', () => { this.activeCol = c; this.markActiveCell(); if (writes && !this.editing && !this.stale.has(tr)) { this.selectRow(index, false); this.startEdit(index, c); } });
+          if (this.editable && !this.writes) td.addEventListener('dblclick', () => { if (this.stale.has(tr)) return; this.selectRow(index, false); this.activeCol = c; this.startEdit(index, c); });
           cells.push(td);
         });
         // A row that is not the dataset's (`readonly`: what only the other version of a model has) is not edited.

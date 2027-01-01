@@ -414,6 +414,8 @@
     'table.sort.by': 'Nach {column} sortieren',
     'table.sort.turn': 'Reihenfolge umkehren',
     'table.sort.none': 'Zurück zur ursprünglichen Reihenfolge',
+    'columns.fact.hint': 'Zum Schreiben auf Bezeichnung, Einheit oder Beschreibung drücken. Enter geht zur nächsten Zeile.',
+    'columns.fact.saved': 'Die Angaben zu {column} wurden gespeichert',
     'table.filter.placeholder': 'Zeilen filtern …',
     'table.rows.shown': '{shown} von {total} {total|Zeile|Zeilen}',
     'table.rows.sofar': 'bisher {shown} {shown|Zeile|Zeilen}',

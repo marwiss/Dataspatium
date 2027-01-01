@@ -501,6 +501,8 @@
     'table.sort.by': 'Sort by {column}',
     'table.sort.turn': 'Turn the order around',
     'table.sort.none': 'Back to the order the rows had',
+    'columns.fact.hint': 'Press the label, the unit or the description to write. Enter goes to the next row.',
+    'columns.fact.saved': 'What is said of {column} was saved',
     'table.filter.placeholder': 'Filter rows …',
     'table.rows.shown': '{shown} of {total} {total|row|rows}',
     'table.rows.sofar': '{shown} {shown|row|rows} so far',
