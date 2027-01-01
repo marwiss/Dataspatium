@@ -224,7 +224,7 @@
           new MutationObserver(() => this.syncPanelToggles()).observe(this.el, { attributes: true, attributeFilter: ['data-left', 'data-right'] });
           this.el.addEventListener('dm-resize', (e) => this.onPanelResize(/** @type {CustomEvent} */ (e).detail));
           /** The side panels that were hidden when the window was wide (turnPanel). @type {{left: boolean, right: boolean}} */
-          this.hiddenWide = { left: false, right: false };
+          this.hiddenWide = { left: false, right: false }; this.resting = false;
           // A side panel shown as a sheet closes when the workspace behind it is used or Escape is pressed; the
           // sheets start closed and the columns start open, following the window width.
           this.closeOnPress(this.slots.center);
@@ -743,6 +743,16 @@
             this.hiddenWide[side] = !shown;
             this.el.setAttribute(key, shown && side === 'right' && !this.onlyTells() ? 'sheet' : 'closed');
           } else this.el.setAttribute(key, this.hiddenWide[side] && this.el.getAttribute(key) !== 'sheet' ? 'closed' : 'open');
+        }
+        /**
+         * The view has nothing for the inspector (V6): its column is closed meanwhile and open again after, unless the person has turned it
+         * on or off; one that was closed stays so. @param {boolean} on
+         */
+        restInspector(on) {
+          if (on === this.resting) return;
+          if (on) { if (this.el.getAttribute('data-right') !== 'open') return; this.resting = true; this.el.setAttribute('data-right', 'closed'); return; }
+          this.resting = false;
+          if (matchMedia(SHEET_BREAKPOINT.right).matches) this.hiddenWide.right = false; else this.el.setAttribute('data-right', 'open');
         }
         /** The inspector has only a line or two on what the view is: nothing chosen, and nothing to press. */
         onlyTells() { const el = this.slots.right; return !!el.querySelector('[data-pane-hint], [data-check-about]') && !el.querySelector('button, dm-button, input, dm-select, dm-kv, li'); }
@@ -1419,6 +1429,7 @@
           const current = this.el.getAttribute(key);
           // A panel laid over the workspace would lie over the log too.
           if (which === 'drawer') { if (current !== 'open') this.closeSheets(); this.el.setAttribute(key, current === 'open' ? 'closed' : 'open'); this.logList.scrollTop = this.logList.scrollHeight; return; }
+          if (which === 'right') this.resting = false;
           if (current === 'open' || current === 'sheet') this.el.setAttribute(key, 'closed'); else this.showPanel(which);
         }
 

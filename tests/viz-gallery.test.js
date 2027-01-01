@@ -60,6 +60,26 @@
     return 'ok';
   }, 90000);
 
+  test('viz gallery: a press on a card opens its chart, the rest is in its menu, and the inspector makes way meanwhile (V6)', async (assert) => {
+    await D.ensure(['visualisera']); const p = await D.require('tests/person').start(); const charts = D.require('viz/charts'); const datasets = D.require('data/datasets'); let id = ''; let chart = /** @type {any} */ (null); const wide = !matchMedia('(max-width: 1099px)').matches;
+    try {
+      const ds = await datasets.create({ name: 'Rum i kvarnen', columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'integer' }], rows: [['Kök', 12], ['Sal', 30]] }); id = ds.id; await waitFor(() => p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 8000, 'the dataset listed');
+      chart = charts.create('vega', ds, 'Ytorna'); chart.vega.state = D.require('viz/vega-builder').defaultState('bar', await datasets.columns(id)); chart = await charts.save(chart);
+      const right = () => p.shell.el.getAttribute('data-right'); const before = right(); await p.shell.activate('visualisera');
+      const q = (/** @type {string} */ sel) => /** @type {any} */ (p.root.querySelector(sel)); const card = () => q(`.dm-center [data-gallery-card="${chart.id}"]`); await waitFor(card, 15000, 'the card');
+      const shut = () => assert.equal(right(), 'closed', 'nothing in the inspector, and it makes way'); shut(); assert.equal(card().querySelectorAll('button').length, 2, 'the name and the menu'); assert.ok(card().querySelector('[data-gallery-open]').tabIndex >= 0, 'opened by the keys too');
+      const pick = async (/** @type {string} */ what) => { card().querySelector('[data-gallery-more] button').click(); const item = /** @type {any} */ (await waitFor(() => document.querySelector(`[data-menu-item="${what}"]`), 5000, what)); item.click(); await waitFor(dialog, 15000, 'the dialog of ' + what); assert.ok(card(), 'the card stands: the menu opens no chart'); dialog().close(); await wait(200); };
+      await pick('export'); await pick('delete'); assert.ok((await charts.list()).some((/** @type {any} */ c) => c.id === chart.id), 'asked first');
+      card().querySelector('.dm-gallery-body').click(); await waitFor(() => q('.dm-center .dm-chart-preview canvas'), 20000, 'the chart opened by its picture'); assert.equal(right(), before, 'the inspector as it was'); if (wide) assert.equal(before, 'open');
+      q('.dm-left [data-viz-gallery]').click(); await waitFor(card, 10000, 'the gallery again'); shut();
+      if (wide) { // The person's own choice stands: turned on in the gallery, then off.
+        const toggle = () => p.shell.togglePanel('right'); toggle(); assert.equal(right(), 'open'); toggle(); card().querySelector('[data-gallery-open]').click(); await waitFor(() => !card(), 10000, 'the chart'); await wait(300); assert.equal(right(), 'closed', 'closed by the person, and stays so'); toggle(); q('.dm-left [data-viz-gallery]').click(); await waitFor(card, 10000, 'the gallery once more'); shut();
+        await p.shell.activate('hantera'); assert.equal(right(), 'open', 'and another mode has its own');
+      }
+    } finally { await p.leave(); if (chart) await charts.remove(chart.id).catch(() => {}); if (id) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  }, 90000);
+
   test('viz gallery: a model\'s drawings only looked at are left without a question, and changed ones are kept (P-3223)', async (assert) => {
     const p = await D.require('tests/person').start(); let id = ''; const charts = D.require('viz/charts'); const mine = async () => (await charts.list()).filter((/** @type {any} */ c) => c.datasetId === id);
     try {

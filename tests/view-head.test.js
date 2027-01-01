@@ -395,9 +395,8 @@
         /** @type {HTMLElement} */ (await entry(t('viz.gallery'))).click();
         await waitFor(() => root.querySelector('.dm-center > [data-viz-gallery]') && barOf(root), 8000, 'the gallery');
         await rule(assert, root, t('viz.gallery'), { views: [], action: null, tools: [t('viz.gallery.live')] });
-        const columns = /** @type {any} */ (root.querySelector('.dm-right [data-gallery-columns]'));
-        columns.value = '3'; columns.dispatchEvent(new Event('change', { bubbles: true }));
-        assert.ok(/** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-gallery')).style.gridTemplateColumns.includes('3'), 'three beside each other');
+        const beside = () => getComputedStyle(/** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-gallery'))).gridTemplateColumns.split(' ').length;
+        const wide = beside(); root.style.width = '700px'; await wait(80); assert.ok(wide >= 2 && beside() === 2, `as many beside each other as have room: ${wide}, ${beside()}`); root.style.width = '1400px'; await wait(80);
         /** @type {HTMLElement} */ (await entry('Huvudprov panel')).click();
         await waitFor(() => root.querySelector('.dm-center > [data-dashboard]') && barOf(root), 8000, 'the dashboard');
         const tools = ['dash.filters', 'present.open', 'dash.export.html', 'dash.export.pptx', 'dash.export.json', 'common.delete'].map((k) => t(k));

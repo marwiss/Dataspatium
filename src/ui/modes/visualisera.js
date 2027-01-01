@@ -90,7 +90,7 @@
         }
         function deactivate() {
           fieldsIn(); if (dirty) void keep();
-          slots = null;
+          slots = null; shell.restInspector(false);
           if (unsubStore) unsubStore(); if (unsubCharts) unsubCharts(); if (unsubTheme) unsubTheme(); if (unsubDash) unsubDash();
           disposePreview(); if (rpanel) { rpanel.destroy(); rpanel = null; } if (gallery) { gallery.destroy(); gallery = null; } if (dashView) { dashView.destroy(); dashView = null; }
         }
@@ -492,9 +492,10 @@
         function renderRight() {
           if (!slots) return;
           const inspect = (sections) => paneSections.render(slots.right, 'pane.right.visualisera', sections);
-          if (view === 'dashboard' && dashView) { inspect(dashView.inspector()); return; }
-          if (view === 'gallery' && gallery) { inspect(gallery.inspector()); return; }
-          if (!chart) { inspect([{ id: 'hint', content: paneSections.hint(t('mode.visualisera.desc')) }]); return; }
+          if (view === 'dashboard' && dashView) { shell.restInspector(false); inspect(dashView.inspector()); return; }
+          // The gallery has nothing to choose there: the column makes way for the cards until a chart or a dashboard is opened (V6).
+          shell.restInspector(view === 'gallery');
+          if (view === 'gallery' || !chart) { inspect([{ id: 'hint', content: paneSections.hint(t('mode.visualisera.desc')) }]); return; }
           const kv = /** @type {any} */ (h('dm-kv'));
           // A map of several layers names each dataset it draws.
           const drawn = [chart.datasetName].concat(chart.kind === 'map' && chart.map ? (chart.map.layers || []).map((l) => { const own = store.get().datasets.find((d) => d.id === l.datasetId); return own ? own.name : l.datasetName; }) : []);
