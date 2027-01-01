@@ -773,9 +773,17 @@
       { name: 'fyrtio-kolumner', widths: [768, 390], async run() {
         await s.app(); const names = Array.from({ length: 40 }, (_x, i) => `Mått ${i + 1}`); const ds = await D.require('data/datasets').create({ name: 'Mätserie Kvarnen', columns: names.map((name) => ({ name, type: 'number' })), rows: Array.from({ length: 20 }, (_x, r) => names.map((_n, c) => (r + 1) * (c + 2) / 4)) });
         await s.mode('analysera', ds); await until(() => q('.dm-columns-pick'), 'the columns', 30000); await wait(800); const cost = D.require('tests/task-cost');
-        const said = (what) => async () => { await wait(300); const c = q('.dm-center'); const b = q('.dm-columns-pick'); const seen = b.getClientRects().length > 0; const run = all('.dm-center dm-button').find((x) => x.getAttribute('label') === D.t('stats.run')).getBoundingClientRect(); const own = b.closest('.dm-stack-sm:not([data-stats-pick])').getBoundingClientRect();
-          console.error(`T1 | kolumnval ${what} | ${innerWidth} | switches ${all('.dm-columns-pick dm-switch').filter((x) => x.getClientRects().length).length} | the list ${seen ? (b.scrollHeight / b.clientHeight).toFixed(2) + ' of its box' : 'closed'} | the choice ${Math.round(own.height)} px | Kör at ${Math.round(run.top)} of ${innerHeight} | words ${cost.wordsIn(c.innerText).length}`); };
+        const said = (what) => async () => { await wait(300); const c = q('.dm-center'); const b = q('.dm-columns-pick'); const seen = b.getClientRects().length > 0; const run = q('.dm-stats-result').getBoundingClientRect(); const own = b.closest('.dm-stack-sm:not([data-stats-pick])').getBoundingClientRect();
+          console.error(`T1 | kolumnval ${what} | ${innerWidth} | switches ${all('.dm-columns-pick dm-switch').filter((x) => x.getClientRects().length).length} | the list ${seen ? (b.scrollHeight / b.clientHeight).toFixed(2) + ' of its box' : 'closed'} | the choice ${Math.round(own.height)} px | the answer at ${Math.round(run.top)} of ${innerHeight} | words ${cost.wordsIn(c.innerText).length}`); };
         await shot('valet', { before: said('som det möts') }); const b = q('[data-stats-change] button'); if (b) { b.click(); await wait(300); await shot('listan', { before: said('listan öppen') }); }
+      } },
+      // Beskrivande (A3): how long it is to the answer and what is pressed for it, then the same answer from R, which was the way before; one column drawn; and the code.
+      { name: 'beskrivande-direkt', widths: [768, 390], async run() {
+        const ds = await s.table(); const at = performance.now(); await s.mode('analysera', ds); await until(() => q('.dm-stats-say'), 'the answer', 30000); const own = Math.round(performance.now() - at); const top = () => Math.round(q('.dm-stats-say').getBoundingClientRect().top); const buttons = () => all('.dm-center :is(dm-button, dm-select)').filter((x) => x.getClientRects().length).length;
+        await wait(600); await shot('svaret', { before: async () => { await wait(200); console.error(`T1 | beskrivande in the app | ${innerWidth} | ${own} ms from Analysera, 0 presses | the answer at ${top()} of ${innerHeight} px | buttons and choices ${buttons()}`); } });
+        const pick = all('.dm-columns-pick dm-switch').filter((x) => x.checked); for (const x of pick.slice(1)) { x.checked = false; x.dispatchEvent(new Event('change', { bubbles: true })); } await until(() => q('.dm-stats-result img'), 'the picture', 30000); await wait(500); await shot('en-kolumn');
+        q('[data-stats-code] summary').click(); await wait(500); await shot('koden', { show: '[data-stats-code]' });
+        const stats = D.require('analysis/stats'); const columns = (await D.require('data/datasets').columns(ds.id)).filter((c) => /integer|number/.test(c.type)).map((c) => c.name); const cost = []; for (let i = 0; i < 2; i++) { const t0 = performance.now(); await stats.run('describe', { columns }, ds); cost.push(Math.round(performance.now() - t0)); } console.error(`T1 | beskrivande in R | first ${cost[0]} ms, then ${cost[1]} ms, and 1 press`);
       } },
       // A dashboard of six charts: the buttons on its cards, what can be reached, and how long it is.
       { name: 'sex-diagram', widths: [390], async run() {
@@ -917,8 +925,8 @@
         const go = async (id, tool) => { await D.require('tests/open-check').analysis(document, id, tool); await wait(900); }; await go('sql'); const ed = await until(() => { const x = q('.dm-center dm-code'); return x && x.cm ? x : null; }, 'the editor'); ed.value = 'select * from data limit 20'; press('.dm-center .dm-page-head dm-button'); await wait(1200); await shot('sql'); await go('regex'); await shot('regex'); await go('notebook'); await shot('anteckningsbok');
         // The tab one stood in is kept when another dataset is chosen: the model's own is pressed.
         await s.mode('analysera', model); await go('model'); await until(() => q('.dm-center .dm-tool-result'), 'the tools of the model'); await wait(2500); await shot('modell');
-        // R answers for real here, the first time after it has started.
-        const run = async () => { s.button(new RegExp('^' + D.t('stats.run') + '$'), '.dm-center'); await until(() => q('.dm-stats-result .dm-stats-table, .dm-stats-result .dm-error'), 'the answer of R', 180000); if (q('.dm-stats-result .dm-error')) throw new Error(q('.dm-stats-result .dm-error').textContent); await wait(900); };
+        // Beskrivande comes by itself (A3).
+        const run = async () => { await until(() => q('.dm-stats-result .dm-stats-table, .dm-stats-result .dm-error'), 'the description', 30000); if (q('.dm-stats-result .dm-error')) throw new Error(q('.dm-stats-result .dm-error').textContent); await wait(900); };
         await s.mode('analysera', ds); await go('stats', 'describe'); await until(() => q('.dm-columns-pick'), 'the columns to describe'); await run(); await shot('beskrivande-svar');
         const books = D.require('analysis/notebooks'); const book = await books.save(await books.runAll(books.create('Rumsrapport', ds)));
         D.shell.store.set({ openNotebookId: book.id }); await s.mode('hantera'); await s.mode('analysera', ds); await until(() => q('.dm-nb-cell'), 'the notebook'); await wait(900); await shot('anteckningsbok-ifylld');
@@ -1007,7 +1015,7 @@
       } },
       { name: 'vanligt-statistik', async run() {
         await s.app(); D.shell.store.set({ selectedId: null }); await s.mode('analysera'); await shot('inget-valt'); const ds = await s.table(); await s.mode('analysera', ds); await until(() => q('[data-stats-code]'), 'the form'); await shot('formularet');
-        s.button(new RegExp('^' + D.t('stats.run') + '$'), '.dm-center'); await until(() => q('.dm-stats-say'), 'the answer', 120000); await wait(800); await shot('svaret');
+        await until(() => q('.dm-stats-say'), 'the answer', 30000); await wait(800); await shot('svaret');
       } },
       { name: 'lagesraden', widths: [1280, 390], async run() { const ds = await s.house(); for (const m of ['inhamta', 'analysera', 'dela']) { await s.mode(m, ds); await shot(m); } } },
       { name: 'sma-snittlada', async run() {

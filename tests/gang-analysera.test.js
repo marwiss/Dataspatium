@@ -30,7 +30,7 @@
 
   step('Statistik: beskriv, jämför två grupper, välj annat', async (assert, g) => {
     const a = await has(g, w.at.made, ROOMS, 'rum.csv', 'Rumsdata'); await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-columns-pick').length, 15000, 'the form; ' + g.read()); g.say('met by: ' + g.read() + ' || right: ' + g.read('.dm-right'));
-    await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length || g.seen('.dm-stats-result .dm-error').length, 120000, 'the answer of R; ' + g.read()); g.say('says: ' + g.read('.dm-stats-result')); assert.ok(g.seen('.dm-stats-say').length, g.read('.dm-stats-result'));
+    await waitFor(() => g.seen('.dm-stats-say').length || g.seen('.dm-stats-result .dm-error').length, 10000, 'the answer by itself; ' + g.read()); g.say('says: ' + g.read('.dm-stats-result')); assert.ok(g.seen('.dm-stats-say').length, g.read('.dm-stats-result'));
     await g.press(t('stats.tool.test'), TOOLS); await wait(300); g.say('test: ' + g.read()); await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length, 60000, 'the test; ' + g.read()); return g.read('.dm-stats-say');
   }, 240000);
   step('SQL: fråga med kommentar, ändra, ångra, spara', async (assert, g) => {
@@ -62,11 +62,11 @@
     try { await code(g, "select 'slow' as svar"); await g.press(t('sql.run'), { inside: '.dm-center .dm-page-head dm-button' }); await wait(300); await ask(g, "select 'later' as svar", /later/); go(); await wait(400); assert.ok(/later/.test(answer(g)) && !/slow/.test(answer(g)), answer(g)); } finally { query.select = real; go(); }
   }), 60000);
   test('analysera: columns made in another mode are there to choose in the statistics, and an answer about the rows as they were is gone', (assert) => own(async (g, made) => {
-    const a = await has(g, made, ROOMS, 'a.csv', 'Ändras'); const stats = D.require('analysis/stats'); const real = stats.run; stats.run = async (/** @type {any} */ _tool, /** @type {any} */ params) => ({ code: '', lang: 'r', table: { columns: [{ name: 'kolumn', type: 'text' }, { name: 'n', type: 'integer' }, { name: 'medel', type: 'number' }], rows: params.columns.map((/** @type {string} */ c) => [c, 6, 7]) }, values: {}, plots: [], output: '', datasets: [] });
+    const a = await has(g, made, ROOMS, 'a.csv', 'Ändras'); const stats = D.require('analysis/stats'); const real = stats.describeHere; stats.describeHere = async (/** @type {any} */ params) => ({ code: '', lang: 'r', table: { columns: [{ name: 'kolumn', type: 'text' }, { name: 'n', type: 'integer' }, { name: 'medel', type: 'number' }], rows: params.columns.map((/** @type {string} */ c) => [c, 6, 7]) }, values: {}, plots: [], output: '', datasets: [] });
     try {
-      await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-columns-pick').length, 15000, 'the form'); await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length, 10000, 'the answer; ' + g.read()); await g.mode('bearbeta'); await wait(300); await g.mode('analysera'); await wait(500); assert.ok(g.seen('.dm-stats-say').length, 'kept while nothing was changed');
-      await g.mode('bearbeta'); await D.require('data/recipes').apply(a.id, 'add_column', { name: 'volym', type: 'number', expression: 'area * hojd' }); await g.mode('analysera'); await waitFor(() => g.read('.dm-columns-pick').includes('volym'), 10000, 'the new column'); assert.equal(g.seen('.dm-stats-say').length, 0, 'the answer of before');
-    } finally { stats.run = real; }
+      await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-columns-pick').length, 15000, 'the form'); await waitFor(() => g.seen('.dm-stats-say').length, 10000, 'the answer; ' + g.read()); await g.mode('bearbeta'); await wait(300); await g.mode('analysera'); await wait(500); assert.ok(g.seen('.dm-stats-say').length, 'kept while nothing was changed');
+      await g.mode('bearbeta'); await D.require('data/recipes').apply(a.id, 'add_column', { name: 'volym', type: 'number', expression: 'area * hojd' }); await g.mode('analysera'); await waitFor(() => g.read('.dm-columns-pick').includes('volym'), 10000, 'the new column'); await waitFor(() => g.read('.dm-stats-result').includes('volym'), 10000, 'an answer about the rows as they are');
+    } finally { stats.describeHere = real; }
   }), 60000);
   test('analysera: what is typed in a notebook is saved when it is left at once, and what R said is there when one comes back', (assert) => own(async (g, made) => {
     const a = await has(g, made, ROOMS, 'a.csv', 'Bokens'); const notebooks = D.require('analysis/notebooks'); const book = await notebooks.save(notebooks.create('Lämnad bok', a)); const bridge = D.require('data/r-bridge').bridge; const real = [bridge.run, bridge.start];
@@ -104,17 +104,17 @@
   }), 60000);
   test('analysera: the statistics say how many of the columns are chosen while not all are, and how many the answer covers, with the numbers of its table', (assert) => own(async (g, made) => {
     const names = Array.from({ length: 8 }, (_x, i) => 'm' + (i + 1)); const a = await has(g, made, names.join(';') + '\n1;2;3;4;5;6;7;8\n2;3;4;5;6;7;8;9\n', 'm.csv', 'Åtta mått');
-    const stats = D.require('analysis/stats'); const real = stats.run; const f = D.require('ui/i18n').formatNumber; const cols = ['kolumn', 'n', 'saknas', 'medel', 'q1', 'median', 'q3'].map((name, i) => ({ name, type: i ? 'number' : 'text' }));
-    stats.run = async (/** @type {any} */ _tool, /** @type {any} */ params) => ({ code: '', lang: 'r', table: { columns: cols, rows: params.columns.map((/** @type {string} */ c) => (c === 'm1' ? [c, 64, 0, 21.140625, 13.5, 20, 28.75] : [c, 64, 0, 3.9375, 2, 4, 6])) }, values: {}, plots: [], output: '', datasets: [] });
+    const stats = D.require('analysis/stats'); const real = stats.describeHere; const f = D.require('ui/i18n').formatNumber; const cols = ['kolumn', 'n', 'saknas', 'medel', 'q1', 'median', 'q3'].map((name, i) => ({ name, type: i ? 'number' : 'text' }));
+    stats.describeHere = async (/** @type {any} */ params) => ({ code: '', lang: 'r', table: { columns: cols, rows: params.columns.map((/** @type {string} */ c) => (c === 'm1' ? [c, 64, 0, 21.140625, 13.5, 20, 28.75] : [c, 64, 0, 3.9375, 2, 4, 6])) }, values: {}, plots: [], output: '', datasets: [] });
     try {
       await g.show(a, 'analysera'); await waitFor(() => g.seen('[data-stats-change]').length, 15000, 'the form'); const picked = () => g.read('[data-stats-picked]').trim(); assert.equal(picked(), t('stats.picked', { n: 6, all: 8 }));
-      const run = async () => { await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length, 10000, 'the answer; ' + g.read()); }; await run(); assert.equal(g.read('[data-stats-covers]').trim(), t('stats.covers', { n: 6, all: 8 }));
+      const run = async () => { await wait(400); await waitFor(() => g.seen('.dm-stats-say').length, 10000, 'the answer; ' + g.read()); }; await run(); assert.equal(g.read('[data-stats-covers]').trim(), t('stats.covers', { n: 6, all: 8 }));
       const says = g.read('.dm-stats-say'); assert.ok(says.includes(t('stats.say.describe', { column: 'm1', mean: f(21.1406), q1: f(13.5), q3: f(28.75) })) && says.includes(t('stats.say.describe', { column: 'm2', mean: f(3.9375), q1: '2', q3: '6' })), says);
       // Eight columns are more than a few: told in one line, and the list opens with a field to find one, all and none (A5).
       const names8 = () => g.read('[data-stats-columns]').trim(); assert.deepEqual([names8(), g.seen('.dm-columns-pick').length], ['m1, m2 +4', 0], 'the list is closed'); await g.press(t('common.edit'), { inside: '[data-stats-change]' }); assert.equal(g.seen('.dm-columns-pick dm-switch').length, 8);
       await g.press(t('api.picker.none'), { inside: '[data-stats-every]' }); assert.deepEqual([names8(), picked()], ['', t('stats.picked', { n: 0, all: 8 })]); await g.write(t('stats.columns.find'), 'm7'); await wait(200); assert.equal(g.seen('.dm-columns-pick dm-switch').length, 1, 'the one sought'); await g.press(t('api.picker.all'), { inside: '[data-stats-every]' }); assert.deepEqual([names8(), picked()], ['m7', t('stats.picked', { n: 1, all: 8 })], 'only those in sight');
       await g.write(t('stats.columns.find'), ''); await wait(200); await g.press(t('api.picker.all'), { inside: '[data-stats-every]' }); assert.equal(picked(), t('stats.picked', { n: 8, all: 8 }), 'all are chosen'); await run(); assert.equal(g.seen('[data-stats-covers]').length, 0, 'the answer covers all');
-    } finally { stats.run = real; }
+    } finally { stats.describeHere = real; }
   }), 60000);
   test('analysera: a table with dates opens on Beskrivande and a model on Mängder, and then on what was chosen last for the kind (A2)', async (assert) => {
     const { tools } = D.require('ui/last-used'); const was = localStorage.getItem(tools.KEY); localStorage.removeItem(tools.KEY); const way = D.require('tests/open-check');

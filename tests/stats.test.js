@@ -81,6 +81,15 @@
     assert.ok(d.plots.length === 1, 'a histogram for one column');
     assert.ok(!d.output.includes('@@'), 'no plumbing in the printout');
     const byGroup = await stats.run('describe', { columns: ['x', 'y'], group: 'niva' }, meta);
+    // The app's own reckoning gives what R gives (A3): uneven figures, holes, a lone value, a column without values, and every kind of group.
+    const odd = await make('Ojämna tal', [['a', 'number'], ['b', 'integer'], ['tom', 'number'], ['ort', 'text'], ['ja', 'boolean'], ['ar', 'integer'], ['dag', 'date']],
+      Array.from({ length: 23 }, (_x, i) => [i % 7 === 3 ? null : Math.sin(i * 1.7) * 1000 + i / 3, (i * i * 37) % 101 - 40, null, i % 9 === 8 ? null : ['Öster', 'Norr', 'åsen', 'Väster'][i % 4], i % 3 ? 1 : 0, i === 22 ? 1999 : 2001 + (i % 5), `2024-0${1 + (i % 3)}-15`]));
+    for (const p of [{ columns: ['a', 'b'] }, { columns: ['a'] }, ...['ort', 'ja', 'ar', 'dag'].map((group) => ({ columns: ['b', 'a'], group }))]) {
+      const [r, own] = [await stats.run('describe', p, odd), await stats.describeHere(p, odd)]; const name = JSON.stringify(p); assert.equal(own.code, r.code, name); assert.deepEqual(own.table.columns.map((x) => x.name), r.table.columns.map((x) => x.name), name);
+      const sorted = (/** @type {any[][]} */ rows) => rows.slice().sort((x, y) => (String(x.slice(0, 2)) < String(y.slice(0, 2)) ? -1 : 1)); const [want, got] = [sorted(r.table.rows), sorted(own.table.rows)]; assert.equal(got.length, want.length, name);
+      got.forEach((row, n) => row.forEach((/** @type {any} */ v, /** @type {number} */ i) => { const w = want[n][i]; assert.ok(typeof v === 'number' && typeof w === 'number' ? near(v, w, 1e-9 * Math.max(1, Math.abs(w))) : String(v) === String(w), `${name} ${own.table.columns[i].name} in row ${n}: ${v}, and R has ${w}`); }));
+    }
+    const bare = (await stats.describeHere({ columns: ['tom'] }, odd)).table.rows[0]; assert.deepEqual(bare, ['tom', 0, 23, null, null, null, null, null, null, null], 'a column without values');
     assert.equal(byGroup.table.rows.length, 4, 'two columns in two groups');
     assert.equal(byGroup.table.rows.find((row) => row[0] === 'hög' && row[1] === 'x')[col(byGroup, 'medel')], 8);
     // Crosstab: five odd and five even in each direction; chi² on a table of counts.
@@ -304,9 +313,8 @@
       shell.activate('analysera');
       const way = D.require('tests/open-check'); const tool = (id) => way.analysis(root, 'stats', id); await way.analysis(root, 'stats');
       assert.ok(await waitFor(() => { const c = root.querySelector('.dm-stats-code'); return c && /dm_read/.test(c.value || c.textContent || ''); }, 5000, 'the code in the form'));
-      await waitFor(() => buttonByText(t('stats.run')), 3000, 'run');
-      buttonByText(t('stats.run')).click();
-      await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length >= 2, 60000, 'the result table');
+      // Beskrivande answers by itself, without R and without Kör (A3).
+      await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length >= 2, 10000, 'the result table'); assert.ok(!buttonByText(t('stats.run')) || !buttonByText(t('stats.run')).getClientRects().length, 'no Kör to press');
       assert.ok(root.querySelector('.dm-tool-result').textContent.includes(t('stats.col.medel')), 'translated headings');
       // A regression that can be saved as a model.
       await tool('regression');
@@ -373,7 +381,7 @@
     const rows = [];
     for (let i = 1; i <= 10; i++) rows.push([i, 2 * i + 1, i <= 5 ? 'a' : 'b']);
     const meta = await make('Pystat', [['x', 'integer'], ['y', 'integer'], ['g', 'text']], rows);
-    const d = await stats.run('describe', { columns: ['x'] }, meta, 'python');
+    const d = await stats.run('describe', { columns: ['x'] }, meta, 'python'); const own = await stats.describeHere({ columns: ['x'] }, meta, 'python'); assert.equal(own.code, d.code); own.table.rows[0].forEach((/** @type {any} */ v, /** @type {number} */ i) => assert.ok(v === d.table.rows[0][i] || near(v, d.table.rows[0][i], 1e-9), `${own.table.columns[i].name}: ${v}, and Python has ${d.table.rows[0][i]}`));
     assert.equal(d.table.rows[0][col(d, 'medel')], 5.5);
     const r = await stats.run('regression', { kind: 'linear', target: 'y', predictors: ['x'] }, meta, 'python');
     assert.ok(near(r.values.r2, 1, 1e-9), JSON.stringify(r.values));
@@ -535,12 +543,12 @@
   });
   test('stats: the answer stands first with a sentence in plain words, and the code is folded under it and stays as it was left (P-2394)', async (assert) => {
     const meta = await make('Priser', [['ort', 'text'], ['pris', 'number'], ['yta', 'number']], [['A', 900, 1], ['A', 1000, 2], ['B', 1100, 3], ['B', 1824, 4]]);
-    const store = { get: () => ({ datasets: [meta], selectedId: meta.id }), set() {} }; const real = stats.run; const say = D.require('ui/i18n').formatNumber;
+    const store = { get: () => ({ datasets: [meta], selectedId: meta.id }), set() {} }; const real = stats.run; const realHere = stats.describeHere; const say = D.require('ui/i18n').formatNumber;
     const panel = D.require('ui/analysis/stats-panel').create({ ui: { button: D.require('ui/basic').button, icon: D.require('ui/icons').icon }, store, shell: { log() {} } });
     const host = document.createElement('div'); document.body.append(host);
     /** One run with this table for an answer. */
     const answer = async (names, rows, values = {}) => {
-      stats.run = async () => ({ code: 'x', lang: 'r', table: { columns: names.map((name) => ({ name, type: typeof rows[0][names.indexOf(name)] === 'number' ? 'number' : 'text' })), rows }, values, plots: [], output: '', datasets: [] });
+      stats.run = async () => ({ code: 'x', lang: 'r', table: { columns: names.map((name) => ({ name, type: typeof rows[0][names.indexOf(name)] === 'number' ? 'number' : 'text' })), rows }, values, plots: [], output: '', datasets: [] }); stats.describeHere = async () => stats.run();
       await panel.run(); const el = host.querySelector('.dm-stats-say'); return el ? el.textContent : '';
     };
     try {
@@ -563,9 +571,25 @@
       assert.ok((await answer(['kolumn', 'pris', 'yta'], [['pris', 1, 0.9], ['yta', 0.9, 1]])).startsWith(t('stats.say.pair.up', { a: 'pris', b: 'yta', r: say(0.9) })));
       assert.ok((await answer(['kolumn', 'pris', 'yta'], [['pris', 1, -0.8], ['yta', -0.8, 1]])).startsWith(t('stats.say.pair.down', { a: 'pris', b: 'yta', r: say(-0.8) })));
       assert.ok((await answer(['kolumn', 'pris', 'yta'], [['pris', 1, 0.1], ['yta', 0.1, 1]])).startsWith(t('stats.say.pair.weak', { a: 'pris', b: 'yta', r: say(0.1) })));
-    } finally { stats.run = real; panel.destroy(); host.remove(); }
+    } finally { stats.run = real; stats.describeHere = realHere; panel.destroy(); host.remove(); }
     return 'ok';
   });
+  test('stats: Beskrivande answers at once without R, follows each choice, draws one column, and waits for Kör when the table is very large (A3)', async (assert) => {
+    const n = 100000; const rows = Array.from({ length: n }, (_x, i) => [(i * 7919) % 10007, Math.sin(i) * 50, ['a', 'b', 'c'][i % 3]]); const meta = await make('Stor tabell', [['hel', 'integer'], ['tal', 'number'], ['grupp', 'text']], rows);
+    let said = meta; const store = { get: () => ({ datasets: [said], selectedId: meta.id }), set() {} }; const real = stats.run; stats.run = async () => { throw new Error('R was asked'); };
+    const panel = D.require('ui/analysis/stats-panel').create({ ui: { button: D.require('ui/basic').button, icon: D.require('ui/icons').icon }, store, shell: { log() {} } }); const host = document.createElement('div'); document.body.append(host);
+    const row = () => host.querySelector('.dm-row-end'); const field = (/** @type {string} */ label) => /** @type {any} */ (Array.from(host.querySelectorAll('dm-select, dm-switch')).find((x) => x.getAttribute('label') === label)); const answer = () => panel.state.result;
+    try {
+      panel.state.tool = 'describe'; const at = performance.now(); host.append(...panel.center().body); await waitFor(answer, 20000, 'the answer'); const took = Math.round(performance.now() - at);
+      assert.deepEqual([answer().table.rows.length, row().hidden, answer().table.rows[0][1]], [2, true, n]);
+      field(t('stats.field.group')).value = 'grupp'; field(t('stats.field.group')).dispatchEvent(new Event('change')); await waitFor(() => answer() && answer().table.rows.length === 6, 20000, 'per group');
+      field('hel').checked = false; field('hel').dispatchEvent(new Event('change')); await waitFor(() => answer() && answer().table.rows.length === 3 && host.querySelector('.dm-stats-result img'), 30000, 'one column, drawn'); assert.equal(host.querySelector('.dm-stats-result img').getAttribute('alt'), t('stats.describe.plot', { column: 'tal' }));
+      field('tal').checked = false; field('tal').dispatchEvent(new Event('change')); await waitFor(() => !answer(), 5000, 'nothing chosen'); field('tal').checked = true;
+      // Said to have very many rows: nothing is reckoned before Kör.
+      said = Object.assign({}, meta, { rowCount: 90000000 }); field('tal').dispatchEvent(new Event('change')); await wait(300); assert.deepEqual([row().hidden, answer()], [false, null]); row().querySelector('button').click(); await waitFor(answer, 20000, 'when asked');
+      return `two columns of ${n} rows in ${took} ms`;
+    } finally { stats.run = real; panel.destroy(); host.remove(); }
+  }, 120000);
   test('analysera: with no dataset Statistik is the tab that opens, and the tabs keep their order (P-2394)', async (assert) => {
     const person = D.require('tests/person'); const p = await person.start();
     try {
