@@ -578,6 +578,12 @@
         await open(); await shot('tabell-listan'); D.shell.store.set({ selectedId: model.id }); await wait(2500); said('a model'); await open(); await shot('modell-listan');
         D.shell.store.set({ selectedId: ds.id }); await wait(1500); await set('.dm-doc-head dm-select', 'builtin-materialpass'); await wait(1200); await shot('materialpass');
       } },
+      // A column's finding in Kontrollera before and after it is made a rule of (K2): the presses, the words and the scrolling.
+      { name: 'k2-regel', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('kontrollera', ds); await until(() => q('.dm-center [data-kontrollera-rules] .dm-tr'), 'the columns', 20000); const rows = all('.dm-center [data-kontrollera-rules] .dm-tr'); const row = rows.find((r) => Number(r.querySelectorAll('[role="gridcell"]')[2].textContent) > 0) || rows[0]; row.click(); await wait(600);
+        const said = (what) => { const r = q('.dm-right'); console.error(`K2 | ${what} | ${innerWidth} | words ${r.innerText.split(/\s+/).filter(Boolean).length} | windows ${(r.scrollHeight / Math.max(1, r.clientHeight)).toFixed(2)} | ${q('[data-kontrollera-own]').textContent.trim().slice(0, 120)}`); }; D.shell.showInspector && D.shell.showInspector(); await wait(500); said('before'); await shot('fyndet');
+        if (q('[data-kontrollera-require]')) { press('[data-kontrollera-require]'); await wait(1500); said('after'); await shot('regeln'); }
+      } },
       // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
       { name: 'e6-kraver', widths: [390], async run() {
         const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));
@@ -586,6 +592,12 @@
           const line = q('[data-export-lacks]'); console.error(`E6 | ${id} | ${innerWidth} | in the list "${sel().options.find((o) => o.value === id).label}" | Exportera ${off ? 'off' : 'pressed'} | errors ${all('.dm-toast').map((x) => x.textContent.trim()).join(' / ') || '-'} | the way ${line ? line.textContent.trim() : '-'} | windows ${(q('.dm-center').scrollHeight / q('.dm-center').clientHeight).toFixed(2)}`);
           await shot(id.slice(6)); for (const x of all('.dm-toast button')) x.click(); await wait(300);
         }
+      } },
+      // A model with a latitude and no height: what Exportera says, and the form its button opens (E6).
+      { name: 'e6-hojd', widths: [390], async run() {
+        const text = D.require('tests/fixtures/drawing-house').ifcText({ style: true }).replace('.ELEMENT.,$,$,$,$,$)', '.ELEMENT.,(59,20,0),(18,4,0),$,$,$)'); const model = await s.model(text, 'Kvarnen A-modell'); await s.mode('exportera', model); await wait(2500);
+        const el = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson')); el.value = 'model-cityjson'; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(1200); console.error(`E6 | height | ${innerWidth} | ${el.options.find((o) => o.value === 'model-cityjson').label} | ${q('[data-export-lacks]') ? q('[data-export-lacks]').textContent.trim() : '-'}`); await shot('exportera');
+        press('[data-export-lacks] dm-button'); await until(() => q('[data-place-map-field="height"]'), 'the form', 60000); await wait(2500); await shot('hojden');
       } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
@@ -619,9 +631,17 @@
         const folds = all('.dm-center dm-collapsible > details > summary'); for (const x of folds) x.click(); if (folds.length) { await wait(300); await shot('allt-oppet', { before: async () => { await wait(200); said('allt oppet'); } }); for (const x of all('.dm-center dm-collapsible > details > summary')) x.click(); }
       } },
       // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
+      // Dela's ways in: how many there are to choose among, their words, and where what was chosen begins (X5).
+      { name: 'dela-fragan', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('dela', ds); const cost = D.require('tests/task-cost'); await until(() => q('[data-share-who]'), 'the question'); await wait(900);
+        const said = (what) => async () => { await wait(300); const who = q('[data-share-who]'); const tabs = q('.dm-center > dm-tabs'); const seen = (sel) => all(sel).filter((x) => x.getClientRects().length); const first = seen('.dm-center .dm-card').find((x) => x !== who); const box = q('.dm-center');
+          console.error(`T1 | dela ${what} | ${innerWidth} | ways in ${seen('[data-share-who] button, .dm-center > dm-tabs [role="tab"]').length} | words ${cost.wordsIn(who.innerText + ' ' + (tabs ? tabs.innerText : '')).length} | what was chosen begins ${first ? Math.round((100 * (first.getBoundingClientRect().top - box.getBoundingClientRect().top)) / box.clientHeight) : '-'} % down | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)}`); };
+        await shot('paket', { before: said('paket') }); D.shell.store.set({ delaTab: 'github', selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1200); await shot('github', { before: said('github') });
+        const more = q('[data-share-more] button'); if (more) await shot('fler', { before: async () => { await wait(200); more.click(); await wait(300); } });
+      } },
       { name: 'gang-dela', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); const tabTo = async (id) => { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(1500); };
-        await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { await tabTo(id); await shot(id); }
+        await s.mode('dela', ds); await wait(800); await shot('paket'); for (const id of ['github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']) { D.shell.store.set({ delaTab: id, selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await wait(800); await shot(id); }
         await tabTo('publish'); D.shell.store.set({ selectedId: model.id }); await wait(1500); await shot('publicera-modell'); await tabTo('paket'); q('.dm-center [data-bundle-whole] button').click(); await until(() => q('dialog[open]'), 'the package'); await wait(800); await shot('paketdialog'); q('dialog[open] .dm-dialog-close').click();
       } },
       // Dela, Publicera, with what the page costs to look through: rows, buttons, words and windows, with two datasets and with twelve.
@@ -635,6 +655,12 @@
         if (q('[data-publish-many]')) { q('[data-publish-many] summary').click(); await shot('hela', { show: '[data-publish-many]', before: async () => said('hela arbetsytan utfälld') }); }
       } },
       // The handbook's search, with what its hits cost to look through: windows, height and words; also the last hit, with all of them.
+      // The handbook's contents: what of the dialog the text has, and the list in windows of its own (J1).
+      { name: 'hjalp-innehall', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const p = await D.shell.showHelp(); await p.show('lagen', 'hantera'); await wait(900); const at = (sel) => p.el.querySelector(sel); const row = at('[data-help-where]');
+        const said = (what) => async () => { await wait(300); const nav = at('.dm-help-nav'); const text = at('.dm-help-content'); console.error(`T1 | hjalpen ${what} | ${innerWidth} | text ${Math.round((100 * text.clientHeight) / innerHeight)} % of the window | contents ${nav.clientHeight ? (nav.scrollHeight / nav.clientHeight).toFixed(1) + ' windows of ' + nav.clientHeight + ' px' : 'away'} | row ${row && row.getClientRects().length ? row.textContent : '-'}`); };
+        await shot('text', { before: said('the text') }); if (row) { row.click(); await shot('innehall', { before: said('the contents') }); }
+      } },
       { name: 'hjalp-traffar', widths: [390], async run() {
         const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const cost = D.require('tests/task-cost'); const p = await D.shell.showHelp(); const box = p.el.querySelector('.dm-help-content');
         const said = (what) => console.error(`J2 | ${what} | ${innerWidth} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | height ${box.scrollHeight} of ${box.clientHeight} px | hits ${box.querySelectorAll('.dm-help-hit').length} | words ${cost.wordsIn(box.innerText).length}`);
@@ -759,9 +785,17 @@
       { name: 'fyrtio-kolumner', widths: [768, 390], async run() {
         await s.app(); const names = Array.from({ length: 40 }, (_x, i) => `Mått ${i + 1}`); const ds = await D.require('data/datasets').create({ name: 'Mätserie Kvarnen', columns: names.map((name) => ({ name, type: 'number' })), rows: Array.from({ length: 20 }, (_x, r) => names.map((_n, c) => (r + 1) * (c + 2) / 4)) });
         await s.mode('analysera', ds); await until(() => q('.dm-columns-pick'), 'the columns', 30000); await wait(800); const cost = D.require('tests/task-cost');
-        const said = (what) => async () => { await wait(300); const c = q('.dm-center'); const b = q('.dm-columns-pick'); const seen = b.getClientRects().length > 0; const run = all('.dm-center dm-button').find((x) => x.getAttribute('label') === D.t('stats.run')).getBoundingClientRect(); const own = b.closest('.dm-stack-sm:not([data-stats-pick])').getBoundingClientRect();
-          console.error(`T1 | kolumnval ${what} | ${innerWidth} | switches ${all('.dm-columns-pick dm-switch').filter((x) => x.getClientRects().length).length} | the list ${seen ? (b.scrollHeight / b.clientHeight).toFixed(2) + ' of its box' : 'closed'} | the choice ${Math.round(own.height)} px | Kör at ${Math.round(run.top)} of ${innerHeight} | words ${cost.wordsIn(c.innerText).length}`); };
+        const said = (what) => async () => { await wait(300); const c = q('.dm-center'); const b = q('.dm-columns-pick'); const seen = b.getClientRects().length > 0; const run = q('.dm-stats-result').getBoundingClientRect(); const own = b.closest('.dm-stack-sm:not([data-stats-pick])').getBoundingClientRect();
+          console.error(`T1 | kolumnval ${what} | ${innerWidth} | switches ${all('.dm-columns-pick dm-switch').filter((x) => x.getClientRects().length).length} | the list ${seen ? (b.scrollHeight / b.clientHeight).toFixed(2) + ' of its box' : 'closed'} | the choice ${Math.round(own.height)} px | the answer at ${Math.round(run.top)} of ${innerHeight} | words ${cost.wordsIn(c.innerText).length}`); };
         await shot('valet', { before: said('som det möts') }); const b = q('[data-stats-change] button'); if (b) { b.click(); await wait(300); await shot('listan', { before: said('listan öppen') }); }
+      } },
+      // Beskrivande (A3): how long it is to the answer and what is pressed for it, then the same answer from R, which was the way before; one column drawn; and the code.
+      { name: 'beskrivande-direkt', widths: [768, 390], async run() {
+        const ds = await s.table(); const at = performance.now(); await s.mode('analysera', ds); await until(() => q('.dm-stats-say'), 'the answer', 30000); const own = Math.round(performance.now() - at); const top = () => Math.round(q('.dm-stats-say').getBoundingClientRect().top); const buttons = () => all('.dm-center :is(dm-button, dm-select)').filter((x) => x.getClientRects().length).length;
+        await wait(600); await shot('svaret', { before: async () => { await wait(200); console.error(`T1 | beskrivande in the app | ${innerWidth} | ${own} ms from Analysera, 0 presses | the answer at ${top()} of ${innerHeight} px | buttons and choices ${buttons()}`); } });
+        const pick = all('.dm-columns-pick dm-switch').filter((x) => x.checked); for (const x of pick.slice(1)) { x.checked = false; x.dispatchEvent(new Event('change', { bubbles: true })); } await until(() => q('.dm-stats-result img'), 'the picture', 30000); await wait(500); await shot('en-kolumn');
+        q('[data-stats-code] summary').click(); await wait(500); await shot('koden', { show: '[data-stats-code]' });
+        const stats = D.require('analysis/stats'); const columns = (await D.require('data/datasets').columns(ds.id)).filter((c) => /integer|number/.test(c.type)).map((c) => c.name); const cost = []; for (let i = 0; i < 2; i++) { const t0 = performance.now(); await stats.run('describe', { columns }, ds); cost.push(Math.round(performance.now() - t0)); } console.error(`T1 | beskrivande in R | first ${cost[0]} ms, then ${cost[1]} ms, and 1 press`);
       } },
       // A dashboard of six charts: the buttons on its cards, what can be reached, and how long it is.
       { name: 'sex-diagram', widths: [390], async run() {
@@ -805,6 +839,11 @@
         const own = q('[data-dcat-own]'); if (own) { own.checked = true; own.dispatchEvent(new Event('change')); await shot('portalen-egen', { before: said('a text of its own') }); }
         const house = await s.house(); await s.mode('hantera', house); const first = await until(() => all('.dm-center dm-tabs [role="tab"]').find((x) => x.textContent.trim() === t('datasets.overview')), 'the tabs'); first.click(); await until(() => q('[data-model-fold="facts"]'), 'the model'); await shot('modellen', { before: said('a model') });
       } },
+      // A wall drawn and ended with Esc, and Vägg chosen in the menu once more: whether the next click draws (R5).
+      { name: 'verktyget-igen', widths: [390], async run() {
+        await s.draw(await s.house()); await storey(); const held = () => { const v = q('[data-model-plan] .dm-model-plan-map')._dmStorey; return !!(v && v.tool && v.tool()); };
+        await s.menu('build', 'wall'); await wait(900); const first = held(); await s.menu('build', 'wall'); await wait(900); await shot('igen', { before: async () => { await wait(200); console.error(`T1 | vagg igen | ${innerWidth} | in hand after the first choice ${first}, after the second ${held()}`); } });
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };
@@ -823,6 +862,18 @@
           // The window is made narrow for each picture, so the row is opened then.
           await shot(name + '-oppen', { before: async () => { await wait(200); const fold = q('[data-model-tools-fold]'); if (fold && !fold.open) { fold.querySelector('summary').click(); await wait(300); } said(name + '-oppen'); } });
         }
+      } },
+      // A chart proposed, changed, left and opened again: what it takes to keep it, and what is asked on the way (V3).
+      { name: 'diagram-sparas', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('visualisera', ds); const t = D.t; const { charts } = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts') }));
+        const left = (sel) => D.shell.el.querySelector('.dm-left ' + sel); const settled = async () => { await until(() => q('.dm-chart-preview canvas, .dm-chart-preview svg'), 'the chart'); await wait(1800); };
+        const asked = () => { const d = document.querySelector('dialog[open]'); const text = d ? d.textContent.replace(/\s+/g, ' ').trim() : ''; return { d, words: text ? text.split(' ').length : 0 }; };
+        const said = (what) => async () => { await wait(300); const head = q('.dm-view-head'); console.error(`T1 | diagram ${what} | ${innerWidth} | in the list ${(await charts.list()).length} | question ${asked().words} words | head ${head ? Math.round(head.getBoundingClientRect().height) : 0} px: ${head ? Array.from(head.querySelectorAll('dm-button, [data-chart-saved]')).filter((e) => e.getClientRects().length).map((e) => e.getAttribute('label') || e.textContent).join(', ') : '-'}`); };
+        const propose = async () => { left('[data-course="new-chart"] button').click(); (await until(() => document.querySelector('dialog[open] .dm-suggest'), 'the proposals')).click(); await settled(); };
+        await propose(); await shot('forslag', { before: said('proposed') });
+        const name = q('[data-chart-name]') || D.shell.el.querySelector('[data-chart-name]'); name.value = 'Rum per våning'; name.dispatchEvent(new Event('input', { bubbles: true })); await wait(1800); await shot('andrat', { before: said('changed') });
+        left('[data-viz-gallery]').click(); await wait(900); await shot('lamnat', { before: said('left after a change') }); const { d } = asked(); if (d) { d.querySelector('dm-button[variant="primary"] button').click(); await wait(700); }
+        await propose(); left('[data-viz-gallery]').click(); await wait(900); await shot('bara-tittat', { before: said('left only looked at') });
       } },
       { name: 'gang-visualisera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('visualisera', ds); await shot('tomt'); const inspect = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
@@ -886,8 +937,8 @@
         const go = async (id, tool) => { await D.require('tests/open-check').analysis(document, id, tool); await wait(900); }; await go('sql'); const ed = await until(() => { const x = q('.dm-center dm-code'); return x && x.cm ? x : null; }, 'the editor'); ed.value = 'select * from data limit 20'; press('.dm-center .dm-page-head dm-button'); await wait(1200); await shot('sql'); await go('regex'); await shot('regex'); await go('notebook'); await shot('anteckningsbok');
         // The tab one stood in is kept when another dataset is chosen: the model's own is pressed.
         await s.mode('analysera', model); await go('model'); await until(() => q('.dm-center .dm-tool-result'), 'the tools of the model'); await wait(2500); await shot('modell');
-        // R answers for real here, the first time after it has started.
-        const run = async () => { s.button(new RegExp('^' + D.t('stats.run') + '$'), '.dm-center'); await until(() => q('.dm-stats-result .dm-stats-table, .dm-stats-result .dm-error'), 'the answer of R', 180000); if (q('.dm-stats-result .dm-error')) throw new Error(q('.dm-stats-result .dm-error').textContent); await wait(900); };
+        // Beskrivande comes by itself (A3).
+        const run = async () => { await until(() => q('.dm-stats-result .dm-stats-table, .dm-stats-result .dm-error'), 'the description', 30000); if (q('.dm-stats-result .dm-error')) throw new Error(q('.dm-stats-result .dm-error').textContent); await wait(900); };
         await s.mode('analysera', ds); await go('stats', 'describe'); await until(() => q('.dm-columns-pick'), 'the columns to describe'); await run(); await shot('beskrivande-svar');
         const books = D.require('analysis/notebooks'); const book = await books.save(await books.runAll(books.create('Rumsrapport', ds)));
         D.shell.store.set({ openNotebookId: book.id }); await s.mode('hantera'); await s.mode('analysera', ds); await until(() => q('.dm-nb-cell'), 'the notebook'); await wait(900); await shot('anteckningsbok-ifylld');
@@ -976,7 +1027,7 @@
       } },
       { name: 'vanligt-statistik', async run() {
         await s.app(); D.shell.store.set({ selectedId: null }); await s.mode('analysera'); await shot('inget-valt'); const ds = await s.table(); await s.mode('analysera', ds); await until(() => q('[data-stats-code]'), 'the form'); await shot('formularet');
-        s.button(new RegExp('^' + D.t('stats.run') + '$'), '.dm-center'); await until(() => q('.dm-stats-say'), 'the answer', 120000); await wait(800); await shot('svaret');
+        await until(() => q('.dm-stats-say'), 'the answer', 30000); await wait(800); await shot('svaret');
       } },
       { name: 'lagesraden', widths: [1280, 390], async run() { const ds = await s.house(); for (const m of ['inhamta', 'analysera', 'dela']) { await s.mode(m, ds); await shot(m); } } },
       { name: 'sma-snittlada', async run() {

@@ -148,7 +148,7 @@
             case 'r': return { paragraphs: [p('p1', { read: code('dm_read()'), write: code('dm_write()') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.code') + ' → ' + t('analysera.tabs.r')), run: strong(t('analysera.run')) }), code: rCode(), done: p('done') };
             case 'viz': return {
               paragraphs: [p('p1')],
-              task: p('task', { mode: mode('visualisera'), new: strong(t('viz.new')), builder: strong(t('viz.kind.vega')), type: strong(t('viz.charttype.barh')), x: strong(t('viz.channel.x')), y: strong(t('viz.channel.y')), save: strong(t('viz.save')) }),
+              task: p('task', { mode: mode('visualisera'), new: strong(t('viz.new')), builder: strong(t('viz.kind.vega')), type: strong(t('viz.charttype.barh')), x: strong(t('viz.channel.x')), y: strong(t('viz.channel.y')) }),
               done: p('done', { map: strong(t('viz.charttype.map')), boundaries: strong(t('preset.kommuner.name')) }),
             };
             case 'export': return { paragraphs: [p('p1', { mode: mode('exportera') })], task: p('task', { mode: mode('exportera'), run: strong(t('export.run')) }), done: p('done', { charts: strong(t('doc.tab.charts')), documents: strong(t('doc.tab.documents')) }) };

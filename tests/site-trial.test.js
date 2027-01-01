@@ -111,7 +111,8 @@
       await card.open();
       assert.ok(card.el.querySelector('[data-site-trial-map] .ol-viewport'), 'the map');
       const wheel = (/** @type {any} */ o = {}) => { const canvas = /** @type {any} */ (card.el).querySelector('.ol-viewport'); const r = canvas.getBoundingClientRect(); const e = new WheelEvent('wheel', Object.assign({ deltaY: 120, bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 40 }, o)); canvas.dispatchEvent(e); return e.defaultPrevented; };
-      /** @type {any} */ (document.activeElement).blur(); assert.deepEqual([wheel(), wheel({ ctrlKey: true })], [false, true], 'the wheel scrolls past the map, and zooms it with Ctrl (P-3001)');
+      /** @type {any} */ (document.activeElement).blur(); let held = false; for (let i = 0; i < 100 && !(held = wheel({ ctrlKey: true })); i++) await new Promise((r) => setTimeout(r, 50)); // The map takes no wheel before its first frame is drawn.
+      assert.deepEqual([wheel(), held], [false, true], 'the wheel scrolls past the map, and zooms it with Ctrl (P-3001)');
       const answer = () => card.el.querySelector('[data-site-trial-result]');
       const findings = () => Array.from(card.el.querySelectorAll('[data-site-trial-finding]')).map((x) => x.getAttribute('data-site-trial-finding') + ':' + x.getAttribute('data-site-trial-status')).join(' ');
 

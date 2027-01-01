@@ -411,7 +411,6 @@
       await closed();
       await until(() => one(`[data-chart-frame="${kind}"]`) && one(drawn), 'drawn: ' + kind, 30000);
       write(await until(() => one('[data-chart-name]'), 'the name of the chart'), name);
-      await press('[data-chart-save]');
       return saved(name);
     };
     await mode('visualisera');
@@ -507,7 +506,7 @@
     const pack = await until(async () => { if (J.files[0]) return J.files[0]; const d = dialog(); if (d && d.querySelector('h2').textContent === t('review.title')) await primary(); return null; }, 'the package', 60000);
     await clear();
     await until(() => !J.shell.store.get().datasets.some((d) => Object.values(J.ids).includes(d.id)), 'the empty workspace');
-    await tab(t('dela.tabs.receive'));
+    (await until(() => D.require('tests/person').shareWay(J.root, 'receive'), 'Ta emot')).click();
     await give(new File([pack.blob], pack.name, { type: 'application/zip' }));
     await until(dialog, 'what the package holds');
     assert.ok(dialog().textContent.includes('Januari med län'), 'its datasets are named');

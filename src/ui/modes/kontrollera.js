@@ -127,6 +127,7 @@
       const running = new Set();
       /** The chosen finding: a column name, or null for the whole table. */
       let chosen = null;
+      /** The `updatedAt` of a rule this view itself has written. */ let ownWrites = '';
       /** The panel Jämför versioner, reused from Bearbeta's model view. */
       let compare = null;
       /** The card Dubbletter mellan modeller, while a model is shown. */
@@ -372,6 +373,26 @@
         return h('div', { class: 'dm-table-wrap dm-center-fill' }, table);
       }
 
+      /** A finding made a rule of (K2): the column must be filled in. The rule is tried at once and stands under Dina regler, and the finding stays chosen. @param {any} ds @param {any} col */
+      function requireButton(ds, col) {
+        const rules = D.require('data/rules'); const held = (/** @type {any[]} */ own) => own.some((x) => x.rule.type === 'notnull' && x.rule.column === col.name);
+        if (!col.empty || held(result.own || [])) return null;
+        /** Changes the rules and draws only what shows them. @param {(own: any[]) => Promise<any[]>} work */
+        const change = async (work) => {
+          const asked = slots && currentId === ds.id ? result : null; const at = () => asked && slots && currentId === ds.id && result === asked;
+          // The dataset is written by this view itself: the check is not made again for it (data-card-writes).
+          const box = asked && slots.right.querySelector('[data-kontrollera-finding]'); if (box) box.setAttribute('data-card-writes', 'now');
+          try { const own = await work((asked && asked.own) || []); if (asked) asked.own = own; ownWrites = String((await services.datasets.get(ds.id)).updatedAt); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+          if (!at()) return;
+          const card = slots.center.querySelector('[data-kontrollera-own]'); if (card) card.replaceWith(ownRulesCard(ds)); renderInspector(ds);
+        };
+        return ui.button({ label: t('kontrollera.require'), icon: 'circle-alert', size: 'sm', title: t('kontrollera.require.tip'), 'data-kontrollera-require': '', onClick: async () => {
+          let rule = /** @type {any} */ (null);
+          await change(async (own) => { rule = await rules.add(ds.id, { type: 'notnull', column: col.name }); return own.concat((await rules.run(ds.id, [rule], { quiet: true })).results); });
+          if (rule) ui.toast.show(t('kontrollera.require.done', { column: col.label }), { kind: 'ok', timeout: 8000, action: { label: t('common.undo'), onClick: () => change(async (own) => { await rules.remove(ds.id, rule.id); return own.filter((x) => x.rule.id !== rule.id); }) } });
+        } });
+      }
+
       /** A button to the rows of a finding, in Bearbeta's table narrowed to them. @param {() => Promise<{sql: string, params: any[]}>} where */
       const showButton = (ds, attr, n, label, where) => (n ? ui.button({ label: t('kontrollera.rows.show', { n: i18n.formatNumber(n) }), icon: 'table', size: 'sm', title: t('kontrollera.rows.show.tip', { what: label }), 'data-kontrollera-show': attr,
         onClick: async () => {
@@ -407,10 +428,10 @@
         kv.setAttribute('title', [t(col ? 'kontrollera.rule.empty.help' : 'kontrollera.rule.duplicates.help'), col && col.variants.length ? t('kontrollera.rule.variants.help') : '', col ? '' : t('kontrollera.select')].filter(Boolean).join(' '));
         const show = (attr, n, label, where, params = []) => showButton(ds, attr, n, label, async () => ({ sql: where, params }));
         const spelled = col ? col.variants.flatMap((v) => v.values) : [];
-        lone('finding', h('div', { class: 'dm-stack-sm', 'data-kontrollera-finding': col ? col.name : '', 'data-item': `${currentId}|${col ? col.name : ''}` },
+        lone('finding', h('div', { class: 'dm-stack-sm', 'data-kontrollera-finding': col ? col.name : '', 'data-item': `${currentId}|${col ? col.name : ''}`, ...(ownWrites ? { 'data-card-writes': ownWrites } : {}) },
           h('div', null, findingsBadge(col ? col.empty + variantRows(col) : r.duplicates)),
           kv,
-          col ? show('empty', col.empty, t('kontrollera.rule.empty'), emptyWhere(col.name))
+          col ? h('div', { class: 'dm-row-wrap' }, show('empty', col.empty, t('kontrollera.rule.empty'), emptyWhere(col.name)), requireButton(ds, col))
             : show('duplicates', r.duplicates, t('kontrollera.duplicates'), `rowid not in (select min(rowid) from data group by ${r.columns.map((c) => q(c.name)).join(', ')})`),
           col && col.untold ? h('p', { class: 'dm-help dm-small', 'data-kontrollera-untold': '', text: t('kontrollera.variants.untold', { n: i18n.formatNumber(MOST_TEXTS) }) }) : null,
           // What is written in more than one way: each rarer spelling and the commonest, with the spaces seen.

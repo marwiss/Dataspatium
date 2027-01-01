@@ -88,7 +88,13 @@
         assert.equal(root.querySelector('.dm-right [data-table-list]').value, '__selection', 'the selection is said');
         shell.activate('kontrollera'); await waitFor(() => root.querySelector('.dm-center [data-kontrollera-rules] .dm-tr'), 8000, 'back');
       };
-      await back('empty', 2); await back('duplicates', 1);
+      // The finding made a rule of (K2): tried at once, blank counted as the finding counts it, the column still chosen and nothing checked anew.
+      const found = () => root.querySelector('.dm-right [data-kontrollera-finding="kod"]'); const mine = () => root.querySelector('.dm-center [data-kontrollera-own]'); const rules = D.require('data/rules'); const asked = root.querySelector('.dm-center [data-kontrollera-summary]');
+      press(found().querySelector('[data-kontrollera-require]')); await waitFor(() => mine().getAttribute('data-kontrollera-own-broken') === '1', 8000, 'the rule, tried');
+      assert.deepEqual((await rules.list(meta.id)).map((r) => [r.type, r.column]), [['notnull', 'kod']]); assert.ok(mine().textContent.includes(t('kontrollera.own.line', { rule: rules.describe({ type: 'notnull', column: 'kod' }), n: 2 })), 'two rows, as the finding says: ' + mine().textContent);
+      await wait(600); assert.ok(found() && !found().querySelector('[data-kontrollera-require]'), 'kod is still chosen and not asked for twice'); assert.equal(root.querySelector('.dm-center [data-kontrollera-summary]'), asked, 'not checked anew');
+      press(await waitFor(() => Array.from(document.querySelectorAll('.dm-toast button')).find((b) => b.textContent.trim() === t('common.undo')), 3000, 'Ångra')); await waitFor(() => mine().getAttribute('data-kontrollera-own-rules') === '0' && found().querySelector('[data-kontrollera-require]'), 8000, 'taken back'); assert.equal((await rules.list(meta.id)).length, 0);
+      await back('empty', 2); assert.ok(!root.querySelector('.dm-right [data-kontrollera-require]'), 'not for the duplicates'); await back('duplicates', 1);
       /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center [data-kontrollera-rules] .dm-tr')[0]).click();
       const spelled = await waitFor(() => root.querySelector('.dm-right [data-kontrollera-spelled]'), 3000, 'the spellings');
       assert.ok(spelled.textContent.includes('” malmö”') && spelled.textContent.includes('”Malmö”'), spelled.textContent);

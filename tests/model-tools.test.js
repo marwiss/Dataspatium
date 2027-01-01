@@ -3399,6 +3399,10 @@
       assert.equal(door.hint, t('model.edit.planonly.open') + ' (DR)', 'Dörr says it opens the plan');
       door.onSelect();
       assert.deepEqual([opened, bar.state.tool], [['plan:Plan 1'], 'door'], 'and does, with the tool chosen');
+      // Chosen again in the menu, the tool in hand begins anew and is never put down (R5); its button in the row, and Esc, put it down.
+      const wall = () => q('[data-model-tools-group="build"]').items().find((x) => x.id === 'wall'); wall().onSelect(); bar.tool.click(0, 0, {}); assert.deepEqual([bar.state.tool, bar.state.chain.length], ['wall', 1], 'a wall begun');
+      wall().onSelect(); assert.deepEqual([bar.state.tool, bar.state.chain.length, !!view.tool, wall().icon], ['wall', 0, true, 'check'], 'a new wall, with the tool still in hand');
+      bar.tool.key(/** @type {any} */ ({ key: 'Escape', preventDefault() {} })); assert.equal(bar.state.tool, '', 'Esc puts it down'); wall().onSelect(); q('[data-model-tool="wall"] button').click(); assert.equal(bar.state.tool, '', 'and so does its button');
       const plain = tools.create({ handle: () => view, storeys: () => [storey], add: () => ({}) });
       const plainItems = (g) => plain.el.querySelector(`[data-model-tools-group="${g}"]`).items();
       const door2 = plainItems('build').find((x) => x.id === 'door');

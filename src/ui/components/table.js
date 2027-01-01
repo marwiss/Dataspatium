@@ -156,7 +156,7 @@
       refresh() { this.reset(); this.render(); }
 
       /** The width given, or the type's, wide enough for the title up to a limit. */
-      widthOf(col) { return col.width || Math.max(DEFAULT_WIDTH[col.type] || DEFAULT_WIDTH.text, Math.min(240, String(col.label || col.key || '').length * 7.5 + 24 + this.arrowRoom())); }
+      widthOf(col) { return col.width || Math.max(DEFAULT_WIDTH[col.type] || DEFAULT_WIDTH.text, Math.min(TITLE_MAX, String(col.label || col.key || '').length * 7.5 + 24 + this.arrowRoom())); }
       /** The place the sorting takes in a heading: the sign alone, or the arrow to press, of a finger's size where fingers press. Kept from the heads drawn last, so that cells and heads agree. */
       arrowRoom() { return this.picks ? this.arrow || 32 : 16; }
 
@@ -455,6 +455,8 @@
       }
     }
 
+    /** The widest a column becomes for its title alone. */
+    const TITLE_MAX = 280;
     /** The widths a fitted column stays between. */
     const FIT_MIN = 70;
     const FIT_MAX = 480;
@@ -468,7 +470,7 @@
       const some = rows.slice(0, BLOCK); const letter = 7.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1); // The text size chosen widens the letters.
       return columns.map((c, i) => {
         if (c.width) return c;
-        const title = Math.min(240, String(c.label || c.key || '').length * letter + 40);
+        const title = Math.min(TITLE_MAX, String(c.label || c.key || '').length * letter + 40);
         const longest = some.reduce((n, r) => Math.max(n, formatCell(r[i], c.type || 'text', c).length), 0);
         return Object.assign({}, c, { width: Math.round(Math.max(FIT_MIN, title, Math.min(most, longest * letter + 28))) });
       });

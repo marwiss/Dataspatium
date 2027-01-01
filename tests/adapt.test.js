@@ -229,7 +229,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 3000, 'dataset');
       shell.store.set({ selectedId: meta.id });
       shell.activate('dela');
-      const tab = await waitFor(() => Array.from(root.querySelectorAll('[role="tab"]')).find((b) => b.textContent.trim() === t('dela.tabs.share')), 3000, 'the tab');
+      const tab = await waitFor(() => D.require('tests/person').shareWay(root, 'share'), 3000, 'the tab');
       tab.click();
       const realShare = navigator.share;
       const platformFiles = D.require('platform/files');

@@ -370,7 +370,7 @@
         shell.ctx.services.files.download = (b, n) => { downloads.push({ blob: b, name: n }); };
         try {
           shell.activate('dela');
-          const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.publish'))), 5000, 'the tab');
+          const tab = await waitFor(() => D.require('tests/person').shareWay(root, 'publish'), 5000, 'the tab');
           tab.click();
           const action = await waitFor(() => buttonIn(root, t('site.action')), 5000, 'the button');
           action.click();

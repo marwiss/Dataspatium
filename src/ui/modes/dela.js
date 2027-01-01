@@ -1,7 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Mode "Dela": data to other people and devices. Tabs: Paket (sharing bundles), GitHub (workspace sync, and a chosen IFC model
+ * Mode "Dela": data to other people and devices, by the question Vem ska få det? with four answers and the rest under Fler
+ * alternativ (X5). The parts: Paket (sharing bundles), GitHub (workspace sync, and a chosen IFC model
  * proposed as a pull request),
  * Delningsmeny (the system share sheet), Publicera (standalone HTML) and Ta emot (bundles from a file or a
  * web address). Enheter (direct transfer between devices) is added in 2.1.
@@ -13,8 +14,13 @@
     const { h, t, i18n, replace, keepText, forgetText } = base;
     const TABS = ['paket', 'github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive'];
     const TAB_ICONS = { paket: 'package', github: 'git-branch', devices: 'smartphone', share: 'share-2', publish: 'globe', cde: 'building-2', issues: 'message-square', receive: 'download' };
-    /** Whom it is for, in words, and the tab that sends it there (P-2399). */
+    /** Whom it is for, in words, and the part that sends it there (P-2399). */
     const WHO = [['without', 'publish', 'globe'], ['with', 'paket', 'package'], ['own', 'devices', 'smartphone'], ['server', 'cde', 'building-2']];
+    /** The rest, under Fler alternativ: the one used last has a button of its own beside the answers. */
+    const MORE = ['github', 'share', 'issues', 'receive'];
+    /** The part used last, and the last of the rest, kept in this browser. */
+    const LAST = 'dataspatium.dela.last';
+    const last = () => { try { const x = JSON.parse(localStorage.getItem(LAST) || '{}') || {}; return { tab: TABS.includes(x.tab) ? x.tab : 'paket', other: MORE.includes(x.other) ? x.other : '' }; } catch { return { tab: 'paket', other: '' }; } };
     /** The kinds of dataset whose page has a name of its own; the rest are a page with the dataset. */
     const PAGES = ['table', 'document', 'images', 'plan', 'graph', 'model'];
     /** Formats offered in the share sheet (the ones other apps open directly). */
@@ -25,7 +31,7 @@
       const { store, ui, services, shell } = ctx;
       let slots = null;
       let unsubscribe = null;
-      let tab = 'paket';
+      let { tab, other } = last();
       let githubCard = null;
       /** How many times the tabs were drawn, so that a GitHub card made for an earlier drawing is let go. */
       let drawn = 0;
@@ -69,16 +75,13 @@
         // Another part of the app can open a tab here, as Insamling i fält does with Enheter.
         if (state.delaTab) { tab = state.delaTab; store.set({ delaTab: null }); }
         ui.datasetList.render(slots.left, { datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }) });
-        const tabsEl = /** @type {any} */ (h('dm-tabs'));
-        tabsEl.tabs = TABS.map((id) => ({ id, label: t('dela.tabs.' + id), icon: TAB_ICONS[id] }));
-        tabsEl.active = tab;
-        tabsEl.addEventListener('dm-change', (e) => { tab = /** @type {CustomEvent} */ (e).detail.id; render(); });
-        const body = h('div', { class: 'dm-stack' }); place.hold(slots.center, `${tab} ${state.selectedId || ''}`);
+        if (MORE.includes(tab)) other = tab;
+        const body = h('div', { class: 'dm-stack', role: 'region', 'aria-label': t('dela.tabs.' + tab), 'data-share-part': tab }); place.hold(slots.center, `${tab} ${state.selectedId || ''}`);
         // The tabs that send a model's file say so when a step can put its georeference right (B-201).
         const sent = ['paket', 'github', 'devices', 'cde'].includes(tab) ? selected() : null;
         // And whatever goes from here goes without the steps in Rita that are not approved (P-3182); Till CDE says it beside each model.
         const waits = ['paket', 'github', 'devices', 'share', 'publish'].includes(tab);
-        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), whoCard(), tabsEl, sent ? D.require('ui/share/georef-note').create(ctx, sent) : null, waits ? D.require('ui/share/unapproved-note').all(ctx, state.datasets) : null, body);
+        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), whoCard(), sent ? D.require('ui/share/georef-note').create(ctx, sent) : null, waits ? D.require('ui/share/unapproved-note').all(ctx, state.datasets) : null, body);
         drawn++;
         dropGithub();
         if (tab !== 'devices') dropDevices();
@@ -90,10 +93,18 @@
         renderInspector().catch(fail);
       }
 
-      /** Vem ska få det?: the question a person has, over the tabs, which keep their order. The one whose tab is shown is pressed in. */
+      /** A part chosen by the person: shown, and where Dela begins the next time. The focus is on its button again. @param {string} to */
+      function choose(to) {
+        tab = to; render(); try { localStorage.setItem(LAST, JSON.stringify({ tab, other })); } catch { /* not kept where nothing can be */ }
+        const again = slots && slots.center.querySelector(`[data-share-to="${to}"] button`); if (again) /** @type {HTMLElement} */ (again).focus();
+      }
+      /** Vem ska få det?: the question a person has, and the way in to all of Dela. The one shown is pressed in. */
       function whoCard() {
+        const way = (/** @type {string} */ to, /** @type {string} */ label, /** @type {string} */ icon, /** @type {string} */ title) => ui.button({ label, icon, title, pressed: String(tab === to), 'data-share-to': to, onClick: () => choose(to) });
+        const more = /** @type {any} */ (h('dm-menu-button', { label: t('common.more'), icon: 'more-horizontal', variant: 'ghost', title: t('dela.more.tip'), 'data-share-more': '' }));
+        more.items = () => MORE.map((id) => ({ id, label: t('dela.tabs.' + id), icon: TAB_ICONS[id], hint: t('dela.more.' + id), onSelect: () => choose(id) }));
         return h('div', { class: 'dm-card dm-stack-sm', role: 'group', 'aria-label': t('dela.who'), 'data-share-who': '' }, h('h2', { class: 'dm-who-title', text: t('dela.who') }),
-          h('div', { class: 'dm-row-wrap' }, WHO.map(([id, to, icon]) => ui.button({ label: t('dela.who.' + id), icon, title: t('dela.who.' + id + '.tip'), pressed: String(tab === to), 'data-share-to': to, onClick: () => { tab = to; render(); const again = slots && slots.center.querySelector(`[data-share-to="${to}"] button`); if (again) /** @type {HTMLElement} */ (again).focus(); } }))));
+          h('div', { class: 'dm-row-wrap' }, WHO.map(([id, to, icon]) => way(to, t('dela.who.' + id), icon, t('dela.who.' + id + '.tip'))), other ? way(other, t('dela.tabs.' + other), TAB_ICONS[other], t('dela.more.' + other)) : null, more));
       }
       /** A building model, which a logbook can be made of (ui/share/logbook). */
       const isModel = (ds) => { const kinds = D.require('data/kinds'); return !!ds && kinds.of(ds) === kinds.PROFILES.model && !kinds.isDxf(ds); };

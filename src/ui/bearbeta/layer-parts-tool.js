@@ -1,8 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Bygg upp i delar, one of ui/bearbeta/form-tools' tools (P-2643, core 1.134.0; floors and roof faces since 1.138.0, walls that lean or curve since 1.151.0, with studs too and under a roof since 1.155.0; a slab that falls toward drains gets no joists, and over a level underside one layer takes up the fall, since 1.156.0): the walls marked get studs, insulation, sheets and what else
- * their layers are, by one rule per layer that data/layer-parts proposes and the person changes, with the number of objects told before; and
+ * Bygg upp i delar, one of ui/bearbeta/form-tools' tools (P-2643, core 1.134.0; floors and roof faces since 1.138.0, walls that lean or curve since 1.151.0, with studs too and under a roof since 1.155.0; in a slab that falls toward drains over a level underside one layer takes up the fall, since 1.156.0, with joists under it since 1.177.0): the walls marked get studs, insulation, sheets and what else
+ * their layers are, by one rule per layer that data/layer-parts proposes and the person changes, with the number of objects told before, of slabs as the core makes them (1.178.0, P-3313); and
  * Tillbaka till skikt, which makes one body of a wall built up so again. Walls marked together have the same layers. What the way back would
  * lose the core says by name, and the person says that it may. What one of the changes not yet saved took back can be built up again as it
  * was, by the rules the core read from its parts (core 1.175.0, P-3293).
@@ -14,7 +14,7 @@
     const { t, h, i18n } = base;
     const NEWER = { layerparts: 'layers_to_parts' };
     const ICONS = { layerparts: 'stud-wall' };
-    const WALL = /^Ifc(Wall|Slab)/; const SLAB = /^IfcSlab/; /** Walls read at a time. */ const READ = 200;
+    const WALL = /^Ifc(Wall|Slab)/; const SLAB = /^IfcSlab/; /** Walls read at a time. */ const READ = 200; /** Slabs counted without being asked. */ const AHEAD = 5;
     const CATEGORIES = (catalogue.ENUMS && catalogue.ENUMS.material_categories) || ['wood', 'steel'];
     const is = (/** @type {string} */ name) => Object.prototype.hasOwnProperty.call(NEWER, name);
     const typed = (/** @type {any} */ v) => { const x = String(v === undefined || v === null ? '' : v).replace(/\s/g, '').replace(',', '.'); return x === '' ? null : Number(x); };
@@ -28,10 +28,9 @@
     function wallOf(id, f) {
       const pts = (f && f.axis && f.axis.pts) || []; const length = pts.length > 1 ? Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) : 0;
       const wall = !SLAB.test(String((f && f.type) || '')); const own = (f && f.items && f.items[0]) || {}; /** What a cut body was before the cut, by which its parts are laid out and then cut (core 1.176.0). */ const item = own.kind === 'boolean' && own.first ? own.first : own; const curved = wall && !!(f && f.axis && !f.axis.ids);
-      const body = f && SLAB.test(String(f.type || '')) ? item.profile || {} : null; /** Falls toward drains, which no joist follows. */ const bent = !!body && !body.ring && !(f && f.keptForm);
-      const flat = body ? { slab: true, ring: body.ring || null, holes: (f.holes || []).map((/** @type {any} */ x) => ((x.items[0] || {}).profile || {}).ring).filter(Boolean) } : {};
+      const body = f && SLAB.test(String(f.type || '')) ? item.profile || {} : null; /** Falls toward drains: no joist is proposed in what follows the fall. */ const bent = !!body && !body.ring && !(f && f.keptForm);
       const long = curved ? alongOf(f, item, (f && f.layerRows) || []) : length; const openings = ((f && f.wallOpenings) || []).map((/** @type {any} */ o) => (o.chord > 0 && curved ? Object.assign({}, o, { from: (o.from + o.width / 2) * long / o.chord - o.width / 2 }) : o));
-      return Object.assign({ id, layers: (f && f.layerRows) || null, length: long, bent, openings, ...(bent && f && f.levelUnder ? { uneven: true } : {}), built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
+      return Object.assign({ id, layers: (f && f.layerRows) || null, length: long, bent, openings, ...(bent && f && f.levelUnder ? { uneven: true } : {}), built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, body ? { slab: true } : {});
     }
 
     /** @param {any} kit form-tools' */
@@ -49,8 +48,8 @@
           for (const id of ids.slice(0, READ)) { try { list.push(wallOf(id, await kit.shapeOf(id))); } catch (err) { D.log('layer-parts-tool', 'a wall was not read', err); list.push(wallOf(id, null)); } if (got !== mine) return; }
           mine.busy = false; mine.walls = list;
           const first = list.find((w) => w.layers); const set = first ? JSON.stringify(first.layers) : '';
-          const bent = list.some((w) => w.bent); // no joists there, so a layer that would have had them is one part
-          if (set !== mine.set || bent !== mine.bent) { mine.set = set; mine.bent = bent; st.layerparts.taper = first ? String(layerParts.taperOf(first.layers) || '') : ''; st.layerparts.rules = first ? layerParts.propose(first.layers).map((r) => Object.assign({}, r, bent && r.as === 'frame' ? { as: r.fill ? 'insulation' : 'solid' } : {}, { width: r.width || '', material: r.material || '', direction: '', category: 'wood', plates: String(r.top_plates || 1) })) : []; }
+          const bent = list.some((w) => w.bent); // no joists in what follows the fall, so a layer that would have had them is one part
+          if (set !== mine.set || bent !== mine.bent) { mine.set = set; mine.bent = bent; st.layerparts.taper = first ? String(layerParts.taperOf(first.layers) || '') : ''; const under = (/** @type {any} */ r) => !!first && first.uneven && r.layer > Number(st.layerparts.taper || Infinity); st.layerparts.rules = first ? layerParts.propose(first.layers).map((r) => Object.assign({}, r, bent && r.as === 'frame' && !under(r) ? { as: r.fill ? 'insulation' : 'solid' } : {}, { width: r.width || '', material: r.material || '', direction: '', category: 'wood', plates: String(r.top_plates || 1) })) : []; }
           if (got === mine && s.tool === 'layerparts') kit.render();
         })();
       }
@@ -74,10 +73,12 @@
         const ids = walls(); const all = (kit.allOps || kit.ops || (() => []))();
         return ids.length > 0 && ids.every((/** @type {any} */ id) => (all.filter((/** @type {any} */ op) => /^(layers_to_parts|parts_to_layers)$/.test(op.tool) && (op.ids || []).some((/** @type {any} */ x) => String(x) === String(id))).pop() || {}).tool === 'parts_to_layers');
       };
+      /** Whether a layer may be sheets of a width: not the one that takes up the fall. @param {any} r */
+      const wideOf = (r) => (r.as === 'sheet' || r.as === 'cladding') && !(uneven() && String(r.layer) === st.layerparts.taper);
       /** The rules as the step has them. @returns {any[]} */
       const rules = () => st.layerparts.rules.map((r) => {
         if (r.as === 'frame') { const material = r.material.trim() || null; return { layer: r.layer, as: 'frame', spacing: r.spacing || layerParts.FRAME.spacing, thickness: r.thickness || layerParts.FRAME.thickness, top_plates: slab() ? null : Number(r.plates), header: null, fill: !!r.fill, width: null, material, material_category: material && r.category ? r.category : null, ...(slab() ? { direction: typed(r.direction) } : {}) }; }
-        const wide = (r.as === 'sheet' || r.as === 'cladding') && !got.bent ? typed(r.width) : null;
+        const wide = wideOf(r) ? typed(r.width) : null;
         return { layer: r.layer, as: r.as, spacing: null, thickness: null, top_plates: null, header: null, fill: null, width: wide, material: null, material_category: null, ...(uneven() && String(r.layer) === st.layerparts.taper ? { taper: true } : {}) };
       });
       function build() {
@@ -85,7 +86,9 @@
         const list = rules(); if (list.some((r) => r.fill && !r.material)) { s.error = label('material.needed'); return; }
         if (list.every((r) => r.as === 'none')) { s.error = t('model.edit.layerparts.nothing'); return; }
         if (uneven() && !list.some((r) => r.taper && r.as !== 'none')) { s.error = label('taper.needed'); return; }
-        const step = { ids: got.walls.map((w) => w.id), layers: list }; layerParts.remember(step, layerParts.total(got.walls, list.map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }))).all);
+        const step = { ids: got.walls.map((w) => w.id), layers: list }; const sum = slab() ? known(asked()) : { all: layerParts.total(got.walls, list.map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }))).all };
+        if (sum && sum.refused) { s.error = sum.refused; return; }
+        if (sum && sum.all) layerParts.remember(step, sum.all);
         if (kit.add('layers_to_parts', step)) kit.letGo(kit.view ? kit.view() : {});
       }
       function again() { s.error = ''; if (taken() && kit.add('layers_to_parts', { ids: walls(), layers: null })) kit.letGo(kit.view ? kit.view() : {}); }
@@ -110,7 +113,7 @@
       /** One layer: what it becomes, and what a frame or a sheet needs besides. @param {any} r @param {any} layer */
       function row(r, layer) {
         const name = layer.name || t('object.layer', { n: r.layer }); const at = String(r.layer);
-        const out = [basic.select(label('layer', { n: r.layer, name, mm: mm(layer.thickness) }), layerParts.KINDS.filter((/** @type {string} */ v) => v !== 'frame' || !got.bent).map((/** @type {string} */ v) => ({ value: v, label: label('as.' + v) })), r.as,
+        const out = [basic.select(label('layer', { n: r.layer, name, mm: mm(layer.thickness) }), layerParts.KINDS.map((/** @type {string} */ v) => ({ value: v, label: label('as.' + v) })), r.as,
           (/** @type {string} */ v) => { r.as = v; if (v === 'frame') Object.assign(r, { spacing: r.spacing || layerParts.FRAME.spacing, thickness: r.thickness || layerParts.FRAME.thickness }); s.error = ''; kit.render(); }, attr('layer', { 'data-layer-part': at }))];
         if (r.as === 'frame') {
           const fill = /** @type {any} */ (h('dm-switch', Object.assign({ label: label('fill', { name }) }, attr('fill')))); fill.checked = !!r.fill; fill.addEventListener('change', () => { r.fill = !!fill.checked; kit.render(); });
@@ -118,7 +121,7 @@
             slab() ? kit.optionalNumber(label('direction'), r, 'direction', attr('direction')) : basic.select(label('plates'), ['1', '2'].map((v) => ({ value: v, label: v })), r.plates, (/** @type {string} */ v) => { r.plates = v; kit.render(); }, attr('plates', { inline: '' })), fill,
             kit.textField(label('material'), r, 'material', attr('material')), basic.select(label('category'), CATEGORIES.map((/** @type {string} */ v) => ({ value: v, label: t('element.edit.category.' + v) })), r.category, (/** @type {string} */ v) => { r.category = v; }, attr('category', { inline: '' })));
         }
-        if ((r.as === 'sheet' || r.as === 'cladding') && !got.bent) {
+        if (wideOf(r)) {
           const width = kit.optionalNumber(label('width', { n: r.layer }), r, 'width', attr('width', { placeholder: label('width.none') }));
           // The count follows what is typed; the rule takes it when the field is left.
           width.addEventListener('input', () => { const was = r.width; r.width = String(width.value || ''); recount(); r.width = was; });
@@ -129,12 +132,41 @@
       }
       /** The count written again in its place, without drawing the form anew. */
       let shown = /** @type {(HTMLElement|null)[]} */ ([]);
-      function recount() { const now = told(); const old = shown[0]; if (!old || !old.isConnected) return; if (shown[1]) shown[1].remove(); old.replaceWith(...now.filter(Boolean)); shown = now; }
-      /** About how many objects are made, by kind, and a warning for very many. */
-      function told() {
-        const list = rules().map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null })); const sum = layerParts.total(got.walls, list);
+      function recount() { place(told()); }
+      /** @param {(HTMLElement|null)[]} now */
+      function place(now) { const old = shown[0]; if (!old || !old.isConnected) return; shown.slice(1).forEach((x) => { if (x) x.remove(); }); old.replaceWith(.../** @type {HTMLElement[]} */ (now.filter(Boolean))); shown = now; }
+      /** What the core said that slabs become, by what was asked: the last answer is kept while the rules are the same. */
+      let count = /** @type {{key: string, busy: boolean, sum: any}} */ ({ key: '', busy: false, sum: null }); let timer = /** @type {any} */ (0);
+      /** The question to the core: the slabs, their rules and the steps before, which change them. */
+      const asked = () => { const ids = got.walls.map((w) => w.id); const layers = rules().map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }, r.fill && !r.material ? { material: '-' } : {})); return { ids, layers, key: JSON.stringify([got.key, layers, (kit.allOps || kit.ops || (() => []))().length]) }; };
+      const known = (/** @type {{key: string}} */ q) => (count.key === q.key && !count.busy ? count.sum : null);
+      /** Asks the core and writes the answer in the count's place. @param {ReturnType<typeof asked>} q @param {number} after milliseconds */
+      function ask(q, after) {
+        clearTimeout(timer); const mine = count = { key: q.key, busy: true, sum: null };
+        timer = setTimeout(async () => {
+          let sum = /** @type {any} */ ({ failed: true });
+          try {
+            const out = await kit.partsOf(q.ids, q.layers); const { refusalOf } = await D.ensure(['ai'], () => D.require('ai/core-words')); const no = out && (out.refused || (out.slabs.find((/** @type {any} */ x) => x.refused) || {}).refused);
+            if (no) sum = { refused: refusalOf(no) };
+            else if (out) { sum = { all: 0, by: {} }; for (const x of out.slabs) { sum.all += x.parts; for (const [k, v] of Object.entries(x.made)) sum.by[k] = (sum.by[k] || 0) + v; } sum.many = sum.all >= layerParts.MANY; }
+          } catch (err) { D.log('layer-parts-tool', 'the parts were not counted', err); }
+          if (count !== mine) return; mine.busy = false; mine.sum = sum; place(lines(sum));
+        }, after);
+      }
+      /** A count in words, or why the slabs cannot be built up so. @param {any} sum @returns {(HTMLElement|null)[]} */
+      function lines(sum) {
+        if (sum.failed) return [note('count', label('count.failed'))]; if (sum.refused) return [note('count', sum.refused)];
         const kinds = Object.entries(sum.by).map(([k, n]) => label('count.' + k, { n: i18n.formatNumber(/** @type {number} */ (n)) })).join(', ');
         return [note('count', label('count', { n: i18n.formatNumber(sum.all), walls: i18n.formatNumber(got.walls.length), kinds })), sum.many ? note('many', label('many')) : null];
+      }
+      /** About how many objects are made, by kind, and a warning for very many. */
+      function told() {
+        if (!slab()) return lines(layerParts.total(got.walls, rules().map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }))));
+        const q = asked(); const sum = known(q); if (sum) return lines(sum); if (!kit.partsOf || q.layers.every((r) => r.as === 'none')) { clearTimeout(timer); count = { key: '', busy: false, sum: null }; return [note('count', '')]; }
+        // Python is never started by a form that is drawn: then the person asks for the count.
+        if (count.key !== q.key && got.walls.length <= AHEAD && kit.partsAtHand && kit.partsAtHand()) ask(q, 500);
+        if (count.key === q.key) return [note('count', label('counting'))];
+        return [basic.button({ label: label('countnow'), icon: 'list-ordered', size: 'sm', variant: 'ghost', title: label('countnow.tip'), 'data-model-tools-form': 'layerparts.countnow', onClick: () => { ask(asked(), 0); place([note('count', label('counting'))]); } })];
       }
       /** The tool's options. @returns {any[]} */
       function fields() {
@@ -147,7 +179,7 @@
         }
         const layers = got.walls[0].layers;
         return [...st.layerparts.rules.flatMap((r, i) => row(r, layers[i])), uneven() ? basic.select(label('taper'), st.layerparts.rules.filter((r) => r.as !== 'none').map((r) => ({ value: String(r.layer), label: label('layer', { n: r.layer, name: layers[r.layer - 1].name || t('object.layer', { n: r.layer }), mm: mm(layers[r.layer - 1].thickness) }) })), st.layerparts.taper, (/** @type {string} */ v) => { st.layerparts.taper = v; s.error = ''; kit.render(); }, attr('taper')) : null,
-          got.bent ? note('bent', label(uneven() ? 'bent.level' : 'bent')) : null, ...(shown = told()),
+          ...(shown = told()),
           basic.button({ label: label('go'), icon: 'check', size: 'sm', title: label('go.tip'), 'data-model-tools-form': 'layerparts.go', onClick: () => { build(); kit.render(); } }), asItWas].filter(Boolean);
       }
       const step = () => { const why = hindered(); const key = `model.edit.layerparts.${why || (back() ? 'step.back' : 'step')}`; return slab() && i18n.has(key + '.slab') ? key + '.slab' : key; };

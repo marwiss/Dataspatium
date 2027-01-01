@@ -18,16 +18,18 @@
     const SAID_COLUMNS = 3;
     /** With more columns than this to choose among, the choice is told in one line and its list opens by Ändra (A5). */
     const FEW_COLUMNS = 6;
+    /** Beskrivande is reckoned as soon as it is shown, in the dataset's own engine (A3); with more values than this, only when asked. */
+    const AT_ONCE = 3000000;
 
     /**
      * A plot from a run: R's canvas as it is, Python's SVG (or PNG) as an image from a data: address, as the console shows
      * it. The SVG is never imported into the page, so nothing in it (images, styles, links) loads or runs.
-     * @param {{canvas?: HTMLCanvasElement, svg?: string, png?: string, width?: number, height?: number}} e a plot entry
+     * @param {{canvas?: HTMLCanvasElement, svg?: string, png?: string, width?: number, height?: number, label?: string}} e a plot entry
      */
     function plotNode(e) {
       if (e.canvas) { e.canvas.classList.add('dm-console-plot'); return e.canvas; }
       if (!e.svg && !e.png) return h('p', { class: 'dm-help', text: t('stats.plot.none') });
-      const img = h('img', { class: 'dm-console-plot', alt: '', width: String(e.width || 672), height: String(e.height || 480) });
+      const img = h('img', { class: 'dm-console-plot', alt: e.label || '', width: String(e.width || 672), height: String(e.height || 480) });
       img.src = e.svg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(e.svg) : 'data:image/png;base64,' + e.png;
       return img;
     }
@@ -36,6 +38,7 @@
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
       const s = { /** The same first tool for every table, and then the one chosen last (A2). */ tool: TOOLS.includes(lastUsed.tools.get('table')) ? lastUsed.tools.get('table') : 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, /** The lists of columns that stand open, by tool and field. @type {Record<string, boolean>} */ open: {}, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
+      /** The columns described already, and the description being reckoned. */ let cells = new Map(); let turn = 0; let busy = false; let askRow = /** @type {any} */ (null);
       let fieldsEl = null; let codeEl = null; let resultEl = null; let seq = 0;
 
       const selected = () => { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; };
@@ -69,7 +72,7 @@
           if (my !== seq || !fieldsEl) return;
           // Changed in another mode: its columns are read again and an answer about what was there is let go, while the form stays when the columns are the same.
           const same = s.columnsFor === ds.id && s.columns.map((c) => c.name).join('\n') === columns.map((c) => c.name).join('\n');
-          s.columns = columns; s.columnsFor = ds.id; s.content = content; if (!same) { s.params = {}; s.open = {}; } s.kept = {}; s.result = null;
+          s.columns = columns; s.columnsFor = ds.id; s.content = content; if (!same) { s.params = {}; s.open = {}; } s.kept = {}; s.result = null; cells = new Map(); turn++; busy = false;
           s.series = series ? series.columns[0] : '';
         }
         if (my !== seq || !fieldsEl) return;
@@ -205,27 +208,36 @@
             break;
           default: break;
         }
-        parts.push(h('div', { class: 'dm-row-end' },
-          select('lang', t('stats.field.lang'), [{ value: 'r', label: 'R' }, { value: 'python', label: 'Python' }], s.lang),
-          ui.button({ label: t('stats.run'), icon: 'play', variant: 'primary', loading: s.running, title: t('stats.run.hint'), onClick: run })));
-        replace(fieldsEl, ...parts);
-        // The language is one for all tools.
-        const langEl = fieldsEl.querySelectorAll('dm-select');
-        const last = /** @type {any} */ (langEl[langEl.length - 1]);
-        last.value = s.lang;
-        last.addEventListener('change', () => { s.lang = last.value; renderCode(); });
+        if (!here()) parts.push(h('div', { class: 'dm-row-end' }, langSelect(), ui.button({ label: t('stats.run'), icon: 'play', variant: 'primary', loading: s.running, title: t('stats.run.hint'), onClick: run })));
+        askRow = here() ? h('div', { class: 'dm-row-end' }, ui.button({ label: t('stats.run'), icon: 'play', variant: 'primary', title: t('stats.describe.run.hint'), onClick: run })) : null; if (askRow) parts.push(askRow);
+        replace(fieldsEl, ...parts); askState();
+      }
+      /** The tool that needs neither R nor Python: its answer comes by itself. */
+      const here = () => s.tool === 'describe';
+      /** So large a table that its description waits for Kör. */
+      const tooMany = () => { const ds = selected(); return !!ds && (ds.rowCount || 0) * Math.max(1, (paramsOf().columns || []).length) > AT_ONCE; };
+      /** Kör for a description, there only when it does not come by itself. */
+      function askState() { if (!askRow) return; askRow.hidden = !tooMany(); askRow.firstElementChild.toggleAttribute('loading', busy); }
+      /** R or Python, one choice for all tools. */
+      function langSelect() {
+        const el = /** @type {any} */ (h('dm-select', { label: t('stats.field.lang'), 'data-stats-lang': '' })); el.options = [{ value: 'r', label: 'R' }, { value: 'python', label: 'Python' }]; el.value = s.lang;
+        el.addEventListener('change', () => { s.lang = el.value; renderCode(); });
+        return el;
       }
       function renderCode() {
         if (!codeEl) return;
-        staleNote();
+        staleNote(); askState();
         const ds = selected();
+        if (here() && !tooMany()) void describe();
+        const onLang = here() && !!document.activeElement && !!document.activeElement.closest('[data-stats-lang]') && codeEl.contains(document.activeElement);
         let text = '';
         try { text = stats.code(s.tool, paramsOf(), ds, s.lang); } catch (_err) { replace(codeEl, h('p', { class: 'dm-help dm-small', text: t('stats.code.waiting') })); return; }
         const editor = /** @type {any} */ (h('dm-code', { language: s.lang === 'python' ? 'python' : 'r', readonly: '', class: 'dm-stats-code' }));
         // The answer comes first (P-2394): the code stands folded under it, and one who has opened it keeps it open.
         replace(codeEl, h('details', { class: 'dm-more', 'data-stats-code': '', open: s.codeOpen, ontoggle: (e) => { s.codeOpen = e.target.open; if (s.codeOpen) editor.refresh(); } },
-          h('summary', { text: t('stats.code', { lang: s.lang === 'python' ? 'Python' : 'R' }) }), editor,
+          h('summary', { text: t('stats.code', { lang: s.lang === 'python' ? 'Python' : 'R' }) }), here() ? h('p', { class: 'dm-help dm-small', text: t('stats.describe.code') }) : null, here() ? h('div', { class: 'dm-row' }, langSelect()) : null, editor,
           h('div', { class: 'dm-row' }, ui.button({ label: t('stats.code.open'), icon: 'terminal', size: 'sm', title: t('stats.code.open.hint'), onClick: () => { store.set({ pendingCode: { lang: s.lang, code: text } }); } }))));
+        if (onLang) { const el = /** @type {any} */ (codeEl.querySelector('[data-stats-lang] select')); if (el) el.focus(); }
         requestAnimationFrame(() => { if (editor.isConnected) editor.value = text; else editor.value = text; });
       }
 
@@ -233,6 +245,7 @@
       async function run() {
         const ds = selected();
         if (!ds || s.running) return;
+        if (here()) { await describe(true); return; }
         s.running = true; s.error = ''; s.result = null;
         const tool = s.tool; const content = s.content; const all = numeric().length;
         renderFields();
@@ -255,10 +268,32 @@
         renderFields();
         renderResult();
       }
+      /** Beskrivande, reckoned in the dataset's own engine and shown at once: the last choice is the one answered. @param {boolean} [anew] asked for with Kör */
+      async function describe(anew = false) {
+        const ds = selected(); if (!ds) return; const params = JSON.parse(JSON.stringify(paramsOf())); const content = s.content; const all = numeric().length;
+        const has = s.kept.describe; if (!anew && has && JSON.stringify(has.params) === JSON.stringify(params)) { if (!busy) { has.code = codeNow(params, ds) || has.code; has.lang = s.lang; return; } }
+        const my = ++turn; const still = () => my === turn && s.columnsFor === ds.id && s.content === content; const show = () => { if (here() && fieldsEl) { s.result = s.kept.describe || null; renderResult(); } };
+        if (!(params.columns || []).length) { busy = false; delete s.kept.describe; s.error = ''; show(); return; }
+        busy = true; askState(); if (here() && !has) renderResult();
+        try {
+          const out = await stats.describeHere(params, ds, s.lang, { keep: cells, still }); if (!out || !still()) return;
+          busy = false; if (changed(ds)) return; const got = Object.assign(out, { tool: 'describe', params, all, datasetName: ds.name, datasetId: ds.id });
+          s.kept.describe = got; if (here()) s.error = ''; askState(); show();
+          if (params.columns.length === 1) { const plot = await histogram(ds, params).catch((err) => { D.log('stats', err); return null; }); if (plot && still() && s.kept.describe === got) { got.plots = [plot]; show(); } }
+        } catch (err) { if (!still()) return; busy = false; const said = String((err && err.message) || err); shell.log(said, 'error'); if (here() && fieldsEl) { s.error = said; renderResult(); } askState(); }
+      }
+      const codeNow = (/** @type {any} */ params, /** @type {any} */ ds) => { try { return stats.code('describe', params, ds, s.lang); } catch (_err) { return ''; } };
+      /** How the values of one column are spread, drawn as Visualisera draws it. @param {any} ds @param {any} p */
+      async function histogram(ds, p) {
+        const v = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts'), builder: D.require('viz/vega-builder'), render: D.require('viz/render') })); const column = (/** @type {string} */ name) => s.columns.find((c) => c.name === name);
+        const chart = v.charts.create('vega', ds, p.columns[0]); const state = v.builder.defaultState('histogram', s.columns); state.x = v.builder.channel(column(p.columns[0]), { bin: true }); state.color = p.group ? v.builder.channel(column(p.group)) : null; chart.vega.type = 'histogram'; chart.vega.state = state;
+        const svg = await (await v.render.toBlob(chart, 'svg', { width: 672, look: 'screen', credit: false })).text(); const size = (/** @type {string} */ side, /** @type {number} */ or) => Math.round(Number((new RegExp(`<svg[^>]*\\s${side}="([\\d.]+)`).exec(svg) || [])[1]) || or);
+        return { kind: 'plot', svg, width: size('width', 672), height: size('height', 400), label: t('stats.describe.plot', { column: p.columns[0] }) };
+      }
       /** A result that belongs to other choices than those in the form now says so. */
       function staleNote() {
         const note = resultEl && resultEl.querySelector('[data-stats-stale]');
-        if (note && s.result) note.hidden = !(s.result.tool === s.tool && (s.result.lang !== s.lang || JSON.stringify(s.result.params) !== JSON.stringify(paramsOf())));
+        if (note && s.result) note.hidden = (here() && !tooMany()) || !(s.result.tool === s.tool && ((!here() && s.result.lang !== s.lang) || JSON.stringify(s.result.params) !== JSON.stringify(paramsOf())));
       }
       const pText = (p) => (p < 0.001 ? t('stats.p.small') : t('stats.p.value', { p: i18n.formatNumber(Math.round(p * 1000) / 1000) }));
       /** The same beside a label or under a heading that already says p. */
@@ -331,6 +366,7 @@
         if (!resultEl) return;
         if (s.error) { replace(resultEl, h('p', { class: 'dm-error', text: s.error })); return; }
         const r = s.result;
+        if (!r && here() && busy) { replace(resultEl, h('dm-progress', { indeterminate: true, label: t('common.loading') })); return; }
         if (!r) { replace(resultEl, h('p', { class: 'dm-help', text: t('stats.tool.about.' + s.tool) })); return; }
         const table = /** @type {any} */ (h('dm-table'));
         const say = sentence(r);
@@ -403,7 +439,7 @@
         ];
       }
       function datasetChanged() { const ds = selected(); if (ds && ds.id !== s.columnsFor) { s.result = null; s.error = ''; } if (fieldsEl && !s.running) draw(); }
-      function destroy() { seq++; fieldsEl = null; codeEl = null; resultEl = null; }
+      function destroy() { seq++; turn++; busy = false; fieldsEl = null; codeEl = null; resultEl = null; }
       return { center, inspector, datasetChanged, destroy, state: s, run };
     }
     return { create, plotNode, TOOLS };

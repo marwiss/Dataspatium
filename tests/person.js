@@ -174,6 +174,16 @@
       return waitFor(() => root.querySelector(`.dm-center [data-publish-make="${id}"] button`), 5000, 'the button for ' + id);
     }
 
-    return { start, journey, waitFor, wait, publishAs };
+    /**
+     * What is pressed for a part of Dela (X5): its button under Vem ska få det?, else its choice under Fler alternativ. Null until the question is there.
+     * @param {ParentNode} root @param {string} id @returns {{click: () => void, focus: () => void}|null}
+     */
+    function shareWay(root, id) {
+      const own = /** @type {HTMLElement|null} */ (root.querySelector(`.dm-center [data-share-to="${id}"] button`)); if (own) return own;
+      const more = /** @type {any} */ (root.querySelector('.dm-center [data-share-more]')); if (!more || !more.items) return null;
+      return { click: () => more.items().find((/** @type {any} */ x) => x.id === id).onSelect(), focus: () => more.querySelector('button').focus() };
+    }
+
+    return { start, journey, waitFor, wait, publishAs, shareWay };
   });
 })();

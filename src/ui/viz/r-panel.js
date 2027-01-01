@@ -64,9 +64,10 @@
           output.hidden = !texts;
           if (plots.length) {
             const last = plots[plots.length - 1];
-            plotKey = last.key; plotCanvas = last.canvas;
+            plotKey = last.key; if (!group) plotCanvas = last.canvas;
             last.canvas.classList.add('dm-console-plot');
             replace(preview, last.canvas);
+            if (!group) options.onChange(editor.value); // its picture in the list follows the run
           } else if (!group) {
             replace(preview, h('p', { class: 'dm-help', text: t('viz.r.no.plot') }));
           }
@@ -85,7 +86,7 @@
         return bridge.exportPlot(key, format, { width: width.toFixed(2), height: height.toFixed(2), dpi: 150 });
       }
       async function thumbnail() {
-        if (!plotCanvas) return null;
+        if (!plotCanvas) return chart.thumbnail || null;
         try { const c = document.createElement('canvas'); c.width = 480; c.height = Math.round(480 * plotCanvas.height / plotCanvas.width); c.getContext('2d').drawImage(plotCanvas, 0, 0, c.width, c.height); return c.toDataURL('image/png'); } catch (_e) { return null; }
       }
       replace(el,

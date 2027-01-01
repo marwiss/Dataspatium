@@ -102,10 +102,10 @@
       // A copy of a bridge's model with Trafikverket's 19 facts in the annex's group (data/bridge-list, P-1582); the card in Kontrollera makes it of any model.
       { id: 'model-trafikverket', key: 'export.format.model-trafikverket', ext: 'ifc', kind: 'model', modelFormat: 'ifc', ifcFile: true, fromFile: true, has: 'IfcBridge', land: 'SE', named: 'Trafikverket' },
       // The buildings' outer shells as geodata (io/exporters/building, P-416): CityJSON, and the national specification Byggnad.
-      { id: 'model-cityjson', key: 'export.format.model-cityjson', ext: 'city.json', kind: 'model', modelFormat: 'ifc', ifcFile: true, fromFile: true, whole: true, asks: 'placed' },
-      { id: 'model-byggnad', key: 'export.format.model-byggnad', ext: 'geojson', kind: 'model', modelFormat: 'ifc', ifcFile: true, fromFile: true, whole: true, asks: 'placed' },
+      { id: 'model-cityjson', key: 'export.format.model-cityjson', ext: 'city.json', kind: 'model', modelFormat: 'ifc', ifcFile: true, fromFile: true, whole: true, asks: ['placed', 'raised'] },
+      { id: 'model-byggnad', key: 'export.format.model-byggnad', ext: 'geojson', kind: 'model', modelFormat: 'ifc', ifcFile: true, fromFile: true, whole: true, asks: ['placed', 'raised'] },
       // The model's control plan written into a copy of its IFC file as IfcWorkPlan, IfcTask and IfcApproval (io/exporters/control-plan-ifc, T5).
-      { id: 'model-control-plan', key: 'export.format.model-control-plan', ext: 'ifc', kind: 'model', modelFormat: 'ifc', asks: 'planned' },
+      { id: 'model-control-plan', key: 'export.format.model-control-plan', ext: 'ifc', kind: 'model', modelFormat: 'ifc', asks: ['planned'] },
       // IFC5's alpha format (io/exporters/ifcx): what has changed in a model read from IFCX, as a layer on its files (`from`: only for
       // such a model, P-257), and any IFC model as a base with a layer per discipline or party (P-88).
       { id: 'model-ifcx-changes', key: 'export.format.model-ifcx-changes', ext: 'ifcx', kind: 'model', modelFormat: 'ifc', from: 'ifcx', whole: true },
@@ -189,7 +189,7 @@
         // A format that cannot work stays visible and says what it needs.
         .map((f) => (f.places && facts.geometry === false ? Object.assign({}, f, { unavailable: 'export.needs.geometry' }) : f))
         // What the person can give the model: the format can be chosen, and the form has the way there (E6).
-        .map((f) => (f.asks && facts[f.asks] === false ? Object.assign({}, f, { lacks: f.asks }) : f))
+        .map((f) => { const lacks = (f.asks || []).find((/** @type {string} */ x) => facts[x] === false); return lacks ? Object.assign({}, f, { lacks }) : f; })
         .map((f) => (f.selection && !facts.selection ? Object.assign({}, f, { unavailable: 'export.needs.selection' }) : f))
         .map((f) => (f.notSchema && meta.model && f.notSchema.test(String(meta.model.schema || '')) ? Object.assign({}, f, { unavailable: f.schemaNeed || 'export.needs.ifc4' }) : f))
         // IfcOpenShell needs the IFC file: a large model from the server and a mesh model have none.
@@ -267,14 +267,14 @@
       return D.require('platform/storage/zip').createZip({ 'noder.csv': await table('data'), 'kanter.csv': await table('_edges') }, { level: 6 });
     }
     /**
-     * What a model has of what its formats ask for: a place on the map, and a control plan with a point to write. Nothing for one without its IFC file.
-     * @param {any} meta @returns {Promise<{placed?: boolean, planned?: boolean}>}
+     * What a model has of what its formats ask for: a place on the map, the height of its zero there, and a control plan with a point to write. Nothing for one without its IFC file.
+     * @param {any} meta @returns {Promise<{placed?: boolean, raised?: boolean, planned?: boolean}>}
      */
     async function modelFacts(meta) {
       const m = meta && meta.kind === 'model' && meta.model; if (!m || m.format === 'dxf' || m.geometry === 'server' || m.geometry === 'mesh') return {};
       return D.ensure(['draw'], async () => {
-        const plan = D.require('data/control-plan'); const head = await D.require('data/model-links').headOf(meta.id);
-        return { placed: head === null ? undefined : !!D.require('data/georef').groundPlaceOf(head), planned: await plan.has(meta.id) && (await plan.list(meta.id)).some((/** @type {any} */ p) => p.status !== 'void') };
+        const plan = D.require('data/control-plan'); const head = await D.require('data/model-links').headOf(meta.id); const place = head === null ? null : D.require('data/georef').groundPlaceOf(head);
+        return { placed: head === null ? undefined : !!place, raised: place ? Number.isFinite(place.z0) : undefined, planned: await plan.has(meta.id) && (await plan.list(meta.id)).some((/** @type {any} */ p) => p.status !== 'void') };
       });
     }
     /** The column GeoJSON can be written from: a geometry, found by name or by its first value, or else coordinates. */

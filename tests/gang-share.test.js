@@ -12,11 +12,11 @@
   const w = walk(test, 'share'); const { step, end } = w;
   const csv = 'id;namn;antal\n1;Ek;3\n2;Al;5\n3;Bok;7\n4;Alm;11\n'; let table = /** @type {any} */ (null);
   const unzip = async (blob) => D.require('platform/storage/zip').readZip(blob);
-  const tab = async (g, name) => { await g.show(table, 'dela'); await g.press(name); await wait(300); };
+  const tab = async (g, name) => { await g.show(table, 'dela'); if (name === 'Delningsmeny') { await g.press('Fler alternativ', { inside: '.dm-center [data-share-who]' }); await wait(150); await g.press(/^Delningsmeny/, { inside: '.dm-menu' }); } else await g.press(name); await wait(300); };
   const made = async () => { if (!table) { table = await take(csv, 'trad.csv', {}, 'Gångens träd'); w.at.made.push(table.id); } return table; };
   /** The package made with switches turned by their names, and what is in it. */
   async function bundle(assert, g, turn) {
-    await made(); await tab(g, 'Paket'); g.say('Paket shows: ' + g.names('.dm-center').join(' | ')); await g.press(/^Skapa paket/, { inside: '.dm-center' }); await waitFor(() => g.top(), 8000, 'the dialog'); g.say('the dialog: ' + g.read());
+    await made(); await tab(g, 'Någon med appen (paket)'); g.say('Paket shows: ' + g.names('.dm-center').join(' | ')); await g.press(/^Skapa paket/, { inside: '.dm-center' }); await waitFor(() => g.top(), 8000, 'the dialog'); g.say('the dialog: ' + g.read());
     if (g.names().includes('Avmarkera alla')) await g.press('Avmarkera alla'); await turn(g); const n = g.saved.length; await g.press('Skapa paket');
     for (let i = 0; i < 100 && g.saved.length === n; i++) { if (g.top() && g.names().includes('Fortsätt')) { g.say('the review: ' + g.read().slice(0, 400)); await g.press('Fortsätt'); } await wait(150); }
     const f = await g.file(n); const files = await unzip(f.blob); g.say(`${f.name}: ${Object.keys(files).join(', ')}`); return { f, files };
@@ -45,7 +45,7 @@
     finally { if (had) Object.defineProperty(navigator, 'canShare', had); else delete /** @type {any} */ (navigator).canShare; }
   });
   step('Välj ISO:s filer, Ta bort valet', async (assert, g) => {
-    await made(); await tab(g, 'Paket'); await g.press(/Länkad container/); await waitFor(() => g.top(), 8000, 'the dialog'); g.say('the dialog: ' + g.read());
+    await made(); await tab(g, 'Någon med appen (paket)'); await g.press(/Länkad container/); await waitFor(() => g.top(), 8000, 'the dialog'); g.say('the dialog: ' + g.read());
     // A browser opens its own window for files: the press is real, and the files are then put in the field the window fills.
     let asked = 0; const input = g.top().querySelector('[data-icdd-ontology-file]'); const real = input.click; input.click = () => { asked++; }; await g.press('Välj ISO:s filer'); assert.equal(asked, 1, 'the browser is asked for files'); input.click = real;
     const onto = (name) => new File([`<?xml version="1.0"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:owl="http://www.w3.org/2002/07/owl#"><owl:Ontology rdf:about="https://standards.iso.org/iso/21597/-1/ed-1/en/${name}"/></rdf:RDF>`], name + '.rdf');

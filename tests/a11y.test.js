@@ -116,7 +116,9 @@
           check(`${mode} tab ${i + 1}`);
         }
       }
-      for (const mode of ['soka', 'analysera', 'exportera', 'dela']) assert.ok(tabbed.includes(mode), `the tabs of ${mode} are gone through`);
+      for (const mode of ['soka', 'analysera', 'exportera']) assert.ok(tabbed.includes(mode), `the tabs of ${mode} are gone through`);
+      // Dela's parts, which are ways in under its question (X5).
+      shell.activate('dela'); await wait(400); for (const id of D.require('ui/modes/dela').TABS) { D.require('tests/person').shareWay(root, id).click(); await wait(500); check('dela ' + id); }
       // Söka with something found: the hits as a table, the facets, and a hit in the inspector.
       shell.store.set({ pendingSearch: { text: 'Göteborg' } });
       shell.activate('soka');

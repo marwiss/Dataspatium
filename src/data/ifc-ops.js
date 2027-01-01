@@ -515,6 +515,16 @@
       return (await bridge()).runIfcTypeFollow(await whole(handle.engine), { id, steps: steps || [], fill: true });
     }
     /**
+     * How many parts slabs would become by a rule per layer, the steps that wait counted in (P-3313; the core's layer_parts_facts): {slabs: [{id, name,
+     * refused, parts, made, notes}]}, or {refused, step?}. As typeFollowOf otherwise.
+     * @param {string} datasetId @param {any[]} ids @param {any[]} layers @param {any[]} steps @returns {Promise<any>}
+     */
+    async function layerPartsOf(datasetId, ids, layers, steps) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId);
+      return (await bridge()).runIfcTypeFollow(await whole(handle.engine), { ask: 'parts', ids, layers, steps: steps || [] });
+    }
+    /**
      * The bodies a type is drawn by, the steps that wait counted in (P-2639; the core's type_solids): {name, refused, occurrences, own, solids}, or
      * {refused, step?}. As typeFollowOf otherwise. @param {string} datasetId @param {number|string} id @param {any[]} steps @returns {Promise<any>}
      */
@@ -675,6 +685,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { openAhead, startAhead, restAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { openAhead, startAhead, restAhead, python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, topologyBehind, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, layerPartsOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

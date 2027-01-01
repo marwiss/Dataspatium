@@ -211,9 +211,9 @@
       }
       /** What the chosen format lacks in the model, with the way to give it (E6). @param {any} ds @param {any} fmt */
       function lacking(ds, fmt) {
-        if (!fmt.lacks) return null; const place = fmt.lacks === 'placed';
-        const go = () => { if (place) { D.require('data/open-in').open(ctx, ds.id, { openModelGeoref: { datasetId: ds.id } }); return; } store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'control-plan' } }); shell.activate('kontrollera'); };
-        return h('div', { class: 'dm-row-wrap', 'data-export-lacks': fmt.lacks }, h('span', { class: 'dm-help dm-small', text: t('export.lacks.' + fmt.lacks) }), ui.button({ label: t(place ? 'place.button' : 'export.lacks.planned.go'), title: t(place ? 'sitemodel.place.tip' : 'export.lacks.planned.tip'), icon: place ? 'map-pin' : 'square-check', size: 'sm', onClick: go }));
+        if (!fmt.lacks) return null; const place = fmt.lacks !== 'planned'; const height = fmt.lacks === 'raised';
+        const go = () => { if (place) { D.require('data/open-in').open(ctx, ds.id, { [height ? 'openModelPlace' : 'openModelGeoref']: { datasetId: ds.id } }); return; } store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'control-plan' } }); shell.activate('kontrollera'); };
+        return h('div', { class: 'dm-row-wrap', 'data-export-lacks': fmt.lacks }, h('span', { class: 'dm-help dm-small', text: t('export.lacks.' + fmt.lacks) }), ui.button({ label: t(height ? 'export.lacks.raised.go' : place ? 'place.button' : 'export.lacks.planned.go'), title: t(place ? 'sitemodel.place.tip' : 'export.lacks.planned.tip'), icon: place ? 'map-pin' : 'square-check', size: 'sm', onClick: go }));
       }
       function dataForm(ds) {
         // A name typed belongs to the dataset it was typed for.

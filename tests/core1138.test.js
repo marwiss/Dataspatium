@@ -42,12 +42,10 @@
     assert.ok(call({ as: 'frame', direction: 0 }).ok); assert.equal(w.toWheel(cs)[1].layers[0].direction, 0, 'nought is a way too'); assert.ok(call({ as: 'sheet', direction: 90 }).error); assert.ok(call({ as: 'frame', direction: 400 }).error);
   }, 30000);
 
-  test('core 1.138.0: a floor built up is told as one, with its layers and its outline, and counted as the core made it', async (assert) => {
+  test('core 1.138.0: a floor built up is told as one, with its layers', async (assert) => {
     await ready(['ai']); const tool = D.require('ui/bearbeta/layer-parts-tool'); const { whole, built } = files();
     const before = tool.wallOf(1, await facts(whole)); const after = tool.wallOf(1, await facts(built));
-    assert.deepEqual([before.slab, before.built, before.parts, before.ring.length, before.holes.length], [true, false, 0, 4, 1]); assert.deepEqual([after.slab, after.built, after.parts], [true, true, 26]); assert.deepEqual(after.layers, before.layers, 'the layers from the type');
-    const rules = [{ layer: 1, as: 'cladding' }, { layer: 2, as: 'sheet', width: 1.2 }, { layer: 3, as: 'frame', fill: true }, { layer: 4, as: 'cladding' }];
-    assert.equal(D.require('data/layer-parts').total([before], rules).all, 26, 'the count told before is the number the core made');
+    assert.deepEqual([before.slab, before.built, before.parts], [true, false, 0]); assert.deepEqual([after.slab, after.built, after.parts], [true, true, 26]); assert.deepEqual(after.layers, before.layers, 'the layers from the type');
   }, 30000);
 
   test('core 1.138.0: a floor built up is drawn and measured once, from its parts, and the solid kept for the way back is not drawn', async (assert) => {
@@ -68,7 +66,11 @@
     const run = async (/** @type {string} */ id, /** @type {any[]} */ list) => { const cs = w.create('bjalklag-' + n++); for (const [name, args] of list) { const out = w.call(cs, name, args); assert.ok(out.ok, name + ': ' + (out.error || '')); } return io.previewChangeset(id, w.toModel(cs), { changesetId: cs.id }); };
     const layers = [{ layer: 1, as: 'cladding' }, { layer: 2, as: 'sheet', width: 1.2 }, { layer: 3, as: 'frame', fill: true, material: 'C24', material_category: 'wood', direction: 90 }, { layer: 4, as: 'cladding' }];
     try {
-      const first = await open(whole); ids.push(first); const up = await run(first, [['layers_to_parts', { ids: [slab], layers }]]); assert.equal(up.report.errors || 0, 0, JSON.stringify(up.report.findings));
+      const first = await open(whole); ids.push(first);
+      // Counted before by the core (1.178.0), as many as it then makes; a step that waits is counted in, and what it refuses is told.
+      const told = await io.layerPartsOf(first, [slab], layers, []); assert.deepEqual([told.slabs.length, told.slabs[0].refused, told.slabs[0].parts, told.slabs[0].made], [1, null, 26, { cladding: 2, sheet: 4, frame: 19, insulation: 1 }], JSON.stringify(told));
+      const more = w.create('hal-forst'); assert.ok(w.call(more, 'create_slab_opening', { slab_id: slab, at: [0.5, 0.5], width: 0.5, length: 0.5 }).ok); const holed = await io.layerPartsOf(first, [slab], layers, w.toModel(more)); assert.ok(holed.slabs[0].parts > 26, JSON.stringify(holed));
+      const up = await run(first, [['layers_to_parts', { ids: [slab], layers }]]); assert.equal(up.report.errors || 0, 0, JSON.stringify(up.report.findings));
       const text = new TextDecoder().decode(up.bytes); const f = await facts(text); assert.deepEqual([f.keptForm, f.parts.length], [true, 26]);
       const second = await open(up.bytes); ids.push(second); let no = '';
       try { await run(second, [['create_slab_opening', { slab_id: slab, at: [0.5, 0.5], width: 0.5, length: 0.5 }]]); } catch (err) { no = words.refusalOf(err); }
