@@ -77,20 +77,22 @@
     await D.ensure(['flows', 'recipes', 'families'], () => null); const { SECRET, outside, connect } = D.require('tests/fixtures/closed-projects'); const world = await connect(); const rules = await rulesOf();
     try {
       const open = await make('Granrum', [['kod', 'text']], [['a'], ['zirkonkod']]); const shut = await make('Zirkonlista', [['obsidian', 'text']], [['a'], ['kryptonit']]); await world.close(shut.id);
-      const own = await rules.add(open.id, { type: 'notnull', column: 'kod' }); const ref = await rules.add(open.id, { type: 'reference', column: 'kod', dataset: shut.id, datasetName: 'Zirkonlista', refColumn: 'obsidian' }); const sql = await rules.add(open.id, { type: 'sql', expression: "kod <> 'Zirkonlista'" });
-      // The person's own check has all of them, and what it took from the closed one lies beside the open one.
-      assert.equal((await commands.run('check_table_rules', { dataset: open.id, rules: null, limit: null })).result.results.length, 3);
+      const own = await rules.add(open.id, { type: 'notnull', column: 'kod' }); const ref = await rules.add(open.id, { type: 'reference', column: 'kod', dataset: shut.id, datasetName: 'Zirkonlista', refColumn: 'obsidian' }); const sql = await rules.add(open.id, { type: 'sql', expression: "kod <> 'Zirkonlista'" }); const gone = await rules.add(open.id, { type: 'reference', column: 'kod', dataset: 'ds_finnsinte01', datasetName: 'Zirkonlistan förr', refColumn: 'obsidian' });
+      // The person's own check has all of them, and what the reference took from the closed one lies beside the open one.
+      assert.equal((await commands.run('check_table_rules', { dataset: open.id, rules: null, limit: null })).result.results.length, 4);
+      // A table that is held to a closed one is closed with it, until the person takes that rule away.
+      const whole = await outside('list_table_rules', { dataset: open.id, suggested: null }); assert.deepEqual([whole.ok, whole.error], [false, t('aipolicy.hidden')]); await rules.remove(open.id, ref.id);
       for (const n of [0, 1, 2]) {
         const list = await outside('list_table_rules', { dataset: open.id, suggested: true }, n); assert.ok(list.ok, list.error); assert.deepEqual(list.result.rules.map((/** @type {any} */ x) => x.id), [own.id]); assert.equal(list.result.withheld, t('aipolicy.withheld', { n: 2 })); assert.ok(!SECRET.test(JSON.stringify(list)), JSON.stringify(list));
         const got = await outside('check_table_rules', { dataset: open.id, rules: null, limit: null }, n); assert.ok(got.ok, got.error); assert.deepEqual([got.result.results.map((/** @type {any} */ x) => x.id), got.result.withheld], [[own.id], t('aipolicy.withheld', { n: 2 })]); assert.ok(!SECRET.test(JSON.stringify(got)), JSON.stringify(got));
       }
       for (const [name, args] of /** @type {Array<[string, (id: string) => any]>} */ ([['check_table_rules', (id) => ({ dataset: open.id, rules: [id], limit: null })], ['delete_table_rule', (id) => ({ dataset: open.id, rule: id })], ['create_failing_rows_table', (id) => ({ dataset: open.id, rule: id, name: null })]])) {
-        const miss = await outside(name, args('rule_finnsinte')); for (const id of [ref.id, sql.id]) { const no = await outside(name, args(id)); assert.deepEqual([no.ok, String(no.error).replace(id, '')], [false, String(miss.error).replace('rule_finnsinte', '')], name); }
+        const miss = await outside(name, args('rule_finnsinte')); for (const id of [gone.id, sql.id]) { const no = await outside(name, args(id)); assert.deepEqual([no.ok, String(no.error).replace(id, '')], [false, String(miss.error).replace('rule_finnsinte', '')], name); }
       }
       for (const dataset of [open.id, shut.id]) { const no = await outside('add_table_rule', { dataset, rule: { type: 'reference', column: dataset === open.id ? 'kod' : 'obsidian', dataset: dataset === open.id ? shut.id : open.id, ref_column: 'obsidian' } }); assert.ok(!no.ok && !SECRET.test(JSON.stringify(no)), JSON.stringify(no)); }
       // The values the reference rule took are out of reach for a question and for a condition.
       const table = '__dm_ref_' + String(ref.id).replace(/[^A-Za-z0-9_]/g, ''); for (const [name, args] of /** @type {Array<[string, any]>} */ ([['run_sql', { dataset: open.id, sql: `select * from temp."${table}"` }], ['add_table_rule', { dataset: open.id, rule: { type: 'sql', expression: `kod in (select v from ${table})` } }]])) { const no = await outside(name, args); assert.ok(!no.ok && no.error === t('aipolicy.hidden'), name + ': ' + JSON.stringify(no)); }
-      assert.equal((await rules.list(open.id)).length, 3, 'and they are all there for the person'); return 'ok';
+      assert.equal((await rules.list(open.id)).length, 3, 'and the ones left are all there for the person'); return 'ok';
     } finally { await world.end(); }
   }, 90000);
 })();
