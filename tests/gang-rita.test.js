@@ -12,6 +12,9 @@
   const { t } = D.require('ui/base');
   const { walk, waitFor, wait, squash } = D.require('tests/gang'); const own = D.require('tests/gang-steps');
   const w = walk(test, 'rita'); const { step, end } = w;
+  // Safari on GitHub's Mac at times lets every wait take a whole second (tools/safari_tests.py, "timers:"): a step of four minutes has then taken over fifteen,
+  // and a step given up goes on pressing in the one after it (P-3318).
+  const LONG = /AppleWebKit\//.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent) ? 1500000 : 900000;
   const map = (/** @type {any} */ g) => { const el = g.root.querySelector('[data-model-plan] .dm-model-plan-map'); return el && el.getClientRects().length && el._dmStorey && el.querySelector('canvas') ? el : null; };
   const steps = (/** @type {any} */ g) => { const el = g.root.querySelector('dm-collapsible[data-model-inspector-section="changes"]'); return el ? Number(String(el.getAttribute('count') || '0').replace(/\D/g, '')) : 0; };
   const text = (/** @type {any} */ el) => squash(el ? el.innerText : '');
@@ -59,7 +62,7 @@
     await open(g, 'Lägg till'); await g.press(/^Tak(?!kupa)/, { inside: '.dm-menu' }); await wait(500); now('roof in hand'); for (const q of [[0, 0], [8, 0], [8, 6], [0, 6], [0, 0]]) await at(g, q); now('a roof'); await key(g, 'Escape');
     const n = steps(g); await key(g, 'z', { ctrlKey: true }); g.say(`Ctrl+Z: ${n} to ${steps(g)}`); await key(g, 'y', { ctrlKey: true }); g.say(`Ctrl+Y: ${steps(g)}`); await at(g, [0, 3]); now('a wall pressed'); await open(g, '(Våning|Plan 1)'); await g.press(/^Ny våning/, { inside: '.dm-menu' }); await wait(600); now('a storey more'); g.say('its form: ' + g.read('[data-model-tools-storey-form]')); await key(g, 'Escape'); shut();
     const said = await own.approve(g, ds.id); now('approved'); assert.ok(!steps(g), 'no step waits'); return said;
-  }, 900000);
+  }, LONG);
 
   step('Lägg till: varje verktyg, först i tomma luften och sedan på en vägg', async (assert, g) => {
     const ds = await model(g); const first = await open(g, 'Lägg till'); g.say(`MENU Lägg till: ${first.items.length} items, ${first.size}`); shut(); const wrong = [];
@@ -75,7 +78,7 @@
       } catch (err) { wrong.push(`${it.name}: ${String(/** @type {any} */ (err).message).slice(0, 200)}`); g.say(`TOOL ${it.name}: STOP ${String(/** @type {any} */ (err).message).slice(0, 400)}`); await back(g).catch(() => {}); }
     }
     assert.deepEqual(wrong, []); return `${first.items.length} tools`;
-  }, 900000);
+  }, LONG);
 
   step('Ändra: varje verktyg utan något valt och med en vägg', async (assert, g) => {
     const ds = await model(g); await key(g, 'Escape'); await key(g, 'Escape'); const first = await open(g, 'Ändra'); g.say(`MENU Ändra: ${first.items.length} items, ${first.size}`); shut(); const wrong = [];
@@ -87,7 +90,7 @@
       } catch (err) { wrong.push(`${it.name}: ${String(/** @type {any} */ (err).message).slice(0, 200)}`); g.say(`CHANGE ${it.name}: STOP ${String(/** @type {any} */ (err).message).slice(0, 400)}`); await back(g).catch(() => {}); }
     }
     assert.deepEqual(wrong, []); return `${first.items.length} tools`;
-  }, 900000);
+  }, LONG);
 
   step('Visa, Granska och Data: vad varje val öppnar', async (assert, g) => {
     const ds = await model(g); const wrong = [];
@@ -104,6 +107,6 @@
       }
     }
     assert.deepEqual(wrong, []); return 'ok';
-  }, 900000);
+  }, LONG);
   end();
 })();

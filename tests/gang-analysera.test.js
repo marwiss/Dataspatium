@@ -31,7 +31,7 @@
   step('Statistik: beskriv, jämför två grupper, välj annat', async (assert, g) => {
     const a = await has(g, w.at.made, ROOMS, 'rum.csv', 'Rumsdata'); await g.show(a, 'analysera'); await waitFor(() => g.seen('.dm-columns-pick').length, 15000, 'the form; ' + g.read()); g.say('met by: ' + g.read() + ' || right: ' + g.read('.dm-right'));
     await waitFor(() => g.seen('.dm-stats-say').length || g.seen('.dm-stats-result .dm-error').length, 10000, 'the answer by itself; ' + g.read()); g.say('says: ' + g.read('.dm-stats-result')); assert.ok(g.seen('.dm-stats-say').length, g.read('.dm-stats-result'));
-    await g.press(t('stats.tool.test'), TOOLS); await wait(300); g.say('test: ' + g.read()); await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length, 60000, 'the test; ' + g.read()); return g.read('.dm-stats-say');
+    await g.press(t('stats.tool.test'), TOOLS); await wait(300); g.say('test: ' + g.read()); await g.press(t('stats.run'), { inside: '.dm-center' }); await waitFor(() => g.seen('.dm-stats-say').length || g.seen('.dm-stats-result .dm-error').length, 60000, 'the test; ' + g.read()); assert.ok(g.seen('.dm-stats-say').length, g.read('.dm-stats-result')); return g.read('.dm-stats-say');
   }, 240000);
   step('SQL: fråga med kommentar, ändra, ångra, spara', async (assert, g) => {
     await g.show(named(g, 'Rumsdata'), 'analysera'); await tab(g, 'sql'); g.say('met by: ' + g.read() + ' || right: ' + g.read('.dm-right')); g.say(await ask(g, "-- de torra\nselect rum, area from data where typ = 'torr'", /A3/)); g.say(await ask(g, 'selct 1', /./));

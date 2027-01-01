@@ -630,8 +630,9 @@
         const json = JSON.parse(await saved[0].blob.text());
         assert.deepEqual(cpdoc.validate(schema, json), [], 'the file is valid');
         assert.ok(!JSON.stringify(json).includes('Kim Karlsson') && !JSON.stringify(json).includes('"who":"EE"'), 'names pseudonymised in the copy');
-        await waitFor(() => card.querySelector('[data-control-done]'), 5000, 'done');
-        /** @type {any} */ (card.querySelector('[data-control-doc] button')).click();
+        // Kontrollera may have made the card anew meanwhile: the one that stands in the page is the one a person presses.
+        const now = await waitFor(() => { const c = root.querySelector('[data-card="control-plan"]'); return c && c.querySelector('[data-control-done]') && c.querySelector('[data-control-doc] button') ? c : null; }, 5000, 'done');
+        /** @type {any} */ (now.querySelector('[data-control-doc] button')).click();
         const pick = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-control-doc-template]') ? d : null; }, 5000, 'the template');
         /** @type {any} */ (pick.querySelector('[data-control-doc-format]')).value = 'docx';
         buttonIn(pick, t('controlplan.doc.make')).click();

@@ -96,10 +96,16 @@
       '        said = str(x)',
       '    return [said, len(drawn) - len(left), fake.create_shape.dm_odd]',
       'out = {"same": fares(right, draw(300)), "first": fares(other, right, draw(300)), "second": fares(right, other, draw(300)), "failed once": fares(None, right, draw(300)), "failed": fares(None, None), "never": fares(right, other, third, fourth)}',
+      '# The iterator, which ifc5d measures with, draws by itself: what it gives is drawn by create_shape too',
+      'class Iterator:',
+      '    def __init__(self, settings, file, *args, **kwargs): self.file = type(file) # as IfcOpenShell 0.9.0 does',
+      '    def get(self): return types.SimpleNamespace(id=300, geometry=types.SimpleNamespace(verts=(), faces=(), material_ids=()))',
+      'fake = types.SimpleNamespace(create_shape=own, iterator=Iterator); D._draw_twice(fake); walked = fake.iterator(ifcopenshell.geom.settings(), m, 1, include=[m.by_id(300)])',
+      'out["walked"] = [walked.get().geometry.verts == right.geometry.verts, isinstance(walked, Iterator), fake.create_shape.dm_odd]',
       'print("TWICE", json.dumps({"fares": out, "on": hasattr(now, "dm_own"), "webkit": D._in_webkit(), "odd": getattr(now, "dm_odd", None)}))',
     ].join('\n'));
     const said = run.entries.map((/** @type {any} */ e) => String(e.text || '')).join(''); const got = /TWICE (\{.*\})/.exec(said); assert.ok(got, said.slice(-900)); const facts = JSON.parse(/** @type {RegExpExecArray} */ (got)[1]);
-    assert.deepEqual(facts.fares, { same: ['right', 2, 0], first: ['right', 3, 1], second: ['right', 3, 1], 'failed once': ['right', 3, 1], failed: ['cannot', 2, 0], never: ['no two drawings of the shape agree', 4, 0] });
+    assert.deepEqual(facts.fares, { same: ['right', 2, 0], first: ['right', 3, 1], second: ['right', 3, 1], 'failed once': ['right', 3, 1], failed: ['cannot', 2, 0], never: ['no two drawings of the shape agree', 4, 0], walked: [true, true, 1] });
     const safari = /AppleWebKit\//.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent); assert.deepEqual([facts.on, facts.webkit], [safari, safari], 'on in Safari alone');
     return safari ? `${facts.odd} drawings left out in this session` : 'drawn once here';
   }, 300000);
