@@ -51,7 +51,7 @@
         /** Set `writes = true` (with `editable`) where the cells are written one after another: a press makes the cell a field, and Enter goes on to the next row. */
         this.writes = false;
         /** Set `picks = true` where a column pressed shows something (its statistics): the heading then only chooses it, and an arrow beside it sorts. */
-        this.picks = false;
+        this.picks = false; /** @type {string|null} */ this._picked = null;
         this.activeCol = -1;
         this.editing = null;
       }
@@ -181,10 +181,10 @@
           const label = h('span', { class: 'dm-th-label', text: name });
           if (!this.picks) { cells.push(h('button', { type: 'button', ...head }, label, sign)); continue; }
           const tip = t(!sorted ? 'table.sort.by' : sorted === 'asc' ? 'table.sort.turn' : 'table.sort.none', { column: name });
-          cells.push(h('div', { ...head, 'data-picks': '', 'aria-label': name }, h('button', { type: 'button', class: 'dm-th-pick' }, label),
-            this.canSort() ? h('button', { type: 'button', class: 'dm-th-sort', 'aria-label': tip, 'data-tip': tip, onclick: (e) => { e.stopPropagation(); this.sortBy(col); } }, sign || icons.icon('arrow-up-down', 12)) : null));
+          const th = /** @type {any} */ (h('div', { ...head, 'data-picks': '', 'aria-label': name }, h('button', { type: 'button', class: 'dm-th-pick' }, label),
+            this.canSort() ? h('button', { type: 'button', class: 'dm-th-sort', 'aria-label': tip, 'data-tip': tip, onclick: (e) => { e.stopPropagation(); this.sortBy(col); } }, sign || icons.icon('arrow-up-down', 12)) : null)); th.column = col.key; cells.push(th);
         }
-        this.head.replaceChildren(...cells);
+        this.head.replaceChildren(...cells); if (this.picks) this.markPicked();
         if (at >= 0) this.head.querySelectorAll('button')[at]?.focus({ preventScroll: true });
         this.body.style.height = (this.rowCount * ROW_HEIGHT) + 'px';
         const total = this.columns.reduce((s, c) => s + this.widthOf(c), 0) + (this.showRowNumbers ? 56 : 0);
@@ -192,6 +192,10 @@
         this.head.style.width = total + 'px';
       }
 
+      /** The column chosen, by its key: its heading shows it, and a screen reader hears it. Nothing is drawn anew, so the keyboard keeps its place. @param {string|null} key */
+      set picked(key) { this._picked = key || null; if (this.head) this.markPicked(); }
+      get picked() { return this._picked; }
+      markPicked() { this.head.querySelectorAll('.dm-th[data-picks]').forEach((/** @type {any} */ th) => { const on = !!this._picked && th.column === this._picked; th.toggleAttribute('data-picked', on); if (on) th.firstChild.setAttribute('aria-current', 'true'); else th.firstChild.removeAttribute('aria-current'); }); }
       /** Whether the rows can be sorted: a larger table the provider does not sort is not read whole for a press. */
       canSort() { return !this.sortsItself() || this.rowCount <= OWN_SORT; }
       /** Sort by a column: ascending, then descending, then as the rows came. */
