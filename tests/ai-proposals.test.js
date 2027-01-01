@@ -26,6 +26,7 @@
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const http = D.require('api/http');
   const writeTools = D.require('ai/write-tools');
+  /** What a rejection of t-2 is answered, and what was sent (P-2437). */ const no = { answer: /** @type {any} */ (null), sent: /** @type {any[]} */ ([]), trial: /** @type {any} */ (null) };
   const hits = []; let approveAnswer = 'ok'; let trialNow = 'try-1'; /** What the trial of t-7 answers, in turn; the last one stays (P-2651). */ let quicks = /** @type {any[]} */ ([]); const asked = []; /** Who approves, as the server says it (P-2358). */ let says = /** @type {any} */ ({});
   /** The bodies the virtual servers were sent, by path; the virtual handler itself only sees addresses. */
   const sent = {}; let realRequest = null;
@@ -50,6 +51,7 @@
       if (path === '/.well-known/dataregium') {
         const changes = { enabled: true, schema: '/documents/1.0/ifc-changes/schema', proposal_url: base + '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal', approve_url: base + '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal/approve' };
         if (withList) changes.ifc_proposals_url = base + '/documents/1.0/documents/{document_id}/ifc-proposals';
+        if (base === CDE) Object.assign(changes, { reject_url: '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal/reject', reject_reasons: ['wrong_solution', 'incomplete', 'later_reason', 'other'], max_reject_comment: 500 });
         if (withOps) changes.ops_form = 'dataspatium-tools/1';
         if (base === OPS) changes.made_by = ['hand', 'code', 'ai'];
         if (base === OLD) Object.assign(changes, { ops_tools: old.tools, file_snippet_type: 'DataregiumIfcFile', tried: false }, old.copies ? { max_copies: old.copies } : {});
@@ -70,6 +72,11 @@
       if (path === '/bcf/3.0/projects/p-1/topics/t-9/snippet') return Promise.resolve({ kind: 'text', data: '' });
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/snippet') return Promise.resolve(changeSet ? json(changeSet) : json({ message: 'Topic has no stored BIM snippet' }, 404));
       if (path === '/bcf/3.0/projects/p-1/topics/t-7/ifc-proposal') return Promise.resolve(json(quicks.length > 1 ? quicks.shift() : quicks[0]));
+      if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal/reject') {
+        no.sent.push(JSON.parse(sent[path].body)); if (no.answer) return Promise.resolve(json(no.answer[1], no.answer[0]));
+        rows[0] = Object.assign({}, rows[0], { state: 'rejected' }); no.trial = { proposal_id: trialNow, state: 'rejected', kind: 'change_set', rejected_by: 'petra', rejected_at: '2026-11-12T08:00:00Z', reason: no.sent[no.sent.length - 1].reason, comment: no.sent[no.sent.length - 1].comment }; return Promise.resolve(json(no.trial));
+      }
+      if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal' && no.trial) return Promise.resolve(json(no.trial));
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal') return Promise.resolve(json({ ...says, proposal_id: trialNow, state: 'clean', kind: 'change_set', commit: null, made_by: ['hand', 'hand', 'ai'], steps: trialSteps, issues: [] }));
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal/approve') {
         if (approveAnswer === 'own') return Promise.resolve(json({ message: 'Another person approves it', code: 'own_proposal' }, 403));
@@ -226,7 +233,7 @@
   test('proposals: a server that takes the write tools\' form gets their operations in the snippet, also for created elements alone', async (assert) => {
     D.net.virtual('tests/ai-proposals-ops/', server(OPS, false, true));
     realRequest = http.request;
-    http.request = (req) => { const u = String(req.url); const at = [OPS, OLD].find((x) => u.startsWith(x)); if (at && req.body !== undefined) sent[u.slice(at.length).split('?')[0]] = { method: req.method, body: String(req.body) }; return realRequest(req); };
+    http.request = (req) => { const u = String(req.url); const at = [OPS, OLD, CDE].find((x) => u.startsWith(x)); if (at && req.body !== undefined) sent[u.slice(at.length).split('?')[0]] = { method: req.method, body: String(req.body) }; return realRequest(req); };
     withOps = (await families.createConnector('opencde', { baseUrl: OPS, clientId: 'dataspatium', clientSecret: '' })).connector;
     await signIn(withOps);
     assert.equal(await opencde.opsForm(withOps), opencde.OPS_FORM);
@@ -573,6 +580,23 @@
       assert.deepEqual(await press(), [0, t('proposals.err.reread'), ''], 'read anew, nothing approved');
       await press(); assert.deepEqual([asked, card.state.error, card.state.rows[0].state], [['try-9'], '', 'approved'], 'then approved by its id');
     } finally { card.destroy(); card.el.remove(); rows[0] = was.row; trialNow = was.trial; asked.length = 0; await datasets.updateMeta(ds.id, { source: own }); }
+    return 'ok';
+  }, 30000);
+
+  test('proposals: one is rejected with a reason and a comment, and the list then says who, when and why (P-2437)', async (assert) => {
+    const was = { row: rows[0], trial: trialNow, says }; rows[0] = Object.assign({}, rows[0], { state: 'issues', version_index: undefined }); trialNow = 'try-1'; says = {}; const own = (await datasets.get(ds.id)).source; await datasets.updateMeta(ds.id, { source: Object.assign({}, own, { cde: Object.assign({}, own.cde, { connectorId: connector.id, connectorName: connector.name }) }) });
+    const card = D.require('ui/bearbeta/proposals-card').create({ shell: { log() {} } }, await datasets.get(ds.id)); document.body.appendChild(card.el); const row = () => card.el.querySelector('[data-proposal="t-2"]'); const answered = { said: { reason: 'other' } };
+    try {
+      assert.equal(await card.ready, true); await card.fetch(); assert.ok(row().querySelector('[data-proposal-reject]') && !card.el.querySelector('[data-proposal="t-1"] [data-proposal-reject]'), 'a button on the tried one, none on the approved');
+      says = { may_approve: false, may_reject: false }; assert.equal(await card.reject(card.state.rows[0], answered), null); assert.deepEqual([card.state.error, no.sent.length], [t('proposals.err.reject.who'), 0], 'nothing sent for one who may not'); says = {};
+      for (const [answer, key] of [[{ reason: 'already_approved' }, 'proposals.err.already.approved'], [{ reason: 'not_ready' }, 'proposals.err.notready'], [{ field: 'proposal_id' }, 'proposals.err.changed']]) { no.answer = [409, Object.assign({ message: 'Conflict', code: 'conflict' }, answer)]; assert.equal(await card.reject(card.state.rows[0], answered), null); assert.equal(card.state.error, t(key)); }
+      no.answer = null; no.sent.length = 0; /** @type {any} */ (row().querySelector('[data-proposal-reject] button')).click(); const box = await waitFor(() => document.querySelector('dialog[open] [data-proposal-reject-dialog]'), 5000, 'the question');
+      const reason = /** @type {any} */ (box.querySelector('[data-reject-reason]')); assert.deepEqual(reason.options.map((/** @type {any} */ o) => o.value), ['wrong_solution', 'incomplete', 'other'], 'the server\'s reasons that have words here'); reason.value = 'incomplete'; /** @type {any} */ (box.querySelector('[data-reject-comment]')).value = ' Brandklass <b>saknas</b> ';
+      /** @type {any} */ (Array.from(/** @type {any} */ (box.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button')).pop()).querySelector('button').click(); await waitFor(() => row() && row().getAttribute('data-proposal-state') === 'rejected', 5000, 'rejected: ' + card.state.error);
+      assert.deepEqual(no.sent, [{ proposal_id: 'try-1', reason: 'incomplete', comment: 'Brandklass <b>saknas</b>' }]); const told = row().querySelector('[data-proposal-rejected]');
+      assert.equal(told.textContent, `${t('proposals.rejected.by', { who: 'petra', when: D.require('ui/i18n').formatDateTime('2026-11-12T08:00:00Z'), why: t('proposals.reason.incomplete') })} ${t('proposals.rejected.comment', { comment: 'Brandklass <b>saknas</b>' })}`); assert.ok(!told.querySelector('b') && !row().querySelector('[data-proposal-approve], [data-proposal-reject]'), 'as text, and nothing more to press');
+      const bare2 = opencde.rejecting({ extensions: { ifc_changes: { enabled: true } } }); assert.equal(bare2, null, 'a server that takes no rejection');
+    } finally { card.destroy(); card.el.remove(); rows[0] = was.row; trialNow = was.trial; says = was.says; no.trial = null; await datasets.updateMeta(ds.id, { source: own }); }
     return 'ok';
   }, 30000);
 

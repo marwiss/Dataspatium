@@ -10,5 +10,28 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'commands.do.cde_compare_versions': 'Compare versions {a} and {b} of {file} on the server',
+    'commands.err.cde.same': 'Choose two different versions to compare.',
+    'compare.host': ' · in {host}',
+    'proposals.state.rejected': 'Rejected',
+    'proposals.reject': 'Reject',
+    'proposals.reject.hint': 'Says no to the proposal with a reason. The issue stays, and a change can be proposed again. Those who may approve the proposal may also reject it, and the one who proposed it may often take it back.',
+    'proposals.reject.title': 'Reject the proposal',
+    'proposals.reject.text': 'Say why “{title}” should not become a version. The one who proposed it sees the reason and the comment in the issue.',
+    'proposals.reject.reason': 'Reason',
+    'proposals.reject.comment': 'Comment',
+    'proposals.reject.comment.help': 'Optional. It becomes a comment in the issue on the server.',
+    'proposals.reason.wrong_solution': 'Wrong solution',
+    'proposals.reason.incomplete': 'Incomplete',
+    'proposals.reason.conflicts': 'Conflicts with something else',
+    'proposals.reason.out_of_scope': 'Out of scope',
+    'proposals.reason.other': 'Another reason',
+    'proposals.rejected.done': 'The proposal “{title}” is rejected.',
+    'proposals.rejected.by': 'Rejected by {who} {when}. Reason: {why}.',
+    'proposals.rejected.comment': 'Comment: {comment}',
+    'proposals.err.reject.who': 'You may not reject this proposal. Those who approve it may.',
+    'proposals.err.already.approved': 'The proposal is approved already, so it could not be rejected.',
+    'proposals.err.already.rejected': 'The proposal is rejected already.',
+    'proposals.err.notready': 'The server is still trying the proposal. Try again when the trial is over.',
   }));
 })();

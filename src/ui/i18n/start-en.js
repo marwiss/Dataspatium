@@ -3415,6 +3415,7 @@
     'commands.do.cde_list_topics': 'List the topics on the server',
     'commands.do.cde_create_topic': 'Create the topic {name} on the server',
     'commands.do.cde_add_comment': 'Comment on the topic {name} on the server',
+    'commands.do.cde_compare_versions': 'Compare versions {a} and {b} of {file} on the server',
     'commands.do.cde_list_versions': 'Read the history of {file} on the server',
     'commands.do.cde_list_files': 'List the files on the server',
     'commands.do.cde_fetch_file.version': 'Fetch version {version} of the file {name} from the server',
