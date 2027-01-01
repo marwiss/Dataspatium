@@ -681,6 +681,14 @@
         const list = (await D.require('data/model-drawings').read(ds.id)).drawings; for (const [kind, what] of [['plan', 'plan'], ['section', 'sektion']]) { const e = q('[data-drawing-pick]'); e.value = String(list.findIndex((d) => d.kind === kind)); e.dispatchEvent(new Event('change', { bubbles: true })); await drawnSheet(); await wait(1200); await shot(what, { show: '[data-drawing-pick]', before: async () => { await wait(500); said(what); } }); }
         if (q('[data-drawing-more]')) { await shot('fler', { show: '[data-drawing-more]', before: async () => { q('[data-drawing-more]').open = true; await wait(300); said('fler alternativ'); } }); }
       } },
+      // Statistik on a table of forty columns with figures (A5): what the choice of columns takes, and how far it is to the button Kör.
+      { name: 'fyrtio-kolumner', widths: [768, 390], async run() {
+        const names = Array.from({ length: 40 }, (_x, i) => `Mått ${i + 1}`); const ds = await D.require('data/datasets').create({ name: 'Mätserie Kvarnen', columns: names.map((name) => ({ name, type: 'number' })), rows: Array.from({ length: 20 }, (_x, r) => names.map((_n, c) => (r + 1) * (c + 2) / 4)) });
+        await s.mode('analysera', ds); await until(() => q('.dm-columns-pick'), 'the columns', 30000); await wait(800); const cost = D.require('tests/task-cost');
+        const said = (what) => async () => { await wait(300); const c = q('.dm-center'); const b = q('.dm-columns-pick'); const seen = b.getClientRects().length > 0; const run = all('.dm-center dm-button').find((x) => x.getAttribute('label') === D.t('stats.run')).getBoundingClientRect(); const own = b.closest('.dm-stack-sm:not([data-stats-pick])').getBoundingClientRect();
+          console.error(`T1 | kolumnval ${what} | ${innerWidth} | switches ${all('.dm-columns-pick dm-switch').filter((x) => x.getClientRects().length).length} | the list ${seen ? (b.scrollHeight / b.clientHeight).toFixed(2) + ' of its box' : 'closed'} | the choice ${Math.round(own.height)} px | Kör at ${Math.round(run.top)} of ${innerHeight} | words ${cost.wordsIn(c.innerText).length}`); };
+        await shot('valet', { before: said('som det möts') }); const b = q('[data-stats-change] button'); if (b) { b.click(); await wait(300); await shot('listan', { before: said('listan öppen') }); }
+      } },
       // A dashboard of six charts: the buttons on its cards, what can be reached, and how long it is.
       { name: 'sex-diagram', widths: [390], async run() {
         const ds = await s.table(); const { charts, suggest, dashboards } = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts'), suggest: D.require('viz/suggest'), dashboards: D.require('viz/dashboards') })); const fits = (await suggest.forDataset(ds)).filter((x) => x.chart.kind === 'vega'); const dash = dashboards.create('Rummen');
