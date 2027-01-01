@@ -70,7 +70,7 @@
       shell.store.set({ selectedId: ids.id });
       shell.activate('kontrollera');
       const card = await waitFor(() => root.querySelector('[data-card="loin"]'), 10000, 'the card');
-      const sel = /** @type {any} */ (card.querySelector('[data-loin-model]'));
+      const sel = /** @type {any} */ (root.querySelector('[data-kontrollera-ids-model]'));
       if (sel.value !== model.id) { sel.value = model.id; sel.dispatchEvent(new Event('change')); }
       await waitFor(() => card.querySelector('[data-loin-checked="1"]'), 5000, 'the model\'s check');
       const states = Array.from(card.querySelectorAll('[data-loin-spec]')).map((x) => [x.getAttribute('data-loin-spec'), x.getAttribute('data-loin-state')]);
@@ -79,7 +79,7 @@
       assert.ok(card.querySelector('[data-loin-spec="2"] [data-loin-documentation]').textContent.endsWith(t('loin.unset')), 'no documentation given');
       assert.ok(card.querySelector('[data-loin-facts]').textContent.includes('Systemhandling'), 'the milestone');
       const before = new Set(shell.store.get().datasets.map((d) => d.id));
-      /** @type {HTMLElement} */ (card.querySelector('[data-loin-save] button') || card.querySelector('[data-loin-save]')).click();
+      /** @type {HTMLElement} */ (root.querySelector('[data-loin-save] button') || root.querySelector('[data-loin-save]')).click();
       const made = await waitFor(() => shell.store.get().datasets.find((d) => !before.has(d.id) && d.name === t('loin.table.name', { ids: 'LOIN-prov', model: 'LOIN-modell' })), 10000, 'the table');
       created.push(made.id);
       const cols = (await datasets.columns(made.id)).map((c) => c.name);
