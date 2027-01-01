@@ -584,6 +584,12 @@
         const said = (what) => { const r = q('.dm-right'); console.error(`K2 | ${what} | ${innerWidth} | words ${r.innerText.split(/\s+/).filter(Boolean).length} | windows ${(r.scrollHeight / Math.max(1, r.clientHeight)).toFixed(2)} | ${q('[data-kontrollera-own]').textContent.trim().slice(0, 120)}`); }; D.shell.showInspector && D.shell.showInspector(); await wait(500); said('before'); await shot('fyndet');
         if (q('[data-kontrollera-require]')) { press('[data-kontrollera-require]'); await wait(1500); said('after'); await shot('regeln'); }
       } },
+      // A cell's menu in Bearbeta, and the table narrowed to its value (B3).
+      { name: 'b3-cell', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('bearbeta', ds); const table = await until(() => { const x = q('.dm-center dm-table'); return x && x.rows && x.rows.size ? x : null; }, 'the table'); const cell = table.querySelectorAll('.dm-tr')[2].querySelectorAll('[role="gridcell"]')[1]; const r = cell.getBoundingClientRect();
+        cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await wait(300); const m = q('.dm-menu'); console.error(`B3 | menu | ${innerWidth} | ${m.innerText.replace(/\s+/g, ' ').trim()} | words ${m.innerText.split(/\s+/).filter(Boolean).length}`); await shot('menyn');
+        const only = q('[data-menu-item="cell-only"]'); if (only) { only.click(); await wait(1200); await shot('bara'); }
+      } },
       // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
       { name: 'e6-kraver', widths: [390], async run() {
         const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));

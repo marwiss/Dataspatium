@@ -47,6 +47,33 @@
     return 'ok';
   }, 60000);
 
+  test('row delete: a cell\'s menu shows only the rows with its value, hides them, copies it and opens Ersätt värde with it (B3)', async (assert) => {
+    const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:0; top:0; width:1300px; height:800px;'; document.body.appendChild(root);
+    history.replaceState(null, '', location.pathname + location.search);
+    const ds = await datasets.create({ name: 'Cellprov', columns: [{ name: 'rum', type: 'text', label: 'Rum' }, { name: 'area', type: 'number', label: 'Area' }], rows: [['Kök', 12.5], ['Hall', 7], ['Kök', 7], ['kök ', 9], [null, 7], ['', 3]] });
+    try {
+      const shell = await D.require('app').start(root); await until(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === ds.id), 'the dataset in the list'); shell.store.set({ selectedId: ds.id }); await shell.activate('bearbeta');
+      const table = () => /** @type {any} */ (root.querySelector('.dm-center dm-table')); const rows = () => Array.from(table() ? table().querySelectorAll('.dm-tr') : []); const shown = () => rows().map((r) => Array.from(r.querySelectorAll('[role="gridcell"]'), (c) => c.textContent)).sort((a, b) => String(a).localeCompare(String(b)));
+      const count = (/** @type {number} */ n) => until(() => rows().length === n, n + ' rows, not ' + rows().length); const list = () => /** @type {any} */ (root.querySelector('.dm-right [data-table-list]'));
+      const menu = async (/** @type {string} */ text, /** @type {number} */ column, /** @type {string} */ item) => {
+        const cell = rows().map((r) => r.querySelectorAll('[role="gridcell"]')[column]).find((c) => c.textContent === text); const r = cell.getBoundingClientRect(); cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }));
+        const el = /** @type {HTMLElement} */ (await until(() => document.querySelector(`[data-menu-item="${item}"]`), item)); const all = Array.from(document.querySelectorAll('[data-menu-item]'), (x) => x.getAttribute('data-menu-item')); const label = el.textContent; el.click(); return { all, label };
+      };
+      await count(6); const first = await menu('Kök', 0, 'cell-only'); assert.deepEqual(first.all, ['cell-only', 'cell-hide', 'cell-copy', 'cell-replace', 'row-delete'], 'Ta bort raden last'); assert.ok(first.label.includes(t('bearbeta.cell.only', { value: 'Kök' })), first.label);
+      await count(2); assert.deepEqual(shown().map((r) => r[0]), ['Kök', 'Kök'], 'the value itself, not a part of it'); assert.equal(list().value, '__cell'); const said = t('bearbeta.cell.is', { column: 'Rum', value: '”Kök”' }); assert.ok(list().options.some((/** @type {any} */ o) => o.value === '__cell' && o.label === said), 'the list says what is shown');
+      // On top of what is shown already, a number as the file has it.
+      await menu(D.require('ui/i18n').formatNumber(12.5), 1, 'cell-hide'); await count(1); assert.equal(shown()[0][0], 'Kök'); assert.ok(list().options.find((/** @type {any} */ o) => o.value === '__cell').label.startsWith(said + ', '), 'both are said');
+      const s = list(); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); await count(6); assert.ok(!list().options.some((/** @type {any} */ o) => o.value === '__cell'), 'what is no longer shown cannot be chosen');
+      // Empty: null and a text without a letter.
+      await menu('', 0, 'cell-hide'); await count(4); const back = await until(() => Array.from(document.querySelectorAll('.dm-toast button')).filter((b) => b.textContent.trim() === t('bearbeta.list.none')).pop(), 'the way back'); /** @type {HTMLElement} */ (back).click(); await count(6); assert.equal(list(), null, 'without lists and narrowing there is nothing to choose');
+      await menu('Kök', 0, 'cell-replace'); const dialog = await until(() => document.querySelector('dialog[open]'), 'Ersätt värde'); const typed = Array.from(dialog.querySelectorAll('dm-input, input'), (x) => /** @type {any} */ (x).value); assert.ok(typed.includes('Kök'), 'the value is in the field: ' + typed.join('|')); assert.equal(await datasets.count(ds.id), 6, 'nothing is changed yet');
+    } finally {
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      history.replaceState(null, '', location.pathname + location.search); root.remove(); await datasets.remove(ds.id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('row delete: Ta bort dubbletter shows the rows that go before they do (P-2393)', async (assert) => {
     const ds = await datasets.create({ name: 'Dubbla', columns: [{ name: 'namn', type: 'text' }, { name: 'epost', type: 'text' }], rows: [['Eva', 'eva@exempel.se'], ['Olle', null], ['Eva B', 'eva@exempel.se'], ['Nils', null]] });
     try {
