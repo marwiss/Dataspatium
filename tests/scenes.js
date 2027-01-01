@@ -563,6 +563,30 @@
         await tab(1); await shot('diagram-tom'); D.shell.store.set({ selectedId: ds.id }); await tab(2); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800); await shot('dokument'); await shot('dokument-knappar', { show: '.dm-doc-actions' });
         const edit = q('[data-doc-edit] button'); if (edit) { edit.click(); await wait(600); await shot('dokument-mallen'); q('[data-doc-edit] button').click(); await wait(200); }
       } },
+      // What Statistik opens on for a table with and without dates, and Mängder for a model, until somebody has chosen (A2).
+      { name: 'a2-oppnar', widths: [390], async run() {
+        const dated = await s.table(); const plain = await s.file('plain.csv', 'Rum;Area\nKök;12\nHall;6\nBad;5\nSovrum;14', 'Rum utan datum'); const model = await s.house(); const drawn = (x) => x && x.getClientRects().length; const wordsIn = D.require('tests/task-cost').wordsIn; let took = 0;
+        const said = (what) => { const on = all('.dm-center [role="tab"][aria-selected="true"]').filter(drawn).map((x) => x.textContent.trim()); const pick = all('.dm-center [data-model-tool-pick]').filter(drawn).map((x) => x.value); const box = q('.dm-center'); console.error(`A2 | ${what} | ${innerWidth} | open on ${on.concat(pick).join(' > ')} | answer after ${took} ms | words ${wordsIn(box.innerText).length} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)}`); };
+        for (const [name, ds, ready] of [['datumtabell', dated, '.dm-stats-result'], ['tabell', plain, '.dm-stats-result'], ['modell', model, '.dm-center [data-model-result]:not([hidden])']]) { const at = performance.now(); D.shell.store.set({ selectedId: ds.id }); await D.shell.activate('analysera'); await until(() => q(ready), name, 60000); took = Math.round(performance.now() - at); await wait(2500); await shot(name, { before: async () => { await wait(200); said(name); } }); }
+      } },
+      // The templates offered for a table of rooms and for a model (E2): the names to read, and those that fit.
+      { name: 'e2-mallar', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const sel = () => q('.dm-doc-head dm-select'); const wordsIn = D.require('tests/task-cost').wordsIn;
+        const said = (what) => { const o = sel().options; const groups = Array.from(new Set(o.map((x) => x.group || ''))); console.error(`E2 | ${what} | ${innerWidth} | templates ${o.length} | ${groups.map((g) => `"${g}": ${o.filter((x) => (x.group || '') === g).length}`).join(', ')} | words ${wordsIn(o.map((x) => x.label).join(' ')).length} | ${o.map((x) => x.label).join(' / ')}`); };
+        const open = async () => { const box = sel().querySelector('select'); box.size = Math.min(22, box.querySelectorAll('option, optgroup').length); box.style.height = 'auto'; await wait(200); };
+        await s.mode('exportera', ds); all('.dm-center dm-tabs [role="tab"]')[2].click(); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(900); said('a table'); await shot('tabell');
+        await open(); await shot('tabell-listan'); D.shell.store.set({ selectedId: model.id }); await wait(2500); said('a model'); await open(); await shot('modell-listan');
+        D.shell.store.set({ selectedId: ds.id }); await wait(1500); await set('.dm-doc-head dm-select', 'builtin-materialpass'); await wait(1200); await shot('materialpass');
+      } },
+      // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
+      { name: 'e6-kraver', widths: [390], async run() {
+        const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));
+        for (const id of ['model-cityjson', 'model-byggnad', 'model-control-plan']) {
+          const el = sel(); el.value = id; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(1200); const run = q('.dm-center [data-export-run]'); const off = run.disabled || run.querySelector('button').disabled; if (!off) { press(run); await wait(6000); }
+          const line = q('[data-export-lacks]'); console.error(`E6 | ${id} | ${innerWidth} | in the list "${sel().options.find((o) => o.value === id).label}" | Exportera ${off ? 'off' : 'pressed'} | errors ${all('.dm-toast').map((x) => x.textContent.trim()).join(' / ') || '-'} | the way ${line ? line.textContent.trim() : '-'} | windows ${(q('.dm-center').scrollHeight / q('.dm-center').clientHeight).toFixed(2)}`);
+          await shot(id.slice(6)); for (const x of all('.dm-toast button')) x.click(); await wait(300);
+        }
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());
@@ -578,6 +602,12 @@
         const said = (what) => { const rows = all('.dm-center [role="tablist"]').filter(seen); const first = all('.dm-center :is(input, select, textarea, .CodeMirror)').filter(seen).find((e) => !e.closest('[role="tablist"]')); const box = q('.dm-center'); let of = 1; for (const e of [box, ...box.querySelectorAll('*')]) if (e.clientHeight > innerHeight * 0.3 && /auto|scroll/.test(getComputedStyle(e).overflowY)) of = Math.max(of, e.scrollHeight / e.clientHeight);
           console.error(`T1 | analysera ${what} | ${innerWidth} | rows of tabs ${rows.length} | tabs ${all('.dm-center [role="tab"]').filter(seen).length} | first field at ${first ? Math.round((100 * first.getBoundingClientRect().top) / innerHeight) + ' %' : '-'} | windows ${of.toFixed(2)}`); };
         for (const [name, ds] of [['tabell', table], ['modell', model]]) { await s.mode('analysera', ds); await wait(2500); await shot(name, { before: async () => { await wait(300); said(name); } }); }
+      } },
+      // Where the two buttons under the formats lead (E6).
+      { name: 'e6-vagen', widths: [390], async run() {
+        const model = await s.drawn({ style: true }); for (const [id, mode] of [['model-control-plan', 'kontrollera'], ['model-cityjson', 'rita']]) {
+          await s.mode('exportera', model); await until(() => all('.dm-center dm-select').some((x) => x.options.some((o) => o.value === id && o.label.includes(': '))), 'what it needs', 20000); const el = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === id)); el.value = id; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(500); press('[data-export-lacks] dm-button'); await until(() => D.shell.store.get().mode === mode, mode, 60000); await wait(5000); await shot(mode);
+        }
       } },
       // Enheter: how far the page is scrolled and whether the blue button is in sight, before a device is connected, with the code shown and with all opened (D3).
       { name: 'enheter-i-dela', widths: [390], async run() {
