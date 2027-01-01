@@ -150,6 +150,66 @@
       "example": {"dataset": "Befolkning", "column": "kommun", "limit": null}
     },
     {
+      "name": "list_table_rules",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.9.3",
+      "writes": false,
+      "summary": {"sv": "Listar en tabells egna regler, och de som appen föreslår.", "en": "Lists a table's own rules, and those the app suggests.", "de": "Listet die eigenen Regeln einer Tabelle auf und die, die die App vorschlägt."},
+      "description": "The rules kept with a dataset, as Rules in Check has them: each with its id, its text in the app's language and the rule itself in the form add_table_rule takes. With suggested also the rules the app proposes from the contents (columns without empty values, unique ones, codes, identity numbers), without those there are already. Nothing is changed. Try them with check_table_rules.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "suggested": {"type": ["boolean", "null"], "description": "also the rules the app suggests, null for no"}}, "required": ["dataset", "suggested"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "rules": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "rule": {"type": "object", "description": "the rule as add_table_rule takes it, with only the fields of its type"}}, "required": ["id", "text", "rule"], "additionalProperties": false}}, "suggested": {"type": ["array", "null"], "items": {"type": "object", "properties": {"text": {"type": "string"}, "rule": {"type": "object", "description": "the rule as add_table_rule takes it, with only the fields of its type"}}, "required": ["text", "rule"], "additionalProperties": false}}, "withheld": {"type": ["string", "null"], "description": "how many rules are not handed out, and why"}}, "required": ["dataset", "rules", "suggested", "withheld"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "suggested": true}
+    },
+    {
+      "name": "add_table_rule",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.9.3",
+      "writes": true,
+      "summary": {"sv": "Lägger till en regel på en tabell.", "en": "Adds a rule to a table.", "de": "Fügt einer Tabelle eine Regel hinzu."},
+      "description": "Adds a rule to those kept with a dataset. A rule has a type and the fields that type takes: notnull, whitespace: column; unique: columns; range, length: column and min, max or both; inset, not_in: column, values; regex: column, pattern; format: column, format; parsable: column, target; identifier: column, kind; compare: column, operator, column2; reference: column, dataset, ref_column; completeness: column, min_share; outliers: column, and method and factor if not the usual; sql: expression. A field that the type does not take is refused. The rule is tried on the rows first and is not kept when it cannot be read; that rows break it is no fault. The rows are not changed.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "rule": {"type": "object", "properties": {"type": {"type": "string", "enum": ["notnull", "unique", "range", "inset", "not_in", "regex", "format", "length", "whitespace", "parsable", "identifier", "compare", "reference", "completeness", "outliers", "sql"], "description": "what the rule asks of the rows"}, "column": {"type": ["string", "null"], "description": "the column; not for unique and sql"}, "columns": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 50, "description": "unique: the columns that together are never the same twice"}, "min": {"type": ["number", "string", "null"], "description": "range and length: the lowest allowed"}, "max": {"type": ["number", "string", "null"], "description": "range and length: the highest allowed"}, "values": {"type": ["array", "null"], "items": {"type": ["string", "number"]}, "maxItems": 5000, "description": "inset: the allowed values; not_in: the forbidden ones"}, "pattern": {"type": ["string", "null"], "description": "regex: a JavaScript regular expression that the value holds"}, "format": {"type": ["string", "null"], "enum": ["email", "url", "iso_date", "se_postnr", "se_kommunkod", "se_lanskod", "postnr4", "fi_postnr", "is_postnr", null], "description": "format: a ready-made pattern"}, "target": {"type": ["string", "null"], "enum": ["number", "integer", "date", "datetime", "boolean", null], "description": "parsable: what the text can be read as"}, "kind": {"type": ["string", "null"], "enum": ["se_pnr", "se_orgnr", "no_fnr", "dk_cpr", "fi_hetu", "is_kt", "de_idnr", "de_stnr", "de_svnr", null], "description": "identifier: the kind of identity number, whose check digit is tried"}, "operator": {"type": ["string", "null"], "enum": ["lt", "le", "eq", "ne", "ge", "gt", null], "description": "compare: how column stands to column2"}, "column2": {"type": ["string", "null"], "description": "compare: the other column"}, "dataset": {"type": ["string", "null"], "description": "reference: the dataset that has the values, by id or exact name"}, "ref_column": {"type": ["string", "null"], "description": "reference: its column with the values"}, "min_share": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "completeness: how many percent of the rows have a value, at least"}, "method": {"type": ["string", "null"], "enum": ["sd", "iqr", null], "description": "outliers: standard deviations from the mean (sd, the usual) or quartile distances (iqr)"}, "factor": {"type": ["number", "null"], "description": "outliers: how many of them, null for 3 (sd) or 1.5 (iqr)"}, "expression": {"type": ["string", "null"], "description": "sql: an SQLite condition on the row that is to be true; it only reads"}}, "required": ["type", "column", "columns", "min", "max", "values", "pattern", "format", "target", "kind", "operator", "column2", "dataset", "ref_column", "min_share", "method", "factor", "expression"], "additionalProperties": false, "description": "the rule: its type and the fields that type takes, the others null or left out"}}, "required": ["dataset", "rule"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "id": {"type": "string"}, "text": {"type": "string"}}, "required": ["dataset", "id", "text"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "rule": {"type": "range", "column": "antal", "min": 0}}
+    },
+    {
+      "name": "delete_table_rule",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.9.3",
+      "writes": true,
+      "summary": {"sv": "Tar bort en regel från en tabell.", "en": "Takes a rule away from a table.", "de": "Entfernt eine Regel aus einer Tabelle."},
+      "description": "Takes one rule away from those kept with a dataset, by its id. undo brings it back. The rows are not changed.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "rule": {"type": "string", "description": "the rule's id, from list_table_rules"}}, "required": ["dataset", "rule"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "deleted": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}}, "required": ["id", "text"], "additionalProperties": false}, "left": {"type": "integer", "description": "the rules that are left"}}, "required": ["dataset", "deleted", "left"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "rule": "rule_1"}
+    },
+    {
+      "name": "check_table_rules",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.9.3",
+      "writes": false,
+      "summary": {"sv": "Prövar en tabell mot dess egna regler.", "en": "Tries a table against its own rules.", "de": "Prüft eine Tabelle anhand ihrer eigenen Regeln."},
+      "description": "Tries a dataset's rows against the rules kept with it, and counts the rows that break each one, with the same counts as Run in the dialog Rules and a few examples. ok is whether the rule is kept; for completeness some empty values are allowed. error says why a rule could not be tried, and it counts as failed. Nothing is changed, and unlike that button it writes nothing in the dataset's history. The rows that break a rule are made a table with create_failing_rows_table.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "rules": {"type": ["array", "null"], "items": {"type": "string"}, "description": "only these rules, by id, null for all"}, "limit": {"type": ["integer", "null"], "minimum": 0, "maximum": 5, "description": "at most this many examples of each rule, null for 5"}}, "required": ["dataset", "rules", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "rows": {"type": "integer"}, "passed": {"type": "integer"}, "failed": {"type": "integer"}, "results": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "ok": {"type": "boolean"}, "failures": {"type": ["integer", "null"], "description": "the rows that break it, null when it could not be tried"}, "share": {"type": "number", "description": "their share of the rows, 0 to 1"}, "columns": {"type": "array", "items": {"type": "string"}}, "examples": {"type": "array", "description": "rows that break it, with the values of columns"}, "error": {"type": ["string", "null"]}}, "required": ["id", "text", "ok", "failures", "share", "columns", "examples", "error"], "additionalProperties": false}}, "withheld": {"type": ["string", "null"], "description": "how many rules are not handed out, and why"}}, "required": ["dataset", "rows", "passed", "failed", "results", "withheld"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "rules": null, "limit": 3}
+    },
+    {
+      "name": "create_failing_rows_table",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.9.3",
+      "writes": true,
+      "summary": {"sv": "Gör en ny datamängd av raderna som bryter mot en regel.", "en": "Makes a new dataset of the rows that break a rule.", "de": "Erstellt einen neuen Datensatz aus den Zeilen, die gegen eine Regel verstoßen."},
+      "description": "Makes a new dataset of the rows that break one of a dataset's rules, with all its columns, as the button for the failing rows in Rules does. It is refused when no row breaks the rule. The dataset itself is not changed.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "rule": {"type": "string", "description": "the rule's id, from list_table_rules"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the new dataset's name, or null for the app's own"}}, "required": ["dataset", "rule", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}}, "required": ["name", "type"], "additionalProperties": false}}}, "required": ["id", "name", "rows", "columns"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "rule": "rule_1", "name": null}
+    },
+    {
       "name": "list_items",
       "group": "datasets",
       "tier": "documents",
@@ -306,8 +366,8 @@
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
-      "summary": {"sv": "Ångrar det senaste steget i en datamängd, även ritblad, underlag, tidplanens regler och gestaltningsalternativ som ett kommando har ändrat.", "en": "Undoes the last step in a dataset, also sheets, underlays, a schedule's rules and design alternatives that a command has changed.", "de": "Macht den letzten Schritt in einem Datensatz rückgängig, auch bei Blättern, Unterlagen, Regeln eines Terminplans und Entwurfsvarianten, die ein Befehl geändert hat."},
-      "description": "Undoes the last step on a dataset, one at a time and the newest first: a step of its recipe, or what a command has changed beside a model's file (its sheets with their title block and look, its underlays, the rules of its schedule, its design alternatives). undone is the step's name.",
+      "summary": {"sv": "Ångrar det senaste steget i en datamängd, även ritblad, underlag, en tabells och en tidplans regler och gestaltningsalternativ som ett kommando har ändrat.", "en": "Undoes the last step in a dataset, also sheets, underlays, the rules of a table or a schedule and design alternatives that a command has changed.", "de": "Macht den letzten Schritt in einem Datensatz rückgängig, auch bei Blättern, Unterlagen, Regeln einer Tabelle oder eines Terminplans und Entwurfsvarianten, die ein Befehl geändert hat."},
+      "description": "Undoes the last step on a dataset, one at a time and the newest first: a step of its recipe, or what a command has changed beside a model's file (its sheets with their title block and look, its underlays, the rules of its schedule, its design alternatives) or a table's rows (its rules). undone is the step's name.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"undone": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}, "required": ["undone"], "additionalProperties": false},
       "example": {"dataset": "Befolkning"}

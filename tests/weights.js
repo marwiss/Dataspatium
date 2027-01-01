@@ -804,6 +804,7 @@
     'commands-sheets.test.js': 3.8,
     'commands-issues.test.js': 1.2,
     'commands-tables.test.js': 0.8,
+    'commands-rules.test.js': 3,
     'commands-ground.test.js': 2.3,
     'approval-guard.test.js': 2.9,
     'commands-ready.test.js': 2.0,

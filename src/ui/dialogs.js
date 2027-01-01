@@ -285,7 +285,7 @@
                 const suggestions = await rulesMod.suggest(ctx.datasetId);
                 let added = 0;
                 for (const s of suggestions) {
-                  if (rules.some((r) => r.type === s.type && (r.column || '') === (s.column || '') && JSON.stringify(r.columns || []) === JSON.stringify(s.columns || []))) continue;
+                  if (rules.some((r) => rulesMod.same(r, s))) continue;
                   rules.push(Object.assign({ id: 'rule_' + Math.random().toString(36).slice(2, 8) }, s)); added++;
                 }
                 await rulesMod.save(ctx.datasetId, rules);

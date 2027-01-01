@@ -166,6 +166,8 @@
         if (x && typeof x === 'object') { for (const [k, y] of Object.entries(x)) { const s = depth < 40 ? walk(y, Array.isArray(x) ? key : k, depth + 1) : v.any; if (s) return s; } return null; }
         if (typeof x !== 'string' || !x) return null;
         if (/^\s*[[{]/.test(x)) { let inner; try { inner = JSON.parse(x); } catch (_e) { inner = null; } if (inner) return walk(inner, key, depth + 1); }
+        // What a rule against another dataset took from it lies in a table of its own while this one is open (data/rules prepare): it may be of a closed one.
+        if ((CODE.has(key) || SQL.has(key)) && /__dm_ref/i.test(x)) return v.any;
         if (CODE.has(key)) return v.inText(x);
         for (const id of x.match(/\bds_[a-z0-9]{8,}\b/g) || []) { const s = v.dataset(id); if (s) return s; }
         if (SQL.has(key)) { for (const word of D.require('data/query').identifiers(x)) { const s = v.named(word); if (s) return s; } return null; }
