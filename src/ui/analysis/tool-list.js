@@ -44,7 +44,7 @@
     function create(o) {
       let recent = /** @type {string[]} */ ([]);
       let found = /** @type {Map<string, {score: number, by: string[]}>|null} */ (null);
-      let now = ''; let folded = false;
+      let now = ''; let folded = false; /** What the list showed when it was drawn last. */ let drawn = '';
       const kept = tree.memory('analysera.tools', (id) => id === 'g:recent');
       const all = () => o.groups().flatMap((g) => g.tools.map((x) => Object.assign({ group: g }, x)));
       const groupNow = () => { const x = all().find((y) => y.id === o.active()); return x ? 'g:' + x.group.id : ''; };
@@ -67,17 +67,20 @@
         found = query ? new Map(list.map((x, i) => /** @type {[string, any]} */ ([x.id, got[i]])).filter((x) => x[1].score)) : null;
       }
       const go = (/** @type {Tool} */ x) => { o.open(x.at, x.tool); el.dispatchEvent(new CustomEvent('dm-choose', { bubbles: true })); };
-      const view = tree.create({ label: t('analysera.tools'), simple: true, nodes: nodes(), expansion, match: (/** @type {any} */ n) => !!found && found.has(n.id), activeId: o.active(),
+      /** The rows, and whether they are others than those that stand. @returns {{rows: any[], other: boolean}} */
+      function rowsNow() { const rows = nodes(); const as = JSON.stringify([o.active(), folded, find ? find.query() : '', rows]); const other = as !== drawn; drawn = as; return { rows, other }; }
+      /** @type {any} */ let find = null;
+      const view = tree.create({ label: t('analysera.tools'), simple: true, nodes: rowsNow().rows, expansion, match: (/** @type {any} */ n) => !!found && found.has(n.id), activeId: o.active(),
         onActivate: (/** @type {any} */ n) => { if (!n.data) return false; go(n.data); return true; } });
-      const find = findField.create({ label: t('analysera.tools.find'),
-        onFind: (query) => { seek(query); view.update({ nodes: nodes(), filter: query }); return found ? found.size : 0; },
+      find = findField.create({ label: t('analysera.tools.find'),
+        onFind: (query) => { seek(query); view.update({ nodes: rowsNow().rows, filter: query }); return found ? found.size : 0; },
         onEnter: () => { const best = found && Array.from(found).sort((a, b) => b[1].score - a[1].score)[0]; const x = best && all().find((y) => y.id === best[0]); if (x) go(x); } });
       const el = h('div', { class: 'dm-stack-sm', 'data-tool-list': '' }, find.el, view.el);
-      /** The dataset, or the tool that is open, is another. */
+      /** The dataset, or the tool that is open, is another. The mode asks at every drawing of its own, and a list that stands as it is keeps its rows: one on its way to be pressed is not taken away. */
       function refresh() {
         if (now !== o.active()) { now = o.active(); folded = false; }
         if (find.query()) { seek(find.query()); find.tell(/** @type {any} */ (found).size); }
-        view.update({ nodes: nodes(), activeId: now });
+        const next = rowsNow(); if (next.other) view.update({ nodes: next.rows, activeId: now });
       }
       /** A tool the person has chosen, from here or anywhere else. @param {string} id */
       function used(id) { recent = [id].concat(recent.filter((x) => x !== id)).slice(0, KEPT); idb.setSetting(RECENT, recent).catch(() => {}); }

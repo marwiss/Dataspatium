@@ -259,6 +259,23 @@
     }
   }, 60000);
 
+  test('regex: a few values that match and a few that do not, with how many and all of them a press away (A8)', async (assert) => {
+    const id = await make('Regex exempel', [['rum', 'text']], Array.from({ length: 64 }, (_x, i) => [`Rum ${101 + i}`])); const ds = await datasets.get(id);
+    const st = await regex.stats(id, 'rum', '[1-9]$', '', 20000, 3); assert.deepEqual([st.matching, st.counted, st.hit.length, st.miss.map((x) => x[0])], [58, 64, 3, ['Rum 110', 'Rum 120', 'Rum 130']]);
+    const ui = Object.assign({ icon: D.require('ui/icons').icon }, D.require('ui/basic'), D.require('ui/overlays')); const { create } = await D.ensure(['analysera'], () => D.require('ui/analysis/regex-panel'));
+    const host = document.createElement('div'); document.body.appendChild(host); const draw = () => { const c = panel.center(); host.replaceChildren(c.head, ...c.body); };
+    const panel = create({ ui, services: { idb: { listScripts: async () => [] }, datasets }, store: { get: () => ({ datasets: [ds], selectedId: id }) }, shell: { log() {} } }, { openTab() {}, rerender: () => draw() });
+    try {
+      draw(); const group = (/** @type {string} */ k) => /** @type {any} */ (host.querySelector(`[data-regex-group="${k}"]`)); const rows = (/** @type {string} */ k) => (group(k) ? group(k).querySelectorAll('tbody tr').length : -1); const all = (/** @type {string} */ k) => group(k).querySelector('[data-regex-all] button').click();
+      await waitFor(() => rows('any') === 5, 10000, 'five examples before there is a pattern'); all('any'); assert.equal(rows('any'), 64, 'and all of them'); all('any'); assert.equal(rows('any'), 5);
+      const more = () => /** @type {any} */ (host.querySelector('[data-regex-more]')); assert.ok(!more().open && more().querySelectorAll('dm-switch').length === 3, 'the switches are under Fler alternativ');
+      const field = /** @type {any} */ (host.querySelector('dm-input')); field.value = '[1-9]$'; field.dispatchEvent(new Event('input', { bubbles: true }));
+      await waitFor(() => rows('hit') === 5 && rows('miss') === 5, 10000, 'five of each'); assert.ok(group('hit').textContent.startsWith(t('regex.hits', { n: '58', share: D.require('ui/i18n').formatNumber(90.6) + ' %' })) && group('miss').textContent.startsWith(t('regex.misses', { n: '6' })), group('hit').textContent.slice(0, 40));
+      assert.ok(group('hit').querySelectorAll('mark').length === 5 && !group('miss').querySelector('mark')); all('miss'); assert.deepEqual([rows('hit'), rows('miss')], [5, 6], 'only the list asked for is whole');
+      panel.setPattern('rum', { caseInsensitive: true }); assert.ok(more().open, 'a switch that is on is seen'); await waitFor(() => rows('hit') === 5 && rows('miss') === 0, 10000, 'all match');
+    } finally { panel.destroy(); host.remove(); }
+  }, 40000);
+
   test('regex: cleanup', async () => {
     for (const id of created) { try { await datasets.remove(id); } catch (_e) { /* already gone */ } }
     return created.length + ' datasets removed';

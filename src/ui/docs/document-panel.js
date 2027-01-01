@@ -8,11 +8,12 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/docs/document-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/documents', 'docgen/generate', 'platform/files', 'data/datasets'], (base, basic, overlays, documents, generate, files, datasets) => {
+  D.define('ui/docs/document-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/documents', 'docgen/generate', 'platform/files', 'data/datasets', 'ui/share/format-used'], (base, basic, overlays, documents, generate, files, datasets, formatUsed) => {
     const { h, t, i18n, replace } = base;
     /** A template that has been written in and not saved, while another mode is open. @type {any} */ let draft = null;
     /** The message about the latest document made, while it stands. @type {any} */ let told = null;
     /** Whether the template's text stands beside the document (E1): remembered from time to time. */ const OPEN = 'dataspatium.document.template';
+    /** A document made from a template, among the kinds whose latest format is remembered. */ const MADE = 'from-template';
     const wasOpen = () => { try { return localStorage.getItem(OPEN) === 'open'; } catch { return false; } };
     const keepOpen = (/** @type {boolean} */ on) => { try { if (on) localStorage.setItem(OPEN, 'open'); else localStorage.removeItem(OPEN); } catch { /* not kept where nothing can be */ } };
 
@@ -23,7 +24,7 @@
     function create(ctx, options = {}) {
       const { store, shell } = ctx;
       const el = h('div', { class: 'dm-stack' });
-      const state = { templates: [], doc: null, dirty: false, format: 'html', busy: false, error: '', wanted: /** @type {string|null} */ (null), edit: wasOpen() || !!draft };
+      const state = { templates: [], doc: null, dirty: false, format: formatUsed.get(MADE) || 'docx', busy: false, error: '', wanted: /** @type {string|null} */ (null), edit: wasOpen() || !!draft };
       let previewEl = null; let previewTimer = 0; let previewSeq = 0; let editor = null; let nameInput = null; let working = /** @type {{stop: AbortController, n: number}|null} */ (null);
       const unsubDocs = documents.subscribe(() => reload());
       function selectedDataset() { const st = store.get(); return st.datasets.find((d) => d.id === st.selectedId) || null; }
@@ -175,7 +176,7 @@
           const reviewed = await review(doc, ds.id);
           if (!reviewed) { state.busy = false; return; }
           const result = await generate.generate(doc, ds.id, state.format, reviewed);
-          files.download(result.blob, result.filename);
+          files.download(result.blob, result.filename); formatUsed.set(MADE, state.format);
           shell.log(t('doc.created', { name: result.filename }) + ` (${i18n.formatBytes(result.blob.size)})`, 'ok');
           overlays.toast.show(t('doc.created', { name: result.filename }), { kind: 'ok' }); tell(result.problems);
         } catch (err) { shell.log(String((err && err.message) || err), 'error'); overlays.toast.show(t('doc.error', { message: (err && err.message) || String(err) }), { kind: 'error', timeout: 10000 }); }
@@ -204,7 +205,7 @@
           const doc = Object.assign({}, state.doc, { body: editor ? editor.value : state.doc.body });
           const result = await generate.batch(doc, ds.id, { reviewed: /** @type {any} */ (reviewed).reviewed, groupColumn: column.value, format: formatSel.value, pattern: pattern.value, limit: Number(limit.value) || 200, signal: abort.signal, onProgress: (p) => { const el2 = toast.querySelector('.dm-toast-text'); if (el2) el2.textContent = t('viz.batch.progress', { done: p.done, total: p.total, value: p.value }); } });
           const name = files.safeName(`${doc.name} per ${column.value}`, 'zip');
-          files.download(result.blob, name);
+          files.download(result.blob, name); state.format = formatSel.value; formatUsed.set(MADE, state.format); render(true);
           overlays.toast.show(t('doc.batch.done', { n: result.count, name }) + (result.errors.length ? ' ' + t('viz.batch.errors', { n: result.errors.length }) : '') + (result.left ? ' ' + result.left : ''), { kind: result.errors.length || result.left ? 'warn' : 'ok', timeout: 10000 });
           tell(result.problems.filter((p) => p !== result.left && !result.errors.some((e) => p === `${e.group}: ${e.message}`)));
         } catch (err) { if (!(err && err.kind === 'aborted')) overlays.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 10000 }); }

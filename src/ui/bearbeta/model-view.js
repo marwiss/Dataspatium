@@ -2924,7 +2924,7 @@
        */
       function keepPlan() {
         const had = plan && ds && plan.name === s.plan && (plan.drawnIds().length > 0 || plan.drewHere) ? plan.left() : null;
-        if (had) planKept = { storey: s.plan, id: ds.id, center: had.center, resolution: had.resolution, height: had.own ? had.height : 0, now: had.height, frame: JSON.stringify(plan.frame), at: had.at, whole: plan.whole(), wide: plan.fittedAt() };
+        if (had) planKept = { storey: s.plan, id: ds.id, center: had.center, resolution: had.resolution, height: had.own ? had.height : 0, now: had.height, frame: JSON.stringify(plan.frame), at: had.at, parts: had.parts, whole: plan.whole(), wide: plan.fittedAt() };
       }
       /** The plan taken down for a new drawing: what is on the screen stays as a picture until that is there, and the focus is kept in mind. */
       function letPlanGo() {
@@ -3060,7 +3060,7 @@
           if (stood && !again && stood.storey === key && stood.id === ds.id && stood.center && stood.resolution && stood.frame === JSON.stringify(view.frame)) {
             const look = view.map.getView(); look.setCenter(stood.center); look.setResolution(stood.resolution);
             // Moved for the rows once: by the height it was kept with, or else by its place on the screen, never by both.
-            view.standAs(stood.height ? null : stood.at, stood.height ? { center: stood.center, resolution: stood.resolution, height: stood.height } : null, stood.whole); view.map.renderSync();
+            view.standAs(stood.height ? null : stood.at, stood.height ? { center: stood.center, resolution: stood.resolution, height: stood.height } : null, stood.whole, stood.parts); view.map.renderSync();
           }
           if (hiddenNow().size) view.setHidden(hiddenNow());
           if (alone()) view.setWithin(s.object.id, alone(), faintBeside()); else if (wholeMode && wholeMode.inside() !== null) view.setWithin(wholeMode.inside(), wholeMode.visible());

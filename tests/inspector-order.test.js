@@ -139,6 +139,7 @@
     const head = (/** @type {number} */ n) => (/** @type {HTMLElement} */ root) => root.querySelectorAll('.dm-center dm-table .dm-th')[n];
     return asksKind(assert, { ds, first: head(1), second: head(2), parts: ['rows', 'hint', 'column', 'quick', 'top', 'comments'], none: ['rows', 'hint'], chosen: ['column', 'quick', 'top', 'comments', 'rows'],
       async inside(root, right) {
+        const on = root.querySelectorAll('.dm-center dm-table .dm-th[data-picked]'); assert.equal(on.length, 1, 'one heading is shown as chosen'); assert.equal(on[0].querySelector('.dm-th-pick').getAttribute('aria-current'), 'true', 'and heard as it');
         // Written in the filter, further down now: the figures over it are counted anew, and the field stays in sight with the focus.
         const input = /** @type {HTMLInputElement} */ (right.querySelector('[data-pane-section="rows"] dm-input input')); input.scrollIntoView({ block: 'center' }); input.focus(); await wait(100);
         input.value = 'Plan 1'; input.dispatchEvent(new Event('input', { bubbles: true })); await waitFor(() => right.querySelector('[data-column-rows]'), 10000, 'the figures of the rows left'); await wait(300);

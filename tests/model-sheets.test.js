@@ -601,13 +601,17 @@
       const img = /** @type {HTMLImageElement} */ (host.querySelector('[data-drawing-preview]'));
       await waitFor(() => !!img.getAttribute('src'), 60000, 'the preview');
       assert.ok(host.querySelector('[data-drawing-pick]') && host.querySelector('[data-drawing-cut]') && host.querySelector('[data-drawing-labels]') && host.querySelector('[data-drawing-phase]'), 'a plan\'s settings');
-      const cut = /** @type {any} */ (host.querySelector('[data-drawing-cut]'));
+      // V5: in front the drawing, its measures, the rooms' colours, the paper and the scale; the rest under Fler alternativ, its words in the fields' tips.
+      const field = (name) => /** @type {any} */ (host.querySelector(`[data-drawing-${name}]`)); const under = (name) => field('more').contains(field(name));
+      assert.deepEqual(['pick', 'measures', 'colours', 'paper', 'scale'].filter(under), [], 'in front'); assert.deepEqual(['kind', 'storey', 'cut', 'depth', 'labels', 'above', 'orientation', 'text', 'phase', 'qr', 'rule'].filter((x) => !under(x)), [], 'under Fler alternativ');
+      assert.equal(field('more').open, false, 'closed from the start'); assert.ok(!host.textContent.includes(D.t('drawing.form.cut.help')) && [field('cut').getAttribute('title'), field('cut').getAttribute('data-tip')].includes(D.t('drawing.form.cut.help')), 'what the cut is for is its tip');
+      const cut = field('cut');
       cut.value = '1.5'; cut.dispatchEvent(new Event('change'));
       await waitFor(async () => (await drawings.read(house.id)).drawings[0].cut === 1.5, 30000, 'the cut kept with the model');
       assert.equal((await drawings.read(house.id)).drawings.length, 8);
       /** @type {any} */ (host.querySelector('[data-drawing-add]')).click();
       await waitFor(async () => (await drawings.read(house.id)).drawings.length === 9, 30000, 'the new drawing');
-      assert.equal(state.index, 1, 'the copy is chosen');
+      assert.equal(state.index, 1, 'the copy is chosen'); assert.ok(field('more').open, 'a new drawing shows its kind and storey to change');
       const blob = await form.blob('svg');
       assert.ok((await blob.text()).startsWith('<svg'), 'the sheet as SVG');
     } finally {
@@ -767,6 +771,9 @@
       assert.ok(box().bottom <= panel.el.querySelector('.dm-viz-side').getBoundingClientRect().top, 'the settings under it');
       size().click();
       assert.ok(!panel.el.classList.contains('dm-viz-wide'), 'and beside again');
+      // Another theme is no reason to begin the form again: what was folded out, and a field half written, stay (P-3310).
+      const more = panel.el.querySelector('[data-drawing-more]'); more.open = true; panel.redraw(); await new Promise((r) => setTimeout(r, 300));
+      assert.ok(panel.el.querySelector('[data-drawing-more]') === more && more.open && !!sheet(), 'the same form, as it was left');
     } finally {
       drawings.inModel = realInModel;
       if (panel) panel.destroy();
