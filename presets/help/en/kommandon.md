@@ -5592,6 +5592,8 @@ For the kinds: `model`.
 - `bridges` (number, may be left out): the loss of the thermal bridges (W/K).
 - `heated_area` (number, may be left out): the heated area for number (m²); left out, measured.
 - `category` (text, may be left out): the use of the building, for number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `table` (whole number, may be left out): the table of limits, for number: 1 a new building, 2 a new zero-emission building, 3 an altered or existing one, 7 an existing building of premises from 2030: `1`, `2`, `3`, `7`.
+- `publicly_owned` (yes or no, may be left out): whether a public body owns the building, for number.
 - `municipality` (text, may be left out): the municipality, for number.
 - `electricity` (number, may be left out): electricity bought in a year (kWh), for number.
 - `district_heating` (number, may be left out): district heating in a year (kWh), for number.

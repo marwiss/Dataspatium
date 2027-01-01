@@ -5592,6 +5592,8 @@ För slagen: `model`.
 - `bridges` (tal, får utelämnas): köldbryggornas förlust (W/K).
 - `heated_area` (tal, får utelämnas): uppvärmd area för number (m²); utelämnad uppmätt.
 - `category` (text, får utelämnas): byggnadens användning, för number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `table` (heltal, får utelämnas): tabellen med gränsvärden, för number: 1 ny byggnad, 2 ny nollutsläppsbyggnad, 3 ändrad eller befintlig, 7 befintlig lokalbyggnad från 2030: `1`, `2`, `3`, `7`.
+- `publicly_owned` (ja eller nej, får utelämnas): om ett offentligt organ äger byggnaden, för number.
 - `municipality` (text, får utelämnas): kommunen, för number.
 - `electricity` (tal, får utelämnas): köpt el per år (kWh), för number.
 - `district_heating` (tal, får utelämnas): fjärrvärme per år (kWh), för number.

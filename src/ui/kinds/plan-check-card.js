@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-facts', 'ui/kinds/site-plan-sheet', 'data/plan-proposal', 'ui/kinds/site-sources-view', 'ui/kinds/check-memory', 'ui/kinds/checked-buildings'], (base, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteFacts, sitePlanSheet, planProposal, siteSources, memory, checked) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-facts', 'ui/kinds/site-plan-sheet', 'data/plan-proposal', 'ui/kinds/site-sources-view', 'ui/kinds/check-memory', 'ui/kinds/checked-buildings', 'data/rule-dates'], (base, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteFacts, sitePlanSheet, planProposal, siteSources, memory, checked, dates) => {
     const { h, t, i18n, replace } = base;
     const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
     const num = (v, d = 1) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: d });
@@ -365,6 +365,8 @@
           r ? h('div', { class: 'dm-stack-sm', 'data-plancheck-result': r.planless ? 'site' : fails ? 'fail' : 'ok' },
             r.planless ? h('p', { class: 'dm-small', text: t('plancheck.planless') })
               : h('p', { class: fails ? 'dm-error dm-small' : 'dm-small', text: fails ? t('plancheck.fails', { n: fails }) : open ? t('plancheck.passes.open', { n: open }) : t('plancheck.passes') }),
+            // What the act still allows, by the wording that holds today (9 kap. 60 § PBL, P-367).
+            fails ? h('p', { class: 'dm-help dm-small', 'data-plancheck-deviation': '', text: t('plancheck.deviation.' + dates.editions('deviation', dates.today()).open[0]) }) : null,
             warning ? warning.cloneNode(true) : null,
             r.regulation ? h('p', { class: 'dm-help dm-small', 'data-plancheck-regulation': '', text: t('plancheck.regulation') }) : null,
             kv,
