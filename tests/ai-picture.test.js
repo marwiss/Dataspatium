@@ -283,6 +283,7 @@
 
   test('ai picture: the provider form has *The model sees pictures* for an OpenAI-compatible model, preset from its name and kept when set (F139 a)', async (assert) => {
     const aiProviders = D.require('ui/bearbeta/ai-providers');
+    const tries = providers.testKey; /** @type {any} */ (providers).testKey = async () => ({ ok: true, message: '' });
     const p = await providers.save({ id: 'ai-test-images-form', kind: 'openai', name: 'Lokal', baseUrl: 'http://127.0.0.1:11434/v1', model: 'min-lokala-modell' });
     try {
       const editing = aiProviders.edit(await providers.get(p.id));
@@ -301,7 +302,7 @@
       await claude;
     } finally {
       for (const d of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (d).close();
-      await providers.remove(p.id).catch(() => {});
+      /** @type {any} */ (providers).testKey = tries; await providers.remove(p.id).catch(() => {});
       await providers.remove('ai-test-images-claude').catch(() => {});
     }
     return 'ok';

@@ -17,8 +17,8 @@ Go to *Import*, choose *Sample models* and press *Import* at AC20-FZK-Haus (KIT)
 
 1. Open *Ask AI* at the top of the panel to the right and press *Providers*. In a narrow window the panel is closed: open it with
    *Show or hide the properties panel* at the top right.
-2. Press *Add provider*. Choose the service in *Start from*, fill in the *API key* and press *Try the key*.
-3. Press *Save*. Where the key ends up is told in [AI in the app](ai.md#the-key).
+2. Press *Add provider*. Choose the *Service* and fill in the *Key*.
+3. Press *Save*. The key is first tried with the service. Where the key ends up is told in [AI in the app](ai.md#the-key).
 
 ## 3. Ask and check
 
