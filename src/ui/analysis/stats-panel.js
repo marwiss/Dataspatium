@@ -37,7 +37,7 @@
     /** @param {any} ctx shell context @param {{rerenderRight?: () => void}} [options] */
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
-      const s = { /** The same first tool for every table, and then the one chosen last (A2). */ tool: TOOLS.includes(lastUsed.tools.get('table')) ? lastUsed.tools.get('table') : 'describe', lang: 'r', params: {}, codeOpen: false, columnsFor: null, /** The lists of columns that stand open, by tool and field. @type {Record<string, boolean>} */ open: {}, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
+      const s = { /** The same first tool for every table, and then the one chosen last (A2). */ tool: TOOLS.includes(lastUsed.tools.get('table')) ? lastUsed.tools.get('table') : 'describe', lang: lastUsed.code.get('stats') === 'python' ? 'python' : 'r', params: {}, codeOpen: false, columnsFor: null, /** The lists of columns that stand open, by tool and field. @type {Record<string, boolean>} */ open: {}, content: '', columns: [], result: null, running: false, error: '', /** The latest result of each tool, for the dataset chosen (G66). @type {Record<string, any>} */ kept: {} };
       /** The columns described already, and the description being reckoned. */ let cells = new Map(); let turn = 0; let busy = false; let askRow = /** @type {any} */ (null);
       let fieldsEl = null; let codeEl = null; let resultEl = null; let seq = 0;
 
@@ -210,7 +210,7 @@
             break;
           default: break;
         }
-        if (!here()) parts.push(h('div', { class: 'dm-row-end' }, langSelect(), ui.button({ label: t('stats.run'), icon: 'play', variant: 'primary', loading: s.running, title: t('stats.run.hint'), onClick: run })));
+        if (!here()) parts.push(h('div', { class: 'dm-row-end' }, ui.button({ label: t('stats.run'), icon: 'play', variant: 'primary', loading: s.running, title: t('stats.run.hint'), onClick: run })));
         askRow = here() ? h('div', { class: 'dm-row-end' }, ui.button({ label: t('stats.run'), icon: 'play', variant: 'primary', title: t('stats.describe.run.hint'), onClick: run })) : null; if (askRow) parts.push(askRow);
         replace(fieldsEl, ...parts); askState();
       }
@@ -220,10 +220,10 @@
       const tooMany = () => { const ds = selected(); return !!ds && (ds.rowCount || 0) * Math.max(1, (paramsOf().columns || []).length) > AT_ONCE; };
       /** Kör for a description, there only when it does not come by itself. */
       function askState() { if (!askRow) return; askRow.hidden = !tooMany(); askRow.firstElementChild.toggleAttribute('loading', busy); }
-      /** R or Python, one choice for all tools. */
+      /** R or Python, one choice for all tools, kept to the next time: with the code, since the answers are the same (A6). */
       function langSelect() {
         const el = /** @type {any} */ (h('dm-select', { label: t('stats.field.lang'), 'data-stats-lang': '' })); el.options = [{ value: 'r', label: 'R' }, { value: 'python', label: 'Python' }]; el.value = s.lang;
-        el.addEventListener('change', () => { s.lang = el.value; renderCode(); });
+        el.addEventListener('change', () => { s.lang = el.value; lastUsed.code.set('stats', s.lang); renderCode(); });
         return el;
       }
       function renderCode() {
@@ -231,13 +231,13 @@
         staleNote(); askState();
         const ds = selected();
         if (here() && !tooMany()) void describe();
-        const onLang = here() && !!document.activeElement && !!document.activeElement.closest('[data-stats-lang]') && codeEl.contains(document.activeElement);
+        const onLang = !!document.activeElement && !!document.activeElement.closest('[data-stats-lang]') && codeEl.contains(document.activeElement);
         let text = '';
         try { text = stats.code(s.tool, paramsOf(), ds, s.lang); } catch (_err) { replace(codeEl, h('p', { class: 'dm-help dm-small', text: t('stats.code.waiting') })); return; }
         const editor = /** @type {any} */ (h('dm-code', { language: s.lang === 'python' ? 'python' : 'r', readonly: '', class: 'dm-stats-code' }));
         // The answer comes first (P-2394): the code stands folded under it, and one who has opened it keeps it open.
         replace(codeEl, h('details', { class: 'dm-more', 'data-stats-code': '', open: s.codeOpen, ontoggle: (e) => { s.codeOpen = e.target.open; if (s.codeOpen) editor.refresh(); } },
-          h('summary', { text: t('stats.code', { lang: s.lang === 'python' ? 'Python' : 'R' }) }), here() ? h('p', { class: 'dm-help dm-small', text: t('stats.describe.code') }) : null, here() ? h('div', { class: 'dm-row' }, langSelect()) : null, editor,
+          h('summary', { text: t('stats.code', { lang: s.lang === 'python' ? 'Python' : 'R' }) }), here() ? h('p', { class: 'dm-help dm-small', text: t('stats.describe.code') }) : null, h('div', { class: 'dm-row' }, langSelect()), editor,
           h('div', { class: 'dm-row' }, ui.button({ label: t('stats.code.open'), icon: 'terminal', size: 'sm', title: t('stats.code.open.hint'), onClick: () => { store.set({ pendingCode: { lang: s.lang, code: text } }); } }))));
         if (onLang) { const el = /** @type {any} */ (codeEl.querySelector('[data-stats-lang] select')); if (el) el.focus(); }
         requestAnimationFrame(() => { if (editor.isConnected) editor.value = text; else editor.value = text; });
