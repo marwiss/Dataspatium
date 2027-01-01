@@ -1563,6 +1563,7 @@
     'shell.log.clear.tip': 'Entfernt die Zeilen hier; die eigenen Protokolle der Datensätze bleiben erhalten',
     'shell.log.copy.failed': 'Das Protokoll konnte nicht kopiert werden. Markieren Sie die Zeilen und kopieren Sie sie mit Strg+C.',
     'palette.more': '{n} weitere werden nicht angezeigt. Geben Sie mehr ein, um sie zu finden.',
+    'hantera.more': 'Mehr im Arbeitsbereich',
     'hantera.palette': 'Datensatz: {page}',
     'datasets.trash.hint.palette': 'Gelöschte Datensätze, zum Wiederherstellen oder endgültigen Löschen',
     'soka.scope.app': 'Funktionen der App',

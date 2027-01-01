@@ -323,6 +323,6 @@
       for (const fn of Array.from(fetchedListeners)) { try { await fn(id, table); } catch (err) { console.error('[connectors] listener failed', err); } }
     }
 
-    return { list, get, importJson, save, remove, exportJson, describeAuth, termsOf, termsText, localize, loadPresets, subscribe, added, setAdded, hiddenBy, hidden, onFetched, fetched, isDatabase, deployedNoted, noteDeployed, DATABASE_FAMILIES, DEFAULT_ADDED, DEFAULT_ADDED_BY, defaultAdded, PRESET_PREFIX, COUNTRIES };
+    return { list, /** The person's own, without the presets. */ own: loadUsers, get, importJson, save, remove, exportJson, describeAuth, termsOf, termsText, localize, loadPresets, subscribe, added, setAdded, hiddenBy, hidden, onFetched, fetched, isDatabase, deployedNoted, noteDeployed, DATABASE_FAMILIES, DEFAULT_ADDED, DEFAULT_ADDED_BY, defaultAdded, PRESET_PREFIX, COUNTRIES };
   });
 })();

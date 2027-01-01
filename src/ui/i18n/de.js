@@ -4270,6 +4270,7 @@
     'export.palette': 'Speichern als {format}',
     'doc.palette': 'Dokument erstellen: {name}',
     'dela.palette': 'Teilen: {tab}',
+    'hantera.more': 'Mehr im Arbeitsbereich',
     'hantera.palette': 'Datensatz: {page}',
     'datasets.trash.hint.palette': 'Gelöschte Datensätze, zum Wiederherstellen oder endgültigen Löschen',
     'soka.scope.app': 'Funktionen der App',

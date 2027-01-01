@@ -1610,6 +1610,7 @@
     'shell.log.clear.tip': 'Removes the lines here; the datasets\' own logs remain',
     'shell.log.copy.failed': 'The log could not be copied. Select the lines and copy them with Ctrl+C.',
     'palette.more': '{n} more are not shown. Type more to find them.',
+    'hantera.more': 'More in the workspace',
     'hantera.palette': 'Dataset: {page}',
     'datasets.trash.hint.palette': 'Deleted datasets, to restore or delete for good',
     'soka.scope.app': 'The app\'s functions',
