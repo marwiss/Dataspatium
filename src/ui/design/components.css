@@ -759,6 +759,7 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 /* A tool's fields folded to a row on a phone (ui/bearbeta/tool-fold). */
 .dm-model-tool-dock:has(> .dm-tool-fold) { padding-top: 0; }
 .dm-model-tool-dock:has(> .dm-tool-fold:not([open])) { padding-bottom: 0; }
+.dm-model-tool-dock:has(> .dm-tool-fold:not([open]))::after { height: calc(var(--dm-hint-over, 0px) - var(--dm-dock-over, 0px)); }
 .dm-tool-fold > summary { display: flex; align-items: center; gap: var(--dm-s-3); min-height: 44px; cursor: pointer; list-style: none; }
 .dm-tool-fold > summary::-webkit-details-marker { display: none; }
 .dm-tool-fold > summary:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }

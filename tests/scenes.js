@@ -604,8 +604,8 @@
           console.error(`T1 | falten ${what} | ${innerWidth} | plan ${tall(plan)} % | fields ${tall(dock)} % | windows ${dock ? (dock.scrollHeight / dock.clientHeight).toFixed(2) : '-'}`); };
         for (const name of ['wall', 'roof', 'stair', 'door']) {
           await s.menu('build', name); await wait(700); await shot(name, { before: async () => { await wait(200); said(name); } });
-          const fold = q('[data-model-tools-fold] > summary'); if (!fold || !fold.getClientRects().length) continue;
-          fold.click(); await wait(300); await shot(name + '-oppen', { before: async () => { await wait(200); said(name + '-oppen'); } });
+          // The window is made narrow for each picture, so the row is opened then.
+          await shot(name + '-oppen', { before: async () => { await wait(200); const fold = q('[data-model-tools-fold]'); if (fold && !fold.open) { fold.querySelector('summary').click(); await wait(300); } said(name + '-oppen'); } });
         }
       } },
       { name: 'gang-visualisera', widths: [390], async run() {
