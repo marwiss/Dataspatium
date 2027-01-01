@@ -657,6 +657,7 @@
       'src/ui/kinds/column-facts.js',
       'src/ui/kinds/provenance-view.js',
       'src/ui/kinds/comment-block.js',
+      'src/ui/kinds/about-fields.js',
       'src/ui/kinds/insight-cards.js',
       'src/data/process-guide.js',
       'src/ui/kinds/process-card.js',
@@ -1970,7 +1971,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.1-20270101-0741';
+  const BUILD = 'dataspatium-0.9.1-20270101-0754';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

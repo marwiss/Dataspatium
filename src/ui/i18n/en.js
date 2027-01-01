@@ -5718,6 +5718,7 @@
     'review.sensitivity.help.open': 'This becomes available to anyone, and these datasets are marked internal or sensitive, or made of one that is (ISO 19650-5). Take them out of the selection if they are not to leave.',
     'review.sensitivity.from': '{name}: made of {source}, which is marked {level}. The dataset itself is not marked so.',
     'review.sensitivity.continue': 'Share anyway',
+    'about.edit.tip': 'Change: {what}',
     'sensitivity.label': 'Sensitivity',
     'sensitivity.help': 'How sensitive the information is (ISO 19650-5). The review before sharing names a sensitive dataset on every way out, and an internal one too when it is published to anyone.',
     'sensitivity.none': 'Not assessed',
@@ -16931,6 +16932,7 @@
     'dcat.help': 'What a data portal wants to know about the dataset, by DCAT-AP-SE. The description follows the dataset and can be saved as a file. Nothing is sent from here.',
     'dcat.title': 'Title',
     'dcat.description': 'Description',
+    'dcat.own': 'A description of its own for the portal',
     'dcat.publisher': 'Publisher',
     'dcat.contact': 'Contact',
     'dcat.contactName': 'Contact name',
@@ -37591,7 +37593,6 @@
     'las.class.18': 'High noise',
     'las.class.other': 'Class {code}',
     // The inspector's sections (B-151, B-154): short lines whose tips say more, and the sections' headings.
-    'hantera.inspector.meta': 'Metadata',
     'hantera.inspector.facts': 'Details',
     'servers.right': 'Nothing is fetched to show the list.',
     'newdataset.right.short': 'The dataset starts empty and is built here.',

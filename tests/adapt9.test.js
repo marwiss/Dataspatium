@@ -184,6 +184,27 @@
     return 'ok';
   }, 20000);
 
+  test('one description: written in the card, shown in the portal\'s tab, and another for the portal only when it is asked for (H1)', async (assert) => {
+    const t = D.t; const meta = await make('En beskrivning', [['namn', 'text']], [['a']]); const id = meta.id; const now = () => datasets.get(id);
+    assert.equal(dcat.ownDescription({ description: 'Samma', dcat: { description: 'Samma ' } }), false); assert.equal(dcat.ownDescription({ description: '', dcat: { description: 'Ur en fil' } }), true); assert.equal(dcat.of({ name: 'x', description: 'Datamängdens', dcat: { description: '' } }).description, 'Datamängdens', 'one left empty hides nothing');
+    await withApp(async (shell, root) => {
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === id), 3000, 'dataset'); shell.store.set({ selectedId: id, datasetTab: 'overview' }); await shell.activate('hantera'); const center = root.querySelector('.dm-center'); const one = (/** @type {string} */ sel) => /** @type {any} */ (center.querySelector(sel));
+      const open = async (/** @type {string} */ key) => { (await waitFor(() => one(`[data-about-edit="${key}"]`), 5000, key)).click(); return waitFor(() => one(`[data-about-field="${key}"] :is(input, textarea)`), 2000, key + ' open'); };
+      const write = (/** @type {any} */ el, /** @type {string} */ v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; const leave = (/** @type {any} */ el) => el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      // Escape keeps what was there; leaving the field keeps what was written.
+      let field = await open('description'); write(field, 'Inte den'); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); assert.ok(one('[data-about-edit="description"]') && !one('[data-about-field]')); assert.equal((await now()).description || '', '');
+      field = await open('description'); write(field, 'Rum i Kvarnen'); leave(field); await waitFor(async () => (await now()).description === 'Rum i Kvarnen', 3000, 'kept'); await waitFor(() => one('[data-about-edit="description"]') && one('[data-about-edit="description"]').textContent.includes('Rum i Kvarnen'), 3000, 'shown');
+      field = await open('tags'); write(field, 'rum,  kvarnen , rum'); leave(field); await waitFor(async () => ((await now()).tags || []).join() === 'rum,kvarnen', 3000, 'the tags'); const sens = await waitFor(() => one('[data-sensitivity]'), 3000, 'the sensitivity'); fill(sens, 'internal'); await waitFor(async () => (await now()).sensitivity === 'internal', 3000, 'the mark');
+      // The portal's tab has the same one, and nothing else called Beskrivning.
+      shell.store.set({ datasetTab: 'describe', selectedId: id }); await shell.activate('bearbeta'); await shell.activate('hantera'); const own = await waitFor(() => one('[data-dcat-own]'), 5000, 'the portal\'s tab'); const shown = (/** @type {any} */ el) => !!el && el.getClientRects().length > 0; const area = () => inputOf(root, t('dcat.description'));
+      assert.ok(!own.checked && one('[data-dcat-same]').textContent.includes('Rum i Kvarnen') && !shown(area()), 'one description'); assert.ok(!root.querySelector('.dm-right textarea'));
+      fill(inputOf(root, t('dcat.publisher')), 'Kommunen'); click(button(root, t('common.save'))); await waitFor(async () => ((await now()).dcat || {}).publisher === 'Kommunen', 3000, 'saved'); assert.equal('description' in (await now()).dcat, false, 'no copy of it is kept');
+      await datasets.updateMeta(id, { description: 'Rum i Kvarnen, 2027' }); assert.ok(dcat.toRdf(await now()).includes('Rum i Kvarnen, 2027'), 'the portal\'s file follows'); await waitFor(() => one('[data-dcat-same]') && one('[data-dcat-same]').textContent.includes('2027'), 3000, 'and so does the tab');
+      const sw = one('[data-dcat-own]'); sw.checked = true; sw.dispatchEvent(new Event('change', { bubbles: true })); assert.ok(shown(area()) && !shown(one('[data-dcat-same]'))); fill(area(), 'För portalen'); click(button(root, t('common.save'))); await waitFor(async () => ((await now()).dcat || {}).description === 'För portalen', 3000, 'its own'); assert.equal((await now()).description, 'Rum i Kvarnen, 2027', 'the dataset\'s stands');
+    });
+    return 'ok';
+  }, 60000);
+
   test('quality declaration: filled in from what the app knows, with places left to write', async (assert) => {
     const quality = D.require('docgen/quality');
     const zip = D.require('platform/storage/zip');
