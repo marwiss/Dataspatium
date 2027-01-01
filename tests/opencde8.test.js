@@ -558,10 +558,10 @@
 
   test('cde: a model larger than the browser reads is refused when its download begins, by the size in the answer\'s headers (P-2041)', async (assert) => {
     await setUp();
-    const reference = BASE + '/documents/1.0/documents/doc-h/versions/2/download'; const { read } = D.require('data/model-size').LIMITS; const real = Response.prototype.arrayBuffer; let whole = 0;
+    const reference = BASE + '/documents/1.0/documents/doc-h/versions/2/download'; const { read } = D.require('data/model-size').LIMITS; const real = D.downloads.bytesOf; let whole = 0;
     const said = async (work) => { try { await work(); } catch (err) { return String((err && err.message) || err); } return ''; };
     const words = t('model.err.large', { size: i18n.formatBytes(900e6), max: i18n.formatBytes(read) });
-    Response.prototype.arrayBuffer = function () { whole++; return real.call(this); };
+    D.downloads.bytesOf = (/** @type {any} */ res, /** @type {any} */ spec) => { if (/\/download$/.test(W.requests[W.requests.length - 1].url)) whole++; return real(res, spec); }; // The bodies of the files, not the answers in JSON.
     try {
       W.length = 900e6; const at = W.requests.length;
       assert.equal(await said(() => opencde.importFile(connector, { project_id: 'p-h', name: 'Historik' }, { reference, filename: 'hus.ifc' })), words, 'from the project\'s files');
@@ -569,7 +569,7 @@
       assert.deepEqual([whole, W.requests.slice(at).filter((r) => /\/download$/.test(r.url)).length], [0, 2], 'the file is not fetched, and nothing more is asked');
       assert.equal(await said(() => opencde.downloadFile(connector, { reference, filename: 'film.mp4' })), '', 'a file that is no model comes');
       W.length = 0; assert.equal(await said(() => opencde.downloadFile(connector, { reference, filename: 'hus.ifc' })), '', 'and so does a model the browser reads'); assert.equal(whole, 2);
-    } finally { Response.prototype.arrayBuffer = real; W.length = 0; }
+    } finally { D.downloads.bytesOf = real; W.length = 0; }
     return 'ok';
   }, 30000);
 

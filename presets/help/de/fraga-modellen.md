@@ -18,9 +18,9 @@ Gehen Sie zu *Importieren*, wählen Sie *Beispielmodelle* und klicken Sie bei AC
 
 1. Öffnen Sie oben im rechten Bereich *KI fragen* und klicken Sie auf *Anbieter*. In einem schmalen Fenster ist der Bereich geschlossen: Öffnen
    Sie ihn oben rechts mit *Eigenschaften ein- oder ausblenden*.
-2. Klicken Sie auf *Anbieter hinzufügen*. Wählen Sie den Dienst in *Ausgehen von*, geben Sie den *API-Schlüssel* ein und klicken Sie auf
-   *Schlüssel testen*.
-3. Klicken Sie auf *Speichern*. Wo der Schlüssel bleibt, steht in [KI in der App](ai.md#der-schlüssel).
+2. Klicken Sie auf *Anbieter hinzufügen*. Wählen Sie den Dienst in *Ausgehen von* und geben Sie den *API-Schlüssel* ein.
+3. Klicken Sie auf *Speichern*. Der Schlüssel wird zuerst beim Dienst geprüft. Wo der Schlüssel bleibt, steht in
+   [KI in der App](ai.md#der-schlüssel).
 
 ## 3. Fragen und prüfen
 

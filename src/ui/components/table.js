@@ -156,7 +156,7 @@
       refresh() { this.reset(); this.render(); }
 
       /** The width given, or the type's, wide enough for the title up to a limit. */
-      widthOf(col) { return col.width || Math.max(DEFAULT_WIDTH[col.type] || DEFAULT_WIDTH.text, Math.min(240, String(col.label || col.key || '').length * 7.5 + 24 + this.arrowRoom())); }
+      widthOf(col) { return col.width || Math.max(DEFAULT_WIDTH[col.type] || DEFAULT_WIDTH.text, Math.min(280, String(col.label || col.key || '').length * 7.5 + 24 + this.arrowRoom())); }
       /** The place the sorting takes in a heading: the sign alone, or the arrow to press, of a finger's size where fingers press. Kept from the heads drawn last, so that cells and heads agree. */
       arrowRoom() { return this.picks ? this.arrow || 32 : 16; }
 
