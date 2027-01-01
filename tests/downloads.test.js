@@ -104,6 +104,94 @@
     return 'ok';
   });
 
+  /** A stream that gives its chunks, and then breaks (`broken`) or says nothing more; it heeds no signal. */
+  function lostResponse(chunks, broken) {
+    return new Response(new ReadableStream({
+      async start(controller) {
+        for (const c of chunks) { await wait(20); controller.enqueue(c); }
+        if (broken) controller.error(new TypeError('network error'));
+      },
+    }), { status: 200 });
+  }
+  /** What a promise comes to within a time: its error, 'done', or 'waits for ever'. */
+  const ends = (promise, ms = 8000) => Promise.race([promise.then(() => 'done', (err) => err), wait(ms).then(() => 'waits for ever')]);
+
+  test('downloads: a file of the app that breaks off or falls silent ends with what to do, and is there at the next try (P-3315)', async (assert) => {
+    const name = 'tests/lost-asset'; const url = 'vendor/fake/lost-asset.js'; const info = { name, size: 80 };
+    const part = new TextEncoder().encode('Dataspatium.assets.reg');
+    for (const [what, fetch, key] of /** @type {any[]} */ ([
+      ['broken off', async () => lostResponse([part], true), 'downloads.err.broken'],
+      ['silent in the middle', async () => lostResponse([part], false), 'downloads.err.silent'],
+      ['silent from the start', () => new Promise(() => {}), 'downloads.err.silent'],
+    ])) {
+      const err = await ends(D.assets.fetchScript(url, info, { fetch, silence: 600 }));
+      assert.equal(err && err.message, t(key, { name }), what + ': ' + err);
+      assert.ok(!downloads.list().some((d) => d.name === name), what + ': nothing of it left in flight');
+    }
+    await D.assets.fetchScript(url, info, { fetch: async () => chunkedResponse(['Dataspatium.assets.register("' + name + '", "text", "hej");'], null, false), silence: 600 });
+    assert.equal(await D.assets.loadText(name), 'hej', 'the next try has it');
+    return 'ok';
+  }, 60000);
+
+  test('downloads: a component that breaks off or falls silent is asked for at its next address, and ends with what to do (P-3315)', async (assert) => {
+    const bytes = new Uint8Array(3000).fill(7); const sha256 = await components.sha256Hex(bytes.buffer);
+    const spec = { id: 'test:lost-component', urls: ['https://example.invalid/a.bin', 'https://example.invalid/b.bin'], size: 3000, label: 'Provkomponent', purpose: 'components', sha256 };
+    try {
+      for (const [broken, key] of /** @type {any[]} */ ([[true, 'downloads.err.broken'], [false, 'downloads.err.silent']])) {
+        const asked = [];
+        const err = await ends(components.ensure(spec, { fetch: async (url) => { asked.push(url); return lostResponse([bytes.slice(0, 1000)], broken); }, silence: 600 }));
+        assert.equal(err && err.message, t(key, { name: 'Provkomponent' }), String(err)); assert.equal(asked.length, 2, 'both addresses were tried');
+        assert.ok(!downloads.list().some((d) => d.id === spec.id) && !(await components.cached(spec.id)), 'nothing in flight, nothing stored');
+      }
+      const got = await ends(components.ensure(spec, { fetch: async (url) => (/a\.bin$/.test(url) ? lostResponse([bytes.slice(0, 1000)], false) : chunkedResponse([bytes], null, false)), silence: 600 }));
+      assert.equal(got, 'done', 'the second address gives it'); assert.ok(await components.cached(spec.id), 'and it is kept');
+    } finally { await components.remove(spec.id); }
+    return 'ok';
+  }, 60000);
+
+  test('downloads: a slow connection that lives is never stopped, however long it takes, and not while another file still comes (P-3315)', async (assert) => {
+    const bytes = new Uint8Array(12).fill(3); const sha256 = await components.sha256Hex(bytes.buffer);
+    const slow = { id: 'test:slow-component', urls: ['https://example.invalid/slow.bin'], size: 12, label: 'slow', purpose: 'components', sha256 };
+    const late = Object.assign({}, slow, { id: 'test:late-component', urls: ['https://example.invalid/late.bin'] });
+    const drip = () => new Response(new ReadableStream({ async start(c) { for (let i = 0; i < 12; i++) { await wait(400); c.enqueue(bytes.slice(i, i + 1)); } c.close(); } }), { status: 200 });
+    try {
+      // The late one stands in the browser's queue behind the slow one, without a sound of its own.
+      const got = await Promise.all([ends(components.ensure(slow, { fetch: async () => drip(), silence: 2000 }), 30000),
+        ends(components.ensure(late, { fetch: async () => { await wait(4000); return chunkedResponse([bytes], null, false); }, silence: 2000 }), 30000)]);
+      assert.equal(got.map(String).join(), 'done,done');
+    } finally { await components.remove(slow.id); await components.remove(late.id); }
+    return 'ok';
+  }, 60000);
+
+  test('downloads: R whose files break off on the way says so instead of waiting, and starts at the next try (P-3315)', async (assert) => {
+    const { REngine } = D.require('engines/r'); const real = D.assets.decode; let broken = 0;
+    const first = new REngine(); let second = null;
+    D.assets.decode = (/** @type {string} */ name) => { if (name === 'webr/R.wasm' && !broken) { broken++; return Promise.reject(new Error('broken off in the middle')); } return real(name); };
+    try {
+      const err = await ends(first.start(), 90000);
+      assert.equal(broken, 1, 'the file was asked for');
+      assert.equal(err && err.message, 'broken off in the middle', String(err));
+      await first.close();
+      second = new REngine(); await second.start();
+      assert.equal(await second.evalRString('as.character(1 + 1)'), '2', 'R answers without the page being read again');
+    } finally { D.assets.decode = real; if (second) await second.close(); }
+    return 'ok';
+  }, 300000, { serial: true });
+
+  test('downloads: an engine whose files do not come lets go of its worker, so that the next question starts a new one (P-3315)', async (assert) => {
+    const { SqliteEngine } = D.require('engines/sqlite'); const real = D.assets.decode; let broken = false;
+    const engine = new SqliteEngine();
+    D.assets.decode = (/** @type {string} */ name) => { if (/^sqljs\//.test(name) && !broken) { broken = true; return Promise.reject(new Error('broken off in the middle')); } return real(name); };
+    try {
+      await engine.start();
+      const err = await ends(engine.version(), 20000);
+      assert.ok(/broken off in the middle/.test(String(err && err.message)), String(err));
+      await engine.start();
+      assert.equal(await ends(engine.open(), 60000), 'done', 'the second worker answers');
+    } finally { D.assets.decode = real; if (engine.worker) engine.worker.terminate(); }
+    return 'ok';
+  }, 120000, { serial: true });
+
   test('downloads: the harness extends a deadline while bytes arrive, at least 30 s and at most 20 minutes', (assert) => {
     assert.equal(harness.extensionFor({ received: 0, remaining: null }), 0, 'nothing received: no extension');
     assert.equal(harness.extensionFor({ received: 100, remaining: 5 }), 30000, 'a short rest still gets 30 s');

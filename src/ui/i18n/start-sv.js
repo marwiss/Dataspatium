@@ -4400,6 +4400,8 @@
     'shell.mode.retry.hint': 'Laddar lägets filer en gång till',
     'shell.part.failed': 'En del av appen kunde inte laddas ({file}). Försök igen, eller ladda om sidan.',
     'components.err.aborted': 'Hämtningen av {label} avbröts.',
+    'downloads.err.broken': '{name} kom inte fram, för anslutningen bröts. Kontrollera nätet och försök igen.',
+    'downloads.err.silent': '{name} kom inte fram, för anslutningen tystnade. Kontrollera nätet och försök igen.',
     'assets.err.aborted': 'Laddningen av {name} avbröts.',
     'manage.role': 'Roll',
     'manage.role.confirm': 'Ge {name} rollen {role}?',

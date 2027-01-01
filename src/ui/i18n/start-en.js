@@ -4400,6 +4400,8 @@
     'shell.mode.retry.hint': 'Loads the files of the mode once more',
     'shell.part.failed': 'A part of the app could not be loaded ({file}). Try again, or reload the page.',
     'components.err.aborted': 'The download of {label} was cancelled.',
+    'downloads.err.broken': '{name} did not arrive, because the connection broke. Check the network and try again.',
+    'downloads.err.silent': '{name} did not arrive, because the connection fell silent. Check the network and try again.',
     'assets.err.aborted': 'Loading {name} was cancelled.',
     'manage.role': 'Role',
     'manage.role.confirm': 'Give {name} the role {role}?',

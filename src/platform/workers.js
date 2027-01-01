@@ -67,23 +67,32 @@
     rawPost(worker, { __dm: true, type: 'assets', entries, final: !!final }, transfer);
   }
 
+  /**
+   * The files a worker starts from did not come: it would wait for them for ever, and whoever asked it with it. Its owner is told as of any
+   * error of a worker, with the reason (`dmFailed` too, for an owner whose library has words of its own), and starts a new one at the next try (P-3315).
+   * @param {any} worker @param {any} err
+   */
+  function failed(worker, err) {
+    console.error('[workers] the files of', worker.dmNamespace, 'did not come', err);
+    if (!live.has(worker)) return;
+    worker.dmFailed = err instanceof Error ? err : new Error(String(err));
+    worker.dispatchEvent(new globalThis.ErrorEvent('error', { message: worker.dmFailed.message, error: worker.dmFailed }));
+  }
+
   async function handleControl(worker, msg) {
     if (msg.type === 'hello') {
       // The first hello names the worker; code running in it cannot rename it later to get past its namespace's screen.
       if (worker.dmNamespace !== null) return;
       worker.dmNamespace = msg.namespace;
       const provider = providers.get(msg.namespace);
-      let items = [];
       try {
-        if (provider && provider.initial) items = await provider.initial();
-      } catch (err) {
-        console.error('[workers] asset provider failed for', msg.namespace, err);
-      }
-      D.log('workers', 'hello from', msg.namespace, '->', items.length, 'assets');
-      if (items.length === 0) { rawPost(worker, { __dm: true, type: 'assets', entries: [], final: true }); return; }
-      for (let i = 0; i < items.length; i += CHUNK) {
-        await sendAssets(worker, items.slice(i, i + CHUNK), i + CHUNK >= items.length);
-      }
+        const items = provider && provider.initial ? await provider.initial() : [];
+        D.log('workers', 'hello from', msg.namespace, '->', items.length, 'assets');
+        if (items.length === 0) { rawPost(worker, { __dm: true, type: 'assets', entries: [], final: true }); return; }
+        for (let i = 0; i < items.length; i += CHUNK) {
+          await sendAssets(worker, items.slice(i, i + CHUNK), i + CHUNK >= items.length);
+        }
+      } catch (err) { failed(worker, err); }
     } else if (msg.type === 'asset-request') {
       // A worker gets what its provider's `request` allows, or else its own namespace's assets: another engine's are not for it
       // (Python's runtime and wheels are held in memory once, and a transfer takes them).
@@ -127,6 +136,8 @@
     constructor(url, options) {
       super(url, options);
       this.dmNamespace = null;
+      /** Why it never got the files it starts from, when it did not. @type {Error|null} */
+      this.dmFailed = null;
       /** @type {((this: Worker, ev: MessageEvent) => any)|null} */
       this.dmHandler = null;
       /** @type {Function[]} */

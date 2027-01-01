@@ -115,15 +115,16 @@
     /**
      * The response body; with a progress callback it is read in chunks so that a large download (the Python runtime)
      * can be shown. `total` is the known uncompressed size, since Content-Length is the compressed one.
-     * @param {Response} res @param {{id: string, size?: number|null}} spec @param {Function} [onProgress]
+     * @param {Response} res @param {{id: string, size?: number|null}} spec @param {Function|undefined} onProgress @param {any} dl
+     * @param {(p: Promise<any>) => Promise<any>} heard gives up on a connection that breaks or falls silent (platform/downloads)
      */
-    async function readBody(res, spec, onProgress, dl) {
-      if (!res.body || typeof res.body.getReader !== 'function') { const buf = await res.arrayBuffer(); if (dl) dl.update(buf.byteLength); return buf; }
+    async function readBody(res, spec, onProgress, dl, heard) {
+      if (!res.body || typeof res.body.getReader !== 'function') { const buf = await heard(res.arrayBuffer()); if (dl) dl.update(buf.byteLength); return buf; }
       const reader = res.body.getReader();
       const chunks = [];
       let received = 0;
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await heard(reader.read());
         if (done) break;
         chunks.push(value);
         received += value.byteLength;
@@ -176,7 +177,7 @@
      * @param {{id: string, urls: string[], sha256?: string, md5?: string, size?: number, label?: string, purpose?: string, version?: string, maxAgeMs?: number, thing?: string}} spec
      *   `thing`: what the question calls it when it is no part of the app ('model');
      *   `md5` only for a file listed with that sum in an index pinned by SHA-256 (webR's repository publishes no other digest)
-     * @param {{fetch?: Function, onProgress?: (info: {id: string, received: number, total: number|null}) => void, ask?: boolean, whole?: {label: string, size: number|null}|((spec: any) => {label: string, size: number|null})}} [options] `whole`: what the question names when the file is the first of several
+     * @param {{fetch?: Function, silence?: number, onProgress?: (info: {id: string, received: number, total: number|null}) => void, ask?: boolean, whole?: {label: string, size: number|null}|((spec: any) => {label: string, size: number|null})}} [options] `whole`: what the question names when the file is the first of several
      * @returns {Promise<ArrayBuffer>}
      */
     async function ensure(spec, options = {}) {
@@ -196,10 +197,14 @@
         // Listed in platform/downloads with its bytes and speed; the status bar's abort stops the fetch here.
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         const dl = D.downloads ? D.downloads.begin({ id: spec.id, name: spec.id, label: spec.label || spec.id, total: spec.size || null, abort: () => { if (controller) controller.abort(); } }) : null;
+        const own = (/** @type {Promise<any>} */ p) => (D.downloads ? D.downloads.heard(p, { name: spec.label || spec.id, silence: options.silence, stop: () => { if (controller) controller.abort(); } }) : p);
         try {
-          const res = await doFetch(url, controller ? { signal: controller.signal } : undefined);
+          // An address that cannot be reached keeps the browser's error, which the callers know; what comes of an answer is heard to its end.
+          let refused = null;
+          const res = await own(doFetch(url, controller ? { signal: controller.signal } : undefined).catch((/** @type {any} */ err) => { refused = err; return null; }));
+          if (refused) throw refused;
           if (!res || !res.ok) throw new Error(D.t('components.err.status', { status: res ? res.status : '?', url }));
-          const bytes = await readBody(res, spec, options.onProgress, dl);
+          const bytes = await readBody(res, spec, options.onProgress, dl, own);
           const digest = await sha256Hex(bytes);
           if ((spec.sha256 && digest !== spec.sha256) || (spec.md5 && (await md5Hex(bytes)) !== String(spec.md5).toLowerCase())) {
             throw Object.assign(new Error(D.t('components.err.hash', { label: spec.label || spec.id })), { integrity: true });

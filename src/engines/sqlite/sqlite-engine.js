@@ -66,6 +66,8 @@
         };
         this.worker.onerror = (ev) => {
           const err = new Error('SQLite worker error: ' + (ev.message || 'unknown'));
+          // One that never got its files answers nothing: the next start makes another.
+          const dead = this.worker; if (dead && dead.dmFailed) { dead.terminate(); this.worker = null; this.ended = err; }
           for (const p of this.pending.values()) p.reject(err);
           this.pending.clear();
         };
