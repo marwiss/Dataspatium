@@ -773,21 +773,22 @@
        * Takes the place an earlier plan of the storey had on the screen, when only rows differ, or the part of the storey a view was left with.
        * @param {any} was that one's `placeNow` @param {{center: number[], resolution: number, height: number}|null} [left]
        * @param {boolean} [whole] whether the whole storey was in view there: then it stays so when the width changes
+       * @param {Map<string, any>|null} [others] the parts in the window's other sizes, as `left` gave them
        */
-      function standAs(was, left, whole = false) {
+      function standAs(was, left, whole = false, others = null) {
         unseen = false; const now = placeNow();
         if (left) { view.setResolution(left.resolution); view.setCenter(left.center); kept = Object.assign({ page: innerWidth + ' ' + innerHeight, stands: stands() }, left); stand(); } else if (was && now && byRow(was, now)) shift(was, now);
         if (whole) { fitted = stands(); if (kept) kept.stands = fitted; }
-        place = now;
+        place = now; parts.clear(); if (others) for (const [page, part] of others) parts.set(page, part); ours = stands();
       }
       /**
        * The part in view for the storey's next drawing, once the rows that have come or gone since the last one are seen to: the middle belongs
        * to the height it is given with. As long as the part is the one the view was left with (`own`), it is that one, with the height it had then (P-2094).
-       * @returns {{center: number[], resolution: number, height: number, own: boolean, at: any}}
+       * @returns {{center: number[], resolution: number, height: number, own: boolean, at: any, parts: Map<string, any>}} parts: those of the window's other sizes
        */
       function left() {
         settle(); const own = !!kept && kept.stands === stands(); const size = map.getSize(); const from = /** @type {any} */ (own ? kept : { center: view.getCenter(), height: size && size[1] ? size[1] : place ? place.h : 0 });
-        return { center: from.center, resolution: view.getResolution(), height: from.height, own, at: placeNow() };
+        return { center: from.center, resolution: view.getResolution(), height: from.height, own, at: placeNow(), parts: new Map(parts) };
       }
       /**
        * The window, a panel or the line between two views gives the storey another width: the whole of it stays in view as long as nobody

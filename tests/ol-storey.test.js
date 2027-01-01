@@ -573,7 +573,11 @@
       const first = at(); await wide(700, 90, true); await wide(1200, 30); assert.deepEqual(at(), first, 'the rows came late and went with the width');
       await wide(700, 90); await wide(1200, 30, true); assert.deepEqual(at(), first, 'and the other way about');
       await wide(900, 60, true); await wide(700, 90, true); await wide(900, 60); await wide(1200, 30); assert.deepEqual(at(), first, 'in several steps');
-      await wide(700, 90, true); look.setCenter([1, 1]); await wide(1200, 90); assert.deepEqual(at().slice(0, 2), [1, 1], 'moved in the narrow window: that middle is kept');
+      // Drawn anew in the narrow window, as when a step is approved or the theme is changed: the next drawing has the parts too.
+      await wide(700, 90, true); const left = view.left(); const other = document.createElement('div'); other.style.cssText = el.style.cssText; el.replaceWith(other); const next = await D.require('viz/ol-storey').create(other, wall);
+      try { const at2 = next.map.getView(); at2.setResolution(left.resolution); at2.setCenter(left.center); next.standAs(left.own ? null : left.at, left.own ? { center: left.center, resolution: left.resolution, height: left.height } : null, false, left.parts); await frames(); await wide(1200, 30);
+        assert.deepEqual([...at2.getCenter(), at2.getResolution()].map((v) => Math.round(v * 1e6) / 1e6), first, 'in a drawing made in the narrow window'); } finally { next.destroy(); other.replaceWith(el); }
+      await frames(); await wide(1200, 30); await wide(700, 90, true); look.setCenter([1, 1]); await wide(1200, 90); assert.deepEqual(at().slice(0, 2), [1, 1], 'moved in the narrow window: that middle is kept');
     } finally { if (real) Object.defineProperty(window, 'innerWidth', real); view.destroy(); box.remove(); }
     return 'ok';
   }, 30000);
