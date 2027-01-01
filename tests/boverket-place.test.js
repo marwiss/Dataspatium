@@ -3,7 +3,7 @@
 /**
  * Boverket's open services at a building's place: the national interests (api/national-interests, P-714) and the climate loads
  * (api/climate-loads, P-716), and their part of the site's conditions (ui/kinds/site-sources-view). Fixed answers at virtual
- * addresses; nothing touches the net, and the presets stay held back.
+ * addresses; nothing touches the net, and the presets stay held back. Of the national interests only the viewing service's picture is offered.
  */
 (function () {
   'use strict';
@@ -50,6 +50,30 @@
     return 'ok';
   });
 
+  test('boverket place: the viewing service\'s picture of one national interest round the building, by the layers\' titles, with a rounded box (P-714)', async (assert) => {
+    await D.ensure(['kontrollera'], () => null); const interests = interestsOf(); const at = 'dataspatium-asset://tests/boverket/wms'; const asked = /** @type {URLSearchParams[]} */ ([]);
+    const layer = (title, inner, name = '') => `<Layer>${name ? `<Name>${name}</Name>` : ''}<Title><![CDATA[${title}]]></Title>${inner || ''}</Layer>`;
+    const caps = `<WMS_Capabilities xmlns="http://www.opengis.net/wms"><Service><Name>WMS</Name></Service><Capability>${layer('Riksintressen', layer('Riksintressen MB 4 kap.', layer('Obruten kust 3 § (LST)', '', '11') + layer('Högexploaterad kust 4 § (LST)', '', '10') + layer('Turism och friluftsliv 2 § (LST)', '', '12') + layer('Natura 2000 8 §', layer('Fågeldirektivet', '', '6') + layer('Habitatdirektivet', '', '5')))
+      + layer('Riksintressen MB 3 kap.', layer('Energidistribution 8 § (TOM)', '', '15') + layer('Naturvårdsverket - Naturvård 6 §', '', '79') + layer('Naturvårdsverket - Friluftsliv 6 §', '', '80') + layer('Riksantikvarieämbetet - Kulturmiljövård 6 §', '', '78') + layer('Trafikverket', layer('Riksintresse Väg', layer('Väg - befintlig', '', '41')) + layer('Riksintresse Järnväg', layer('Järnväg - befintlig', '', '51')))))}</Capability></WMS_Capabilities>`;
+    const layers = interests.drawable(caps); assert.deepEqual(['obrutenkust', 'exploateradkust', 'turism', 'natura2000', 'naturvard', 'friluftsliv', 'kulturmiljo', 'vag', 'jarnvag', 'rennaring'].map((k) => interests.layersOf(layers, k).join()), ['11', '10', '12', '6,5', '79', '80', '78', '41', '51', '']);
+    assert.ok(!layers.some((l) => l.name === '15') && !interests.drawable('<html>').length, 'an empty group is not drawn');
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0)); let good = true;
+    D.net.virtual('tests/boverket/wms', (u) => { const q = new URL(u).searchParams; asked.push(q); return Promise.resolve(q.get('REQUEST') === 'GetMap' ? (good ? { kind: 'binary', data: png.buffer } : { kind: 'text', data: '<ServiceExceptionReport/>' }) : { kind: 'text', data: caps }); });
+    interests.setView(at); const view = D.require('ui/kinds/site-sources-view').create({ button: D.require('ui/basic').button }); document.body.appendChild(view.el);
+    try {
+      await view.place(null); assert.equal(view.el.children.length, 0, 'no place, no question'); await view.place(RING.map(([e, n]) => [e + 3, n + 3])); assert.equal(asked.length, 0, 'nothing before the press');
+      const press = () => { const b = view.el.querySelector('[data-site-fetch="view"]'); /** @type {HTMLElement} */ (b.querySelector('button') || b).click(); }; press();
+      const part = await waitFor(() => view.el.querySelector('[data-site-view]'), 'the picture: ' + view.el.textContent); assert.deepEqual(asked.map((q) => q.get('REQUEST')), ['GetCapabilities', 'GetMap']);
+      const q = asked[1]; assert.deepEqual([q.get('LAYERS'), q.get('SRS'), q.get('BBOX')], ['78', 'EPSG:3006', [E - 990, N - 990, E + 1010, N + 1010].join()], 'its layer, and a box rounded to ten metres');
+      assert.ok(part.textContent.includes('Riksantikvarieämbetet') && part.textContent.includes(t('interests.view.support', { side: 2, kinds: '' }).slice(0, 40)) && part.querySelector('svg image').getAttribute('href').startsWith('blob:') && part.querySelector('svg').getAttribute('aria-label'), 'who answers for it, and the map\'s age: ' + part.textContent);
+      const pick = /** @type {any} */ (view.el.querySelector('[data-site-view-kind]')); pick.value = 'rennaring'; pick.dispatchEvent(new Event('change', { bubbles: true })); assert.ok(!view.el.querySelector('[data-site-view]'), 'another kind forgets the picture'); press();
+      const err = await waitFor(() => view.el.querySelector('[data-site-sources-error]'), 'no layer'); assert.equal(err.textContent, t('interests.err.layer')); assert.equal(asked.length, 2, 'the service is read once');
+      const again = /** @type {any} */ (view.el.querySelector('[data-site-view-kind]')); again.value = 'vag'; again.dispatchEvent(new Event('change', { bubbles: true })); good = false; press();
+      assert.equal((await waitFor(() => view.el.querySelector('[data-site-sources-error]'), 'the service\'s own error')).textContent, t('interests.err.answer'));
+    } finally { interests.setView(null); view.el.remove(); D.net.unvirtual('tests/boverket/wms'); }
+    return 'ok';
+  }, 30000);
+
   test('boverket place: the climate loads take the northing as x-koord, and tell values that differ around the place (P-716)', async (assert) => {
     await D.ensure(['kontrollera'], () => null);
     const loads = loadsOf();
@@ -77,7 +101,7 @@
     document.body.appendChild(view.el);
     try {
       await view.place(RING);
-      assert.equal(view.el.children.length, 0, 'nothing is offered');
+      assert.ok(view.el.querySelector('[data-site-fetch="view"]') && !view.el.querySelector('[data-site-fetch="interests"]') && !view.el.querySelector('[data-site-fetch="loads"]'), 'only the picture is offered');
       interests.setConnector(connector('ri', RI)); loads.setConnector(connector('kl', KL));
       D.net.virtual(RI + '/identify', () => Promise.resolve({ kind: 'text', data: JSON.stringify(ANSWER) }));
       for (const [load, [value, unit]] of Object.entries(LOADS)) D.net.virtual(`${KL}/${load}`, () => Promise.resolve({ kind: 'text', data: JSON.stringify({ 'värde': value, enhet: unit }) }));

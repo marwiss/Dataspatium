@@ -266,6 +266,12 @@ dm-kv.dm-kv-lines dd { white-space: pre-line; }
 /* Out of sight and of reach, with its room kept: what comes in its place moves nothing. */
 .dm-unseen { visibility: hidden; }
 
+/* A viewing service's picture of a place with the building over it (ui/kinds/site-sources-view): dark on light in every theme, since the picture is light. */
+.dm-site-picture { display: block; max-width: 480px; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
+.dm-site-picture polygon, .dm-site-picture circle { fill: none; vector-effect: non-scaling-stroke; }
+.dm-site-picture .dm-site-picture-edge { stroke: var(--dm-bg); stroke-width: 5px; }
+.dm-site-picture .dm-site-picture-building, .dm-site-picture .dm-site-picture-ring { stroke: var(--dm-text); stroke-width: 2px; }
+
 /* List items (object panel) */
 .dm-list { display: flex; flex-direction: column; gap: 2px; }
 .dm-wrap-anywhere { overflow-wrap: anywhere; min-width: 0; }
