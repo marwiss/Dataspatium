@@ -156,6 +156,9 @@
     await g.press(t('soka.lists.show', { n: String(before + 9) }), { inside: '.dm-center' }); await waitFor(() => names().length === before + 9, 8000, 'all of them');
     await g.press(t('soka.lists.run'), { inside: '.dm-center' }); await waitFor(() => /Rum: 2/.test(counts(g)), 8000, 'run with one press; ' + g.read()); assert.equal(names().length, 0, 'they give way to the hits');
     await g.write(t('soka.query'), ''); await waitFor(() => names().length, 8000, 'the field emptied'); assert.equal(cards(g).length, 0); const at = document.activeElement; assert.ok(at && at.closest('dm-input'), 'the cursor stays in the field');
+    // Two of the same name say whose they are, also on a phone, where the others have only their names.
+    const b = await has(g, made, ROOMS, 'b.csv', 'Andra huset'); mine.push((await lists.save({ name: 'lista 3 ', datasetId: b.id, text: 'våt' })).id); const line = (/** @type {string} */ id) => { const x = g.root.querySelector(`.dm-center [data-list="${id}"] .dm-list-sub`); return x && x.getClientRects().length ? x : null; };
+    await waitFor(() => line(mine[9]) && line(mine[2]), 8000, 'both say it; ' + g.read()); assert.ok(line(mine[9]).textContent.startsWith('Andra huset')); assert.ok(line(mine[2]).textContent.startsWith('Rum')); assert.ok(line(mine[2]).getBoundingClientRect().height < 30 || innerWidth >= 760, 'one line'); assert.equal(!!line(mine[3]), innerWidth >= 760, 'the others as before');
     for (const id of mine) await lists.remove(id); await waitFor(() => names().length === before, 8000, 'gone as they are removed'); return 'ok';
   }), 90000);
   test('fraga: an untouched question follows the dataset chosen, and one begun says what it is about and offers the other (S2, B-441)', (assert) => own(async (g, made) => {

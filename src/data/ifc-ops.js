@@ -135,10 +135,10 @@
       if (ctx.replay && ctx.replay.kept === undefined && Number.isInteger(top)) ctx.replay.kept = top;
       return written;
     }
-    /** What the change reached, for the tables alone: off the report, which the log keeps. @param {any} info */
+    /** What the change reached, for the tables alone: off the report, which the log keeps. What holds the highest STEP id is counted in the file, but is no part of the model (data/ifc-step). @param {any} info */
     function takePart(info) {
       const part = info && info.part; if (info) delete info.part;
-      return part && !part.whole ? Object.assign({}, part, { entities: info.entities }) : null;
+      return part && !part.whole ? Object.assign({}, part, { entities: info.entities - (Number(part.guards) || 0) }) : null;
     }
     /**
      * The latest preview of a model too large for the EXPRESS rules (the wheel's report says so): its approval would do the same work once more

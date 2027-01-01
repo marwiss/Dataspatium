@@ -70,7 +70,7 @@
   });
   step('Bryggan, Neo4j, OpenCDE, Egen geodatakälla: tomma fält', async (assert, g) => {
     const quiet = [];
-    for (const [row, go] of [[/^Databas via bryggan/, 'Anslut'], [/^Neo4j/, 'Lägg till källa'], [/^OpenCDE/, 'Lägg till källa'], [/^Egen geodatakälla/, 'Lägg till källa']]) { if (/Egen/.test(String(row))) g.shell.modes.get('inhamta').openSource('owngeodata'); else await g.press(row, { inside: '.dm-left' }); await waitFor(() => g.names('.dm-center').includes(go), 10000, 'its form'); await g.press(go, { inside: '.dm-center', last: true }); await wait(500); const why = g.seen('.dm-center .dm-error, .dm-center [aria-invalid="true"]').map((/** @type {any} */ x) => x.innerText).join(' / '); g.say(`${row}: ${why || 'NOTHING'} ${g.read('.dm-toast')}`); if (!why && !g.read('.dm-toast')) quiet.push(String(row)); }
+    for (const [row, go] of [[/^Databas via bryggan/, 'Anslut'], [/^Neo4j/, 'Lägg till källa'], [/^OpenCDE/, 'Anslut'], [/^Egen geodatakälla/, 'Lägg till källa']]) { if (/Egen/.test(String(row))) g.shell.modes.get('inhamta').openSource('owngeodata'); else await g.press(row, { inside: '.dm-left' }); await waitFor(() => g.names('.dm-center').includes(go), 10000, 'its form'); await g.press(go, { inside: '.dm-center', last: true }); await wait(500); const why = g.seen('.dm-center .dm-error, .dm-center [aria-invalid="true"]').map((/** @type {any} */ x) => x.innerText).join(' / '); g.say(`${row}: ${why || 'NOTHING'} ${g.read('.dm-toast')}`); if (!why && !g.read('.dm-toast')) quiet.push(String(row)); }
     assert.deepEqual(quiet, []); return 'ok';
   });
   end();
@@ -159,7 +159,7 @@
   test('inhamta: OpenCDE without an address asks for the address', async (assert) => {
     const g = await D.require('tests/gang').start();
     try {
-      await g.mode('inhamta'); await g.press(/^OpenCDE/, { inside: '.dm-left' }); await waitFor(() => g.names('.dm-center').includes('Lägg till källa'), 10000, 'its form'); await g.press('Lägg till källa', { inside: '.dm-center', last: true });
+      await g.mode('inhamta'); await g.press(/^OpenCDE/, { inside: '.dm-left' }); await waitFor(() => g.names('.dm-center').includes('Anslut'), 10000, 'its form'); await g.press('Anslut', { inside: '.dm-center', last: true });
       await waitFor(() => g.seen('.dm-center .dm-error').length, 5000, 'an answer'); const said = g.seen('.dm-center .dm-error').map((/** @type {any} */ x) => x.innerText).join(' '); assert.ok(said.includes(t('families.err.required', { field: t('families.field.baseUrl') })), said);
     } finally { await g.leave(); }
     return 'ok';

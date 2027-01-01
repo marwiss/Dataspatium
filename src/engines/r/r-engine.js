@@ -117,7 +117,8 @@
         this.module = await D.assets.importModule('webr/webr.mjs');
         const { WebR, ChannelType } = this.module;
         this.webR = new WebR({ baseUrl: BASE_URL, repoUrl: REPO_URL, channelType: this.interruptible ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: true });
-        await this.webR.init();
+        // webR's own words for a worker that could not start tell nothing of why; the files that did not come do.
+        try { await this.webR.init(); } catch (err) { const w = this.worker(); throw (w && w.dmFailed) || err; }
         // Plots go to the canvas device; images arrive as `canvas` messages in pump(). r/dataspatium.R
         // (loaded by data/r-bridge.js) refines the device options for the console.
         await this.webR.evalRVoid('options(device = function(...) webr::canvas(width = 420, height = 420, ...))');

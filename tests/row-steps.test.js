@@ -281,5 +281,139 @@
     } finally { bridge.runIfcChangeset = real.run; digest.sha256Hex = real.sum; datasets.restFor(rest); D.require('data/tables-later').restFor(compared); }
   }, 300000);
 
+  /**
+   * A model with a change done as an approved one is: the rail has another name in the file, the tables and the log, and the change can be taken back by its rows.
+   * @param {string} name @param {{old?: boolean, first?: (h: any) => Promise<any>}} [o] `old`: as 0.8.5 to 0.9.0 kept it, `first`: done before the change
+   * @returns {Promise<{id: string, h: any, was: string, now: string, file: () => Promise<string>, read: (text: string) => Promise<string>}>} `read`: the tables that reading a file anew gives
+   */
+  async function renamed(name, o = {}) {
+    const datasets = D.require('data/datasets'); const model = D.require('data/model'); const idb = D.require('platform/storage/idb'); const was = house().text; const id = await read(was, name); const h = await datasets.ensureOpen(id); const at = was.indexOf("'Racke 1'") + 7; const now = was.slice(0, at) + '9' + was.slice(at + 1); if (o.first) await o.first(h);
+    const patch = await byHand(id, async () => {
+      const [[rid]] = (await h.engine.exec("select _rowid_ from _files where kind = 'original'"))[0].values; if (!(await h.engine.mendFile(rid, [[at, 1, bytesOf('9')]], bytesOf(now)))) throw new Error('the file was not mended');
+      for (const [table, col] of [['data', 'namn'], ['_entities', 'attribut']]) await h.engine.run(`update ${table} set ${col} = replace(${col}, 'Racke 1', 'Racke 9') where ${col} like '%Racke 1%'`); await datasets.appendLog(h, 'op', { op: o.op || 'prov' });
+    });
+    datasets.scheduleSave(id, 1e8); await datasets.saveNow(id); await idb.putUndo(id, { mark: await D.require('data/undo-keep').markOf(h), undo: [Object.assign({ label: 'namnet', patch }, o.old ? {} : { made: '' })], redo: [] }, new Map()); await D.require('data/recipes').recall(id);
+    return { id, h, was, now, file: async () => latin((await model.original(id)).bytes), read: async (text) => { const other = await read(text, name + ' läst'); return tablesOf((await datasets.ensureOpen(other)).engine); } };
+  }
+  /** At the moment a step asks for its rows, `work` is done first; five seconds at most, for one that waits for the step. @param {any} engine @param {() => Promise<any>} work @returns {() => number} how many times */
+  const before = (engine, work) => { let n = 0; engine.changes = async (/** @type {number} */ from, /** @type {boolean} */ take) => { if (!take) { n++; await Promise.race([work(), new Promise((done) => setTimeout(done, 5000))]); } return Object.getPrototypeOf(engine).changes.call(engine, from, take); }; return () => n; };
+  const FORGET = "update data set material = 'glömd' where _rowid_ = (select min(_rowid_) from data where kategori = 'byggdel')";
+
+  test('row steps: tables that are made anew from the file while a change is taken back or made again leave its way back, and say what the file says (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; const wrong = /** @type {string[]} */ ([]);
+    try {
+      for (const way of ['undo', 'redo']) {
+        const x = await renamed('tabeller görs om, ' + way); const { engine } = x.h; const right = { was: await x.read(x.was), now: await x.read(x.now) }; assert.ok(right.was !== right.now); assert.equal(await tablesOf(engine), right.now, 'the change by hand is the whole change'); if (way === 'redo') await recipes.undo(x.id);
+        // A row that a change forgot, so that the comparison makes the tables anew; they are held back beside the old ones until the step is in the middle of its own.
+        later.begin(x.id, await byHand(x.id, (h) => h.engine.run(FORGET)));
+        let go = () => {}; const gate = new Promise((done) => { go = () => done(undefined); }); let there = () => {}; const staged = new Promise((done) => { there = () => done(undefined); });
+        engine.insertRows = async (/** @type {any[]} */ ...a) => { if (/^_ny\d+_data$/.test(a[0])) { delete engine.insertRows; there(); await gate; } return Object.getPrototypeOf(engine).insertRows.apply(engine, a); };
+        const compared = later.now(x.id); await staged; const asked = before(engine, () => { go(); return compared; });
+        try { await recipes[way](x.id); } finally { go(); delete engine.changes; delete engine.insertRows; } await compared;
+        const undone = way === 'undo'; assert.ok(asked() > 0, 'asked for its rows'); assert.ok(await x.file() === (undone ? x.was : x.now), way + ': the file'); await later.now(x.id);
+        if (await tablesOf(engine) !== (undone ? right.was : right.now)) wrong.push(`${way}: the tables are another file's`);
+        if (!(undone ? recipes.canRedo(x.id) : recipes.canUndo(x.id))) { wrong.push(`${way}: no way back`); continue; }
+        // And the way back holds, though the tables have been made anew since.
+        await recipes[undone ? 'redo' : 'undo'](x.id); await later.now(x.id); if (await tablesOf(engine) !== (undone ? right.now : right.was) || await x.file() !== (undone ? x.now : x.was)) wrong.push(`${way}: gone over again it is another`);
+        await datasets.flushSaves(); datasets.close(x.id); assert.equal(await tablesOf((await datasets.ensureOpen(x.id)).engine), undone ? right.now : right.was, 'opened again');
+      }
+      assert.deepEqual(wrong, []);
+      return 'undo, redo';
+    } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 120000);
+
+  test('row steps: tables made anew from a file that a change is taken back from meanwhile are not left as those of the other file (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)];
+    try {
+      const said = []; for (const old of [false, true]) {
+      const x = await renamed('annan fil' + (old ? ', äldre steg' : ''), { old, op: 'ifc_prov' }); const { engine } = x.h; const right = await x.read(x.was); const after = await x.read(x.now); later.begin(x.id, await byHand(x.id, (h) => h.engine.run(FORGET)));
+      // The whole undo comes while the new tables lie beside the old ones, also one that reads the tables from the file itself: neither waits for the other.
+      engine.insertRows = async (/** @type {any[]} */ ...a) => { if (/^_ny\d+_data$/.test(a[0])) { delete engine.insertRows; await recipes.undo(x.id); } return Object.getPrototypeOf(engine).insertRows.apply(engine, a); };
+      await later.now(x.id); assert.ok(await x.file() === x.was, 'the file is taken back'); await later.now(x.id);
+      const named = (await engine.exec("select namn from data where namn like 'Racke%' order by namn"))[0].values.join(', '); assert.equal(await tablesOf(engine), right, 'the tables say what the file says; they have ' + named + (later.owes(x.id) ? '' : ', and nothing is to be compared')); assert.ok(recipes.canRedo(x.id)); said.push(named);
+      await recipes.redo(x.id); await later.now(x.id); assert.ok(await x.file() === x.now && await tablesOf(engine) === after, 'made again');
+      } return said.join('; ');
+    } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 120000);
+
+  test('row steps: a change taken back while the whole file is on its way out keeps its way back, and is saved (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)];
+    try {
+      const x = await renamed('hela filen'); const { engine } = x.h; const right = await x.read(x.was);
+      // Something nobody followed, so that the file is written whole; the undo begins as it is taken out.
+      await engine.run('update data set tagg = tagg where _rowid_ = 1'); datasets.scheduleSave(x.id, 1e8); let undone = /** @type {Promise<any>|null} */ (null); let begun = () => {}; const laid = new Promise((done) => { begun = () => done(undefined); });
+      engine.patch = (/** @type {any[]} */ ...a) => { delete engine.patch; const p = engine.patch(...a); p.then(begun, begun); return p; };
+      engine.export = async () => { delete engine.export; const bytes = await engine.export(); undone = recipes.undo(x.id); await laid; return bytes; };
+      const saved = datasets.saveNow(x.id); const asked = before(engine, () => saved); try { await saved; await undone; } finally { delete engine.changes; delete engine.patch; delete engine.export; }
+      assert.ok(asked() > 0, 'asked for its rows'); assert.ok(await x.file() === x.was); assert.ok(recipes.canRedo(x.id), 'it can be made again'); await recipes.redo(x.id); assert.ok(await x.file() === x.now); assert.ok(recipes.canUndo(x.id)); await recipes.undo(x.id);
+      await datasets.flushSaves(); datasets.close(x.id); assert.equal(await tablesOf((await datasets.ensureOpen(x.id)).engine), right, 'opened again'); assert.ok(await x.file() === x.was); return 'kept';
+    } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 120000);
+
+  test('row steps: a step whose rows cannot be told is taken back and made again by the whole file, and when that fails too it is said at once (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; const lost = /** @type {string[]} */ ([]);
+    const end = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'way-lost') lost.push(x.action); });
+    try {
+      const x = await renamed('raderna okända'); const { engine } = x.h; const right = { was: await x.read(x.was), now: await x.read(x.now) }; const blind = () => { engine.changes = async (/** @type {number} */ from, /** @type {boolean} */ take) => (take ? Object.getPrototypeOf(engine).changes.call(engine, from, take) : null); };
+      const same = async (/** @type {boolean} */ undone, /** @type {string} */ why) => { assert.ok(await x.file() === (undone ? x.was : x.now), why + ': the file'); assert.equal(await tablesOf(engine), undone ? right.was : right.now, why + ': the tables'); };
+      blind(); await recipes.undo(x.id); await same(true, 'undone'); assert.ok(recipes.canRedo(x.id)); await recipes.redo(x.id); await same(false, 'made again'); assert.ok(recipes.canUndo(x.id)); await recipes.undo(x.id); await same(true, 'undone again');
+      delete engine.changes; await recipes.redo(x.id); await same(false, 'made again'); assert.deepEqual(lost, [], 'nothing to say'); assert.ok(recipes.canUndo(x.id));
+      // A redo by its rows, with the whole file as its way back.
+      const y = await renamed('raderna okända igen'); await recipes.undo(y.id); y.h.engine.changes = async (/** @type {number} */ from, /** @type {boolean} */ take) => (take ? Object.getPrototypeOf(y.h.engine).changes.call(y.h.engine, from, take) : null);
+      await recipes.redo(y.id); assert.ok(await y.file() === y.now); assert.ok(recipes.canUndo(y.id), 'a way back'); await recipes.undo(y.id); assert.ok(await y.file() === y.was); assert.equal(await tablesOf(y.h.engine), right.was);
+      const z = await renamed('ingen väg'); z.h.engine.changes = async (/** @type {number} */ from, /** @type {boolean} */ take) => (take ? Object.getPrototypeOf(z.h.engine).changes.call(z.h.engine, from, take) : null); z.h.engine.laid = async () => null;
+      await recipes.undo(z.id); assert.deepEqual(lost, ['undo'], 'said as it happens'); assert.ok(await z.file() === z.was); assert.ok(!recipes.canRedo(z.id)); for (const way of ['undo', 'redo']) assert.ok(!D.t('recipe.way.lost.' + way).startsWith('recipe.'), way); return 'by the whole file';
+    } finally { end(); datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 120000);
+
+  test('row steps: a change taken back after the tables were made anew from the file does not lay its rows on those of others, also one that an older version kept (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; const wrong = /** @type {string[]} */ ([]);
+    // Rows that do not stand as a reading of the file numbers them, as after a removal: the first of each table is gone and comes last.
+    const holes = async (/** @type {any} */ h) => { for (const t of ['data', '_properties', '_quantities']) await h.engine.run(`update ${t} set _rowid_ = _rowid_ + 100000`).then(() => h.engine.run(`update ${t} set _rowid_ = _rowid_ - 100001 where _rowid_ > 100001`)); };
+    try {
+      for (const [name, old, remake] of /** @type {Array<[string, boolean, boolean]>} */ ([['ny', false, true], ['äldre', true, true], ['äldre, ej omgjord', true, false], ['orörd', false, false]])) {
+        const x = await renamed(name, { old, first: holes }); const { engine } = x.h; const sorted = async (/** @type {any} */ e) => JSON.stringify((await Promise.all(Object.entries(TABLES()).map(async ([t, cols]) => ((await e.exec(`select ${cols.join(', ')} from ${t}`))[0] || { values: [] }).values.map((/** @type {any} */ r) => JSON.stringify(r)).sort()))));
+        const right = async (/** @type {string} */ text) => { const d = await read(text, name + ' läst'); return sorted((await datasets.ensureOpen(d)).engine); }; const was = await right(x.was); const now = await right(x.now); assert.equal(await sorted(engine), now, name + ': the change');
+        if (remake) { later.begin(x.id, await byHand(x.id, (h) => h.engine.run(FORGET))); assert.equal((await later.now(x.id)).same, false); assert.equal(await sorted(engine), now, name + ': made anew'); }
+        for (const way of ['undo', 'redo', 'undo']) {
+          let patched = /** @type {any} */ (null); engine.patch = (/** @type {any[]} */ ...a) => { patched = a; return Object.getPrototypeOf(engine).patch.apply(engine, a); }; await recipes[way](x.id); delete engine.patch; const undone = way === 'undo';
+          if (await x.file() !== (undone ? x.was : x.now)) wrong.push(`${name}, ${way}: the file`); if (await sorted(engine) !== (undone ? was : now)) wrong.push(`${name}, ${way}: the tables`); if (!(undone ? recipes.canRedo(x.id) : recipes.canUndo(x.id))) wrong.push(`${name}, ${way}: no way back`);
+          if (name === 'orörd' && !(patched && patched[1].indexOf('data') < 0)) wrong.push(`${name}, ${way}: not by its rows`);
+        }
+        await later.now(x.id); await datasets.flushSaves(); datasets.close(x.id); if (await sorted((await datasets.ensureOpen(x.id)).engine) !== was) wrong.push(name + ': opened again');
+      }
+      assert.deepEqual(wrong, []); return 'four ways';
+    } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 180000);
+
+  test('row steps: what the person has changed by hand in a model\'s tables does not go without a word when an older undo reads them from the file, and is brought back (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; let said = /** @type {string[]} */ ([]);
+    const end = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'hand-lost') said.push(x.action); });
+    /** As a cell edited in the table. @param {any} h */
+    const edit = async (h) => { await h.engine.run("update data set beskrivning = 'för hand' where _rowid_ = 3"); await datasets.appendLog(h, 'op', { op: 'edit_cell' }); };
+    try {
+      const x = await renamed('för hand', { old: true, first: edit }); const hand = async () => Number((await x.h.engine.exec("select count(*) from data where beskrivning = 'för hand'"))[0].values[0][0]);
+      assert.equal(await hand(), 1); await recipes.undo(x.id); assert.deepEqual(said, ['undo'], 'said as it happens'); assert.equal(await hand(), 0); assert.ok(await x.file() === x.was); await recipes.redo(x.id); assert.equal(await hand(), 1, 'brought back'); assert.ok(await x.file() === x.now);
+      // An edit that the file agrees with again, and none at all, are nothing to speak of; nor is a step that goes by its rows.
+      said = []; const y = await renamed('för hand, tillbaka', { old: true, first: async (h) => { const [[was]] = (await h.engine.exec('select beskrivning from data where _rowid_ = 3'))[0].values; await edit(h); await h.engine.run('update data set beskrivning = ? where _rowid_ = 3', [was]); } }); await recipes.undo(y.id);
+      const z = await renamed('inget för hand', { old: true }); await recipes.undo(z.id); const w = await renamed('för hand, egna rader', { first: edit }); await recipes.undo(w.id); assert.deepEqual(said, []); assert.equal(Number((await w.h.engine.exec("select count(*) from data where beskrivning = 'för hand'"))[0].values[0][0]), 1, 'kept');
+      for (const k of ['recipe.hand.lost.undo', 'recipe.hand.lost.redo']) assert.ok(D.t(k) !== k); return 'said once';
+    } finally { end(); datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 120000);
+
+  test('row steps: when only what is said of a model is wrong, that is put right and no row gets another number (P-3179)', async (assert) => {
+    const datasets = D.require('data/datasets'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; const id = await read(house().text, 'bara fakta');
+    try {
+      const h = await datasets.ensureOpen(id); await h.engine.run('update _properties set _rowid_ = _rowid_ + 5000 where _rowid_ = 1'); const numbers = async () => JSON.stringify((await h.engine.exec('select _rowid_, id, namn from _properties order by _rowid_'))[0].values); const was = await numbers(); const entities = h.meta.model.entities;
+      const back = await byHand(id, async () => { h.meta.model = Object.assign({}, h.meta.model, { entities: entities + 1 }); await h.engine.run("update _meta set value = ? where key = 'model'", [JSON.stringify(h.meta.model)]); }); later.begin(id, back);
+      const got = await later.now(id); assert.deepEqual([got.same, got.where], [false, ['facts: entities']]); assert.equal(await numbers(), was, 'the rows stand where they stood'); assert.equal(h.meta.model.entities, entities); assert.ok(!later.owes(id));
+      await datasets.flushSaves(); datasets.close(id); const again = await datasets.ensureOpen(id); assert.equal(again.meta.model.entities, entities, 'and it is saved'); assert.equal(JSON.parse((await again.engine.exec("select value from _meta where key = 'model'"))[0].values[0][0]).entities, entities); return 'the facts alone';
+    } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
+  }, 60000);
+
+  test('row steps: a table dropped and made again alike cannot be told row by row (P-3179)', async (assert) => {
+    const e = await opened(); try { await e.execMany(['create table data (a)', 'create table _entities (id)']); await e.run('insert into _entities values (5)'); const { at } = await e.watch(); await e.execMany(['drop table _entities', 'create table _entities (id)']); assert.equal(await e.changes(at), null); return 'null'; } finally { e.terminate(); }
+  });
+
   test('row steps: cleanup', async () => { for (const id of created) await D.require('data/datasets').remove(id).catch(() => {}); });
 })();

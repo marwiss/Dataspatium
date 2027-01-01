@@ -549,6 +549,13 @@
         await s.mode('exportera', model); await format('csv'); await shot('modellens-tabell', { before: async () => said('modellens tabell') }); D.shell.store.set({ selectedId: ds.id }); all('.dm-center dm-tabs [role="tab"]')[2].click(); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800);
         await shot('dokument', { before: async () => console.error(`E3 | dokument | ${innerWidth} | format ${sel().value}`) });
       } },
+      // The storey in plan through a narrow window and back (P-3309): its middle before, in each width and after.
+      { name: 'planen-i-nytt-fonster', widths: [390], async run() {
+        const ds = await s.house(); await s.mode('rita', ds); await until(() => q('[data-model-tools-storey]'), 'the storeys', 60000); q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } }));
+        const plan = () => { const x = q('[data-model-plan] .dm-model-plan-map'); return x && x.getClientRects().length ? x._dmStorey : null; }; await until(plan, 'the storey', 60000); await wait(1500); const v = plan().map.getView(); v.setResolution(v.getResolution() / 1.7); await wait(900);
+        const said = (what) => { const p = plan(); const w = p && p.map.getView(); console.error(`P-3309 | ${what} | ${innerWidth} | ${p ? `middle ${JSON.stringify(w.getCenter().map((x) => Number(x.toFixed(3))))} resolution ${w.getResolution().toFixed(4)} size ${JSON.stringify(p.map.getSize())}` : 'no plan'}`); };
+        said('before'); await shot('fonstret', { before: async () => { await wait(500); said('the pictures'); } }); await wait(900); said('after'); await shot('efter', { before: async () => { await wait(500); said('the pictures again'); } }); await wait(900); said('last');
+      } },
       // Exportera as it is met: the formats of each kind, the saved charts and the templates.
       { name: 'gang-exportera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('exportera', ds); await wait(1500); await shot('tabell'); const format = async (id) => { const f = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === id)); f.value = id; f.dispatchEvent(new Event('change', { bubbles: true })); await wait(900); };
@@ -687,6 +694,21 @@
         const said = (what) => async () => { await wait(1500); console.error(`T1 | vikning ${what} | ${innerWidth} | ${theme.effective()} | open ${more().open ? 'yes' : 'no'} | the same form ${more() === was ? 'yes' : 'no'}`); was = more(); was.open = true; await wait(100); };
         was.open = true; await wait(200); theme.set = () => {}; try { await shot('storlek', { before: said('size') }); } finally { theme.set = set; } await shot('tema', { before: said('theme') });
       } },
+      // Regex without a pattern and with one that 58 of 64 rooms match (A8): what is seen, how far it is scrolled, and how many presses show a value that does not match.
+      { name: 'regex-exempel', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('analysera', ds); (await until(() => all('.dm-center dm-tabs button').find((x) => x.textContent.trim() === D.t('analysera.tabs.regex')), 'the tab')).click(); const box = await until(() => q('.dm-regex-preview'), 'the values'); await until(() => q('.dm-regex-preview tbody tr'), 'the values', 20000); await wait(600);
+        const said = (what) => async () => { await wait(400); const b = q('.dm-regex-preview'); const page = (() => { let x = b.parentElement; while (x && !/auto|scroll/.test(getComputedStyle(x).overflowY)) x = x.parentElement; return x || document.body; })(); const first = b.querySelector('tbody tr').getBoundingClientRect(); const fields = Array.from(q('.dm-center').querySelectorAll('dm-select, dm-input, dm-switch')).filter((x) => x.getClientRects().length && !x.closest('details:not([open])'));
+          console.error(`T1 | regex ${what} | ${innerWidth} | the list ${(b.scrollHeight / b.clientHeight).toFixed(2)} of its box | the page ${(page.scrollHeight / page.clientHeight).toFixed(2)} windows | first value at ${Math.round(first.top)} of ${innerHeight} px | last at ${Math.round(Array.from(b.querySelectorAll('tbody tr')).pop().getBoundingClientRect().bottom)} | rows ${b.querySelectorAll('tbody tr').length} | fields ${fields.length}: ${fields.map((x) => x.getAttribute('label')).join(', ')}`); };
+        void box; await shot('utan-monster', { before: said('utan') }); const field = all('.dm-center dm-input').find((x) => x.getAttribute('label') === D.t('regex.pattern')); field.value = '[1-9]$'; field.dispatchEvent(new Event('input', { bubbles: true })); await until(() => q('.dm-regex-preview mark'), 'the matches', 20000); await wait(600); await shot('med-monster', { before: said('med') });
+      } },
+      // Statistik on a table of forty columns with figures (A5): what the choice of columns takes, and how far it is to the button Kör.
+      { name: 'fyrtio-kolumner', widths: [768, 390], async run() {
+        await s.app(); const names = Array.from({ length: 40 }, (_x, i) => `Mått ${i + 1}`); const ds = await D.require('data/datasets').create({ name: 'Mätserie Kvarnen', columns: names.map((name) => ({ name, type: 'number' })), rows: Array.from({ length: 20 }, (_x, r) => names.map((_n, c) => (r + 1) * (c + 2) / 4)) });
+        await s.mode('analysera', ds); await until(() => q('.dm-columns-pick'), 'the columns', 30000); await wait(800); const cost = D.require('tests/task-cost');
+        const said = (what) => async () => { await wait(300); const c = q('.dm-center'); const b = q('.dm-columns-pick'); const seen = b.getClientRects().length > 0; const run = all('.dm-center dm-button').find((x) => x.getAttribute('label') === D.t('stats.run')).getBoundingClientRect(); const own = b.closest('.dm-stack-sm:not([data-stats-pick])').getBoundingClientRect();
+          console.error(`T1 | kolumnval ${what} | ${innerWidth} | switches ${all('.dm-columns-pick dm-switch').filter((x) => x.getClientRects().length).length} | the list ${seen ? (b.scrollHeight / b.clientHeight).toFixed(2) + ' of its box' : 'closed'} | the choice ${Math.round(own.height)} px | Kör at ${Math.round(run.top)} of ${innerHeight} | words ${cost.wordsIn(c.innerText).length}`); };
+        await shot('valet', { before: said('som det möts') }); const b = q('[data-stats-change] button'); if (b) { b.click(); await wait(300); await shot('listan', { before: said('listan öppen') }); }
+      } },
       // A dashboard of six charts: the buttons on its cards, what can be reached, and how long it is.
       { name: 'sex-diagram', widths: [390], async run() {
         const ds = await s.table(); const { charts, suggest, dashboards } = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts'), suggest: D.require('viz/suggest'), dashboards: D.require('viz/dashboards') })); const fits = (await suggest.forDataset(ds)).filter((x) => x.chart.kind === 'vega'); const dash = dashboards.create('Rummen');
@@ -748,7 +770,14 @@
         await save(1, { name: 'Väggar utan brandklass', datasetId: model.id, text: 'IfcWall', hits: 12 }); await save(2, { name: 'Kök', hits: 2 }); await save(3, { name: 'Rum på plan 1', text: '"plan 1"', hits: 5 }); await wait(600); await shot('tre', { before: async () => said('three lists, as met') });
         await there(); if (q('.dm-center dm-tabs').active === 'listor') await shot('tre-i-fliken', { before: async () => said('three lists, in their tab') });
         for (let i = 4; i <= 12; i++) await save(i, { hits: i }); await wait(600); await shot('tolv', { before: async () => said('twelve lists') });
+        await save(13, { name: 'Lista 12', datasetId: model.id, text: 'IfcDoor' }); await wait(600); await shot('samma-namn', { before: async () => said('two of the same name') });
         press(first()); await until(() => q('.dm-search-result'), 'the hits'); await wait(900); await shot('kord', { before: async () => said('one run') }); for (const x of made) await lists.remove(x.id);
+      } },
+      // A box with a text written in it, closed with its cross and with Escape (G3).
+      { name: 'rutan-med-text', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); void D.ensure(['help'], () => D.require('ui/help/feedback').open()); await until(() => q('dialog[open] textarea'), 'the form', 20000); await wait(500);
+        const write = (word) => { const f = q('dialog[open] textarea'); f.focus(); f.value = word; f.dispatchEvent(new Event('input', { bubbles: true })); }; const said = (what) => console.error(`G3 | ${what} | ${all('dialog[open]').map((x) => x.querySelector('h2').textContent).join(' over ') || 'no box'} | ${q('dialog[open] textarea') ? 'the text is there: ' + q('dialog[open] textarea').value.length : 'the text is gone'}`);
+        write('Listan hoppar när jag ändrar bredden på fönstret, och raden jag hade valt syns inte längre.'); await shot('skriven'); q('dialog[open] .dm-dialog-close button').click(); await wait(400); said('the cross pressed'); await shot('krysset');
       } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {

@@ -311,11 +311,14 @@
         more.items = () => listActions(rec, ds);
         return {
           id: 'l:' + rec.id, label: rec.name, icon: rec.kind === 'query' ? 'filter' : 'text-search', data: { rec, ds }, rowAttrs: { 'data-list': rec.id },
+          // On a phone the rows have only their names: two of the same name say whose they are.
+          rowClass: kept.some((o) => o.id !== rec.id && sameName(o.name, rec.name)) ? 'dm-tree-alike' : '',
           // What it asks for, unless the name says just that.
           sub: [ds ? ds.name : t('soka.lists.missing'), lists.describe(rec) === rec.name ? '' : lists.describe(rec) || t('soka.lists.all'), rec.hits === null ? '' : t('soka.lists.hits', { n: i18n.formatNumber(rec.hits) }), i18n.formatDateTime(rec.updatedAt)].filter(Boolean).join(' · '),
           trailing: h('span', { class: 'dm-row' }, ui.button({ title: t('tip.list.run'), label: t('soka.lists.run'), icon: 'play', size: 'sm', disabled: !ds, onClick: () => runList(rec) }), more),
         };
       }
+      function sameName(a, b) { return String(a).trim().toLowerCase() === String(b).trim().toLowerCase(); }
       function listActions(rec, ds) {
         return [
           { label: t('soka.save.dataset'), icon: 'table', disabled: !ds, onSelect: async () => {

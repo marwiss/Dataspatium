@@ -523,7 +523,8 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
   /* The wide target lies over the free space after the name, so that the name keeps it. */
   .dm-tree-check { margin-left: calc(-1 * (var(--dm-s-1) + var(--dm-s-2))); }
 }
-@media (max-width: 759px) { .dm-tree .dm-list-sub { display: none; } .dm-tree .dm-tree-version .dm-list-sub { display: block; } }
+@media (max-width: 759px) { .dm-tree .dm-list-sub { display: none; } .dm-tree :is(.dm-tree-version, .dm-tree-alike) .dm-list-sub { display: block; }
+  .dm-tree-wrap:not(.dm-tree-virtual) .dm-tree-alike .dm-list-sub { white-space: nowrap; overflow: hidden; } }
 
 /* Menu (ui/menu): the tree's snabbmeny and Fler alternativ */
 .dm-menu {
