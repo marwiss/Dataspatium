@@ -105,6 +105,9 @@
       assert.ok(view.el.scrollWidth <= host.clientWidth + 1, 'nothing wider than the strip');
       const bare = Array.from(host.querySelectorAll('dm-button')).filter((b) => !(b.getAttribute('title') || b.querySelector('button[data-tip]')));
       assert.equal(bare.length, 0, 'every button has its tip');
+      // Another theme draws the chart again in its colours, and the weeks folded out stay (P-3310).
+      const theme = D.require('ui/theme'); const was = theme.get(); const fold = () => host.querySelector('details'); fold().open = true; await new Promise((r) => setTimeout(r, 100));
+      try { const old = fold(); theme.set(theme.effective() === 'dark' ? 'light' : 'dark'); assert.ok(fold() !== old && fold().open, 'the weeks are still there to read'); } finally { theme.set(was); }
       const files = D.require('platform/files'); const keep = files.download; const saved = [];
       files.download = (blob, name) => { saved.push(name); };
       try { const blob = await view.csv(); assert.equal((await blob.text()).trim().split(/\r?\n/).length, 3); } finally { files.download = keep; }

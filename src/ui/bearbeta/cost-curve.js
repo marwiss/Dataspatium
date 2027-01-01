@@ -30,7 +30,7 @@
      *   bytes: the file shown; schedule, cost: the schedule and the cost schedule shown in the strip, when it is theirs; mark: elements marked in the view
      */
     function create(o) {
-      const s = { gone: false, loading: true, error: '', plan: /** @type {any} */ (null), money: /** @type {any} */ (null), cals: /** @type {any[]} */ ([]), schedule: 0, cost: 0, got: /** @type {any} */ (null) };
+      const s = { gone: false, weeks: false, loading: true, error: '', plan: /** @type {any} */ (null), money: /** @type {any} */ (null), cals: /** @type {any[]} */ ([]), schedule: 0, cost: 0, got: /** @type {any} */ (null) };
       const el = h('div', { class: 'dm-stack-xs', 'data-cost-curve': '' });
       let turn = 0; let drawing = 0; let drawn = /** @type {any[]} */ ([]);
       const finalize = () => { for (const x of drawn) x.finalize(); drawn = []; };
@@ -104,7 +104,7 @@
           has ? [basic.button({ label: t('cashflow.csv'), icon: 'download', size: 'sm', variant: 'ghost', title: t('cashflow.csv.tip'), 'data-cashflow-csv': '', onClick: () => { void csv(); } }),
             basic.button({ label: t('schedule4d.table'), icon: 'table', size: 'sm', variant: 'ghost', title: t('cashflow.table.tip'), 'data-cashflow-table': '', onClick: () => { table().catch((err) => overlays.toast.show(String((err && err.message) || err), { kind: 'error' })); } })] : null),
         told(), has ? null : h('p', { class: 'dm-help dm-small', 'data-cashflow-empty': '', text: t(g.long ? 'cashflow.long' : 'cashflow.empty') }), places.map((x) => x[1]),
-        has ? h('details', { class: 'dm-more' }, h('summary', { class: 'dm-small', text: t('cashflow.weeks', { n: g.weeks.length }) }),
+        has ? h('details', { class: 'dm-more', open: s.weeks ? true : null, ontoggle: (/** @type {any} */ ev) => { s.weeks = ev.target.open; } }, h('summary', { class: 'dm-small', text: t('cashflow.weeks', { n: g.weeks.length }) }),
           h('table', { class: 'dm-columns-table dm-costs', 'data-cashflow-weeks': String(g.weeks.length) }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('cashflow.col.vecka') }), h('th', Object.assign({ scope: 'col', text: t('cashflow.col.kostnad') }, num)), h('th', Object.assign({ scope: 'col', text: t('cashflow.col.ackumulerat') }, num)))),
             h('tbody', null, g.weeks.map((w) => h('tr', null, h('td', { text: w.week }), h('td', Object.assign({ text: number(w.cost) }, num)), h('td', Object.assign({ text: number(w.sum) }, num))))))) : null,
         h('p', { class: 'dm-help dm-small', text: t('cashflow.how') }));
