@@ -169,8 +169,8 @@
       shell.activate('analysera');
       await waitFor(() => shell.store.get().mode === 'kontrollera' && root.querySelector('.dm-center [data-model-checks] [data-ifc-ids-pick]'), 8000, 'IDS opened in Kontrollera');
       shell.activate('analysera');
-      const tools = await waitFor(() => { const tabs = Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).map((x) => x.textContent.trim()); return tabs.includes(t('model.tool.summary')) ? tabs : null; }, 8000, 'the model tools in Analysera');
-      assert.ok(!tools.includes(t('model.tool.clash')) && !tools.includes(t('model.tool.validate')), tools.join(', '));
+      const tools = await waitFor(() => { const list = D.require('tests/open-check').offers(root); return list.includes('model:summary') ? list : null; }, 8000, 'the model tools in Analysera');
+      assert.ok(!tools.includes('model:clash') && !tools.includes('model:validate'), tools.join(', '));
       // A document collection has the checks of its kind (F169 b).
       doc = await datasets.create({ name: 'Kontroll dokument', kind: 'document', columns: [{ name: 'text', type: 'text' }], rows: [['x']] });
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === doc.id), 3000, 'document in store');

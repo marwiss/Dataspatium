@@ -46,26 +46,59 @@
       if (!it) throw new Error(`no ${id} among ${all.map((x) => x.id).join(', ')}`); it.onSelect(); return it;
     }
     /**
-     * The Modell tab's tools in Analysera (ui/analysis/model-panel) the way a person has them: a row of groups and a row of the open
-     * group's tools, or on a narrow window one list with the groups as headings. What is not shown is never pressed.
+     * Analysera the way a person has it (A1): over the page the row Verktyg, Kod and Anteckningsbok, under it in Kod the languages, and the
+     * tools as a list in the object panel, or on a narrow window as a select with the groups as headings. What is not shown is never pressed.
      */
     const shown = (/** @type {any} */ el) => !!el && el.getClientRects().length > 0;
     async function until(/** @type {() => any} */ find, /** @type {string} */ what, ms = 8000) {
       for (const end = Date.now() + ms; ;) { const got = find(); if (got) return got; if (Date.now() > end) throw new Error('not shown: ' + what); await new Promise((r) => setTimeout(r, 40)); }
     }
     /** The list when that is what is shown, else null. @param {ParentNode} root @returns {HTMLSelectElement|null} */
-    const toolList = (root) => { const list = /** @type {any} */ (root.querySelector('.dm-center [data-model-tool-pick] select')); return shown(list) ? list : null; };
+    const toolList = (root) => { const list = /** @type {any} */ (root.querySelector('.dm-center .dm-tool-pick select')); return shown(list) ? list : null; };
     /** Presses a tab that is shown, by its text. @param {ParentNode} root @param {string} text */
     const tab = async (root, text) => { (await until(() => Array.from(root.querySelectorAll('.dm-center dm-tabs button')).find((b) => b.textContent.trim() === text && shown(b)), 'the tab ' + text)).click(); };
-    /** Chooses a tool by its tabs or in the list. @param {ParentNode} root @param {string} id */
-    async function tool(root, id) {
-      const { t } = D.require('ui/i18n'); const group = t('model.toolgroup.' + D.require('ui/analysis/model-panel').groupOf(id)); const name = t('model.tool.' + id);
-      await until(() => toolList(root) || shown(root.querySelector('.dm-center [data-model-analysis-groups]')), 'the tools');
-      const list = toolList(root); if (!list) { await tab(root, group); await tab(root, name); return; }
-      const option = Array.from(list.options).find((o) => o.textContent.trim() === name && /** @type {any} */ (o.parentElement).label === group);
-      if (!option) throw new Error(`no ${name} under ${group} in the list of tools: ` + Array.from(list.options, (o) => o.textContent).join(', '));
-      list.value = option.value; list.dispatchEvent(new Event('change', { bubbles: true }));
+    /** A model's tool. @param {ParentNode} root @param {string} id */
+    const tool = (root, id) => analysis(root, 'model', id);
+    const CODE = ['r', 'python', 'sql', 'cypher', 'regex'];
+    /** The tab Analysera has open: `r` to `regex`, `notebook`, or the kind of the tools. @param {ParentNode} root @returns {string} */
+    function at(root) {
+      const areas = /** @type {any} */ (root.querySelector('.dm-center [data-areas]')); if (!areas) return '';
+      if (areas.active === 'notebook') return 'notebook';
+      const el = /** @type {any} */ (root.querySelector(areas.active === 'code' ? '.dm-center [data-code-tabs]' : '.dm-center [data-tool-pick]')); return !el ? '' : areas.active === 'code' ? el.active : el.getAttribute('data-tool-pick');
     }
-    return { open, step, row, groups, schedule, tool, tab, toolList };
+    /** The tool that is open. @param {ParentNode} root @returns {string} */
+    const toolNow = (root) => { const el = /** @type {any} */ (root.querySelector('.dm-center [data-tool-pick]')); return el ? el.active : ''; };
+    /** What Analysera offers: the tabs that can be opened, and the tools as `at:tool`, whether their group is folded or not. @param {ParentNode} root */
+    function offers(root) {
+      const el = /** @type {any} */ (root.querySelector('.dm-center [data-tool-pick]')); if (!el) return [];
+      const own = el.getAttribute('data-tool-pick'); return el.options.map((/** @type {any} */ x) => (String(x.value).includes(':') ? String(x.value) : own + ':' + x.value));
+    }
+    /**
+     * Opens one of Analysera's tabs, and a tool in it. Without a tool its first one when another kind's is open. @param {ParentNode} root @param {string} id @param {string} [name]
+     */
+    async function analysis(root, id, name) {
+      const row = (/** @type {string} */ part, /** @type {string} */ want) => until(() => { const el = root.querySelector(`.dm-center [data-${part}]`); const i = el ? /** @type {any} */ (el).tabs.findIndex((/** @type {any} */ x) => x.id === want) : -1; return i < 0 ? null : /** @type {any} */ (el).querySelectorAll('[role="tab"]')[i]; }, `the tab ${want} in ${part}`);
+      const press = (/** @type {any} */ el) => { if (el.getAttribute('aria-selected') !== 'true') el.click(); };
+      press(await row('areas', id === 'notebook' ? 'notebook' : CODE.includes(id) ? 'code' : 'tools'));
+      if (id === 'notebook') return;
+      if (CODE.includes(id)) { press(await row('code-tabs', id)); return; }
+      const key = await until(() => offers(root).find((/** @type {string} */ x) => (name ? x === id + ':' + name : x.startsWith(id + ':'))), `the tool ${id} ${name || ''} among ${offers(root).join(', ')}`);
+      if (!name && at(root) === id) return;
+      const list = toolList(root);
+      if (list) { list.value = at(root) === id ? key.slice(id.length + 1) : key; list.dispatchEvent(new Event('change', { bubbles: true })); return; }
+      const line = () => /** @type {any} */ (root.querySelector(`.dm-left [data-tool="${key}"]`));
+      if (!line()) for (const g of Array.from(root.querySelectorAll('.dm-left [data-tool-group] > [data-part="main"][aria-expanded="false"]')).map((x) => /** @type {any} */ (x.parentElement).getAttribute('data-tool-group'))) {
+        const head = root.querySelector(`.dm-left [data-tool-group="${g}"] > [data-part="main"]`); if (head) /** @type {any} */ (head).click(); if (line()) break;
+      }
+      (await until(line, `the tool ${key} in the list`)).click();
+    }
+    /** Every tab of Analysera as its name and the way to it, the languages in place of Kod. @param {ParentNode} root @returns {Array<{id: string, name: string, go: () => Promise<void>}>} */
+    function tabs(root) {
+      const { t } = D.require('ui/i18n'); const areas = /** @type {any} */ (root.querySelector('.dm-center [data-areas]')); if (!areas) return [];
+      const row = /** @type {any} */ (root.querySelector('.dm-center [data-code-tabs]'));
+      const press = (/** @type {string} */ id) => until(() => { const i = /** @type {any} */ (root.querySelector('.dm-center [data-areas]')).tabs.findIndex((/** @type {any} */ x) => x.id === id); return root.querySelectorAll('.dm-center [data-areas] [role="tab"]')[i]; }, 'the tab ' + id).then((el) => { if (el.getAttribute('aria-selected') !== 'true') el.click(); });
+      return [{ id: 'tools', name: t('analysera.tabs.tools'), go: () => press('tools') }].concat((row ? row.tabs.map((/** @type {any} */ x) => x.id) : CODE.filter((x) => x !== 'cypher')).map((/** @type {string} */ id) => ({ id, name: t('analysera.tabs.' + id), go: () => analysis(root, id) })), [{ id: 'notebook', name: t('analysera.tabs.notebook'), go: () => press('notebook') }]);
+    }
+    return { tabs, open, step, row, groups, schedule, tool, tab, toolList, analysis, at, toolNow, offers };
   });
 })();

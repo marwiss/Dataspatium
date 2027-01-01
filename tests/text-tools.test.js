@@ -241,15 +241,11 @@
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 2, 5000, 'image rows');
       // Analysera: the Bilder tab for the image collection, the Text tab for the documents.
       shell.activate('analysera');
-      const tabs = () => { const own = root.querySelector('.dm-center dm-tabs'); return own ? Array.from(own.querySelectorAll('[role="tab"]')).map((e) => e.textContent.trim()) : []; };
-      await waitFor(() => tabs().includes(t('analysera.tabs.images')), 5000, 'Bilder tab');
-      assert.deepEqual(tabs().slice(-2), [t('analysera.tabs.images'), t('analysera.tabs.notebook')], 'kind tool before the notebook');
-      /** @type {any} */ (Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((e) => e.textContent.trim() === t('analysera.tabs.images'))).click();
+      const way = D.require('tests/open-check'); const has = (/** @type {string} */ id) => way.offers(root).some((/** @type {string} */ x) => x.startsWith(id + ':')); await way.analysis(root, 'images', 'overview');
       await waitFor(() => root.querySelector('.dm-tool-result dm-kv'), 5000, 'image overview');
       await waitFor(() => root.querySelector('.dm-tool-result dm-table .dm-tr'), 5000, 'breakdown table');
       shell.store.set({ selectedId: docMeta.id });
-      await waitFor(() => tabs().includes(t('analysera.tabs.text')) && !tabs().includes(t('analysera.tabs.images')), 5000, 'Text tab replaces Bilder');
-      /** @type {any} */ (Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((e) => e.textContent.trim() === t('analysera.tabs.text'))).click();
+      await waitFor(() => has('text') && !has('images'), 5000, 'Text in place of Bilder'); await way.analysis(root, 'text', 'words');
       await waitFor(() => root.querySelector('.dm-tool-result dm-table .dm-tr'), 8000, 'word frequency rows');
       // The first cell of a row is the row number; the word is the first column.
       const firstWord = root.querySelector('.dm-tool-result dm-table .dm-tr .dm-td:nth-child(2)').textContent;

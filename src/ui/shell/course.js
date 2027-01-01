@@ -144,8 +144,8 @@
               task: p('task', { mode: mode('kontrollera'), rules: strong(t('bearbeta.rules')), type: strong(t('rules.type')), unique: strong(t('rules.type.unique')), column: code(KEY_COLUMN), add: strong(t('rules.add')), close: strong(t('common.close')) }),
               done: p('done', { own: strong(t('kontrollera.own')), column: code(KEY_COLUMN) }),
             };
-            case 'sql': return { paragraphs: [p('p1', { mode: mode('analysera'), data: code('data') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.sql')), run: strong(t('sql.run')) }), code: sqlCode(), done: p('done', { save: strong(t('sql.save.dataset')) }) };
-            case 'r': return { paragraphs: [p('p1', { read: code('dm_read()'), write: code('dm_write()') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.r')), run: strong(t('analysera.run')) }), code: rCode(), done: p('done') };
+            case 'sql': return { paragraphs: [p('p1', { mode: mode('analysera'), data: code('data') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.code') + ' → ' + t('analysera.tabs.sql')), run: strong(t('sql.run')) }), code: sqlCode(), done: p('done', { save: strong(t('sql.save.dataset')) }) };
+            case 'r': return { paragraphs: [p('p1', { read: code('dm_read()'), write: code('dm_write()') })], task: p('task', { mode: mode('analysera'), tab: strong(t('analysera.tabs.code') + ' → ' + t('analysera.tabs.r')), run: strong(t('analysera.run')) }), code: rCode(), done: p('done') };
             case 'viz': return {
               paragraphs: [p('p1')],
               task: p('task', { mode: mode('visualisera'), new: strong(t('viz.new')), builder: strong(t('viz.kind.vega')), type: strong(t('viz.charttype.barh')), x: strong(t('viz.channel.x')), y: strong(t('viz.channel.y')), save: strong(t('viz.save')) }),

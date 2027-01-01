@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models', 'ui/find-field'], (base, datasets, stats, models, findField) => {
+  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models', 'ui/analysis/tool-list', 'ui/find-field'], (base, datasets, stats, models, toolList, findField) => {
     const { h, t, i18n, replace } = base;
     const NUMERIC = ['integer', 'number'];
     const TOOLS = stats.TOOLS.concat(['models']);
@@ -45,7 +45,7 @@
 
       function center() {
         const ds = selected(); const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('chart-column', 20), t('stats.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = toolList.pick('stats');
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('stats.tool.' + id) }));
         tabs.active = s.tool;
         tabsEl = tabs;

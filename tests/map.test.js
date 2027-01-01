@@ -613,9 +613,7 @@
       await waitFor(() => root.querySelector('.dm-map-view.dm-ol'), 8000, 'map again');
       // Analysera: the Geo tab, a measure run and its result table.
       shell.activate('analysera');
-      const tabs = () => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).map((e) => e.textContent.trim());
-      await waitFor(() => tabs().includes(t('analysera.tabs.geo')), 5000, 'Geo tab');
-      /** @type {any} */ (Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((e) => e.textContent.trim() === t('analysera.tabs.geo'))).click();
+      await D.require('tests/open-check').analysis(root, 'geo');
       await waitFor(() => buttonByText(t('geo.run')), 5000, 'Run button');
       buttonByText(t('geo.run')).click();
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length === 3, 15000, 'three measured rows');
