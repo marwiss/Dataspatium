@@ -70,6 +70,18 @@
     }
   });
 
+  test('quantity list: a list made while a change of the model waits to be saved has the model\'s measures as they are now', async (assert) => {
+    const datasets = D.require('data/datasets'); const text = D.require('tests/fixtures/wall-grid').ifcText({ walls: 6, storeys: 1 }); const made = /** @type {string[]} */ ([]);
+    try {
+      const house = await D.require('io/import').run(new File([text], 'nyss.ifc'), { format: 'model' }, null, 'Nyss höjt'); made.push(house.id); await datasets.saveNow(house.id); const ql = await D.ensure(['draw', 'analysera'], () => D.require('analysis/quantity-list'));
+      const volume = async (/** @type {string} */ source) => { const list = await ql.create(house.id, { groups: ['typ'], source }, 'Mängder ' + source); made.push(list.id); const at = (await datasets.columns(list.id)).findIndex((/** @type {any} */ c) => /^volym/.test(c.name)); return Number((await datasets.query(list.id, { limit: 10 })).find((/** @type {any[]} */ x) => x[0] === 'IfcWall')[at]); };
+      const low = [await volume('mixed'), await volume('geometry')]; assert.ok(low.every((v) => v > 1), JSON.stringify(low));
+      const { engine } = await datasets.ensureOpen(house.id); const now = text.replaceAll(',2.8)', ',3.5)'); assert.ok(now !== text); await D.require('data/model').replaceOriginal({ engine, datasetId: house.id }, new TextEncoder().encode(now), 'nyss.ifc'); await datasets.scheduleSave(house.id, 60000);
+      for (const [i, source] of ['mixed', 'geometry'].entries()) { const high = await volume(source); assert.ok(Math.abs(high / low[i] - 1.25) < 0.01, `${source}: ${low[i]} became ${high}`); }
+      const list = await datasets.get(made[made.length - 1]); assert.equal((await ql.state(list)).stale, false, 'of the file as it is'); return low.map((v) => v.toFixed(2)).join(' ');
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+  }, 60000);
+
   test('quantity list: against another model and against a saved version, only what differs (P-238)', async (assert) => {
     const { compare, summary, line, against } = await D.ensure(['draw'], () => D.require('analysis/quantity-diff'));
     const columns = [{ name: 'typ', type: 'text' }, { name: 'antal', type: 'integer', label: 'Antal' }, { name: 'area_m2', type: 'number', label: 'Area' }];
