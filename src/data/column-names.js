@@ -22,6 +22,15 @@
     }
     /** What the header says beside the name read: the one code uses, when they differ. @param {{name: string, label?: string|null, description?: string|null}} c @param {{kind?: string}|null} [ds] */
     const aboutOf = (c, ds) => c.description || (labelOf(c, ds) !== c.name ? i18n.t('colname.code', { name: c.name }) : '');
-    return { KINDS, labelOf, aboutOf };
+    /**
+     * The columns of a table by the name people read, for a form and its answer (A4, K5): two with the same heading are told apart by
+     * the name code uses, and what is no column is said as it is.
+     * @param {Array<{name: string, label?: string|null}>} columns @param {{kind?: string}|null} [ds] @returns {(name: string) => string}
+     */
+    function readerOf(columns, ds) {
+      const said = new Map((columns || []).map((c) => [c.name, labelOf(c, ds)])); const times = new Map(); for (const x of said.values()) times.set(x, (times.get(x) || 0) + 1);
+      return (name) => { const x = said.get(name); return x === undefined ? name : times.get(x) > 1 && x !== name ? `${x} (${name})` : x; };
+    }
+    return { KINDS, labelOf, aboutOf, readerOf };
   });
 })();

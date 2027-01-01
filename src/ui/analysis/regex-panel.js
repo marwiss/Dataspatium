@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/regex-panel', ['ui/base', 'analysis/regex', 'data/recipes', 'data/rules', 'data/operations-regex'], (base, regex, recipes, rules, regexOps) => {
+  D.define('ui/analysis/regex-panel', ['ui/base', 'analysis/regex', 'data/recipes', 'data/rules', 'data/operations-regex', 'data/column-names'], (base, regex, recipes, rules, regexOps, colNames) => {
     const { h, t, i18n, replace } = base;
     /** How many values are shown as examples, and how many at most when all are asked for. */
     const FEW = 5;
@@ -56,6 +56,8 @@
       const step = () => ({ pattern: s.pattern, caseInsensitive: s.caseInsensitive, whole: s.whole, dotAll: s.dotAll });
       const fullPattern = () => regex.fullPattern(step());
       const flags = () => regex.flagsOf(step());
+      /** A column as the table heads it; the steps and the code have its own name (A4). @param {string} name */
+      const read = (name) => colNames.readerOf(columns, selected())(name);
       const columnType = () => { const c = columns.find((x) => x.name === s.column); return c ? c.type : ''; };
 
       async function loadSaved() { saved = await services.idb.listScripts('regex'); onLeftChange(); }
@@ -128,7 +130,7 @@
         if (!ds) return { head, body: [h('dm-empty-state', { heading: t('regex.no.dataset'), text: t('regex.intro') })] };
 
         const colSelect = /** @type {any} */ (h('dm-select', { label: t('regex.column') }));
-        colSelect.options = columns.map((c) => ({ value: c.name, label: `${c.name} (${t('type.' + c.type)})` }));
+        colSelect.options = columns.map((c) => ({ value: c.name, label: `${read(c.name)} (${t('type.' + c.type)})` }));
         colSelect.value = s.column;
         colSelect.addEventListener('change', () => { s.column = colSelect.value; s.all = { any: false, hit: false, miss: false }; updateDefaultName(); renderActionFields(); schedule(0); });
 
@@ -412,15 +414,15 @@
           if (s.action === 'rule') {
             await regex.guard(ds.id, s.column, fullPattern(), flags());
             await rules.add(ds.id, { type: 'regex', column: s.column, pattern: (s.caseInsensitive ? '(?i)' : '') + (s.dotAll ? '(?s)' : '') + fullPattern() });
-            shell.log(t('regex.rule.added', { column: s.column }), 'ok');
-            ui.toast.show(t('regex.rule.added', { column: s.column }), { kind: 'ok' });
+            shell.log(t('regex.rule.added', { column: read(s.column) }), 'ok');
+            ui.toast.show(t('regex.rule.added', { column: read(s.column) }), { kind: 'ok' });
             return;
           }
           const op = stepOf();
           if (!op) return;
           if (NEEDS_HIT.has(s.action)) {
             const st = await regex.stats(ds.id, s.column, fullPattern(), flags(), COUNT_DISTINCT);
-            if (!st.matching && !st.sampled) { ui.toast.show(t('regex.no.hit', { column: s.column }), { kind: 'info' }); return; }
+            if (!st.matching && !st.sampled) { ui.toast.show(t('regex.no.hit', { column: read(s.column) }), { kind: 'info' }); return; }
           }
           const [opId, params] = op;
           const result = await recipes.apply(ds.id, opId, params);

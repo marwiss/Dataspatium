@@ -590,6 +590,11 @@
         cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await wait(300); const m = q('.dm-menu'); console.error(`B3 | menu | ${innerWidth} | ${m.innerText.replace(/\s+/g, ' ').trim()} | words ${m.innerText.split(/\s+/).filter(Boolean).length}`); await shot('menyn');
         const only = q('[data-menu-item="cell-only"]'); if (only) { only.click(); await wait(1200); await shot('bara'); }
       } },
+      // The columns in Statistik and Regex (A4).
+      { name: 'a4-rubriker', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('analysera', ds); await wait(2500); console.error(`A4 | statistik | ${innerWidth} | ${all('.dm-columns-pick dm-switch').map((x) => x.getAttribute('label')).join(', ')}`); await shot('statistik');
+        await D.require('tests/open-check').analysis(q('#app'), 'regex'); await wait(1500); const el = all('.dm-center dm-select').find((x) => x.getAttribute('label') === D.t('regex.column')); console.error(`A4 | regex | ${innerWidth} | ${el ? el.options.map((o) => o.label).join(', ') : '-'}`); await shot('regex');
+      } },
       // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
       { name: 'e6-kraver', widths: [390], async run() {
         const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));
