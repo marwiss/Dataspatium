@@ -35,7 +35,7 @@
       let searched = false;
       /** The saved lists, the one used last first; null until they are read. @type {any[]|null} */
       let kept = null;
-      let allLists = false;
+      let allLists = false; let listsEl = /** @type {HTMLElement|null} */ (null);
       let running = false;
       /** The search begun last: an earlier one that ends after it says nothing. */
       let run = 0;
@@ -124,12 +124,16 @@
           h('div', { class: 'dm-row-wrap' }, runBtn, h('span', { class: 'dm-help', text: t('soka.help') })));
         const out = [];
         if (!store.get().datasets.length) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('shell.no.datasets.hint'), 'data-soka-nothing': '' }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') })));
-        else if (!searched) { if (kept && !kept.length) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('soka.empty.query') })); }
-        else if (!left.length && !gone) out.push(noHits());
-        else for (const r of results.filter((x) => datasetById(x.id) && (x.count || x.filters.length))) out.push(resultCard(r));
+        else if (searched && !left.length && !gone) out.push(noHits());
+        else if (searched) for (const r of results.filter((x) => datasetById(x.id) && (x.count || x.filters.length))) out.push(resultCard(r));
         if (skipped.length && !running) out.push(h('p', { class: 'dm-warn', 'data-soka-skipped': String(skipped.length), text: t('soka.skipped', { names: skipped.map((id) => (datasetById(id) || { name: id }).name).join(', ') }) }));
         if (gone && !running) out.push(h('p', { class: 'dm-help', 'data-soka-gone': String(gone), text: t('soka.gone', { n: i18n.formatNumber(gone) }) }));
-        replace(body, form, searched ? null : listsCard(), ...out);
+        listsEl = h('div', { hidden: true }); showLists(); replace(body, form, ...out, listsEl);
+      }
+      /** The lists in their place alone, so that what is open or typed above them stays: shown while the field is empty, after the hits of a search for a place. */
+      function showLists() {
+        if (!listsEl) return; const none = !searched && store.get().datasets.length && kept && !kept.length;
+        replace(listsEl, !searched || !text ? listsCard() : null, none ? h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('soka.empty.query') }) : null); listsEl.hidden = !listsEl.firstChild;
       }
       /** As before anything was asked, with the lists: a search that goes on says nothing. */
       function begin() { run++; running = searched = false; results = []; skipped = []; hit = null; render(); }
@@ -289,7 +293,7 @@
       const usedAt = (rec) => [rec.updatedAt, rec.lastRunAt].map((x) => String(x || '')).sort().pop() || '';
       async function readLists() {
         kept = (await lists.list()).sort((a, b) => usedAt(b).localeCompare(usedAt(a)));
-        if (slots && tab === 'sok' && !searched) render();
+        if (slots && tab === 'sok') showLists();
       }
       /** The lists used last, with the rest behind Visa alla; null when there are none. */
       function listsCard() {
