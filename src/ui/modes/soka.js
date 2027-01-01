@@ -1,17 +1,19 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Mode "Söka": find and list without code. Tabs: Sök (full text across datasets with facets to narrow by) and
- * Listor (saved selections that run again and can become datasets). Fråga (the visual query builder) is added
- * in 2.2. The inspector shows the selected hit as a record.
+ * Mode "Söka": find and list without code. Tabs: Sök (full text across datasets with facets to narrow by, and until
+ * something is asked the saved lists, which run again and can become datasets) and Fråga (the visual query builder). The
+ * inspector shows the selected hit as a record.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/modes/soka', ['ui/base', 'analysis/search', 'data/lists', 'ui/soka/query', 'data/kinds', 'ui/pane-sections', 'ui/tree', 'data/column-names', 'ui/search-scope', 'ui/soka/hits'], (base, search, lists, queryTabMod, kinds, paneSections, tree, colNames, scopes, hits) => {
     const { h, t, i18n, replace } = base;
-    const TABS = ['sok', 'fraga', 'listor'];
-    const TAB_ICONS = { sok: 'text-search', fraga: 'filter', listor: 'list-checks' };
+    const TABS = ['sok', 'fraga'];
+    const TAB_ICONS = { sok: 'text-search', fraga: 'filter' };
+    /** So many lists are shown at first. */
+    const LISTS_SHOWN = 8;
 
     /** @param {any} ctx */
     function createMode(ctx) {
@@ -31,6 +33,9 @@
       /** @type {any[]} results of the last search */
       let results = [];
       let searched = false;
+      /** The saved lists, the one used last first; null until they are read. @type {any[]|null} */
+      let kept = null;
+      let allLists = false;
       let running = false;
       /** The search begun last: an earlier one that ends after it says nothing. */
       let run = 0;
@@ -54,7 +59,8 @@
           if (changed.includes('pendingSearch') && state.pendingSearch) { consumePending(state); return; }
           if (changed.includes('datasets') || changed.includes('selectedId')) render();
         });
-        unsubLists = lists.subscribe(() => { if (tab === 'listor') render(); });
+        unsubLists = lists.subscribe(() => { readLists().catch(fail); });
+        allLists = false; readLists().catch(fail);
         render();
         consumePending(store.get());
         scopes.ticked().then((ids) => { if (!ticked.length && ids.length) { ticked = ids; if (scopeView) scopeView.sync(scope, ids); } });
@@ -90,7 +96,7 @@
         drawn = tab;
         const body = h('div', { class: 'dm-stack' });
         replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('text-search', 20), t('soka.title'))), tabsEl, body);
-        if (tab === 'sok') { renderSearch(body); back(); if (caret && queryInput.control) { queryInput.focus({ preventScroll: true }); queryInput.control.setSelectionRange(caret[0], caret[1]); } } else if (tab === 'fraga') renderQuery(body).then(back).catch(fail); else renderLists(body).then(back).catch(fail);
+        if (tab === 'sok') { renderSearch(body); back(); if (caret && queryInput.control) { queryInput.focus({ preventScroll: true }); queryInput.control.setSelectionRange(caret[0], caret[1]); } } else renderQuery(body).then(back).catch(fail);
         renderInspector();
       }
 
@@ -107,7 +113,7 @@
         const gone = results.filter((r) => r.count && !datasetById(r.id)).length; const left = results.filter((r) => r.count && datasetById(r.id));
         queryInput = /** @type {any} */ (h('dm-input', { label: t('soka.query'), placeholder: t('soka.query.placeholder'), value: text, 'data-course': 'search' }));
         // What is typed stays when the view is drawn again, as when a dataset is chosen in the list.
-        queryInput.addEventListener('input', () => { text = String(queryInput.value || ''); });
+        queryInput.addEventListener('input', () => { text = String(queryInput.value || ''); if (!text && searched) begin(); });
         queryInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
         scopeView = scopes.create({ choices: ['all', 'selected', 'some'], where: scope, ids: ticked, datasets: () => store.get().datasets, selectedId: () => store.get().selectedId,
           onChange: () => { scope = scopeView.where(); if (scope === 'some') ticked = scopeView.ids(); } });
@@ -118,13 +124,15 @@
           h('div', { class: 'dm-row-wrap' }, runBtn, h('span', { class: 'dm-help', text: t('soka.help') })));
         const out = [];
         if (!store.get().datasets.length) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('shell.no.datasets.hint'), 'data-soka-nothing': '' }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') })));
-        else if (!searched) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('soka.empty.query') }));
+        else if (!searched) { if (kept && !kept.length) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('soka.empty.query') })); }
         else if (!left.length && !gone) out.push(noHits());
         else for (const r of results.filter((x) => datasetById(x.id) && (x.count || x.filters.length))) out.push(resultCard(r));
         if (skipped.length && !running) out.push(h('p', { class: 'dm-warn', 'data-soka-skipped': String(skipped.length), text: t('soka.skipped', { names: skipped.map((id) => (datasetById(id) || { name: id }).name).join(', ') }) }));
         if (gone && !running) out.push(h('p', { class: 'dm-help', 'data-soka-gone': String(gone), text: t('soka.gone', { n: i18n.formatNumber(gone) }) }));
-        replace(body, form, ...out);
+        replace(body, form, searched ? null : listsCard(), ...out);
       }
+      /** As before anything was asked, with the lists: a search that goes on says nothing. */
+      function begin() { run++; running = searched = false; results = []; skipped = []; hit = null; render(); }
 
       /** Nothing found: the filters still chosen are named, since the cards that show them are gone, and can be taken away. */
       function noHits() {
@@ -132,7 +140,7 @@
         return h('div', { class: 'dm-stack-sm', 'data-soka-nohits': '' },
           h('p', { class: 'dm-help', text: t('soka.nohits') }),
           on.length ? h('div', { class: 'dm-chips' }, on.flatMap(([id, list]) => filterChips(id, list))) : null,
-          on.length ? h('div', null, ui.button({ title: t('tip.soka.clear'), label: t('dash.filter.clear'), icon: 'x', size: 'sm', 'data-soka-clear': '', onClick: () => { filters = {}; if (search.words(text).length || D.require('ui/soka/place-form').complete(place)) runSearch(); else { run++; running = searched = false; render(); } } })) : null);
+          on.length ? h('div', null, ui.button({ title: t('tip.soka.clear'), label: t('dash.filter.clear'), icon: 'x', size: 'sm', 'data-soka-clear': '', onClick: () => { filters = {}; if (search.words(text).length || D.require('ui/soka/place-form').complete(place)) runSearch(); else begin(); } })) : null);
       }
       /** The filters on for a dataset, each a chip that takes it away. @param {string} id @param {any[]} active */
       function filterChips(id, active) {
@@ -163,6 +171,7 @@
         if (scope === 'some' && !ids.length) { ui.toast.show(t('soka.scope.tick'), { kind: 'info' }); return; }
         const hasFilters = Object.values(filters).some((f) => f && f.length);
         const byPlace = D.require('ui/soka/place-form').complete(place);
+        if (!search.words(text).length && !hasFilters && !byPlace && !place.type && searched) { begin(); return; }
         if (!search.words(text).length && !hasFilters && !byPlace) { ui.toast.show(t('soka.empty.query'), { kind: 'info' }); return; }
         if (place.type && !byPlace) { ui.toast.show(t('soka.place.lacks'), { kind: 'info' }); return; }
         if (scope === 'selected' && !datasetById(state.selectedId)) { ui.toast.show(t('shell.select.dataset'), { kind: 'info' }); return; }
@@ -275,23 +284,22 @@
         } catch (err) { fail(err); }
       }
 
-      // ---- Listor ----
-      async function renderLists(body) {
-        const all = await lists.list();
-        if (!slots || tab !== 'listor') return;
-        if (!all.length) { replace(body, h('dm-empty-state', { icon: 'list-checks', heading: t('soka.tabs.listor'), text: t('soka.lists.empty') })); return; }
-        /** The lists under the dataset they were made from, in the datasets' own order; those whose dataset is gone last. */
-        const groups = new Map();
-        for (const rec of all) { if (!groups.has(rec.datasetId)) groups.set(rec.datasetId, []); groups.get(rec.datasetId).push(rec); }
-        const order = store.get().datasets.map((d) => d.id);
-        const at = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
-        const nodes = Array.from(groups.keys()).sort((a, b) => at(a) - at(b)).map((id) => {
-          const ds = datasetById(id);
-          return { id: 'd:' + id, label: ds ? ds.name : t('soka.lists.missing'), icon: ds ? kinds.lookOf(ds).icon : 'circle-help', count: groups.get(id).length, children: groups.get(id).map((rec) => listNode(rec, ds)) };
-        });
-        replace(body, tree.create({ label: t('soka.tabs.listor'), nodes, simple: true, guides: true, wrap: true, memory: 'soka.lists',
-          onActivate: (node) => { if (!node.data) return false; if (node.data.ds) runList(node.data.rec); return true; },
-          menu: (node) => (node.data ? listActions(node.data.rec, node.data.ds) : []) }).el);
+      // ---- The saved lists, under the search field until something is asked ----
+      /** When a list was last saved or run. @param {any} rec */
+      const usedAt = (rec) => [rec.updatedAt, rec.lastRunAt].map((x) => String(x || '')).sort().pop() || '';
+      async function readLists() {
+        kept = (await lists.list()).sort((a, b) => usedAt(b).localeCompare(usedAt(a)));
+        if (slots && tab === 'sok' && !searched) render();
+      }
+      /** The lists used last, with the rest behind Visa alla; null when there are none. */
+      function listsCard() {
+        if (!kept || !kept.length) return null;
+        const shown = allLists ? kept : kept.slice(0, LISTS_SHOWN);
+        return h('div', { class: 'dm-card dm-stack-sm', 'data-soka-lists': String(kept.length) }, h('h3', { text: t('soka.lists') }),
+          tree.create({ label: t('soka.lists'), nodes: shown.map((rec) => listNode(rec, datasetById(rec.datasetId))), simple: true, wrap: true,
+            onActivate: (node) => { if (node.data.ds) runList(node.data.rec); return true; },
+            menu: (node) => listActions(node.data.rec, node.data.ds) }).el,
+          shown.length < kept.length ? h('div', null, ui.button({ label: t('soka.lists.show', { n: i18n.formatNumber(kept.length) }), variant: 'ghost', size: 'sm', 'data-soka-lists-all': '', onClick: () => { allLists = true; render(); } })) : null);
       }
       /** A list's row: its name, what it asks for, its hits, Kör, and the rest under Fler alternativ. */
       function listNode(rec, ds) {
@@ -300,7 +308,7 @@
         return {
           id: 'l:' + rec.id, label: rec.name, icon: rec.kind === 'query' ? 'filter' : 'text-search', data: { rec, ds }, rowAttrs: { 'data-list': rec.id },
           // What it asks for, unless the name says just that.
-          sub: [lists.describe(rec) === rec.name ? '' : lists.describe(rec) || t('soka.lists.all'), rec.hits === null ? '' : t('soka.lists.hits', { n: i18n.formatNumber(rec.hits) }), i18n.formatDateTime(rec.updatedAt)].filter(Boolean).join(' · '),
+          sub: [ds ? ds.name : t('soka.lists.missing'), lists.describe(rec) === rec.name ? '' : lists.describe(rec) || t('soka.lists.all'), rec.hits === null ? '' : t('soka.lists.hits', { n: i18n.formatNumber(rec.hits) }), i18n.formatDateTime(rec.updatedAt)].filter(Boolean).join(' · '),
           trailing: h('span', { class: 'dm-row' }, ui.button({ title: t('tip.list.run'), label: t('soka.lists.run'), icon: 'play', size: 'sm', disabled: !ds, onClick: () => runList(rec) }), more),
         };
       }
@@ -322,7 +330,7 @@
         ];
       }
 
-      /** Run a list: a search shows its hits in the Sök tab, a query opens in the Fråga tab. */
+      /** Run a list: a search shows its hits under the field, a query opens in the Fråga tab. */
       async function runList(rec) {
         if (rec.kind === 'query') {
           tab = 'fraga'; render();
@@ -376,7 +384,6 @@
       function renderInspector() {
         if (!slots) return;
         const lone = (id, content) => paneSections.render(slots.right, 'pane.right.soka', [{ id, content }]);
-        if (tab === 'listor') { lone('hint', paneSections.hint(t('soka.lists.right'), t('soka.lists.inspector'))); return; }
         if (tab === 'fraga') { lone('hint', paneSections.hint(t('fraga.right'), t('fraga.inspector'))); return; }
         if (!hit || !datasetById(hit.datasetId)) { lone('hint', paneSections.hint(t('soka.inspector.hint'))); return; }
         const ds = datasetById(hit.datasetId);

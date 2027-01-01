@@ -173,7 +173,7 @@
       "parameters": {"type": "object", "properties": {"list": {"type": "string", "description": "list id or name"}, "name": {"type": ["string", "null"], "description": "the new dataset's name, or null for the list's"}}, "required": ["list", "name"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
       "example": {"list": "Stora kommuner", "name": null},
-      "covers": ["flow:list", "search:listor"]
+      "covers": ["flow:list"]
     },
     {
       "name": "refresh_dataset",

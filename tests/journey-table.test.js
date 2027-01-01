@@ -347,7 +347,7 @@
     write(name, ''); await primary();
     assert.ok(dialog() && name.getAttribute('error'), 'a list needs a name');
     write(name, 'Umeålistan'); await primary(); await closed();
-    await tab(t('soka.tabs.listor'));
+    await tab(t('soka.tabs.sok')); write(one('.dm-center dm-input[data-course="search"]'), ''); // the lists stand there while the field is empty
     await press(t('soka.lists.run'), () => all('[data-list]').find((x) => x.textContent.includes('Umeålistan')));
     await until(card, 'the list run again');
   });
@@ -518,7 +518,7 @@
     for (const key of Object.keys(J.facts)) assert.deepEqual(back[key], J.facts[key], 'the same ' + key);
     // The list that came with it runs.
     await mode('soka');
-    await tab(t('soka.tabs.listor'));
+    await tab(t('soka.tabs.sok')); write(one('.dm-center dm-input[data-course="search"]'), ''); // the lists stand there while the field is empty
     await press(t('soka.lists.run'), () => all('[data-list]').find((x) => x.textContent.includes('Umeålistan')));
     await until(() => one(`.dm-search-result[data-dataset="${J.ids.jan}"]`), 'the list run in the new workspace');
   }, 150000);

@@ -56,11 +56,11 @@
       await waitFor(() => root.querySelector('.dm-center .dm-fraga-sql'), 3000, 'SQL shown');
       assert.ok(root.querySelector('.dm-center .dm-fraga-sql').textContent.includes('group by'), 'generated SQL visible');
       assert.ok(root.querySelector('.dm-center dm-table'), 'results table');
-      // Save as a list (kind query) and run it from the Listor tab.
+      // Save as a list (kind query) and run it from the lists on the first page.
       saved = await qt.saveAsList('Summa per region');
       assert.equal(saved.kind, 'query');
       assert.equal(saved.hits, 2);
-      const listsTab = Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((el) => el.textContent.trim() === t('soka.tabs.listor'));
+      const listsTab = Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((el) => el.textContent.trim() === t('soka.tabs.sok'));
       /** @type {HTMLElement} */ (listsTab).click();
       const card = await waitFor(() => root.querySelector(`.dm-center [data-list="${saved.id}"]`), 5000, 'list card');
       assert.ok(saved.summary && card.textContent.includes(saved.summary), 'query lists say what they ask in words');
