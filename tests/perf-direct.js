@@ -54,6 +54,8 @@
       gl2.deleteBuffer = function (/** @type {any} */ b) { const m = held.get(this); if (m) m.delete(b); return real.deleteBuffer.call(this, b); };
     }
     const drop = () => { const gl = standing.renderer.getContext(); standing.destroy(); held.delete(gl); standing = null; };
+    // What the browser's processes hold meanwhile is read beside it by the run on GitHub (minnestid).
+    const weighed = async (/** @type {string} */ name, /** @type {() => Promise<any>} */ work) => { const at = () => new Date().toISOString().slice(11, 23); const since = at(); const out = await timed(name, work); log(`minnestid ${name} UTC ${since} ${at()}`); return out; };
     let id = ''; const rest = later.restFor(1e9); // The comparison of the tables with the file is timed by itself.
     const compared = async (/** @type {string} */ name) => { const got = await timed(name, () => later.now(id)); log(`${name}: ${JSON.stringify(got)}`); if (!got || !got.same) failed.push(name + ': not the same'); };
     try {
@@ -124,7 +126,10 @@
       await timed(`${of}: räkna modellen`, () => draw.meshesOf(id));
       await one('första ändringen, en text', text()); for (let k = 0; k < ROUNDS; k++) { await one('nästa ändring, en text', text()); await one('nästa ändring, ' + shape, form()); if (SIZE < 100) { await one('nästa ändring, en ny vägg', wall(k)); await one('nästa ändring, en flytt', [{ tool: 'transform_elements', ids: [all[at++]], dx: 0, dy: 0.1, dz: 0 }]); await one('nästa ändring, en borttagning', [{ tool: 'delete_elements', ids: [all[at++]], confirm: true }]); } }
       for (let k = 0; k < Math.min(2, ROUNDS); k++) { await one('godkänd ändring, ' + shape, form(), true); await one('första ändringen efter ett godkännande', text()); await compared(`${of}: jämför tabellerna med filen`); }
-      if (ROUNDS) { const mark = recipes.undoMark(id); log(`${of}: Ångra håller ${mark && mark.patch ? 'rader' : 'hela filen'}`); await timed(`${of}: ångra`, () => recipes.undo(id)); await timed(`${of}: ångra: spara`, () => datasets.flushSaves()); await timed(`${of}: gör om`, () => recipes.redo(id)); await compared(`${of}: jämför tabellerna efter gör om`); await timed(`${of}: raderna in i filen`, () => datasets.saveWhole(id)); }
+      if (ROUNDS) { const mark = recipes.undoMark(id); log(`${of}: Ångra håller ${mark && mark.patch ? 'rader' : 'hela filen'}`); await weighed(`${of}: ångra`, () => recipes.undo(id)); await timed(`${of}: ångra: spara`, () => datasets.flushSaves()); await weighed(`${of}: gör om`, () => recipes.redo(id)); await compared(`${of}: jämför tabellerna efter gör om`); await timed(`${of}: raderna in i filen`, () => datasets.saveWhole(id));
+        // As when the tables have been made anew since the step: its rows have other numbers, and the tables are read from the file (data/recipes fileBack). An app from before 0.9.1 does not know of it and lays the rows.
+        await datasets.flushSaves(); await (await datasets.ensureOpen(id)).engine.run("insert or replace into _meta (key, value) values ('tablesMade', 'matning')");
+        await weighed(`${of}: ångra ur filen`, () => recipes.undo(id)); await timed(`${of}: ångra ur filen: spara`, () => datasets.flushSaves()); await weighed(`${of}: gör om efter ångra ur filen`, () => recipes.redo(id)); await timed(`${of}: gör om efter ångra ur filen: spara`, () => datasets.flushSaves()); await compared(`${of}: jämför tabellerna efter det`); }
       // The changed part alone: the wall with its openings and what it is written with, read, drawn and made tables of by itself.
       if (SIZE < 100) {
         const part = partOf(new TextDecoder('latin1').decode((await model.original(id)).bytes), [all[at], all[at + 1]]); log(`${of}: bara delen: ${part.length} byte`);
