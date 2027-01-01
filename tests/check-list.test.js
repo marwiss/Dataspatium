@@ -27,10 +27,10 @@
       assert.ok(validation.isOld({ at: '2026-01-01T00:00:00Z' }, sum, '2026-02-01T00:00:00Z') && !validation.isOld({ at: '2026-02-02T00:00:00Z' }, sum, '2026-02-01T00:00:00Z'), 'by the day where there is no sum');
       const rows = (await D.require('docgen/model-quality').summary(ds.id)).rows; assert.deepEqual(rows.filter((r) => /[ab]\.ids/.test(r.name)).map((r) => r.state).sort(), ['ok', 'warn'], 'a row per IDS file in Kvalitetsrapport');
       // The answer: shown again by a card made anew while the model is the same, only told of once it is another.
-      const memory = D.require('ui/kinds/check-memory'); const card = (answer) => { const s = { v: answer }; const el = document.createElement('div'); return { s, memo: memory.of(el, ds, 'classes', { run: () => null, get: () => s.v, set: (v) => { s.v = v; }, found: (v) => memory.counted(v.n) }) }; };
+      const memory = D.require('ui/kinds/check-memory'); const card = (answer) => { const s = { v: answer }; const el = document.createElement('div'); return { s, memo: memory.of(el, ds, 'classes', { state: s, draw: () => {}, field: 'v', read: () => null, found: (v) => memory.counted(v.n) }) }; };
       const one = card(null); await one.memo.ready; assert.equal(one.s.v, null, 'nothing kept yet'); one.s.v = { n: 3 }; await one.memo.keep();
       const two = card(null); await two.memo.ready; assert.deepEqual(two.s.v, { n: 3 });
-      const failed = { v: null, error: '' }; const late = memory.of(document.createElement('div'), ds, 'classes', { run: () => null, get: () => failed.v, set: (v) => { failed.v = v; }, found: () => ({ state: 'ok', count: 0 }), error: () => failed.error });
+      const failed = { v: null, error: '' }; const late = memory.of(document.createElement('div'), ds, 'classes', { state: failed, draw: () => {}, field: 'v', read: () => null, found: () => ({ state: 'ok', count: 0 }) });
       failed.error = 'no'; await late.ready; assert.equal(failed.v, null, 'an older answer is not put beside the error of a run that failed meanwhile');
       const ops = await datasets.ensureOpen(ds.id); const changed = new TextEncoder().encode(D.require('tests/fixtures/ifc').ifcText({ walls: 3 }));
       await D.require('data/model').replaceOriginal({ engine: ops.engine, datasetId: ds.id }, changed, 'testhus.ifc'); await datasets.save(ds.id);
@@ -248,6 +248,62 @@
     } finally { Object.assign(ops, real); await p.leave(); await clean(); }
     return 'ok';
   }, 120000);
+
+  test('check list: every card that reads a model goes on in the card made anew while it reads, and gives it its answer, once', async (assert) => {
+    await D.ensure(['kontrollera', 'draw', 'ai-tools', 'engines', 'recipes', 'model-new']); const validation = D.require('data/ifc-validation'); const naming = D.require('data/naming'); const rules = await naming.list(); const sumOf = validation.fileSum; const errors = []; const failed = [];
+    const CARDS = /** @type {Array<[string, string, string]>} */ ([['health', 'health-card', '[data-health-counts]'], ['defects', 'defects-card', '[data-defects-counts]'], ['designations', 'designations-card', '[data-designations-findings]'],
+      ['naming', 'naming-card', '[data-naming-count]:not([data-naming-count=""])'], ['bsdd', 'bsdd-card', '[data-bsdd-result]'], ['georef', 'georef-card', '[data-georef-file]'], ['rules', 'rules-card', '[data-rules-summary]'], ['permit', 'permit-card', '[data-permit-ready]'],
+      ['plan-check', 'plan-check-card', '[data-plancheck-result]'], ['norway-check', 'norway-check-card', '[data-norway-measures]'], ['germany-check', 'germany-check-card', '[data-germany-measures]'], ['void-provisions', 'void-provision-card', '[data-voidprov-summary]'],
+      ['federated', 'federated-card', '[data-federated-result]'], ['as-built', 'as-built-card', '[data-asbuilt-changed]'], ['engine-compare', 'engine-compare-card', '[data-engine-compare-table]']]);
+    try {
+      await naming.save([{ cls: 'IfcWall', attribute: 'namn', form: 'V-*', unique: '' }]);
+      const placed = async (/** @type {string} */ name) => { const ds = await D.require('io/import').run(new File([D.require('tests/fixtures/drawing-house').ifcText({ style: true, map: [511600, 6570600] })], name + '.ifc'), { format: 'model' }, null, name); made.push(ds.id); return ds; };
+      const { id } = await placed('Kortens hus'); const other = await placed('Huset bredvid'); let list = [await datasets.get(id), await datasets.get(other.id)];
+      const ctx = { ui: D.require('ui/basic'), store: { get: () => ({ datasets: list }), set() {}, subscribe: () => () => {} }, shell: { log: (/** @type {string} */ text, /** @type {string} */ kind) => { if (kind === 'error') errors.push(text); }, activate() {} } };
+      for (const [check, file, sign] of CARDS) {
+        const module = D.require('ui/kinds/' + file);
+        const card = () => { const x = (module.card || module.create)(ctx, list[0]); const el = x.el || x; document.body.appendChild(el); return el; };
+        // The run is held at its first step; the others ask for the sum as usual.
+        let go = () => {}; let kept = 0; const off = validation.subscribe((/** @type {string} */ of, /** @type {string} */ what) => { if (of === id && what === check) kept++; }); const was = card(); let anew = /** @type {any} */ (null); await was.check.ready;
+        try {
+          validation.fileSum = (/** @type {string} */ of) => new Promise((ok) => { go = () => ok(sumOf(of)); }); const run = was.check.run(); validation.fileSum = sumOf;
+          await datasets.updateMeta(id, { description: check }); list = [await datasets.get(id), list[1]]; anew = card(); const buttons = (/** @type {any} */ el) => Array.from(el.querySelectorAll('dm-button')).filter((/** @type {any} */ b) => b.loading).length;
+          assert.ok(buttons(was) === 1 && buttons(anew) === 1 && !anew.querySelector(sign), `${check}: the new card says that it goes on: ${buttons(was)}, ${buttons(anew)}`);
+          const follows = anew.check.run(); go(); assert.deepEqual([await run, await follows], ['', ''], check + ': ' + errors.join());
+          assert.ok(buttons(was) === 0 && buttons(anew) === 0 && was.querySelector(sign) && anew.querySelector(sign), check + ': the answer in both: ' + anew.textContent.slice(0, 300)); assert.equal(anew.querySelector(sign).outerHTML, was.querySelector(sign).outerHTML, check);
+          assert.equal(kept, 1, check + ': kept once'); const r = validation.latestOf(await validation.results(id), check); assert.equal(r.sum, await sumOf(id), check + ': as of the file it was read from');
+        } catch (err) { failed.push(check + ': ' + String((err && err.message) || err)); } finally { validation.fileSum = sumOf; go(); off(); was.remove(); if (anew) anew.remove(); }
+      }
+      // Every card is tried, so that one fault does not hide another's.
+      assert.equal(failed.join('\n'), '');
+    } finally { validation.fileSum = sumOf; await naming.save(rules); await clean(); }
+    return 'ok';
+  }, 240000);
+
+  test('check list: a card made meanwhile hears how far a run has come and can stop it, and what the run is given, leaves and answers for another file is right', async (assert) => {
+    await D.ensure(['kontrollera']); const memory = D.require('ui/kinds/check-memory'); const validation = D.require('data/ifc-validation');
+    try {
+      const ds = await model('Lyssnarhuset'); const reads = /** @type {any[]} */ ([]); const done = /** @type {any[]} */ ([]);
+      const card = () => { const s = /** @type {any} */ ({ busy: '', error: '', result: null, said: '' }); const el = document.createElement('div'); document.body.appendChild(el);
+        return { s, el, memo: memory.of(el, ds, 'egen', { state: s, draw() {}, busy: 'run', stopped: 'stopped', stays: (/** @type {string} */ how) => how === 'more', told: (/** @type {string} */ x) => { s.said = x; }, done: (/** @type {any} */ v, /** @type {string} */ how) => done.push([v, how]),
+          read: (/** @type {any} */ job, /** @type {string} */ how) => new Promise((ok, no) => { reads.push({ ...job, how, ok, no }); job.signal.addEventListener('abort', () => no(new DOMException('', 'AbortError'))); }), found: () => ({ state: 'ok', count: 0 }) }) }; };
+      const next = async (/** @type {number} */ n) => { await waitFor(() => reads.length === n, 5000, 'read ' + n); return reads[n - 1]; };
+      const a = card(); const first = a.memo.start('all'); let job = await next(1); job.tell('half'); const b = card();
+      assert.deepEqual([a.s.said, b.s.said, a.s.busy, b.s.busy], ['half', 'half', 'run', 'run']); job.tell('more'); assert.equal(b.s.said, 'more', 'and what comes after');
+      const joined = b.memo.run(); job.ok({ n: 1 }); await first; await joined; assert.deepEqual([reads.length, job.how, a.s.result.n, b.s.result.n, done, b.s.busy], [1, 'all', 1, 1, [[{ n: 1 }, 'all']], '']);
+      // Once more with the answer left standing, stopped from a card made meanwhile: the answer before is back in the card that began.
+      const second = a.memo.start('more'); assert.equal(a.s.result.n, 1, 'left while it is read'); job = await next(2); assert.equal(job.before.n, 1); const c = card(); const told = c.memo.run(); assert.equal(c.s.result, null); c.s.stop(); await second;
+      assert.deepEqual([await told, a.s.busy, a.s.result.n, a.s.stopped, a.s.error, done.length], ['stopped', '', 1, true, '', 1]);
+      // An error is told in both, and the same run is asked for once more.
+      const third = a.memo.start('all'); job = await next(3); const d = card(); const failed = d.memo.run(); job.no(new Error('no')); await third; assert.equal(await failed, 'no'); assert.ok(a.s.error === 'no' && d.s.denied.message === 'no');
+      const fourth = d.s.again(); job = await next(4); assert.equal(job.how, 'all');
+      // Another file meanwhile: the answer is not the new card's, and is kept as of the file before.
+      const before = await validation.fileSum(ds.id); await D.require('data/model').replaceOriginal({ engine: (await datasets.ensureOpen(ds.id)).engine, datasetId: ds.id }, new TextEncoder().encode(D.require('tests/fixtures/ifc').ifcText({ walls: 3 })), 'testhus.ifc'); await datasets.save(ds.id);
+      const e = card(); job.ok({ n: 4 }); await fourth; await waitFor(() => !e.s.busy, 5000, 'done'); assert.deepEqual([d.s.result.n, e.s.result, e.s.error], [4, null, '']); await waitFor(async () => { const r = validation.latestOf(await validation.results(ds.id), 'egen'); return r.sum === before && validation.isOld(r, await validation.fileSum(ds.id)); }, 5000, 'as of the file before');
+      for (const x of [a, b, c, d, e]) x.el.remove();
+    } finally { await clean(); }
+    return 'ok';
+  }, 60000);
 
   test('check list: Brister runs after the others chosen, and native IFC tried from it stands in its own row and is counted the next time', async (assert) => {
     await D.ensure(['kontrollera', 'draw']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation'); const defects = D.require('analysis/defects');
