@@ -5414,6 +5414,7 @@
     'review.document.reading': 'Reading what is to stand in {name}',
     'review.help': 'This in the datasets may be personal data, or comes along without showing in the table. Choose what should happen with each part. Pseudonymise means that the same value gives the same code, but the value cannot be read back. Only the copy that is shared changes; the dataset in the app stays as it is.',
     'review.note': 'The review recognises identity numbers, e-mail addresses and phone numbers, both in whole columns and inside running text. It does not see everything: names, addresses and the contents of original files and pictures you have to judge yourself.',
+    'review.back.tip': 'Change what goes along. Everything is as you chose it.',
     'review.continue': 'Continue',
     'license.sharealike': '{name} comes from {attribution} under the licence {license}: a copy you export or share, changed or not, must keep the same licence and name the source.',
     'loin.title': 'Information need (LOIN)',

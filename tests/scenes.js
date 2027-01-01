@@ -718,6 +718,16 @@
         await shot('dashboard', { before: async () => { await wait(1200); said(); } });
         if (q('[data-dash-item]')) await shot('menyn', { before: async () => { q('[data-dash-item] button').click(); await wait(400); } });
       } },
+      // Back from the review to the box before it (D4): what the box has when it comes again, and how the three buttons stand.
+      { name: 'tillbaka-granskning', widths: [768, 390], async run() {
+        await s.app(); const datasets = D.require('data/datasets'); await D.ensure(['share']); const t = D.t; const top = () => Array.from(document.querySelectorAll('dialog[open]')).pop();
+        for (const name of ['Boende norr', 'Boende söder', 'Boende öster']) await datasets.create({ name, columns: [{ name: 'namn', type: 'text' }, { name: 'e-post', type: 'text' }], rows: [['Anna Provsson', 'anna@exempel.invalid'], ['Bo Provman', 'bo@exempel.invalid']] }); D.shell.store.set({ datasets: await datasets.list() });
+        const titled = (key) => until(() => top() && top().querySelector('h2').textContent === t(key) && top(), key, 30000); const button = (label) => Array.from(top().querySelectorAll('.dm-dialog-actions button')).find((x) => x.textContent.trim() === label);
+        const said = (what) => async () => { await wait(300); const on = Array.from(top().querySelectorAll('dm-switch')); const rows = new Set(Array.from(top().querySelectorAll('.dm-dialog-actions button')).map((x) => Math.round(x.getBoundingClientRect().top))).size; console.error(`T1 | tillbaka ${what} | ${innerWidth} | switches on ${on.filter((x) => /** @type {any} */ (x).checked).length} of ${on.length} | buttons ${top().querySelectorAll('.dm-dialog-actions button').length} in ${rows} rows`); };
+        void D.require('ui/share/bundle').shareBundle(D.shell.ctx); await titled('bundle.title'); for (const x of top().querySelectorAll('dm-switch')) if (/söder|öster/.test(x.getAttribute('label'))) { /** @type {any} */ (x).checked = false; x.dispatchEvent(new Event('change')); } top().querySelector(`dm-input[label="${t('bundle.name')}"]`).value = 'Till grannen';
+        await shot('rutan', { before: said('the box') }); button(t('bundle.create')).click(); await titled('review.title'); await shot('granskningen', { before: said('the review') });
+        button(t('common.back')).click(); await titled('bundle.title'); await shot('rutan-igen', { before: said('the box again') }); top().close();
+      } },
       { name: 'gang-rita', widths: [390], async run() {
         await s.app(); await s.mode('rita'); await shot('fragan'); const ds = await s.house(); const wall = Number((await D.require('data/model').rowsOf(ds.id, "select id from data where typ like 'IfcWall%' order by id"))[0].id); await s.draw(ds); await storey(); await shot('planen');
         const items = (name) => D.shell.el.querySelector(`[data-model-tools-group="${name}"]`).items().flatMap((x) => [x].concat(x.items || [])); const taken = async (name) => { items('build').find((x) => x.id === name).onSelect(); await wait(700); };

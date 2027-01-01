@@ -40,8 +40,7 @@
     async function create(ctx) {
       const { services, shell, ui } = ctx; const list = candidates(ctx.store.get().datasets); const kommun = kommunOf(list.map((x) => x.ds)); const key = 'plan-web.alla.' + webPackage.slug(kommun, 'kommun'); const kept = (await idb.getSetting(key, null)) || {};
       const last = (kept.settings || {}).left || []; for (const x of list) if (last.includes(x.ds.id)) x.on = false;
-      const chosen = await pick(ctx, list); if (!chosen) return null;
-      const reviewed = await review.review(ctx, chosen.map((x) => x.ds.id), { to: { kind: 'site' }, open: true }); if (!reviewed) return null;
+      const went = await review.after(() => pick(ctx, list), (those, back) => review.review(ctx, those.map((/** @type {any} */ x) => x.ds.id), { to: { kind: 'site' }, open: true, back })); if (!went) return null; const { answer: chosen, reviewed } = went;
       shell.log(t('planweb.reading')); const models = []; let masked = 0;
       for (const { ds } of chosen) {
         const tr = reviewed.transform[ds.id] || {}; const own = /** @type {any} */ ((await idb.getSetting(dialog.keyOf(ds), null)) || {}); if (tr.side && tr.side._sections === 'mask') masked++;

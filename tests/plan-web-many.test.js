@@ -103,15 +103,16 @@
     try {
       const was = await datasets.get((await make('Kvarnen samråd')).id); const now = await datasets.get((await make('Kvarnen', { status: 'Laga kraft' })).id); const two = await datasets.get((await make('Ån', EAST)).id); list = [was, now, two]; await idb.deleteSetting(KEY); const count = (await datasets.list()).length; const seen = [];
       assert.deepEqual(own.candidates(list).map((x) => [x.ds.name, x.on]), [['Kvarnen', true], ['Kvarnen samråd', false], ['Ån', true]]);
+      let backed = false;
       act = async (o) => {
-        const body = /** @type {any} */ (o.body); const primary = o.actions.find((a) => a.primary); if (!body.dataset || !('planmanyDialog' in body.dataset || body.dataset.planweb)) return primary.value; document.body.appendChild(body);
+        const body = /** @type {any} */ (o.body); const primary = o.actions.find((a) => a.primary); if (!body.dataset || !('planmanyDialog' in body.dataset || body.dataset.planweb)) { if (!backed && o.actions.some((a) => a.value === 'back')) { backed = true; return 'back'; } return primary.value; } document.body.appendChild(body);
         try {
           await wait(0); const q = (sel) => body.querySelector(sel);
           if ('planmanyDialog' in body.dataset) { seen.push('pick'); const twin = q(`[data-planmany="${was.id}"]`); assert.ok(!twin.checked); twin.checked = true; twin.dispatchEvent(new Event('change')); assert.ok(!primary.check() && shown.pop().includes('Två versioner'), 'one version of each'); twin.checked = false; twin.dispatchEvent(new Event('change')); assert.ok(primary.check()); return true; }
           seen.push('look'); assert.ok(q('[data-planweb-field="stage"]').hidden && !q('[data-planweb-part="files"]')); assert.equal(q('[data-planweb-personal]').dataset.planwebPersonal, '1'); assert.equal(q('[data-planweb-field="heading"]').value, 'Detaljplaner i Testköping'); assert.ok(primary.check(), shown.join(' | ')); return true;
         } finally { body.remove(); }
       };
-      const made = await own.create(ctx); assert.ok(made && saved.length === 1, shown.join(' | ')); assert.deepEqual(seen, ['pick', 'look']); assert.equal((await datasets.list()).length, count, 'the copies are gone'); assert.ok(!dec(made.entries['index.html']).includes('070-123') && !dec(made.entries['karta.js']).includes('070-123'));
+      const made = await own.create(ctx); assert.ok(made && saved.length === 1, shown.join(' | ')); assert.deepEqual(seen, ['pick', 'pick', 'look'], 'back from the review once (D4)'); assert.equal((await datasets.list()).length, count, 'the copies are gone'); assert.ok(!dec(made.entries['index.html']).includes('070-123') && !dec(made.entries['karta.js']).includes('070-123'));
       const kept = await idb.getSetting(KEY, null); assert.deepEqual([kept.settings.left, Object.keys(kept.known.plan)], [[was.id], ['dp-1', 'x-dp-1']]);
     } finally { await idb.deleteSetting(KEY); await clearAll(); }
   }, 120000);

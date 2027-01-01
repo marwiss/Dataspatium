@@ -80,6 +80,10 @@
     answer = (o) => o.title === t('library.send.title'); opened = [];
     assert.equal(await sending.send(ctx, named, model), null);
     assert.deepEqual([opened, posts.length], [[t('library.send.title'), t('review.title')], 0], 'the name in the file\'s header is shown, and Cancel there sends nothing');
+    // Back from the review the choice is as it was (D4).
+    let turn = 0; const was = []; opened = [];
+    answer = (o) => { if (o.title !== t('library.send.title')) return turn === 1 ? 'back' : false; const as = o.body.querySelector('[data-library-send-as]'); was.push(as.value); if (!turn++) pick(o.body, 'data-library-send-as', 'lib-1'); return true; };
+    assert.equal(await sending.send(ctx, named, model), null); assert.deepEqual([was, opened.length, posts.length], [['', 'lib-1'], 4, 0]);
     answer = (o) => { if (o.title === t('library.send.title')) pick(o.body, 'data-library-send-as', 'lib-1'); return true; };
     const said = await sending.send(ctx, clean, model);
     assert.ok(said && said.includes('Mina typer'), String(said));

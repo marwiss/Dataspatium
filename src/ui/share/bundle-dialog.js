@@ -109,13 +109,12 @@
         h('details', { class: 'dm-more', 'data-bundle-also': '' }, also, h('div', { class: 'dm-row-wrap' }, incSwitches), names),
         // The tables also as a Frictionless data package (CSV and schema) for programs without the app (io/datapackage).
         h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), dpSwitch, h('p', { class: 'dm-help dm-xs', text: t('bundle.datapackage.help') })));
-      const ok = await ui.dialog.open({ title: t('bundle.title'), help: 'dela', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size || Object.values(inc).some(Boolean)) return true; ui.toast.show(t('bundle.nothing'), { kind: 'warn' }); return false; } }] });
-      if (ok !== true) { forget(); return null; }
+      const box = () => ui.dialog.open({ title: t('bundle.title'), help: 'dela', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size || Object.values(inc).some(Boolean)) return true; ui.toast.show(t('bundle.nothing'), { kind: 'warn' }); return false; } }] });
       // Personal data in the chosen datasets: keep, pseudonymise or drop in the copy before it leaves the app (ui/share/review, the
       // group 'share' in src/boot.js).
       const review = await D.ensure(['share'], () => D.require('ui/share/review'));
-      const reviewed = await review.review(ctx, Array.from(chosen), { include: inc, to: { kind: 'bundle' } });
-      if (!reviewed) return null;
+      const went = await review.after(async () => { if (await box() === true) return true; forget(); return null; }, (_ok, back) => review.review(ctx, Array.from(chosen), { include: inc, to: { kind: 'bundle' }, back }));
+      if (!went) return null; const { reviewed } = went;
       for (const id of withoutFiles) {
         if (!chosen.has(id)) continue;
         const tr = reviewed.transform[id] || (reviewed.transform[id] = { drop: [], hash: [], mask: [], side: {} });

@@ -5436,6 +5436,7 @@
     'review.document.reading': 'Läser det som ska stå i {name}',
     'review.help': 'Det här i datamängderna kan vara personuppgifter, eller följer med utan att synas i tabellen. Välj för varje del vad som ska hända. Pseudonymisera betyder att samma värde ger samma kod, men att värdet inte kan läsas ut. Bara kopian som delas ändras; datamängden i appen är kvar som den är.',
     'review.note': 'Granskningen känner igen identitetsnummer, e-postadresser och telefonnummer, både i hela kolumner och inne i löptext. Den ser inte allt: namn, adresser och innehållet i originalfiler och bilder måste du bedöma själv.',
+    'review.back.tip': 'Ändra vad som ska med. Allt är kvar som du valde det.',
     'review.continue': 'Fortsätt',
     'license.sharealike': '{name} kommer från {attribution} under licensen {license}: en kopia som du exporterar eller delar, också ändrad, ska ha samma licens och ange källan.',
     'loin.title': 'Informationsbehov (LOIN)',

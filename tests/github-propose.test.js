@@ -143,6 +143,17 @@
     return 'ok';
   }, 60000);
 
+  test('github propose: back from the review the words are as they were written, and nothing goes (D4)', async (assert) => {
+    await ready(); const meta = await modelOf(corpus.cases['01-add-wall-each-side'].oursFile, 'Tillbaka till orden'); const gh = fake(); const panel = panelFor(meta, gh); const open = ctx.ui.dialog.open; const seen = /** @type {any[]} */ ([]);
+    ctx.ui.dialog.open = async (/** @type {any} */ o) => {
+      if (o.title !== t('github.propose.dialog.title')) { const back = o.actions.some((/** @type {any} */ a) => a.value === 'back'); seen.push(back); return seen.length < 3 ? 'back' : false; }
+      document.body.append(o.body); try { const title = o.body.querySelector('[data-github-propose-title]'); seen.push(title.value); title.value = 'Väggen mot gården'; return true; } finally { o.body.remove(); }
+    };
+    try { await panel.propose(); } finally { ctx.ui.dialog.open = open; }
+    assert.equal(panel.state(meta.id).error, ''); assert.deepEqual(seen.slice(1), [true, 'Väggen mot gården', true]); assert.ok(seen[0] !== 'Väggen mot gården'); assert.equal(sends(gh).length, 0);
+    return 'ok';
+  }, 60000);
+
   test('github propose: a base branch whose file changed since the model\'s base is merged first, the model takes the merge, and the merge is what goes', async (assert) => {
     await ready();
     const c = corpus.cases['22-id-floor'];

@@ -5293,6 +5293,7 @@
     'review.document.reading': 'Was in {name} stehen soll, wird gelesen',
     'review.help': 'Dies in den Datensätzen kann personenbezogen sein oder geht mit, ohne in der Tabelle sichtbar zu sein. Für jeden Teil wählen, was damit geschehen soll. Pseudonymisieren bedeutet, dass derselbe Wert denselben Code ergibt, sich aber nicht zurücklesen lässt. Nur die geteilte Kopie ändert sich; der Datensatz in der App bleibt, wie er ist.',
     'review.note': 'Die Prüfung erkennt Personenkennzahlen, E-Mail-Adressen und Telefonnummern, in ganzen Spalten und in fortlaufendem Text. Sie sieht nicht alles: Namen, Anschriften und der Inhalt von Originaldateien und Bildern sind selbst zu beurteilen.',
+    'review.back.tip': 'Ändern, was mitgehen soll. Alles ist so, wie es gewählt wurde.',
     'review.continue': 'Weiter',
     'license.sharealike': '{name} stammt von {attribution} unter der Lizenz {license}: Eine exportierte oder geteilte Kopie, geändert oder nicht, muss dieselbe Lizenz behalten und die Quelle nennen.',
     'loin.title': 'Informationsbedarf (LOIN)',

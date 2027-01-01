@@ -55,8 +55,8 @@
     const message = (err) => String((err && err.message) || err);
 
     /** The pull request's title and description and the commit's message, with short defaults; null when cancelled. */
-    async function askWords(ctx, meta, info) {
-      const defaults = { title: t('github.propose.default.title', { name: meta.name }).slice(0, 200), description: [t('github.propose.default.description', { name: meta.name }), info.said].filter(Boolean).join('\n\n'), message: t('github.propose.default.message', { name: meta.name }).slice(0, 200) };
+    async function askWords(ctx, meta, info, was) {
+      const defaults = was || { title: t('github.propose.default.title', { name: meta.name }).slice(0, 200), description: [t('github.propose.default.description', { name: meta.name }), info.said].filter(Boolean).join('\n\n'), message: t('github.propose.default.message', { name: meta.name }).slice(0, 200) };
       const input = (attrs, value) => { const el = /** @type {any} */ (h('dm-input', attrs)); el.value = value; return el; };
       const title = input({ label: t('github.propose.pr.title'), 'data-github-propose-title': '' }, defaults.title);
       const description = input({ type: 'textarea', rows: '4', label: t('github.propose.pr.description'), 'data-github-propose-description': '' }, defaults.description);
@@ -151,11 +151,10 @@
         const path = pathOf(await datasets.get(d.id), cfg, repo);
         let branch = branchName(d.name, options.now ? options.now() : new Date());
         const who = await D.require('data/version-words').line(d, (ownOf(await datasets.get(d.id), repo) || {}).at);
-        const words = options.words ? Object.assign({}, options.words) : await askWords(ctx, d, { repo: repoName(repo), base, branch, path, said: who });
-        if (!words) return;
-        // Nothing leaves before the review: the copy it decides on is what goes.
-        const reviewed = await review.review(ctx, [d.id], { to: { kind: `github:${repoName(repo)}` } });
-        if (!reviewed) return;
+        // Nothing leaves before the review: the copy it decides on is what goes. Words given have no dialog to go back to.
+        let written = /** @type {any} */ (null); const look = (/** @type {any} */ back) => review.review(ctx, [d.id], { to: { kind: `github:${repoName(repo)}` }, back });
+        const went = await review.after(async () => (options.words ? Object.assign({}, options.words) : (written = await askWords(ctx, d, { repo: repoName(repo), base, branch, path, said: who }, written))), (_words, back) => look(options.words ? undefined : back));
+        if (!went) return; const { answer: words, reviewed } = went;
         const tr = reviewed.transform[d.id] || {};
         // The words were written before the review: the model's name in them, and in the branch, goes as the review lets it.
         for (const k of ['title', 'description', 'message']) words[k] = await shareScan.inWords(d, tr, words[k]);
