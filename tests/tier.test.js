@@ -150,7 +150,7 @@
       shell.activate('inhamta');
       await waitFor(() => has('[data-source="file"]'), 3000, 'the source list');
       const newIds = () => D.require('ui/datasets/new-dataset').shownItems().map((i) => i.id);
-      assert.ok(has('[data-source="geodata"]') && has('[data-source="owngeodata"]') && newIds().includes('newmodel') && newIds().includes('newlayer'), 'geodata services, a new model and a new map layer in BIM och GIS');
+      assert.ok(has('[data-source="geodata"]') && !has('[data-source="boundaries"]') && newIds().includes('newmodel') && newIds().includes('newlayer'), 'geodata services, a new model and a new map layer in BIM och GIS');
       assert.ok(has('[data-new-form="newmodel"]'), 'and the way to a new model in Inhämta');
       assert.ok(root.querySelector('.dm-tb-assistant').hidden, 'the assistant is Experimentell');
       assert.ok(!shell.builtinCommands().some((c) => c.id === 'assistant'), 'nor in the palette');
@@ -161,7 +161,7 @@
       // Tier 1: the same entry points are gone, the rest stays.
       await tier.set('documents');
       await waitFor(() => !has('[data-source="geodata"]'), 3000, 'Inhämta redrawn');
-      assert.ok(!has('[data-source="owngeodata"]'), 'nor Egen geodatakälla');
+      assert.ok(has('[data-source="boundaries"]') && !has('[data-source="owngeodata"]') && !has('[data-source="geoportal"]'), 'the boundaries, which every tier has, have a row of their own where the page Geodata is hidden');
       assert.ok(!newIds().includes('newmodel') && !newIds().includes('newlayer'), 'no new model and no new map layer');
       assert.deepEqual(Array.from(root.querySelectorAll('.dm-left [data-new-form]')).map((e) => e.getAttribute('data-new-form')), newIds(), 'Inhämta shows the way only to the forms of the tier');
       assert.ok(newIds().includes('newdetailplan') && newIds().includes('newtable'), 'a new detailed plan and a new table stay in Dokument');

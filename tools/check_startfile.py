@@ -9,7 +9,9 @@ it is, its lines are timed, and the password it says once is typed into the serv
 Then the app of this commit is driven through its interface with WebDriver, in each browser with an empty profile: Anslut, every
 question that comes, the sign-in, a model saved on the own server and fetched from it again. It is opened from a file, from http on this
 computer and from https under the app's own address, which is led to this computer (the hosts file) and which the browser is told to take
-for a page on the net, so that it asks what it asks of the real one. Every question and press is written down with its second.
+for a page on the net, so that it asks what it asks of the real one. Started again with the
+server's return page for an app opened as a file, the sign-in from a file goes by that page and no address is copied by hand (P-2983).
+The model is saved in the project the start file makes (P-2409). Every question and press is written down with its second.
 
   python -I tools/check_startfile.py --out <folder>             the server and the browsers of this system
   python -I tools/check_startfile.py --out <folder> --only edge-file,firefox-https
@@ -22,7 +24,6 @@ import argparse
 import base64
 import functools
 import hashlib
-import hmac
 import http.server
 import json
 import os
@@ -45,10 +46,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 WINDOWS = os.name == "nt"
 #: The start files that have been read, by their SHA-256.
 FILES = {
-    "dataregium.cmd": "db253f8206784df3b99ab9d6a7521505181c8929566c1cd84209103f21ee66f0",
-    "dataregium.sh": "4b97986833d6cc1a675806b95604d3de7c6c4eeb202506a38553ac15dc74364d",
+    "dataregium.cmd": "d8cbef0b045d0b2ab70f07094d7316317449a388d984e400e21ce2f973056175",
+    "dataregium.sh": "5dff7e50cbf051eafd6b888b432599d7b5e976c130ff7acfebef543336be8669",
 }
-VERSION = "0.3.0"
+VERSION = "0.5.9"
 AT = f"https://github.com/marwiss/Dataregium/releases/download/v{VERSION}/"
 ENGINE = "http://127.0.0.1:8000"
 # What the start file opens once the server is up (P-2814).
@@ -88,8 +89,8 @@ def fetch(url, to):
 class Engine:
     """The start file, run as a double-click runs it but for the closing `pause`, its lines read as they come."""
 
-    def __init__(self, path, home):
-        env = {**os.environ, "DATAREGIUM_NO_PAUSE": "1", "DATAREGIUM_HOME": str(home), "PYTHONUTF8": "1"}
+    def __init__(self, path, home, **more_env):
+        env = {**os.environ, **more_env, "DATAREGIUM_NO_PAUSE": "1", "DATAREGIUM_HOME": str(home), "PYTHONUTF8": "1"}
         command = ["cmd", "/d", "/c", str(path)] if WINDOWS else ["sh", str(path)]
         more = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
         self.began = time.monotonic()
@@ -360,8 +361,8 @@ def opened(b, link=False):
 class Errand:
     """What a person meets from Anslut to the model fetched again."""
 
-    def __init__(self, browser, kind, out):
-        self.b, self.kind, self.out = browser, kind, out
+    def __init__(self, browser, kind, out, returns=False):
+        self.b, self.kind, self.out, self.returns, self.returned = browser, kind, out, returns, False
         self.questions, self.presses, self.began = [], 0, 0.0
         self.keep = self.kept = False
 
@@ -439,6 +440,14 @@ class Errand:
         try:
             b.to(handle)
             address = b.call("GET", "/url")
+            if self.returns and "/return-to-file" in address:
+                yes = "const y = document.querySelector('[data-file-return] [data-answer=\"yes\"]'); return y && y.getClientRects().length ? y : null"
+                if not self.returned and b.js(yes):
+                    self.asked("Dataregium", b.js("return document.querySelector('main, body').innerText"))
+                    b.shot("return-page")
+                    self.press(yes, "yes on the server's return page")
+                    self.returned = True
+                return
             if "/foundation/oauth2/auth" in address and b.js("return !!document.querySelector('button[name=\"decision\"][value=\"allow\"]')"):
                 self.asked("Dataregium", b.js("return document.querySelector('main, body').innerText"))
                 b.shot("sign-in")
@@ -448,7 +457,7 @@ class Errand:
                     b.write('input[name="password"]', secret["password"])
                 self.press("return document.querySelector('button[name=\"decision\"][value=\"allow\"]')", "allow on Dataregium's page")
                 time.sleep(1.5)
-                if self.kind == "file" and handle in b.windows():
+                if self.kind == "file" and not self.returns and handle in b.windows():
                     # The page that never answers: its address is what the person copies back by hand.
                     address = b.call("GET", "/url")
                     b.shot("after-sign-in")
@@ -483,6 +492,8 @@ class Errand:
         signed = "const c = document.querySelector('[data-opencde-local]'); return !!c && !document.querySelector('[data-opencde-signin]') && !!document.querySelector('[data-opencde-files], [data-opencde-documents-card], [data-opencde-documents]');"
         self.through(signed, 120, "signed in")
         self.connected = round(time.monotonic() - self.began, 1)
+        if self.returns and not self.returned:
+            raise Refused("signed in without the server's return page")
         b.shot("signed-in")
         say(f"  {b.name}, {self.kind}: signed in {self.connected} s after Anslut, {self.presses} presses, {len(self.questions)} questions")
         self.model(f"Hus {b.case}", False)
@@ -503,93 +514,21 @@ class Errand:
             made = b.later("const bytes = await (await fetch(a[0])).arrayBuffer(); await Dataspatium.ensure(['import']).catch(() => null); const m = await Dataspatium.require('io/import').run(new File([bytes], a[1] + '.ifc'), { format: 'model' }, null, a[1]); return m.id;", MODEL, name)
         say(f"  a model of {len(text) // 1024} KiB is in the app: {made}")
         b.later(SPY)
-        for attempt in (1, 2):
-            b.js("location.hash = '#/bearbeta/' + arguments[0]", made)
-            b.js("document.querySelectorAll('.dm-toast').forEach((x) => x.remove())")  # what was said before the project was made
-            began = time.monotonic()
-            self.press(SEEN + "return [...document.querySelectorAll('dm-menu-button[data-model-group=\"data\"] button')].find(vis) || null", "the menu Data", 60)
-            self.press("return document.querySelector('[data-menu-item=\"own-save\"]')", "Spara på den egna servern")
-            done = "const t = Dataspatium.require('ui/i18n').t; const said = [...document.querySelectorAll('.dm-toast')].map((x) => x.textContent).join(' | '); return said.includes(t('ownsave.noproject', {server: ''}).trim().slice(0, 25)) ? 'noproject' : said.includes(arguments[0]) ? said : null;"
-            said = self.through(done.replace("arguments[0]", json.dumps(name)), 180, "the model saved")
-            b.shot("saved")
-            if said != "noproject":
-                say(f"  saved in {time.monotonic() - began:.1f} s: {" ".join(said.split())[:200]}")
-                break
-            self.asked("the app", "the server has no project: make one in Hantera and save again")
-            if attempt == 2:
-                raise Refused("no project")
-            self.project()
+        b.js("location.hash = '#/bearbeta/' + arguments[0]", made)
+        b.js("document.querySelectorAll('.dm-toast').forEach((x) => x.remove())")  # what was said before the project was made
+        began = time.monotonic()
+        self.press(SEEN + "return [...document.querySelectorAll('dm-menu-button[data-model-group=\"data\"] button')].find(vis) || null", "the menu Data", 60)
+        self.press("return document.querySelector('[data-menu-item=\"own-save\"]')", "Spara på den egna servern")
+        done = "const t = Dataspatium.require('ui/i18n').t; const said = [...document.querySelectorAll('.dm-toast')].map((x) => x.textContent).join(' | '); return said.includes(t('ownsave.noproject', {server: ''}).trim().slice(0, 25)) ? 'noproject' : said.includes(arguments[0]) ? said : null;"
+        said = self.through(done.replace("arguments[0]", json.dumps(name)), 180, "the model saved")
+        b.shot("saved")
+        if said == "noproject":
+            raise Refused("the server has no project, though the start file makes one")
+        say(f"  saved in {time.monotonic() - began:.1f} s: {" ".join(said.split())[:200]}")
         b.js("location.hash = '#/inhamta/' + encodeURIComponent('opencde?server=http://127.0.0.1:8000')")
         if keep and not self.kept:
             raise Refused("the review never offered to keep what the model names")
         self.fetch_again(name, text, keep)
-
-    def code(self):
-        """The six digits an authenticator app shows (RFC 6238); one already used is waited out, as a person must."""
-        while int(time.time() // 30) <= secret.get("step", 0):
-            time.sleep(1)
-        secret["step"] = step = int(time.time() // 30)
-        mac = hmac.new(base64.b32decode(secret["key"] + "=" * (-len(secret["key"]) % 8)), step.to_bytes(8, "big"), hashlib.sha1).digest()
-        at = mac[-1] & 15
-        return str((int.from_bytes(mac[at:at + 4], "big") & 0x7FFFFFFF) % 1000000).zfill(6)
-
-    def second_step(self):
-        b = self.b
-        self.press("return document.querySelector('input[value=\"two_step_begin\"]').form.querySelector('button')", "turn on two-step sign-in")
-        time.sleep(1.5)
-        found = re.search(r"secret=([A-Z2-7]+)", b.js("return document.body.innerText"))
-        if not found:
-            b.shot("no-key")
-            raise Refused("the page shows no key for the authenticator app")
-        secret["key"] = found.group(1)
-        b.write('input[name="setup_code"]', self.code())
-        self.press("return document.querySelector('input[name=\"setup_code\"]').form.querySelector('button')", "confirm the six digits")
-        time.sleep(1.5)
-
-    def project(self):
-        """A project made at the server's own administration, the one way there is from every place the app is opened."""
-        b, main = self.b, self.b.call("GET", "/window")
-        began = time.monotonic()
-        tab = b.call("POST", "/window/new", {"type": "tab"})["handle"]
-        b.to(tab)
-        try:
-            b.go(ENGINE + "/admin/projects/new")
-            if b.js("return !!document.querySelector('input[name=\"password\"]')"):
-                self.asked("Dataregium", b.js("return document.querySelector('main, body').innerText"))
-                b.write('input[name="username"]', "admin")
-                b.write('input[name="password"]', secret["password"])
-                self.press("return document.querySelector('form button[value=\"allow\"], form button[type=\"submit\"], form button')", "sign in at the administration")
-                time.sleep(1.5)
-            if not b.js("return !!document.querySelector('form[action=\"/admin/projects\"] input[name=\"name\"]')"):
-                b.go(ENGINE + "/admin/projects/new")
-            b.shot("new-project")
-            stepped = b.js("return !!document.querySelector('input[value=\"two_step_begin\"]')")
-            if stepped:
-                # the administration asks for the second step first, also on a server of one's own
-                self.asked("Dataregium", "the administration wants two-step sign-in turned on, with an authenticator app, before a project can be made")
-                self.second_step()
-                b.go(ENGINE + "/admin/projects/new")
-            b.write('form[action="/admin/projects"] input[name="name"]', "Mitt projekt")
-            self.press("return document.querySelector('form[action=\"/admin/projects\"] button')", "make the project")
-            time.sleep(1.5)
-            say(f"  the project was made in {time.monotonic() - began:.1f} s: {b.call('GET', '/url')}")
-            # who made the project is no member of it, and the role offered first (viewer) may not send anything
-            self.asked("Dataregium", "a new project has no members, not even its maker: add yourself with a role that may send")
-            b.js("const f = document.querySelector('select[name=\"user_id\"]').form; const u = f.querySelector('[name=\"user_id\"]');"
-                 "u.value = [...u.options].find((o) => o.textContent.trim() === 'admin').value; f.querySelector('[name=\"role\"]').value = 'manager';")
-            self.press("return document.querySelector('select[name=\"user_id\"]').form.querySelector('button')", "add yourself as manager of the project")
-            time.sleep(1.5)
-            b.shot("member")
-            say(f"  a project one may send to in {time.monotonic() - began:.1f} s")
-            if stepped:  # off again, so that the other cases are asked what a first visit asks
-                b.go(ENGINE + "/account")
-                b.write('input[name="off_password"]', secret["password"])
-                b.write('input[name="off_code"]', self.code())
-                self.press("return document.querySelector('input[value=\"two_step_disable\"]').form.querySelector('button')", "turn the second step off again")
-                time.sleep(1.5)
-        finally:
-            b.call("DELETE", "/window")
-            b.to(main)
 
     def fetch_again(self, name, text, keep):
         b = self.b
@@ -732,15 +671,16 @@ def main() -> int:
             serve(443, work)
         cases = [(x, k) for x in (("edge", "firefox") if WINDOWS else ("chrome", "firefox")) for k in kinds + ["link"]]
         only = [x for x in options.only.split(",") if x]
-        for browser, kind in cases:
-            case = f"{browser}-{kind}"
-            if only and case not in only:
-                continue
 
-            def go(browser=browser, kind=kind, case=case):
+        def drive(browser, kind, returns=False):
+            case = f"{browser}-{'return' if returns else kind}"
+            if only and case not in only:
+                return
+
+            def go():
                 b = Browser(browser, out, public=kind == "https")
                 b.case = case
-                errand = Errand(b, kind, out)
+                errand = Errand(b, kind, out, returns)
                 try:
                     errand.run({"file": ROOT.as_uri() + "/", "http": "http://127.0.0.1:8080/", "link": "http://127.0.0.1:8080/", "https": f"https://{HOST}/"}[kind], kind == "link")
                     if kind == "https" and 443 not in Quiet.seen:
@@ -755,11 +695,15 @@ def main() -> int:
                     b.close()
 
             part(case, go)
-        say("== stopped and started again")
+        for browser, kind in cases:
+            drive(browser, kind)
+        say("== stopped and started again, with the return page for an app opened as a file")
         ended = engine.stop()
-        engine = Engine(work / name, home)
+        engine = Engine(work / name, home, DATAREGIUM_FILE_RETURN_ENABLED="true")
         again = engine.wait(300)
         results.append(("stopped and started again", True, f"stopped in {ended:.0f} s, answers again after {again:.0f} s"))
+        for browser in sorted({x for x, _ in cases}):
+            drive(browser, "file", True)
     except Exception as err:  # noqa: BLE001
         results.append(("the server", False, f"{type(err).__name__}: {err}"))
     finally:

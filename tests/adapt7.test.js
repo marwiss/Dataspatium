@@ -240,6 +240,13 @@
       const select = /** @type {any} */ (await waitFor(() => Array.from(root.querySelectorAll('dm-select')).find((s) => s.getAttribute('label') === t('export.format') && s.options.some((o) => o.value === 'images-sheet')), 5000, 'the formats'));
       const group = Array.from(select.querySelectorAll('optgroup')).find((g) => g.querySelector('option[value="images-sheet"]'));
       assert.equal(group.label, t('export.group.whole'), 'among what carries all of it');
+      // The most used as buttons, and every format in the list under Fler alternativ (X3, F868 a).
+      const often = () => Array.from(root.querySelectorAll('.dm-center [data-format]')); const fold = () => /** @type {any} */ (root.querySelector('[data-format-more]')); const list = () => /** @type {any} */ (fold().querySelector('dm-select')); const pressed = () => often().filter((x) => x.querySelector('button').getAttribute('aria-pressed') === 'true').map((x) => x.getAttribute('data-format'));
+      assert.deepEqual([often().map((x) => x.getAttribute('data-format')), pressed(), fold().open], [['images-zip', 'images-sheet', 'xlsx', 'csv'], ['images-zip'], false], 'the files themselves first and chosen');
+      often()[2].querySelector('button').click(); await waitFor(() => pressed()[0] === 'xlsx' && list().value === 'xlsx', 3000, 'Excel chosen in both'); assert.equal(document.activeElement && document.activeElement.closest('[data-format]')?.getAttribute('data-format'), 'xlsx', 'the focus stays on the button');
+      assert.ok(/\.xlsx$/.test(/** @type {any} */ (Array.from(root.querySelectorAll('.dm-center dm-input')).find((x) => x.getAttribute('label') === t('export.filename'))).value), 'the name follows');
+      const rare = list().options.find((/** @type {any} */ o) => !o.disabled && !often().some((x) => x.getAttribute('data-format') === o.value)); list().value = rare.value; list().dispatchEvent(new Event('change', { bubbles: true }));
+      await waitFor(() => !pressed().length && list().value === rare.value && fold().open, 3000, 'another format: no button pressed, and the list stands open');
     });
     return 'ok';
   }, 20000);

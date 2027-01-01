@@ -223,13 +223,18 @@
       const w = Math.max(inspector ? inspector.getBoundingClientRect().width : 0, panel && !over ? innerWidth - panel.left : 0);
       container.style.right = w > 0 ? `calc(${Math.round(w)}px + var(--dm-s-4))` : '';
       container.style.maxWidth = '';
-      if (w > 0) container.style.maxWidth = `min(${getComputedStyle(container).maxWidth}, calc(${Math.round(innerWidth - w)}px - 2 * var(--dm-s-4)))`;
+      const used = w + besideLeft(w);
+      if (used > 0) container.style.maxWidth = `min(${getComputedStyle(container).maxWidth}, calc(${Math.round(innerWidth - used)}px - 2 * var(--dm-s-4)))`;
       offButtons();
     }
+    /** The object panel while it lies as a sheet over the view. @returns {Element|null} */
+    function leftSheet() { const el = document.querySelector('.dm-shell[data-left="sheet"] > .dm-left'); return el && getComputedStyle(el).position === 'absolute' ? el : null; }
+    /** How far from the left edge the messages begin: right of the object panel as a sheet, where they have room there. @param {number} taken what is taken at the right edge */
+    function besideLeft(taken) { const el = leftSheet(); const w = el ? el.getBoundingClientRect().width : 0; return innerWidth - w - taken < TOAST_ROOM ? 0 : w; }
     /** The receipts of what was sent, which stand in the page and are read there (P-3141). */ const RECEIPTS = '[data-cde-done], [data-github-propose-done]';
     /** How near a button a message may come, in pixels, and how far it is moved at a time to be off them. */ const CLEAR = 4; const RISE = 24;
     /**
-     * The messages lie over no button, field or receipt of the work area (P-2516: a page's button at its right edge took no press while one lay there):
+     * The messages lie over no button, field or receipt of the work area, and over no row of the object panel as a sheet (G1: an error stands until it is closed) (P-2516: a page's button at its right edge took no press while one lay there):
      * where they do they move to its left edge, else up along either edge to the first free place.
      * Over a dialog they lie over none of its buttons and fields either, beside it if need be.
      * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): every message is folded to its
@@ -242,13 +247,14 @@
       if (!container || !(dlg || container.parentNode === document.body) || !container.childElementCount || !center || container.matches(':hover') || container.contains(document.activeElement)) return;
       const kept = container.hasAttribute('data-over') ? container.style.translate : null; container.removeAttribute('data-over'); container.style.translate = kept === null ? container.style.translate : '';
       container.removeAttribute('data-folded');
-      const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); if (!now.width || !room.width) return;
-      const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary, ' + RECEIPTS)).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
+      const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); const sheet = dlg ? null : leftSheet(); const over = sheet && sheet.getBoundingClientRect(); if (!now.width || !room.width) return;
+      const PRESSED = 'button, a[href], input, select, textarea, summary, '; const boxes = (/** @type {Element} */ el, /** @type {string} */ which) => Array.from(el.querySelectorAll(which)).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect());
+      const shown = boxes(center, PRESSED + RECEIPTS).filter((b) => !over || b.right > over.right).concat(sheet ? boxes(sheet, PRESSED + '[data-part="main"]') : [])
         .filter((b) => b.width > 0 && b.height > 0 && b.bottom > room.top && b.top < room.bottom && b.right > room.left && b.left < room.right);
       const free = (/** @type {number} */ x, /** @type {number} */ y, size = now) => !shown.some((b) => x - CLEAR < b.right && b.left < x + size.width + CLEAR && y - CLEAR < b.bottom && b.top < y + size.height + CLEAR);
       if (free(now.left, now.top)) return;
       const settle = () => {
-        container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, room.left + gap].filter((x, i) => !i || x + home.width <= room.right);
+        container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, Math.max(room.left, dlg ? 0 : besideLeft(innerWidth - home.right)) + gap].filter((x, i) => !i || x + home.width <= room.right);
         for (let y = dlg ? Math.max(home.top, innerHeight - home.height - gap) : home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y, home)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return true; }
         return false;
       };
@@ -272,7 +278,7 @@
      * @param {{left: number, top: number, right: number, bottom: number}} room @param {DOMRect[]} shown the buttons and fields @param {string|null} kept where it stands already @returns {boolean} whether there was one
      */
     function stand(room, shown, kept) {
-      container.style.translate = ''; const home = container.getBoundingClientRect(); const lefts = [home.left, room.left + 16].filter((x, i) => !i || x + home.width <= room.right);
+      container.style.translate = ''; const home = container.getBoundingClientRect(); const lefts = [home.left, Math.max(room.left, besideLeft(innerWidth - home.right)) + 16].filter((x, i) => !i || x + home.width <= room.right);
       const at = (/** @type {number} */ x, /** @type {number} */ y) => ({ left: x, top: y, right: x + home.width, bottom: y + home.height });
       if (kept !== null) { container.style.translate = kept; if (!atHand(container.getBoundingClientRect())) { container.setAttribute('data-over', ''); return true; } container.style.translate = ''; }
       let best = null; let fewest = Infinity;
@@ -295,7 +301,7 @@
     /** While messages stand, the page under them may be drawn anew, scrolled or another: they are held off its buttons then too. */
     let looking = false; /** @type {MutationObserver|null} */ let watch = null;
     function follow() {
-      const shell = document.querySelector('.dm-shell'); const dlg = container && container.closest('dialog'); if (!shell || typeof MutationObserver !== 'function') return;
+      const phone = document.querySelector('.dm-m'); const shell = document.querySelector('.dm-shell') || (phone && phone.parentElement); const dlg = container && container.closest('dialog'); if (!shell || typeof MutationObserver !== 'function') return;
       // The shell and the dialog that are there now, also when an earlier one was watched and has left the page.
       const both = () => { for (const el of [shell, dlg]) if (el && watch) watch.observe(el, { childList: true, subtree: true }); };
       if (looking) { both(); return; } looking = true; let waits = 0; let again = false;
@@ -303,7 +309,7 @@
       const look = () => {
         if (waits) { again = true; return; } again = false;
         waits = window.setTimeout(() => { waits = 0; if (again) look(); }, 100);
-        requestAnimationFrame(() => { if (container && container.childElementCount) offButtons(); else stop(); });
+        requestAnimationFrame(() => { if (container && container.childElementCount) { offButtons(); offFields(); } else stop(); });
       };
       const seen = watch = new MutationObserver(look); const stop = () => { looking = false; watch = null; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
       both(); addEventListener('scroll', look, true); addEventListener('resize', look);
@@ -333,7 +339,7 @@
       if (container.parentNode !== home) home.appendChild(container);
       container.removeAttribute('data-foot');
       const shell = document.querySelector('.dm-shell');
-      if (shell && watched !== shell && typeof MutationObserver === 'function') { watched = shell; new MutationObserver(placeToasts).observe(shell, { attributes: true, attributeFilter: ['data-right'] }); }
+      if (shell && watched !== shell && typeof MutationObserver === 'function') { watched = shell; new MutationObserver(placeToasts).observe(shell, { attributes: true, attributeFilter: ['data-left', 'data-right'] }); shell.addEventListener('transitionend', (e) => { if (e.target === leftSheet()) placeToasts(); }); }
       const kind = opts.kind || 'info';
       const el = h('div', { class: 'dm-toast', 'data-kind': kind, 'data-reminder': opts.reminder ? '' : null, 'data-passing': kind === 'error' || opts.action ? null : '' },
         icons.icon(ICONS[kind] || 'info', 16),
@@ -346,25 +352,42 @@
       placeToasts(); follow(); if (container.hasAttribute('data-over')) setTimeout(() => { if (el.isConnected) offButtons(); }, READ + 20);
       // What the message speaks of stays in sight: over it, the messages go to the window's foot (the phone's form, J175).
       if (opts.clearOf) { const a = container.getBoundingClientRect(); const b = opts.clearOf.getBoundingClientRect(); container.toggleAttribute('data-foot', a.top < b.bottom && b.top < a.bottom); } else offFields();
-      const timeout = opts.timeout === undefined ? (kind === 'error' ? 9000 : 4500) : opts.timeout;
-      if (timeout > 0) setTimeout(() => el.remove(), timeout);
+      const timeout = opts.timeout === undefined ? 4500 : opts.timeout;
+      if (kind === 'error') fewErrors(el); else if (timeout > 0) lasts(el, opts.action ? Math.max(timeout, WITH_BUTTON) : timeout);
       return el;
+    }
+    /** How long a message with a button of its own stands at least, in milliseconds; how many errors stand at once (G1). */ const WITH_BUTTON = 10000; const ERRORS = 3;
+    /** Takes a message away when its time is out; the time stands still while the pointer or the focus is on it (WCAG 2.2.1). @param {HTMLElement} el @param {number} left milliseconds */
+    function lasts(el, left) {
+      let timer = 0; let since = 0;
+      const run = () => { if (timer || el.matches(':hover') || el.contains(document.activeElement)) return; since = performance.now(); timer = window.setTimeout(() => el.remove(), left); };
+      const hold = () => { if (!timer) return; clearTimeout(timer); timer = 0; left = Math.max(0, left - (performance.now() - since)); };
+      for (const type of ['pointerenter', 'focusin']) el.addEventListener(type, hold);
+      for (const type of ['pointerleave', 'focusout']) el.addEventListener(type, () => setTimeout(run, 0));
+      run();
+    }
+    /** An error stands until it is closed: the same one is said once, and of more than three the oldest goes to the log. @param {HTMLElement} el the one just shown */
+    function fewErrors(el) {
+      const words = (/** @type {Element} */ x) => x.querySelector('.dm-toast-text').textContent; const all = Array.from(container.querySelectorAll('.dm-toast[data-kind="error"]'));
+      for (const x of all) if (x !== el && words(x) === words(el)) x.remove();
+      for (const x of all.filter((y) => y.isConnected).slice(0, -ERRORS)) { x.remove(); if (keeper) keeper(words(x), 'error'); }
     }
 
     /**
-     * On the phone, whose messages stand under the head: on a page that is scrolled a field can lie there, and the messages go to the window's
-     * foot when they cover fewer fields and buttons there (P-2091). While something is written they stay up, over the keyboard, unless they would
-     * lie on what is written.
+     * On the phone, whose messages stand under the head: where they lie on fields or buttons they go to the window's foot, or back, to where they cover
+     * fewer (P-2091). At an end of the page what lies there cannot be scrolled clear of them, so there they stand at the other end; anywhere else a
+     * scroll brings it out (G1: a message can stand long). While something is written they stay up, over the keyboard, unless they would lie on it.
      */
     function offFields() {
-      const main = container && document.querySelector('.dm-m-main'); if (!main || !main.getClientRects().length) return;
-      const covered = () => { const a = container.getBoundingClientRect(); return Array.from(main.querySelectorAll('input, textarea, select, button')).filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right; }); };
-      if (container.getBoundingClientRect().top > innerHeight / 2) return;
-      const up = covered(); if (!up.length) return;
-      const at = document.activeElement; const writes = !!at && main.contains(at) && at.matches('input:not([type="checkbox"], [type="radio"]), textarea');
-      if (writes && !up.includes(at)) return;
-      container.toggleAttribute('data-foot', true);
-      if (!writes && covered().length >= up.length) container.removeAttribute('data-foot');
+      const main = container && container.childElementCount && document.querySelector('.dm-m-main'); if (!main || !main.getClientRects().length || container.closest('dialog')) return;
+      const box = () => container.getBoundingClientRect(); const was = container.hasAttribute('data-foot');
+      const covered = (/** @type {boolean} */ foot) => { container.toggleAttribute('data-foot', foot); const a = box(); return Array.from(main.querySelectorAll('input, textarea, select, button, summary, a[href]')).filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right; }); };
+      const at = document.activeElement;
+      if (at && main.contains(at) && at.matches('input:not([type="checkbox"], [type="radio"]), textarea')) { container.toggleAttribute('data-foot', covered(false).includes(at)); return; }
+      const here = covered(was).length; if (!here) return;
+      const page = document.documentElement; const reach = box().height + 100; const below = page.scrollHeight - innerHeight - window.scrollY;
+      const foot = below + window.scrollY < 2 || (below >= reach && window.scrollY >= reach) ? (covered(!was).length < here ? !was : was) : window.scrollY <= below;
+      container.toggleAttribute('data-foot', foot);
     }
     /** On the phone a new screen has other buttons where the messages stand: their place is chosen anew. */
     function placeAnew() { if (!container || !container.childElementCount) return; container.removeAttribute('data-foot'); offFields(); }

@@ -19,8 +19,9 @@
     const GROUPS = { type: 'typ', storey: 'vaning', material: 'material', type_name: 'typnamn', classification: 'klassificering' };
     const LAYER = 'layer'; const CATEGORY = 'category';
 
-    /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>}} own */
-    function add({ define, dataset, modelDataset }) {
+    /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>,
+     *   fileAt: (a: any) => Promise<{opencde: any, connector: any, file: any}>}} own fileAt: a project's file on a signed-in server */
+    function add({ define, dataset, modelDataset, fileAt }) {
       const some = (list, most) => ({ list: list.slice(0, most), more: Math.max(0, list.length - most) });
       const element = (e) => ({ guid: e.guid, ifc_class: e.typ || '', name: e.namn || null, storey: e.vaning || null });
       const fieldsOf = (e) => (e.fields || []).map((f) => ({ name: f.name, then: f.there === undefined || f.there === null ? null : String(f.there), now: f.here === undefined || f.here === null ? null : String(f.here) }));
@@ -81,6 +82,30 @@
           // What could not be compared is said, so that silence is not taken for sameness.
           const unread = (diff.shapes ? [] : ['shapes']).concat(diff.groups ? [] : ['groups', 'templates', 'schedules', 'costs']);
           return Object.assign(out, { shapes_unsure: diff.shapes ? diff.shapes.unsure : null, not_compared: unread.concat((diff.apart || []).map((x) => x.kind)) });
+        },
+      });
+
+      // Who an actor is may be a person, and so may what an owner history names: neither leaves the app in an answer.
+      const ACTOR = /^Ifc(Actor|Occupant)$/i; const PERSONS = /OwnerHistory|Person|Owning(User|Application)|Actor/;
+      define({
+        name: 'cde_compare_versions',
+        async run(a, ctx = {}) {
+          const { opencde, connector, file } = await fileAt(a); const [then, now] = [Number(a.a), Number(a.b)]; const most = a.limit || MAX;
+          if (then === now) throw new Error(t('commands.err.cde.same')); if (!file.documentId) throw new Error(t('compare.server.nodiff'));
+          // The later version is this side and the earlier the other, as Jämför versioner asks for the version that is open.
+          const json = await opencde.whenReady(() => opencde.versionDiff(connector, file.documentId, now, then, { signal: ctx.signal }), { signal: ctx.signal }); if (!json) throw new Error(t('compare.server.nodiff'));
+          const held = (await datasets.list()).find((d) => { const c = d.source && d.source.cde; return c && c.connectorId === connector.id && c.documentId === file.documentId && Number(c.versionIndex) === now && model.isModel(d); }) || null;
+          const diff = await D.ensure(['bearbeta'], () => D.require('data/model-diff')); const moves = held ? await D.require('data/guid-moves').of(held.id) : {};
+          const d = await diff.fromServer(held ? (await datasets.ensureOpen(held.id)).engine : null, json, String(then), {}, moves, ((held && held.model && held.model.units) || {}).LENGTHUNIT);
+          let withheld = 0; const plain = (e) => { const out = element(e); if (ACTOR.test(out.ifc_class) && out.name) { out.name = null; withheld += 1; } return out; };
+          const fields = (e) => (e.fields || []).filter((f) => { const no = PERSONS.test(f.name) || ACTOR.test(String(e.typ || '')); if (no) withheld += 1; return !no; }).map((f) => Object.assign(fieldsOf({ fields: [f] })[0], { by: f.by || null }));
+          const count = (x) => (x ? x.count : 0); const renewed = d.renewed.concat((d.renamed || []).map((e) => Object.assign({}, e, { sure: true, why: 'known' })));
+          const lists = { added: some(d.onlyHere, most), removed: some(d.onlyThere, most), changed: some(d.changed, most), again: some(renewed, most) };
+          return { file: file.filename, document_id: file.documentId, a: then, b: now, counts: { added: d.counts.onlyHere, removed: d.counts.onlyThere, changed: d.counts.changed },
+            added: lists.added.list.map(plain), removed: lists.removed.list.map(plain),
+            changed: lists.changed.list.map((e) => Object.assign(plain(e), { host: e.host || null, host_name: e.host && e.hostName !== e.host ? e.hostName : null, fields: fields(e), more_fields: e.moreFields || 0 })),
+            new_guids: lists.again.list.map((e) => Object.assign(plain(e), { was: e.guidThere, sure: !!e.sure, why: e.why })), apart: { unplaced: count(d.unplaced), shared: count(d.shared), dangling: count(d.dangling) },
+            withheld, truncated: d.truncated || Object.values(lists).some((x) => x.more > 0) };
         },
       });
 

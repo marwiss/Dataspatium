@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Shapes whose own points lie in map coordinates (P-1791). IFClite 19.0.0 meshes what is swept (along an alignment, or an extruded
+ * Shapes whose own points lie in map coordinates (P-1791). IFClite 20.0.0 meshes what is swept (along an alignment, or an extruded
  * outline) in single precision at the coordinates its points have, before it moves the model near the origin (18.0.0 the alignment
  * itself too): a course at northing 6 580 000 comes out up to a quarter of a metre wrong. A model that has them may also not be reckoned
  * as far away, and then the terrain (IfcTriangulatedIrregularNetwork) is rounded too. A placement is moved without loss, so the same

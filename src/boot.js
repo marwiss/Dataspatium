@@ -1092,6 +1092,7 @@
       'src/ui/api/api-view.js',
       'src/ui/api/bridge-view.js',
       'src/ui/api/family-dialog.js',
+      'src/ui/api/geodata-page.js',
     ] },
     // GeoTIFF files (the kind raster, B-64): the worker that reads them and what makes a raster of them, on the first file.
     // The lines of roads and railways: an IfcAlignment's geometry, what is drawn and changed of one, and LandXML both ways (P-1090).
@@ -1386,6 +1387,7 @@
       'src/ui/bearbeta/ready-sizes.js',
       'src/ui/bearbeta/tool-order.js',
       'src/ui/bearbeta/near-row.js',
+      'src/ui/bearbeta/tool-fold.js',
       'src/ui/bearbeta/rebuild-holes.js',
       'src/ui/bearbeta/model-tools.js',
       // Form (P-75): how the chosen element's body is made, its measures and their steps.
@@ -1809,7 +1811,7 @@
       'src/ui/viz/drawing-block.js',
       'src/ui/viz/drawing-rooms.js', 'src/data/cross-sections.js', 'src/ui/viz/section-browser.js', 'src/ui/viz/profile-fields.js', 'src/ui/viz/sheet-run-form.js',
       'src/ui/viz/drawing-clashes.js', 'src/ui/viz/drawing-form.js',
-      'src/ui/viz/model-chart-panel.js',
+      'src/ui/viz/print-sheets.js', 'src/ui/viz/model-chart-panel.js',
       'src/ui/viz/gallery.js',
       'src/ui/viz/present.js',
       'src/ui/viz/dashboard-view.js',
@@ -1966,7 +1968,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.8.9-20261231-2354';
+  const BUILD = 'dataspatium-0.9.0-20270101-0248';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

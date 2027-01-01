@@ -14,7 +14,7 @@
   const unzip = async (f) => D.require('platform/storage/zip').readZip(f.blob);
   /** Exportera, the format by its name, and the button. */
   async function exported(g, ds, format) {
-    await D.ensure(['export']); await g.show(ds, 'exportera'); await g.choose('Format', format); const n = g.saved.length;
+    await D.ensure(['export']); await g.show(ds, 'exportera'); for (const x of /** @type {any} */ (document.querySelectorAll('[data-format-more]'))) x.open = true; await g.choose('Format', format); const n = g.saved.length;
     await g.press('Exportera och ladda ned'); const f = await g.file(n, 60000); g.say(`the file ${f.name}, ${f.blob.size} bytes; the screen says: ${g.read('.dm-toast')} | ${g.read('[data-export-said]')}`); return f;
   }
   const own = async (file, format, name) => { const ds = await D.require('io/import').run(file, { format }, null, name); w.at.made.push(ds.id); return ds; };

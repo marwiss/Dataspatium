@@ -53,7 +53,7 @@
         const module = need('ui/analysis/energy-panel'); const energy = need('analysis/energy'); const choice = need('data/ruleset-choice'); const dates = need('data/rule-dates'); const by = a.by || 'parts'; const own = energy.ruled() ? ['number'] : module.views();
         if (by !== 'parts' && by !== 'elements' && !own.includes(by)) throw new Error(t('commands.err.national', { name: by }));
         const energies = given(a, { electricity: 'el', district_heating: 'heat', district_cooling: 'cool', biofuel: 'bio', fossil: 'fossil' }); const kept = await need('analysis/energy-number').kept(ds.id);
-        const answersGiven = Object.assign(given(a, { bridges: 'bridges', heated_area: 'atemp', category: 'category', municipality: 'municipality', table: 'table', power: 'power' }), Object.keys(energies).length ? { energy: Object.assign({}, kept.energy, energies) } : {});
+        const answersGiven = Object.assign(given(a, { bridges: 'bridges', heated_area: 'atemp', category: 'category', municipality: 'municipality', table: 'table', publicly_owned: 'owned', power: 'power' }), Object.keys(energies).length ? { energy: Object.assign({}, kept.energy, energies) } : {});
         const panel = module.create(Object.assign({ given: answersGiven }, quiet));
         if (by === 'number') { const out = await panel.compute(ds); return told(out, { untried: [gaps(out)] }); }
         if (own.includes(by)) { const out = await panel.viewOut(by, ds); return told(out, { untried: [gaps(out)] }); }

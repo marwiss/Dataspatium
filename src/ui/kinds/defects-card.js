@@ -27,19 +27,9 @@
     function create(ctx, ds) {
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'defects' });
-      const s = { busy: '', error: '', result: /** @type {any} */ (null), show: 'open', open: new Set(), shown: new Map() };
+      const s = { busy: '', error: '', result: /** @type {any} */ (null), show: 'open', open: new Set(), shown: new Map(), again: () => {} };
 
-      /** @param {boolean} [again] what was gathered last will do when it still holds */
-      async function run(again) {
-        if (s.busy) return;
-        s.busy = 'health'; s.error = ''; s.result = null; s.again = run; draw();
-        try {
-          s.result = (again === true && await defects.latest(ds.id)) || await defects.gather(ds.id, { onStep: (step) => { s.busy = step; draw(); } });
-          shell.log(t('defects.done', { n: s.result.defects.length }), s.result.defects.length ? 'warn' : 'ok');
-          memo.keep();
-        } catch (err) { s.error = String((err && err.message) || err); shell.log(s.error, 'error'); }
-        s.busy = ''; draw();
-      }
+      const run = () => memo.start();
       async function mark(d) {
         const made = await selection.setFromWhere(ds.id, d.where, [], titleOf(d));
         if (!made) { ui.toast.show(t('selection.none'), { kind: 'info' }); return; }
@@ -55,12 +45,7 @@
         if (left) ui.toast.show(t('defects.mend.left', { n: fmt(left) }), { kind: 'info' });
         D.require('data/open-in').open({ store, shell }, ds.id, { openModelDefects: { datasetId: ds.id }, openModelAi: { datasetId: ds.id, mode: 'change', steps } });
       }
-      async function native() {
-        if (s.busy) return;
-        s.busy = 'native'; s.error = ''; s.again = native; draw();
-        try { s.result = await defects.withNative(ds.id, s.result); memo.keep(); } catch (err) { s.error = String((err && err.message) || err); shell.log(s.error, 'error'); }
-        s.busy = ''; draw();
-      }
+      const native = () => memo.start('native');
       /** What only the person can say has its own place in the app: on the map, far from the origin, who answers for the model. */
       const WAYS = /** @type {Record<string, any>} */ ({
         place: { label: 'place.button', icon: 'map-pin', tip: 'georef.fix.place.tip', go: () => place() },
@@ -168,14 +153,17 @@
           r && r.never.length ? h('p', { class: 'dm-help dm-small', 'data-defects-never': r.never.join(','), text: t('defects.never', { list: r.never.map((k) => t('defects.from.' + k)).join(', ') }) }) : null);
       }
       draw();
+      // What was gathered is kept by the defects themselves (analysis/defects latest), with the approvals as they are now.
+      const memo = memory.of(el, ds, 'defects', { state: s, draw, shell, busy: (how) => (how === 'native' ? how : 'health'), stays: (how) => how === 'native', told: (step) => { s.busy = step; draw(); },
+        // 'native': the list with the core's checks added; true: what was gathered last will do when it still holds.
+        read: async ({ tell, before }, how) => (how === 'native' ? defects.withNative(ds.id, before) : (how === true && await defects.latest(ds.id)) || defects.gather(ds.id, { onStep: tell })),
+        done: (r, how) => { if (how !== 'native') shell.log(t('defects.done', { n: r.defects.length }), r.defects.length ? 'warn' : 'ok'); }, found: (r) => memory.counted(r.defects.length, { left: r.never.length + (r.failed || []).length + new Set(r.unread.flatMap((u) => u.checks)).size }),
+        kept: () => defects.latest(ds.id) });
       // The import's Kontrollera modellen, and the person who comes back from mending, get the list at once; asked until it is shown,
       // since the page may be drawn anew while it is made.
       const asked = store.get && store.get().openModelDefects;
-      if (asked && asked.datasetId === ds.id) run(true).then(() => { if (el.isConnected) store.set({ openModelDefects: null }); });
-      // What was gathered is kept by the defects themselves (analysis/defects latest), with the approvals as they are now.
-      const memo = memory.of(el, ds, 'defects', { run: () => run(), get: () => s.result, error: () => s.error, found: (r) => memory.counted(r.defects.length, { left: r.never.length + (r.failed || []).length + new Set(r.unread.flatMap((u) => u.checks)).size }),
-        set: async () => { const now = await defects.latest(ds.id); if (now && !s.busy && !s.result) { s.result = now; draw(); } } });
-      return { el, state: s, run: () => run() };
+      if (asked && asked.datasetId === ds.id) memo.start(true).then(() => { if (el.isConnected) store.set({ openModelDefects: null }); });
+      return { el, state: s, run };
     }
     return { create };
   });

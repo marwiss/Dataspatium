@@ -45,9 +45,15 @@ def told(*stated):
         m.create_entity("IfcRelDefinesByProperties", GlobalId=ifcopenshell.guid.new(), RelatedObjects=[e], RelatingPropertyDefinition=s)
     return [[v["mangd"], v["omojlig"], v["raknas"], v["formen"]] for v in dataspatium.dm_ifc_validate(m).attrs["volumes"]]
 right = told((1.0, None))[0][3]
+# The app's own measure takes nothing away, and the browser's kernel leaves nothing to take (P-1902).
+import ifcopenshell.geom, ifc_model_ops as core
+m = ifcopenshell.file.from_string(json.loads(${JSON.stringify(JSON.stringify(file))}))
+g = ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), m.by_id(${COURSE})).geometry
+own = [dataspatium.dm_ifc_geometry(m, elements=[m.by_id(${COURSE})])["volym_m3"].tolist(), len(g.faces) // 3 - len(core._kernel_mesh(g, core._solids_along(m))[1])]
+print("OWN " + json.dumps(own))
 print("SAID " + json.dumps([right, told((${old}, "BaseQuantities"), (right, None), (right * 1.002, None), (right * 1.02, None), (right * 1.02, "MMB"))]))`);
       const said = res.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text || '').join('\n'); const m = /SAID (.*)/.exec(said); assert.ok(m, said.slice(0, 900)); const [right, rows] = JSON.parse(m[1]);
-      assert.ok(Math.abs(right - HAND) < 0.002 * HAND, `${name}: ${right}`);
+      assert.ok(Math.abs(right - HAND) < 0.002 * HAND, `${name}: ${right}`); const own = JSON.parse(/OWN (.*)/.exec(said)[1]); assert.ok(own[0].length === 1 && Math.abs(own[0][0] - HAND) < 0.002 * HAND && own[1] === 0, `${name}, the app's own measure: ${JSON.stringify(own)}`);
       assert.deepEqual(rows.map((/** @type {any[]} */ r) => r.slice(0, 3)), [['Qto_0.GrossVolume', name === 'far', true], ['Qto_3.GrossVolume', false, true], ['Qto_4.GrossVolume', false, false]], `${name}: wrong only when no shape of that size has it, and the right ones silent: ${JSON.stringify(rows)}`); got.push(`${name} ${right}`);
     }
     return got.join(', ');

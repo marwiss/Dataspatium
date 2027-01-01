@@ -82,9 +82,11 @@
         const typical = /** @type {any} */ (h('dm-switch', { label: t('energy.n.typical'), 'data-energy-typical': '', title: t('energy.n.typical.hint') }));
         typical.checked = !!v.typical;
         typical.addEventListener('change', () => change(ds, v, { typical: typical.checked }));
+        const owned = /** @type {any} */ (h('dm-switch', { label: t('energy.n.owned'), 'data-energy-owned': '', title: t('energy.n.owned.hint') }));
+        owned.checked = !!v.owned; owned.addEventListener('change', () => change(ds, v, { owned: owned.checked }));
         return [
           h('div', { class: 'dm-row-wrap' },
-            basic.select(t('energy.n.table'), [1, 2, 3].map((n) => ({ value: String(n), label: t('energy.n.table.' + n) })), String(v.table), (x) => change(ds, v, { table: Number(x) }), { 'data-energy-table': '' }),
+            basic.select(t('energy.n.table'), [1, 2, 3, 7].map((n) => ({ value: String(n), label: t('energy.n.table.' + n) })), String(v.table), (x) => change(ds, v, { table: Number(x) }), { 'data-energy-table': '' }),
             basic.select(t('energy.n.municipality'), [{ value: '', label: t('energy.n.municipality.none') }].concat(names.map((n) => ({ value: n, label: n }))), v.municipality, (x) => change(ds, v, { municipality: x }), { 'data-energy-municipality': '' }),
             basic.select(t('energy.n.category'), categories, v.category, (x) => change(ds, v, { category: x }), { 'data-energy-category': '' }),
             field(ds, v, 'atemp', { placeholder: t('energy.n.atemp.measured'), title: t('energy.n.atemp.hint') }),
@@ -93,7 +95,7 @@
           h('div', { class: 'dm-row-wrap' },
             ...number.CARRIERS.map((c) => field(ds, v, 'carrier-' + c, { label: `${t('energy.n.carrier.' + c)} (kWh)` }, () => v.energy[c], (value) => ({ energy: Object.assign({}, v.energy, { [c]: value }) }))),
             field(ds, v, 'power', { title: t('energy.n.power.hint') })),
-          h('div', { class: 'dm-row-wrap' }, typical),
+          h('div', { class: 'dm-row-wrap' }, typical, owned),
         ];
       }
 
@@ -104,12 +106,13 @@
         const other = v.other ? number.num(v.otherArea) || 0 : 0;
         // The other category's area is a part of the measured whole, and beside the one written.
         const first = typed === null ? Math.max(0, got.warm - other) : typed;
-        const input = { parts: [{ category: v.category, area: first }].concat(other ? [{ category: v.other, area: other }] : []), table: v.table, fgeo: tables.fgeo[v.municipality] || null,
+        const day = (await dates.dayOf(ds.id)).day; const asked = Number(v.table) || 1; const owned = !!v.owned;
+        const input = { parts: [{ category: v.category, area: first }].concat(other ? [{ category: v.other, area: other }] : []), table: number.tableOn({ table: asked, owned }, day), asked, owned, day, fgeo: tables.fgeo[v.municipality] || null,
           municipality: v.municipality, energy: v.energy, power: v.power, typical: !!v.typical, atempFrom: typed === null ? 'model' : 'typed' };
         const result = number.evaluate(input);
         const out = /** @type {any} */ (number.tableOf(input, result, t));
-        const sun = number.solarOf(input, (await dates.dayOf(ds.id)).day);
-        out.note = [sun ? t('energy.n.solar.' + sun.state, { area: i18n.formatNumber(sun.area, { maximumFractionDigits: 0 }) }) : '', number.noteOf(input, result, t, (x, d) => (x === null ? '–' : i18n.formatNumber(x, { maximumFractionDigits: d }))),
+        const sun = number.solarOf(input, day);
+        out.note = [sun ? t('energy.n.solar.' + sun.state, { area: i18n.formatNumber(sun.area, { maximumFractionDigits: 0 }), limit: i18n.formatNumber(sun.limit), act: sun.act || '' }) : '', number.noteOf(input, result, t, (x, d) => (x === null ? '–' : i18n.formatNumber(x, { maximumFractionDigits: d }))),
           got && got.assumedWarm ? t('areas.m.assumed.warm', { n: i18n.formatNumber(got.assumedWarm) }) : '', got && got.unheated ? t('areas.m.unheated', { n: i18n.formatNumber(got.unheated) }) : ''].filter(Boolean).join(' ');
         return Object.assign(out, { rules: choice.stamp(['energy'], { energy: 'se-energy-bfs2026' }) });
       }

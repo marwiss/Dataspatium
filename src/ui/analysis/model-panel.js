@@ -235,6 +235,7 @@
           }
           parts.push(h('div', { class: 'dm-row-wrap' },
             ui.button({ title: t('tip.ids.pick'), label: t('model.ids.pick'), icon: 'folder-open', size: 'sm', 'data-ifc-ids-pick': '', onClick: () => input.click() }),
+            ...idsPresets.elsewhere().map((x) => h('a', { class: 'dm-small', href: x.url, target: '_blank', rel: 'noopener noreferrer', title: t(x.hint), 'data-ifc-ids-elsewhere': x.file, text: t(x.label) })),
             h('span', { class: 'dm-help', text: s.ids ? t('model.ids.file', { name: s.ids.name }) : t('model.ids.none') }),
             s.ids ? ui.button({ title: t('tip.ids.run'), label: t('model.ids.run'), icon: 'circle-check', size: 'sm', 'data-ifc-ids-run': '', onClick: () => run() }) : null,
             select(t('model.validate.engine'), analysis.IDS_ENGINES.map((v) => ({ value: v, label: t('model.ids.engine.' + v) })), s.idsEngine, (v) => { s.idsEngine = v; renderFields(); if (s.ids) run(); }, { 'data-ifc-ids-engine': '', title: t('model.ids.engine.hint') }),
