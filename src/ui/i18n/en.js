@@ -33101,6 +33101,7 @@
     'interests.view.kind': 'National interest to show',
     'interests.view.alt': 'Map picture: {kind} round the building, which is ringed',
     'interests.view.support': 'The picture is {side} km wide, and the building is ringed. What is drawn is the national interest; an empty picture means that nothing is mapped here. Source: Boverket\'s viewing service. Boverket does not promise that the map is current: ask the authority responsible or the county administrative board. Not mapped in the service: {kinds}.',
+    'interests.view.source': 'Source: Boverket',
     'interests.view.page': 'Boverket\'s page about the maps',
     'interests.err.layer': 'Boverket\'s map service has no layer for this national interest at the moment.',
     'interests.err.held': 'Boverket\'s national interests are not available yet.',

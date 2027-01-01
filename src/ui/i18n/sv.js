@@ -33123,6 +33123,7 @@
     'interests.view.kind': 'Riksintresse att visa',
     'interests.view.alt': 'Kartbild: {kind} runt byggnaden, som är inringad',
     'interests.view.support': 'Bilden är {side} km bred, och byggnaden är inringad. Det som är ritat är riksintresset; är bilden tom är inget kartlagt här. Källa: Boverkets visningstjänst. Boverket garanterar inte att kartan är aktuell: fråga den ansvariga myndigheten eller länsstyrelsen. Inte kartlagt i tjänsten: {kinds}.',
+    'interests.view.source': 'Källa: Boverket',
     'interests.view.page': 'Boverkets sida om kartorna',
     'interests.err.layer': 'Boverkets karttjänst har inget lager för det här riksintresset just nu.',
     'interests.err.held': 'Boverkets riksintressen är inte valbara än.',

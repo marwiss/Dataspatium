@@ -36,7 +36,7 @@
         const my = s.seq; const ring = s.ring;
         s.busy = what; s.error = ''; draw();
         try {
-          if (what === 'view') { const got = await interests.picture(ring, s.kind); if (my !== s.seq) return; forget(); s.view = Object.assign(got, { url: URL.createObjectURL(got.blob), ring }); }
+          if (what === 'view') { const got = await interests.picture(ring, s.kind); if (my !== s.seq) return; forget(); const { blob, ...told } = got; s.view = Object.assign(told, { url: URL.createObjectURL(blob), ring }); }
           else if (what === 'interests') { const got = await interests.at(ring); if (my !== s.seq) return; s.found = got; }
           else {
             const n = ring.length - 1;
@@ -54,13 +54,18 @@
           : h('p', { class: 'dm-small', text: t('interests.none') }),
         h('p', { class: 'dm-help dm-xs', text: t('interests.support', { kinds: interests.NOT_MAPPED.map((k) => D.inline(t('interests.kind.' + k))).join(', ') }) })));
       const sectionOf = (/** @type {string} */ section) => t('interests.section', { chapter: section.split(':')[0], section: section.split(':')[1] });
-      /** The picture with the building drawn over it: it says by eye whether the building stands within. */
+      /**
+       * The picture with the building drawn over it: it says by eye whether the building stands within. Boverket lets it be looked at and
+       * not worked on: it lives in this element alone, under an address of the page's own, names its source in itself, is no dataset, is
+       * given to no document, package, export or AI, and is not printed (components.css).
+       */
       const viewPart = () => {
         if (!s.view) return null;
         const v = s.view; const make = (/** @type {string} */ name, /** @type {Record<string, any>} */ at) => { const el2 = document.createElementNS(SVG, name); for (const [k, x] of Object.entries(at)) el2.setAttribute(k, String(x)); return el2; };
         const name = t('interests.kind.' + v.kind); const svg = make('svg', { viewBox: `0 0 ${v.side} ${v.side}`, role: 'img', 'aria-label': t('interests.view.alt', { kind: name }), width: '100%', class: 'dm-site-picture' });
         const points = v.ring.map((/** @type {number[]} */ p) => `${(p[0] - v.box[0]).toFixed(1)},${(v.box[3] - p[1]).toFixed(1)}`).join(' ');
         svg.append(make('image', { href: v.url, width: v.side, height: v.side }), make('polygon', { points, class: 'dm-site-picture-edge' }), make('polygon', { points, class: 'dm-site-picture-building' }), make('circle', { cx: v.side / 2, cy: v.side / 2, r: 60, class: 'dm-site-picture-edge' }), make('circle', { cx: v.side / 2, cy: v.side / 2, r: 60, class: 'dm-site-picture-ring' }));
+        for (const part of ['edge', 'words']) { const words = make('text', { x: 30, y: v.side - 40, class: 'dm-site-picture-' + part }); words.textContent = t('interests.view.source'); svg.append(words); }
         return h('div', { class: 'dm-stack-xs', 'data-site-view': v.kind }, h('p', { class: 'dm-small' }, h('strong', { text: name }), ' ' + sectionOf(v.section) + ' ' + t('interests.authority', { authority: v.authority || t('interests.county') })), svg,
           h('p', { class: 'dm-help dm-xs', text: t('interests.view.support', { side: v.side / 1000, kinds: interests.NOT_MAPPED.map((k) => D.inline(t('interests.kind.' + k))).join(', ') }) }),
           h('a', { class: 'dm-small', href: 'https://www.boverket.se/sv/PBL-kunskapsbanken/riksintressen/kartor/', target: '_blank', rel: 'noopener noreferrer', text: t('interests.view.page') }));
