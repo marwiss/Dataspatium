@@ -99,7 +99,8 @@
         case 'reference': return { sql: `(${filled} and ${keyOf(col)} not in (select v from temp.${prepared.table}))`, params: [] };
         case 'completeness': return { sql: `(${col} is null or cast(${col} as text) = '')`, params: [] };
         case 'outliers': return { sql: `(${col} is not null and (${col} < ? or ${col} > ?))`, params: [prepared.low, prepared.high] };
-        case 'notnull': return { sql: `(${col} is null or cast(${col} as text) = '')`, params: [] };
+        // Blank is missing too, as Kontrollera counts it (K2).
+        case 'notnull': return { sql: `(${col} is null or trim(cast(${col} as text), char(9, 10, 13, 32, 160)) = '')`, params: [] };
         case 'unique': {
           const cols = (rule.columns && rule.columns.length ? rule.columns : [rule.column]).map(q);
           return { sql: `(${cols.join(', ')}) in (select ${cols.join(', ')} from data group by ${cols.join(', ')} having count(*) > 1)`, params: [] };
