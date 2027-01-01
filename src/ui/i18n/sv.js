@@ -30540,7 +30540,7 @@
     'drawing.form.measures.outer': 'Bara utvändiga mått',
     'drawing.form.measures.none': 'Inga',
     'drawing.form.measures.help': 'De invändiga måtten tas i rummen (IfcSpace), tvärs och längs varje rum där det är längst.',
-    'drawing.form.sheet.group': 'Papper och skala',
+    'drawing.form.sheet.group': 'Papper och text',
     'drawing.form.paper': 'Papper',
     'drawing.form.orientation': 'Läge på papperet',
     'drawing.form.orientation.landscape': 'Liggande',

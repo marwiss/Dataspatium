@@ -7,8 +7,8 @@
  * line and view depth; an elevation its side; a schedule (P-132, *Ny förteckning*) which of the app's or the model's saved schedules it
  * is, on as many sheets as it needs; each drawing its phase after Pset_*Common.Status (everything, a demolition plan or what
  * will stand), a ceiling plan its storey as a plan, the phases of the work whose elements alone it shows (B3: the model's IfcTask, when it has any) and the model's
- * document (IfcDocumentInformation) that fills the title block; under *Fler alternativ* the rule, as
- * IDS's applicability. The settings are kept in the model dataset's file, not in the IFC file; *Ny ritning* adds a copy of the
+ * document (IfcDocumentInformation) that fills the title block. In front stand the drawing, its measures, the rooms' colours, the paper
+ * and the scale, each with its words in the field's tip; the rest, with the rule as IDS's applicability, is under *Fler alternativ* (V5). The settings are kept in the model dataset's file, not in the IFC file; *Ny ritning* adds a copy of the
  * drawing and *Ta bort* removes it. The sheet is out as SVG or PDF through the chart's export; Exportera gives them all.
  * B-147: *Skriv ritningarna i modellen* turns the definition into steps (viz/model-sheets' ifcStepsOf: create_drawing for a drawing
  * the model lacks, update_drawing for one it has, and the materials' hatching) and hands them to the model's change set in Bearbeta
@@ -130,19 +130,23 @@
       let def = null; let storeys = []; let docs = []; let phases = []; let saved = []; let works = /** @type {any[]} */ ([]); let url = ''; let timer = 0; let turn = 0; let gone = false; let onPlan = false; let built = null; let writing = false;
       const sheets = () => D.ensure(['kontrollera'], () => D.require('viz/model-sheets'));
 
+      /** What a field is for is its tip, not a line under it (V5). @param {any} attrs */
+      const tipped = ({ help, ...attrs }) => (help ? Object.assign(attrs, { title: help }) : attrs);
       const number = (label, value, set, attrs = {}) => {
-        const el = /** @type {any} */ (h('dm-input', Object.assign({ type: 'number', step: '0.1', label }, attrs)));
+        const el = /** @type {any} */ (h('dm-input', Object.assign({ type: 'number', step: '0.1', label }, tipped(attrs))));
         el.value = typeof value === 'number' ? String(value) : '';
         el.addEventListener('change', () => { const v = String(el.value).trim().replace(',', '.'); set(v === '' ? undefined : Number(v)); later(true); });
         return el;
       };
       const text = (label, value, set, attrs = {}) => {
-        const el = /** @type {any} */ (h('dm-input', Object.assign({ label }, attrs)));
+        const el = /** @type {any} */ (h('dm-input', Object.assign({ label }, tipped(attrs))));
         el.value = value || '';
         el.addEventListener('change', () => { set(String(el.value).trim() || undefined); later(true); });
         return el;
       };
-      const choose = (label, opts, value, set, attrs = {}) => basic.select(label, opts, value, (v) => { set(v); later(true); }, attrs);
+      const choose = (label, opts, value, set, attrs = {}) => basic.select(label, opts, value, (v) => { set(v); later(true); }, tipped(attrs));
+      /** Whether Fler alternativ stands open, kept when the form is drawn again. */
+      let more = false;
 
       /** Faser (B3): a box per phase of the model; the drawing shows only the elements of those ticked. @param {any} d */
       function phasesField(d) {
@@ -174,27 +178,28 @@
         if (!d) { replace(side); return; }
         const pick = basic.select(t('drawing.form.drawing'), def.drawings.map((x, i) => ({ value: String(i), label: sheetTitleOf(x) })), String(state.index),
           (v) => { state.index = Number(v); if (options.onPick) options.onPick(state.index); render(); later(false); }, { 'data-drawing-pick': '' });
-        const fields = [parts.kind(d)];
+        // In front what is chosen for most sheets; the rest, with the kind and the storey that the drawing's name says, under Fler alternativ (V5).
+        const front = /** @type {any[]} */ ([]); const fields = [parts.kind(d)]; const drawn = d.kind !== 'schedule';
         if (d.name) fields.push(text(t('drawing.form.name'), d.name, (v) => { d.name = v; render(); }, { help: t('drawing.form.name.help'), 'data-drawing-name': '' }));
         if (d.kind === 'plan' || d.kind === 'ceiling') {
           fields.push(choose(t('drawing.form.storey'), storeys.map((s) => ({ value: s, label: s })).concat(!d.storey || storeys.includes(d.storey) ? [] : [{ value: d.storey, label: d.storey }]), d.storey, (v) => { d.storey = v; }, { 'data-drawing-storey': '' }),
             number(t('drawing.form.cut'), d.cut, (v) => { d.cut = v; }, { help: t('drawing.form.cut.help'), 'data-drawing-cut': '' }),
             number(t('drawing.form.depth'), d.depth, (v) => { d.depth = v; }, { help: t(d.kind === 'plan' ? 'drawing.form.depth.plan' : 'drawing.form.depth.ceiling'), 'data-drawing-depth': '' }),
             ...(d.kind === 'plan' ? [text(t('drawing.form.labels'), d.labels, (v) => { d.labels = v; }, { help: t('drawing.form.labels.help'), placeholder: 'Tag', 'data-drawing-labels': '' })] : []),
-            ...parts.plan(d));
+            ...parts.plan(d)); front.push(...parts.planFront(d));
         } else if (d.kind === 'section') {
           // A room's wall (P-911) has its words and its place; it has no letter, and its line is the wall's.
           fields.push(...(d.across ? [] : d.interior ? [text(t('drawing.form.name'), d.interior.name, (v) => { if (v) d.interior.name = v; render(); }, { 'data-drawing-interior': '' })] : [text(t('drawing.form.letter'), d.id, (v) => { d.id = v || 'A'; }, { 'data-drawing-letter': '' }), ...parts.cut(d)]),
             number(t('drawing.form.depth'), d.depth, (v) => { d.depth = v; }, { help: t('drawing.form.depth.section'), 'data-drawing-depth': '' }));
         } else if (d.kind === 'schedule') {
-          fields.push(scheduleField(d));
+          front.push(scheduleField(d));
           if (d.diagram) fields.push(...services.diagram(d)); if (d.profile) fields.push(...profiles.fields(d));
-          if (d.tasks || d.diagram || d.profile) fields.push(choose(t('ganttsheet.paper'), drawings.PAPERS.map((v) => ({ value: v, label: v })), d.paper || 'A3', (v) => { d.paper = v; }, { title: t('ganttsheet.paper.tip'), 'data-drawing-tasks-paper': '' }));
+          if (d.tasks || d.diagram || d.profile) front.push(choose(t('ganttsheet.paper'), drawings.PAPERS.map((v) => ({ value: v, label: v })), d.paper || 'A3', (v) => { d.paper = v; }, { title: t('ganttsheet.paper.tip'), 'data-drawing-tasks-paper': '' }));
         }
         else {
-          fields.push(choose(t('drawing.form.side'), drawings.SIDES.map((s) => ({ value: s, label: SIDE_NAMES[s] })), d.side, (v) => { d.side = v; }, { 'data-drawing-side': '' }), ...parts.along(d));
+          front.push(choose(t('drawing.form.side'), drawings.SIDES.map((s) => ({ value: s, label: SIDE_NAMES[s] })), d.side, (v) => { d.side = v; }, { 'data-drawing-side': '' })); fields.push(...parts.along(d));
         }
-        const drawn = d.kind !== 'schedule';
+        if (drawn) front.push(...parts.sheetFront(d));
         if (d.kind === 'section' || d.kind === 'elevation') fields.push(choose(t('drawing.form.hidden'), ['none', 'dashed'].map((v) => ({ value: v, label: t('drawing.form.hidden.' + v) })), d.hidden || 'none', (v) => { d.hidden = v === 'dashed' ? v : undefined; },
           { help: t(d.kind === 'section' ? 'drawing.form.hidden.section' : 'drawing.form.hidden.help'), 'data-drawing-hidden': '' }));
         if (drawn) fields.push(choose(t('drawing.form.phase'), drawings.PHASES.map((p) => ({ value: p, label: t('drawing.form.phase.' + (p || 'all')) })), d.phase || '', (v) => { d.phase = v || undefined; },
@@ -217,7 +222,7 @@
           try { d.include = v ? JSON.parse(v) : undefined; later(true); } catch (err) { about.textContent = t('drawing.form.rule.bad', { message: String((err && err.message) || err) }); }
         });
         const add = basic.button({ label: t('drawing.form.add'), icon: 'plus', size: 'sm', title: t('drawing.form.add.hint'), 'data-drawing-add': '',
-          onClick: () => { const copy = JSON.parse(JSON.stringify(d)); for (const x of drawings.onSheet(copy)) { delete x.ifc; delete copy.sets; delete x.name; } def.drawings.splice(state.index + 1, 0, copy); state.index++; if (options.onPick) options.onPick(state.index); render(); later(true); } });
+          onClick: () => { const copy = JSON.parse(JSON.stringify(d)); for (const x of drawings.onSheet(copy)) { delete x.ifc; delete copy.sets; delete x.name; } def.drawings.splice(state.index + 1, 0, copy); state.index++; more = true; if (options.onPick) options.onPick(state.index); render(); later(true); } });
         const addSchedule = basic.button({ label: t('drawing.form.schedule.add'), icon: 'table', size: 'sm', title: t('drawing.form.schedule.add.hint'), 'data-drawing-add-schedule': '',
           onClick: () => { def.drawings.splice(state.index + 1, 0, { kind: 'schedule', schedule: schedule.template('doors') }); state.index++; if (options.onPick) options.onPick(state.index); render(); later(true); } });
         const addRoom = roomsMod.button({ rooms: async () => (await sheets()).interiorsOf(await datasets.get(id)), say: (words) => { about.textContent = words; },
@@ -232,12 +237,12 @@
             if (def.drawings.length < 2) return; def.drawings.splice(state.index, 1); state.index = Math.max(0, state.index - 1); if (options.onPick) options.onPick(state.index); render(); later(true); } });
         const write = options.ctx ? basic.button({ label: t('drawing.form.write'), icon: 'save', size: 'sm', loading: writing, title: t('drawing.form.write.hint'), 'data-drawing-write': '', onClick: () => writeAll() }) : null;
         const list = basic.button({ label: t('drawing.list.title'), icon: 'list', size: 'sm', loading: listing, title: t('drawing.list.hint'), 'data-drawing-list-show': '', onClick: () => showList() });
-        replace(side, pick, h('div', { class: 'dm-form-grid' }, ...fields),
+        replace(side, pick, h('div', { class: 'dm-form-grid' }, ...front),
+          h('details', { class: 'dm-more', open: more ? true : null, 'data-drawing-more': '', ontoggle: (/** @type {any} */ ev) => { more = ev.target.open; } }, h('summary', { text: t('common.more') }),
+            h('div', { class: 'dm-stack-sm' }, h('div', { class: 'dm-form-grid' }, ...fields), code, drawn ? rule : null, h('p', { class: 'dm-help dm-xs', text: t('drawing.form.about') }))),
           ...parts.sections(d), ...tags.sections(d), ...services.sections(d), ...looks.sections(d), ...linked.sections(d), ...lists.sections(d), ...block.sections(d), ...sets.sections(d),
-          h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), code, drawn ? rule : null),
           h('div', { class: 'dm-row-wrap' }, add, addSchedule, addRoom, addAcross, lined ? profiles.button() : null, lined ? runs.button({ id, storey: () => storeys[0] || '', say: (words) => { about.textContent = words; }, add: (list) => { def.drawings.splice(state.index + 1, 0, ...list); goTo(state.index + 1); } }) : null, remove, write, list),
-          listEl,
-          h('p', { class: 'dm-help dm-xs', text: t('drawing.form.about') }));
+          listEl);
       }
 
       async function draw(keep) {
