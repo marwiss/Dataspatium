@@ -34,14 +34,14 @@
     /**
      * The words of a question. Pure.
      * @param {string} purpose
-     * @param {{host?: string, hosts?: string[], label?: string, size?: number|null, why?: string, perHost?: boolean, sends?: string, thing?: string}} info `why`: what
+     * @param {{host?: string, hosts?: string[], label?: string, size?: number|null, why?: string, perHost?: boolean, ai?: boolean, sends?: string, thing?: string}} info `ai`: for code that an AI has started; `why`: what
      *   the thing fetched is for; `sends`: another text than the purpose's for what is wanted and sent ('plan': a plan sent to a service);
      *   `thing`: what a component is when it is no part of the app ('model': an example model)
      * @returns {{lead: string, service: string, sends: string, scope: string, details: Array<{label: string, value: string}>}}
      */
     function words(purpose, info = {}) {
       const hosts = info.hosts && info.hosts.length ? info.hosts : info.host ? [info.host] : [];
-      const pick = (/** @type {string} */ stem) => [info.sends, info.thing, info.perHost ? 'perhost' : ''].filter(Boolean).map((x) => `${stem}.${purpose}.${x}`).find((k) => i18n.has(k)) || `${stem}.${purpose}`;
+      const pick = (/** @type {string} */ stem) => [info.ai ? 'ai' : '', info.sends, info.thing, info.perHost ? 'perhost' : ''].filter(Boolean).map((x) => `${stem}.${purpose}.${x}`).find((k) => i18n.has(k)) || `${stem}.${purpose}`;
       const size = info.size ? i18n.formatBytes(info.size) : '';
       const names = Array.from(new Set(hosts.map(serviceOf)));
       const lead = t(pick('consent.lead'), { size: size ? ' (' + size + ')' : '', why: info.why || t('consent.lead.why') });
@@ -49,7 +49,7 @@
         lead,
         service: info.perHost ? info.host || hosts.join(', ') : i18n.listOf(names, 6) || t('consent.service.none'),
         sends: t(pick('consent.sends')),
-        scope: info.perHost ? t('consent.perhost', { host: info.host || hosts.join(', ') }) : t('consent.scope', { purpose: t('consent.purpose.' + purpose) }) + ' ' + t('consent.change.hint'),
+        scope: info.ai ? t('consent.ai.once', { host: info.host || '' }) : info.perHost ? t('consent.perhost', { host: info.host || hosts.join(', ') }) : t('consent.scope', { purpose: t('consent.purpose.' + purpose) }) + ' ' + t('consent.change.hint'),
         details: [
           { label: t('consent.detail.address'), value: hosts.join(', ') || info.host || '' },
           { label: t('consent.detail.thing'), value: info.label || '' },
@@ -81,13 +81,13 @@
           h('p', { 'data-consent-lead': '', text: w.lead }), facts,
           own ? h('p', { class: 'dm-help', 'data-consent-own': '', text: t(info.perHost ? 'consent.own.host' : 'consent.own') }) : null,
           h('dm-collapsible', { heading: t('consent.details'), closed: '', 'data-consent-details': '' }, more),
-          remember,
+          info.ai ? null : remember, // nothing is kept of an AI's
           h('p', { class: 'dm-help', 'data-consent-perhost': info.perHost ? '' : null, 'data-consent-scope': '', text: w.scope })),
         actions: [{ label: t('consent.deny'), value: false }, { label: t('consent.allow'), variant: 'primary', value: true, primary: true }],
       });
       const allow = choice === true;
-      shell.log(t(allow ? 'consent.logged.allow' : 'consent.logged.deny', { purpose: t('consent.purpose.' + purpose) + (info.host ? ' (' + info.host + ')' : '') }), allow ? 'info' : 'warn');
-      return { allow, remember: choice === undefined ? false : !!remember.checked };
+      shell.log(t(allow ? 'consent.logged.allow' : 'consent.logged.deny', { purpose: (info.ai ? t('consent.ai.code') : t('consent.purpose.' + purpose)) + (info.host ? ' (' + info.host + ')' : '') }), allow ? 'info' : 'warn');
+      return { allow, remember: choice === undefined || info.ai ? false : !!remember.checked };
     }
 
     return { words, ask, serviceOf, PURPOSES: consent.PURPOSES };

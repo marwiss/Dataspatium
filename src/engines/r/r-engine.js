@@ -34,6 +34,8 @@
     const FS_ASSETS = '/dataspatium-assets';
     /** The last webR messages refused by screen(), oldest first (for the log and the tests). */
     const refused = [];
+    /** The engines that wait for webR to ask for the worker's script, in order: each engine's worker carries its own tag (worker()). @type {string[]} */
+    const making = []; let count = 0;
 
     /**
      * Messages from R's worker that webR's main thread must not act on: a proxied WebSocket or worker would be opened here, past
@@ -72,6 +74,8 @@
         /** @type {any} */ this.module = null;
         /** @type {Promise<REngine>|null} */ this.ready = null;
         this.startupMs = 0;
+        /** Its worker's tag, by which this R finds its own beside another's (P-3206). */ this.tag = 'r' + (++count);
+        /** Fulfilled when the session is closed: what waits for webR then gets no answer. @type {Promise<void>} */ this.gone = new Promise((resolve) => { this.leave = resolve; });
         /** Whether running code can be interrupted (a cross-origin isolated page with the SharedArrayBuffer channel). */
         this.interruptible = false;
         /** @type {Set<string>} package tgz assets already delivered to the worker */
@@ -99,7 +103,7 @@
         const t0 = performance.now();
         D.net.virtual('webr/webr-worker.js', async () => ({
           kind: 'text',
-          data: D.workerShim.buildWorkerSource({ namespace: 'webr', net: 'none', netText: D.t('r.net.blocked'), evalAsScript: true }, await D.assets.loadText('webr/webr-worker.js')),
+          data: D.workerShim.buildWorkerSource({ namespace: 'webr', tag: making.shift(), net: 'none', netText: D.t('r.net.blocked'), evalAsScript: true }, await D.assets.loadText('webr/webr-worker.js')),
         }));
         await packages.load();
         // Startup payload: the R runtime, the package index and the packages the helpers need. Other
@@ -116,6 +120,8 @@
         });
         this.module = await D.assets.importModule('webr/webr.mjs');
         const { WebR, ChannelType } = this.module;
+        // webR asks for its worker's script here, in the same step.
+        making.push(this.tag);
         this.webR = new WebR({ baseUrl: BASE_URL, repoUrl: REPO_URL, channelType: this.interruptible ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: true });
         // webR's own words for a worker that could not start tell nothing of why; the files that did not come do.
         try { await this.webR.init(); } catch (err) { const w = this.worker(); throw (w && w.dmFailed) || err; }
@@ -199,8 +205,7 @@
 
       /** The worker webR created for this session (a DataspatiumWorker with namespace "webr"). */
       worker() {
-        const list = D.workers.list().filter((w) => w.dmNamespace === 'webr');
-        return list[list.length - 1] || null;
+        return D.workers.list().filter((w) => w.dmNamespace === 'webr' && /** @type {any} */ (w).dmTag === this.tag).pop() || null;
       }
 
       /**
@@ -253,7 +258,7 @@
       /** Stop the worker; a new start() boots a fresh R session. */
       async close() {
         if (this.webR) { try { await this.webR.close(); } catch (_err) { /* ignore */ } }
-        this.webR = null; this.ready = null;
+        this.webR = null; this.ready = null; this.leave(); this.gone = new Promise((resolve) => { this.leave = resolve; });
       }
     }
     return { REngine, screen, ownAsset, refused: () => refused.slice() };

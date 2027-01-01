@@ -108,7 +108,7 @@
       const before = await datasets.rebuild(id, { columns: out.columns.map(labelled), rows: out.rows, source: await sourceOf(ds.source.from, ds.source.settings || {}, ds.source.tool, out.coverage) });
       let done = 0;
       try {
-        for (const step of steps) { await recipes.apply(id, step.op, step.params, { noUndo: true, noLog: true, ask: false }); done++; }
+        for (const step of steps) { await recipes.apply(id, step.op, step.params, { noUndo: true, noLog: true, ask: false, ai: recipes.byAi(step) }); done++; }
       } catch (err) {
         await datasets.replaceBytes(id, before, null);
         throw new Error(t('qlist.err.replay', { step: steps[done].description, message: (err && err.message) || String(err) }));

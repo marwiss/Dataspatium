@@ -73,7 +73,7 @@
     /**
      * The way to the commands for one run of code. `ask` never throws; `around` is told of each command, so that the engine can hand over
      * what the code has written before it and take in what it changed after it.
-     * @param {{unattended?: boolean, ai?: boolean, after?: () => boolean, language?: string, around?: (run: () => Promise<any>, writes: boolean) => Promise<any>}} [options] after: whether an AI's code has run in the engine since it started, asked for each command
+     * @param {{unattended?: boolean, ai?: boolean, who?: string, after?: () => boolean, language?: string, around?: (run: () => Promise<any>, writes: boolean) => Promise<any>}} [options] after: whether an AI's code has run in the engine since it started, asked for each command
      * @returns {{ask: (name: string, text: string) => Promise<any>, end: () => Promise<void>, told: () => any[]}} end cancels what waits and is done when nothing of it goes on; told: the entry for the person when something was held back because of `after`
      */
     function session(options = {}) {
@@ -100,7 +100,7 @@
           if (!yes) refused = true;
           return yes && !signal.aborted;
         };
-        const out = await around(() => commands.run(name, args, Object.assign({ approve, signal, unattended: !!options.unattended, ai }, options.ai ? {} : { by: Object.assign({ way: 'code', name: language }, after ? { after } : {}) })), !!(cmd && cmd.writes));
+        const out = await around(() => commands.run(name, args, Object.assign({ approve, signal, unattended: !!options.unattended, ai }, options.ai ? { who: options.who } : { by: Object.assign({ way: 'code', name: language }, after ? { after } : {}) })), !!(cmd && cmd.writes));
         if (after && (out.person || out.held || out.error === D.t('commands.err.approval.file'))) held = true;
         if (asker && asker.log) asker.log(out.ok ? D.t('code.command.done', { name, language }) : D.t('code.command.failed', { name, language, error: String(out.error || '') }), out.ok ? 'info' : 'warn');
         return out;

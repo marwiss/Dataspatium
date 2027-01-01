@@ -346,6 +346,7 @@
     'ai.test.js': 2.0,
     'ai-change.test.js': 36.2,
     'ai-proposals.test.js': 9.2,
+    'ai-session.test.js': 20,
     'ai-build.test.js': 0.9,
     'ai-check.test.js': 2.3,
     'ai-eval.test.js': 0.1,

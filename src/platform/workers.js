@@ -24,6 +24,8 @@
    * @type {Map<string, {initial?: () => Promise<any[]>, request?: (name: string) => Promise<boolean>, screen?: (data: any) => boolean, net?: (url: string, options: {wanted: () => boolean}) => Promise<boolean>}>}
    */
   const providers = new Map();
+  /** A worker's own provider (create's `provider`), which two of the same namespace need not share, or its namespace's. @param {any} worker */
+  const providerOf = (worker) => worker.dmProvider || (worker.dmNamespace === null ? undefined : providers.get(worker.dmNamespace));
   const live = new Set();
   const CHUNK = 16;
   /** Numbers the allowed internet calls of workers, so that each one's end can close its entry in the network log. */
@@ -83,8 +85,8 @@
     if (msg.type === 'hello') {
       // The first hello names the worker; code running in it cannot rename it later to get past its namespace's screen.
       if (worker.dmNamespace !== null) return;
-      worker.dmNamespace = msg.namespace;
-      const provider = providers.get(msg.namespace);
+      worker.dmNamespace = msg.namespace; worker.dmTag = msg.tag || null;
+      const provider = providerOf(worker);
       try {
         const items = provider && provider.initial ? await provider.initial() : [];
         D.log('workers', 'hello from', msg.namespace, '->', items.length, 'assets');
@@ -97,7 +99,7 @@
       // A worker gets what its provider's `request` allows, or else its own namespace's assets: another engine's are not for it
       // (Python's runtime and wheels are held in memory once, and a transfer takes them).
       if (typeof msg.name !== 'string') return;
-      const provider = providers.get(worker.dmNamespace);
+      const provider = providerOf(worker);
       try {
         const allowed = provider && provider.request ? (await provider.request(msg.name)) !== false : msg.name.startsWith(worker.dmNamespace + '/');
         if (!allowed) throw new Error('refused by provider');
@@ -112,7 +114,7 @@
       // such as an object that cannot be sent back, is dropped before it is asked about.
       const id = msg.id;
       if (!((typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id.length <= 64)) || typeof msg.url !== 'string') return;
-      const provider = providers.get(worker.dmNamespace);
+      const provider = providerOf(worker);
       const url = msg.url;
       let ok = false;
       // `wanted` lets the consent queue drop, unasked, a question whose worker ended while it waited.
@@ -136,6 +138,7 @@
     constructor(url, options) {
       super(url, options);
       this.dmNamespace = null;
+      /** Which of its namespace it is, as its shim was told, and the provider that is its own. @type {string|null} */ this.dmTag = null; /** @type {any} */ this.dmProvider = null;
       /** Why it never got the files it starts from, when it did not. @type {Error|null} */
       this.dmFailed = null;
       /** @type {((this: Worker, ev: MessageEvent) => any)|null} */
@@ -153,7 +156,7 @@
     dmRoute(ev) {
       const d = ev.data;
       if (d && d.__dm === true) { handleControl(this, d); return; }
-      const provider = this.dmNamespace === null ? null : providers.get(this.dmNamespace);
+      const provider = providerOf(this);
       if (provider && provider.screen && provider.screen(d) === false) return;
       if (this.dmHandler) this.dmHandler.call(this, ev);
       for (const fn of this.dmListeners) fn.call(this, ev);
@@ -215,7 +218,7 @@
    * Create one of Dataspatium's own shimmed workers; `net`, `netText`, `redirectText` and `evalAsScript` go to the shim (see platform/worker-shim).
    * A worker has no internet unless it says so (IB-01): `net` is 'none' by default, and 'fetch' (Python) asks the main thread about
    * each address. The worker carries its policy as `dmNetPolicy`, so that what runs can be listed.
-   * @param {{namespace: string, source: string, name?: string, net?: 'none'|'fetch'|'open', netText?: string, redirectText?: string, evalAsScript?: boolean, frame?: HTMLIFrameElement}} options frame: from closedFrame, where the worker is to live
+   * @param {{namespace: string, source: string, name?: string, net?: 'none'|'fetch'|'open', netText?: string, redirectText?: string, evalAsScript?: boolean, frame?: HTMLIFrameElement, provider?: any}} options frame: from closedFrame, where the worker is to live; provider: this worker's own, instead of its namespace's
    */
   function create(options) {
     const net = NETS.includes(String(options.net)) ? String(options.net) : 'none';
@@ -226,7 +229,7 @@
     const realm = /** @type {any} */ (options.frame ? options.frame.contentWindow : globalThis);
     const url = realm.URL.createObjectURL(new realm.Blob([text], { type: 'text/javascript' }));
     const worker = /** @type {any} */ (new (options.frame ? over(realm.Worker) : DataspatiumWorker)(url, { name: options.name || options.namespace }));
-    worker.dmFrame = options.frame || null;
+    worker.dmFrame = options.frame || null; worker.dmProvider = options.provider || null;
     worker.dmBlobUrl = url;
     worker.dmNetPolicy = net;
     return worker;

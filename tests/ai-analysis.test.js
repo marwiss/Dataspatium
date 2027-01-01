@@ -13,7 +13,10 @@
   const FREE = { unattended: false }; const plain = (/** @type {any} */ x) => JSON.parse(JSON.stringify(x)); const engines = () => D.ensure(['engines'], () => null);
   const table = (/** @type {string} */ name, /** @type {number} */ by) => datasets.create({ name, columns: [{ name: 'år', type: 'text' }, { name: 'antal', type: 'number' }], rows: Array.from({ length: 8 }, (_x, i) => [String(2015 + i), by * i + (i % 3)]) });
   /** Runs with a world of its own, that is gone afterwards. @param {(world: any) => Promise<any>} fn */
-  async function within(fn) { await engines(); const world = await connect(); try { return await fn(world); } finally { await world.end(); } }
+  async function within(fn) {
+    await engines(); const world = await connect(); const sizes = D.require('data/model-size'); const { roomBeside } = sizes; sizes.roomBeside = () => true; // whatever the browser says of its memory
+    try { return await fn(world); } finally { sizes.roomBeside = roomBeside; await world.end(); }
+  }
   const trend = (/** @type {any} */ d, n = 0) => outside('run_analysis', { dataset: d.name, analysis: 'analysis.trend', arguments: JSON.stringify({ period: 'år', value: 'antal' }) }, n, FREE);
   /** An engine that has not started, as when the page has just been opened. @param {any} bridge */
   async function cold(bridge) {
@@ -58,13 +61,15 @@
     const [from, long, to, other] = [await table('Granfolket', 3), await table('Granlängden', 2), await table('Lindfolket', 4), await table('Lindlängden', 1)]; const recipes = D.require('data/recipes'); await cold(bridge);
     await recipes.apply(from.id, lang + '_step', { code: code.fail }); await recipes.apply(long.id, lang + '_step', { code: code.count });
     const shut = await table('Zirkonfolket', 987123); await world.close(shut.id); const replay = (/** @type {any} */ a, /** @type {any} */ b) => outside('replay_recipe', { from: a.name, to: b.name }, 0, FREE);
-    const free = await replay(from, to); assert.ok(free.ok, 'nothing closed was read: ' + free.error); const mine = await bridge.run(code.mine); assert.ok(!mine.entries.some((/** @type {any} */ e) => e.kind === 'error'), JSON.stringify(mine.entries));
-    const no = await replay(from, other); assert.ok(!no.ok && !/987123/.test(JSON.stringify(no)), 'the error has its values: ' + JSON.stringify(no)); assert.equal(no.error, t('aipolicy.held'));
-    const done = await replay(long, other); assert.deepEqual([done.ok, done.error], [false, t('aipolicy.held.done')], JSON.stringify(done)); const seen = await outside('read_rows', { dataset: other.name }, 0, FREE); assert.ok(!seen.ok && !/987123/.test(JSON.stringify(seen)), 'what was made of it is closed too');
+    const free = await replay(from, to); assert.ok(free.ok, 'nothing closed was read: ' + free.error); const reads = async (/** @type {any} */ b) => { const got = await b.run(code.mine); assert.ok(!got.entries.some((/** @type {any} */ e) => e.kind === 'error'), JSON.stringify(got.entries)); };
+    // An AI's replay runs in a session of its own (data/ai-engines): what the person's has read is not within its reach. What its own has read is.
+    await reads(bridge); const apart = await replay(long, to); assert.ok(apart.ok, 'the person\'s session has it, the AI\'s has not: ' + apart.error); const kept = await outside('read_rows', { dataset: to.name }, 0, FREE); assert.ok(kept.ok && !/987123|1974248/.test(JSON.stringify(kept)), JSON.stringify(kept));
+    const sessions = D.require('data/ai-engines'); const its = async () => { const got = await replay(from, to); assert.ok(got.ok, got.error); return sessions.session().bridge; }; await reads(await its()); const no = await replay(from, other); assert.ok(!no.ok && !/987123/.test(JSON.stringify(no)), 'the error has its values: ' + JSON.stringify(no)); assert.equal(no.error, t('aipolicy.held'));
+    assert.equal(sessions.session(), null, 'begun anew'); await reads(await its()); const done = await replay(long, other); assert.deepEqual([done.ok, done.error], [false, t('aipolicy.held.done')], JSON.stringify(done)); const seen = await outside('read_rows', { dataset: other.name }, 0, FREE); assert.ok(!seen.ok && !/987123/.test(JSON.stringify(seen)), 'what was made of it is closed too');
     // The person is told why and what to do; the AI is told neither, in the answer or in the log.
-    const advice = t('aipolicy.session', { engine: lang === 'r' ? 'R' : 'Python' }); for (const x of [no, done]) assert.ok(x.held.endsWith(advice) && !JSON.stringify(x).includes(advice) && !SECRET.test(JSON.stringify(x)), x.held);
+    const advice = t('aipolicy.session.ai'); for (const x of [no, done]) assert.ok(x.held.endsWith(advice) && !JSON.stringify(x).includes(advice) && !SECRET.test(JSON.stringify(x)), x.held);
     const log = await outside('list_ai_log', { limit: 50 }, 0, FREE); assert.ok(log.ok && !JSON.stringify(log).includes(advice), 'the log as the AI reads it'); assert.ok((await D.require('data/ai-log').list(50)).entries.some((/** @type {any} */ e) => String(e.held || '').endsWith(advice)), 'the log as the person has it');
-    await cold(bridge); const again = await replay(from, to); assert.ok(again.ok, 'a new session: ' + again.error); return 'ok';
+    const again = await replay(from, to); assert.ok(again.ok, 'a new session: ' + again.error); await sessions.end(); await cold(bridge); return 'ok';
   }
   test('ai-analysis: a recipe\'s step in R that uses what the session has read of a closed table is held back, with its error', async (assert) => within((world) => steps(assert, world, r(), 'r', { fail: 'function(df) { if (exists("v")) stop(paste(v$antal, collapse = " ")); df }', count: 'function(df) { df$x <- if (exists("v")) v$antal[3] else 0; df }', mine: 'v <- dm_read("Zirkonfolket")' })), 240000);
 

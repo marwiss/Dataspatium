@@ -22,6 +22,9 @@
     /** An R error as webR prints it. */
     const isError = (o) => o.type === 'stderr' && /^(Error|Fel)\b/.test(String(o.data));
 
+    /** What an engine does, or an error (`closed`) once its session is closed: webR answers nothing then. @template T @param {any} engine @param {Promise<T>} work @returns {Promise<T>} */
+    function ending(engine, work) { return engine.gone ? Promise.race([work, engine.gone.then(() => { throw Object.assign(new Error(D.t('r.err.closed')), { closed: true }); })]) : work; }
+
     class RBridge {
       constructor() {
         /** @type {any} */ this.engine = null;
@@ -68,6 +71,7 @@
           });
         }
         this.ready = (async () => {
+          let own = /** @type {any} */ (null);
           try {
             const t0 = performance.now();
             this.engine = new rmod.REngine();
@@ -76,24 +80,27 @@
             this.engine.on('stdout', (text) => this.emit('stream', { kind: 'stdout', text }));
             this.engine.on('stderr', (text) => this.emit('stream', { kind: 'stderr', text }));
             // A session that was closed to start anew says so late, when the new one has begun: only the session of now has ended.
-            const own = this.engine;
+            own = this.engine;
             own.on('closed', () => { if (this.engine !== own) return; this.error = D.t('r.err.closed'); this.setState('error'); });
-            await this.engine.start();
-            const src = await D.assets.loadText('r/dataspatium.R');
-            await this.engine.mkdir(DATA_DIR);
-            await this.engine.mkdir(OUT_DIR);
-            await this.engine.writeFile('/home/web_user/dataspatium.R', new TextEncoder().encode(src));
-            // User-facing R messages follow the app's language (see .dm_msg in r/dataspatium.R).
-            await this.engine.evalRVoid('source("/home/web_user/dataspatium.R"); dm_setup(lang = "' + D.require('ui/i18n').language() + '")');
-            // A start that an AI asked for reads nothing that it did not name.
-            if (datasets.watched()) { this.narrow = true; await this.mirror([], { only: true }); } else await this.mirrorAll();
-            this.version = await this.engine.evalRString('R.version.string');
+            await ending(own, (async () => {
+              await own.start();
+              const src = await D.assets.loadText('r/dataspatium.R');
+              await this.engine.mkdir(DATA_DIR);
+              await this.engine.mkdir(OUT_DIR);
+              await this.engine.writeFile('/home/web_user/dataspatium.R', new TextEncoder().encode(src));
+              // User-facing R messages follow the app's language (see .dm_msg in r/dataspatium.R).
+              await this.engine.evalRVoid('source("/home/web_user/dataspatium.R"); dm_setup(lang = "' + D.require('ui/i18n').language() + '")');
+              // A start that an AI asked for reads nothing that it did not name.
+              if (datasets.watched()) { this.narrow = true; await this.mirror([], { only: true }); } else await this.mirrorAll();
+              this.version = await own.evalRString('R.version.string');
+            })());
             this.startupMs = performance.now() - t0;
             this.setState('ready');
             // Loading the RSQLite namespace takes a few seconds in WebAssembly; do it now, while the user
             // is still typing, so the first dm_read() is quick. Commands wait for it in run().
             this.warmup = this.engine.evalRVoid('suppressMessages(suppressWarnings(requireNamespace("RSQLite", quietly = TRUE)))').catch((err) => D.log('r', 'warmup failed', err));
           } catch (err) {
+            if (this.engine !== own) throw err; // closed on the way, and perhaps started anew since
             this.error = (err && err.message) || String(err);
             this.setState('error');
             // A failed start is not replayed forever: the next start() tries again with a fresh engine.
@@ -228,7 +235,13 @@
        * @returns {Promise<{entries: any[], ms: number}>}
        */
       async run(code, options = {}) {
-        await this.start();
+        await this.start(); const t0 = performance.now();
+        // A session that is closed answers nothing: the code that ran in it is told as ended.
+        return ending(this.engine, this.runHere(code, options)).catch((err) => { if (!err.closed) throw err; return { entries: [{ kind: 'input', text: code }, { kind: 'error', text: err.message }], ms: performance.now() - t0 }; });
+      }
+      /** As run, in the session there is. @param {string} code @param {any} options @returns {Promise<{entries: any[], ms: number}>} */
+      async runHere(code, options) {
+        await this.start(); const engine = this.engine;
         if (this.state === 'busy') throw new Error(D.t('r.err.busy'));
         this.setState('busy');
         const t0 = performance.now();
@@ -276,7 +289,7 @@
           for (const name of this.refused) entries.push({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' });
           if (!options.ai && this.refused.length) entries.push(codeCommands.restarts('r'));
           if (this.told) entries.push(...this.told());
-        } finally { this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
+        } finally { if (this.engine === engine) this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
         return { entries, ms: performance.now() - t0 };
       }
 
@@ -289,7 +302,7 @@
       async inTurn(code, options, made) {
         const engine = this.engine; const out = /** @type {any[]} */ ([]); let line = '';
         if (this.jsonlite !== engine) { await engine.installPackages(['jsonlite']); this.jsonlite = engine; }
-        const calls = codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, after: () => this.aiRan, language: 'r', around: (run, writes) => this.lend(run, writes, made) });
+        const calls = codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, who: options.who, after: () => this.aiRan, language: 'r', around: (run, writes) => this.lend(run, writes, made) });
         this.calls = calls; this.told = calls.told;
         const capture = async (r) => (await engine.capture(r, { captureConditions: false })).output;
         try {
@@ -369,6 +382,11 @@
        */
       async runStep(code, bytes, options = {}) {
         await this.start();
+        return ending(this.engine, this.runStepHere(code, bytes, options));
+      }
+      /** As runStep, in the session there is. @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {any} options @returns {Promise<{bytes: ArrayBuffer, log: string[], read: string[]}>} */
+      async runStepHere(code, bytes, options) {
+        await this.start(); const engine = this.engine;
         if (this.state === 'busy') throw new Error(D.t('r.err.busy'));
         this.setState('busy'); this.steps++; if (options.ai) this.aiRan = true;
         try {
@@ -386,7 +404,7 @@
           for (const p of ['/data/step/in.sqlite', '/data/step/out.sqlite']) await this.removeFile(p);
           return { bytes: await D.require('platform/turns').own(out), log: res.output.filter((o) => !isError(o)).map((o) => String(o.data)), read: await this.stepRead(code) };
         } finally {
-          if (this.state === 'busy') this.setState('ready');
+          if (this.state === 'busy' && this.engine === engine) this.setState('ready');
         }
       }
 
@@ -446,16 +464,17 @@
         return true;
       }
 
-      /** Stop and start a fresh session. */
-      async restart() {
-        const old = this.engine;
+      /** Stop the session: the code that runs is ended, and the memory is let go. */
+      async close() {
+        const old = this.engine; if (this.unsubProgress) { this.unsubProgress(); this.unsubProgress = null; }
         if (this.calls) this.calls.end();
         this.calls = null; this.asking = null;
         this.engine = null; this.ready = null; this.aiRan = false; this.mirrored.clear(); this.origin.clear(); this.pages = [[]]; this.error = null; this.warmup = null;
         if (old) { try { await old.close(); } catch (_err) { /* ignore */ } }
         this.setState('idle');
-        return this.start();
       }
+      /** Stop and start a fresh session. */
+      async restart() { await this.close(); return this.start(); }
     }
 
     /** Draw a page's incremental images onto one white canvas. @param {ImageBitmap[]} images */

@@ -67,11 +67,17 @@
      * tell: 77 % of its computers have 8 GB or more and 16 % have 6 GB or less (Mozilla's Firefox Public Data Report, 2026-12-21), so one is taken to have 8 GB, less a margin
      * (FIREFOX): up to 320 MB. The model is open by then, which is what takes the most memory. A Firefox of 32 bits, and Safari, are taken to have 4 GB, as `warning` does. @param {number} bytes @param {any} [nav] the browser's navigator
      */
-    function roomAhead(bytes, nav = navigator) {
-      if (/iPhone|iPad|iPod|Android|Mobile/.test(nav.userAgent || '') || (/Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1)) return false;
+    const roomAhead = (bytes, nav = navigator) => needs(bytes) <= memoryOf(nav);
+    /** The gigabytes that an AI's own Python or R is given beside the person's (data/ai-engines): more than the 0.5 to 1.2 measured on 2027-01-01 (P-3206). */
+    const BESIDE = 1.5;
+    /** Whether a second Python or R may start beside the one there is: never on a phone or a tablet or with 4 GB or less, a browser that does not tell among them. @param {number} bytes the model that the code opens, 0 for none @param {any} [nav] */
+    const roomBeside = (bytes, nav = navigator) => memoryOf(nav) > 4 && needs(bytes) + BESIDE <= memoryOf(nav);
+    /** The gigabytes that may be counted on, as `roomAhead` says: 0 on a phone or a tablet, and where the browser says 4 or less. @param {any} nav @returns {number} */
+    function memoryOf(nav) {
+      if (/iPhone|iPad|iPod|Android|Mobile/.test(nav.userAgent || '') || (/Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1)) return 0;
       const firefox = /Firefox\//.test(nav.userAgent || '') && /Win64|Linux (x86_64|aarch64)|Macintosh/.test(nav.userAgent || '');
-      return !(nav.deviceMemory <= 4) && needs(bytes) <= (nav.deviceMemory || (firefox ? FIREFOX : 4));
+      return nav.deviceMemory <= 4 ? 0 : nav.deviceMemory || (firefox ? FIREFOX : 4);
     }
-    return { LIMITS, needs, read, python, told, warning, roomAhead };
+    return { LIMITS, needs, read, python, told, warning, roomAhead, roomBeside };
   });
 })();

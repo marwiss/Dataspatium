@@ -283,10 +283,11 @@
     }
     /** Whose data of what was read meanwhile may not be handed out. @param {View} v @param {{read: Set<string>}} own @returns {Said|null} */
     const touchedBy = (v, own) => Array.from(own.read).map((id) => v.dataset(id)).find(Boolean) || null;
-    /** For the person alone: when only an engine's session had such data, from what ran in it before, a new session is what helps. @param {View} v @param {{read: Set<string>, left?: Map<string, string>}} own */
+    /** For the person alone: when only an engine's session had such data, from what ran in it before, a new session is what helps; an AI's own is begun anew at once. @param {View} v @param {{read: Set<string>, left?: Map<string, string>}} own */
     function advice(v, own) {
       const by = Array.from(own.read).filter((id) => v.dataset(id)).map((id) => (own.left && own.left.get(id)) || '');
-      return by.length && by.every(Boolean) ? ' ' + Array.from(new Set(by), (engine) => t('aipolicy.session', { engine })).join(' ') : '';
+      const sessions = D.has('data/ai-engines') ? D.require('data/ai-engines') : null; if (sessions && by.includes(sessions.AI)) sessions.renew();
+      return by.length && by.every(Boolean) ? ' ' + Array.from(new Set(by), (engine) => (sessions && engine === sessions.AI ? t('aipolicy.session.ai') : t('aipolicy.session', { engine }))).join(' ') : '';
     }
     /**
      * Follows what is read while something runs. A dataset made of such data meanwhile is tied to its project.

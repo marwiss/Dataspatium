@@ -130,9 +130,9 @@
           this.netEl = h('div', { class: 'dm-pop-row dm-pop-info', 'data-net': 'idle' }, icons.icon('globe', 16), h('span', { text: t('shell.net.idle') }));
           // One row per engine, which opens Analysera; Python's is shown once it has been started (a component fetched on demand).
           const engineRow = () => row({ 'data-engine': 'idle', title: t('shell.engine.hint'), onclick: () => { this.activityPop.close(false); this.activate('analysera'); } }, dot(), h('span', { text: '' }));
-          this.engineEls = { r: engineRow(), python: engineRow() };
+          this.engineEls = { r: engineRow(), python: engineRow(), ai: engineRow() }; // ai: the session of an AI's code, while there is one (data/ai-engines)
           this.engineEl = this.engineEls.r;
-          this.engineEls.python.hidden = true;
+          this.engineEls.python.hidden = true; this.engineEls.ai.hidden = true;
           // Big assets loading: the bar, the text (the children's order is read by tests) and Avbryt for a download.
           this.loadingEl = h('div', { class: 'dm-pop-row dm-pop-info dm-pop-loading', hidden: true, 'data-loading': '', title: t('shell.loading.hint') }, h('dm-progress', { indeterminate: '' }), h('span', { text: '' }),
             basic.button({ label: t('shell.loading.abort'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-loading-abort': '', onClick: () => { if (D.downloads) D.downloads.abortAll(); } }));
@@ -142,7 +142,7 @@
           const went = (id, icon, label, run) => row({ hidden: true, 'data-topbar-away': id, title: label, onclick: () => { this.activityPop.close(false); run(); } }, icons.icon(icon, 16), h('span', { text: label }));
           this.paletteRow = went('palette', 'search', t('palette.open'), () => this.palette.open());
           this.assistantRow = went('assistant', 'sparkles', t('assistant.open'), () => this.openAssistant());
-          this.activityPanel = h('div', { class: 'dm-tb-panel' }, this.paletteRow, this.assistantRow, this.netEl, this.engineEls.r, this.engineEls.python, this.loadingEl, this.flowEl, this.flowStopEl,
+          this.activityPanel = h('div', { class: 'dm-tb-panel' }, this.paletteRow, this.assistantRow, this.netEl, this.engineEls.r, this.engineEls.python, this.engineEls.ai, this.loadingEl, this.flowEl, this.flowStopEl,
             h('div', { class: 'dm-pop-sep', role: 'separator' }),
             row({ 'data-shell-log': '', title: t('shell.toggle.drawer'), onclick: () => { this.activityPop.close(false); this.toggle('drawer'); } }, icons.icon('panel-bottom', 16), h('span', { text: t('shell.log') })));
           this.activityPop = menu.popover(this.activityBtn, this.activityPanel, { label: t('shell.activity') });
@@ -246,6 +246,7 @@
             if (mq.matches) this.el.setAttribute('data-' + side, 'closed');
           }
           // The engines are the group 'engines' (src/boot.js), loaded when one is first started: the activity follows them from then.
+          D.groups.whenLoaded('recipes', () => this.follow((fn) => D.require('data/ai-engines').on(fn), (language, state) => this.setEngine('ai', language ? state : 'idle', language)));
           D.groups.whenLoaded('engines', () => {
             for (const [engine, name] of [['r', 'data/r-bridge'], ['python', 'data/python-bridge']]) {
               const bridge = D.require(name).bridge;
@@ -338,13 +339,13 @@
           this.updateActivity();
         }
         /** Engine indicator in the activity panel: a dot coloured by state and the text "R redo". */
-        setEngine(engine, state) {
+        setEngine(engine, state, language = 'python') {
           const el = this.engineEls && this.engineEls[engine];
           if (!el) return;
           el.setAttribute('data-engine', state);
-          /** @type {HTMLElement} */ (el.lastChild).textContent = `${t('shell.engine.' + engine)} ${t(ENGINE_STATES[state] || ENGINE_STATES.idle)}`;
+          /** @type {HTMLElement} */ (el.lastChild).textContent = `${engine === 'ai' ? t('shell.engine.ai', { language: t('shell.engine.' + (language || 'python')) }) : t('shell.engine.' + engine)} ${t(ENGINE_STATES[state] || ENGINE_STATES.idle)}`;
           // Python appears once it has been started.
-          if (engine === 'python') el.hidden = state === 'idle';
+          if (engine !== 'r') el.hidden = state === 'idle';
           this.updateActivity();
         }
 
