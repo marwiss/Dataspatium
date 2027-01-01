@@ -221,9 +221,10 @@
     try {
       const box = () => form.el.querySelector('[data-cde-vendor]');
       assert.ok(box() && !box().open, 'folded until it is needed');
-      const add1 = Array.from(form.el.querySelectorAll('dm-button')).find((b) => b.getAttribute('label') === t('families.add'));
+      const more = form.el.querySelector('[data-cde-more]'); assert.ok(!more.open && more.contains(form.el.querySelector('[data-family-field="clientId"]')), 'an address and a button; the client id is folded (I2)'); assert.ok(!form.el.textContent.includes(t('families.opencde.cors')), 'CORS is said when the server has not answered');
+      const add1 = form.el.querySelector('[data-cde-connect]');
       (add1.querySelector('button') || add1).click();
-      await waitFor(() => box().open, 5000, 'the list opened');
+      await waitFor(() => box().open, 5000, 'the list opened'); assert.ok(box().closest('[data-cde-more]').open && form.el.textContent.includes(t('families.opencde.cors')), 'with the fields and the reason in sight');
       assert.equal(form.el.querySelector('.dm-error').textContent, t('opencde.err.noregistration'));
       const text = box().textContent;
       for (const line of [t('opencde.vendor.client'), t('opencde.vendor.pkce'), t('opencde.vendor.redirect', { url: REDIRECT }), t('opencde.vendor.cors', { origin: 'http://127.0.0.1:8080' })]) assert.ok(text.includes(line), line);

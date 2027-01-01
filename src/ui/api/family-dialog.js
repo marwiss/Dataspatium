@@ -149,7 +149,7 @@
       const group = groupOf(options);
       const own = OWN.includes(options.family || '') ? options.family : '';
       const list = () => (group === 'geodata' ? geodata.FAMILIES : own ? [byId(own)] : families.FAMILIES.filter((f) => !OWN.includes(f.id)));
-      const state = { family: options.family || list()[0].id, values: Object.assign({}, options.values || {}), busy: false, error: '', unanswered: '', local: false, localError: '', port: '', other: false };
+      const state = { family: options.family || list()[0].id, values: Object.assign({}, options.values || {}), busy: false, error: '', unanswered: '', local: false, localError: '', port: '', other: false, more: false };
       // The link the server's start file opens names this computer: then the one press is the card's own.
       const here = own === 'opencde' && local.fits(state.values.baseUrl);
       if (here) state.port = String(local.portIn(state.values.baseUrl));
@@ -183,7 +183,7 @@
         // A service of one's own has a name that can be told apart in the list; a catalogue post's title is already written here (G546).
         const fields = fam.fields.filter((f) => !f.advanced).concat(group === 'geodata' ? [{ name: 'name', type: 'text' }] : []).map(fieldEl);
         const advanced = fam.fields.filter((f) => f.advanced).map(fieldEl);
-        const form = [
+        const form = fam.id === 'opencde' ? cdeForm(fields, advanced) : [
           list().length > 1 ? sel : null,
           h('p', { class: 'dm-help', text: t('families.' + fam.id + '.desc') }),
           h('div', { class: 'dm-form-grid' }, fields),
@@ -193,34 +193,58 @@
           state.error ? h('p', { class: 'dm-error', text: state.error }) : null,
           state.unanswered ? h('div', { class: 'dm-stack-sm', 'data-family-unanswered': '' }, h('p', { class: 'dm-error', text: t(group === 'geodata' ? 'geodata.unanswered' : 'families.unanswered', { message: state.unanswered }) }),
             h('div', { class: 'dm-row' }, basic.button({ label: t('families.add.anyway'), title: t('families.add.anyway.hint'), icon: 'plus', onClick: () => create(true) }))) : null,
-          // A server that does not register the app itself: what to ask its vendor for, open once that has failed.
-          fam.id === 'opencde' ? cdeAddresses.vendorBox({ open: !!state.error && !String(state.values.clientId || '').trim() }) : null,
           h('div', { class: 'dm-row' }, basic.button({ title: t('tip.source.add'), label: t('families.add'), icon: 'plus', variant: here ? null : 'primary', loading: state.busy, onClick: () => create() }))];
         // Come by the link of this computer's server, the card is the page; the address of another one waits under it (P-2814).
         const other = here ? h('details', { class: 'dm-more', open: state.other || state.error || state.unanswered ? '' : null, 'data-local-other': '' }, h('summary', { text: t('opencde.local.other') }), h('div', { class: 'dm-stack' }, form)) : null;
         if (other) other.addEventListener('toggle', () => { state.other = /** @type {any} */ (other).open; });
-        replace(body, fam.id === 'opencde' ? localCard() : null, other || form);
+        replace(body, here ? localCard() : null, other || form);
       }
-      /** A Dataregium on this computer: one press finds it, adds it and goes on to the sign-in (P-2110). */
-      function localCard() {
+      /**
+       * OpenCDE: an address and a button, and the server on this computer as another one (I2). What a server that registers the app
+       * itself does not need is folded: it opens when the server did not.
+       * @param {any[]} fields the address, the client id and its secret @param {any[]} advanced
+       */
+      function cdeForm(fields, advanced) {
+        const [address, ...client] = fields; address.classList.add('dm-grow'); const lacking = !!state.error && !String(state.values.clientId || '').trim();
+        const more = h('details', { class: 'dm-more', open: state.more || lacking || state.values.clientId ? '' : null, 'data-cde-more': '' }, h('summary', { text: t('common.more') }),
+          h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help' }, t('families.opencde.desc') + ' ', h('a', { href: byId('opencde').docs, target: '_blank', rel: 'noopener', text: t('families.docs') })), h('div', { class: 'dm-form-grid' }, client, advanced, here ? null : portField()),
+            h('p', { class: 'dm-help', text: t('families.secrets.hint') }),
+            // A server that does not register the app itself: what to ask its vendor for, open once that has failed.
+            cdeAddresses.vendorBox({ open: lacking })));
+        more.addEventListener('toggle', () => { state.more = /** @type {any} */ (more).open; });
+        return [
+          h('div', { class: 'dm-row-end' }, address, basic.button({ title: t('tip.source.add'), label: t('opencde.local.connect'), icon: 'link', variant: here ? null : 'primary', loading: state.busy, 'data-cde-connect': '', onClick: () => create() })),
+          state.error ? h('p', { class: 'dm-error', text: state.error }) : null,
+          state.error ? h('p', { class: 'dm-help' }, h('strong', { text: t('families.cors.title') + ' ' }), t('families.opencde.cors')) : null,
+          here ? null : h('div', { class: 'dm-stack-sm', 'data-local-server': '' },
+            h('div', { class: 'dm-row-wrap' }, localButton(t('opencde.local.name'))),
+            localProblem(), installing(true)),
+          more];
+      }
+      const localProblem = () => (state.localError ? h('p', { class: 'dm-error', role: 'alert', text: state.localError }) : null);
+      const localButton = (/** @type {string} */ label) => basic.button({ label, title: t('opencde.local.connect.tip'), icon: 'hard-drive', variant: here ? 'primary' : null, loading: state.local, 'data-local-connect': '', onClick: connectLocal });
+      function portField() {
         const port = /** @type {any} */ (h('dm-input', { label: t('opencde.local.port'), placeholder: String(local.PORT), 'data-local-port': '' }));
         port.value = state.port;
         port.addEventListener('input', () => { state.port = port.value; });
+        return port;
+      }
+      /** Come by the link of the Dataregium on this computer: one press finds it, adds it and goes on to the sign-in (P-2110). */
+      function localCard() {
         return h('div', { class: 'dm-card dm-stack-sm', 'data-local-server': '' },
           h('strong', { text: t('opencde.local.name') }),
           h('p', { class: 'dm-help dm-small', text: t('opencde.local.hint') }),
-          state.localError ? h('p', { class: 'dm-error', role: 'alert', text: state.localError }) : null,
-          h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('opencde.local.connect'), title: t('opencde.local.connect.tip'), icon: 'hard-drive', variant: here ? 'primary' : null, loading: state.local, 'data-local-connect': '', onClick: connectLocal })),
-          here ? port : null,
-          installing(),
-          here ? null : h('details', { class: 'dm-more', open: state.port ? '' : null }, h('summary', { text: t('common.more') }), port));
+          localProblem(),
+          h('div', { class: 'dm-row-wrap' }, localButton(t('opencde.local.connect'))),
+          portField(),
+          installing());
       }
-      /** How the server gets onto this computer: its start files once they are released, and the guide. */
-      function installing() {
+      /** How the server gets onto this computer: its start files once they are released, and the guide. @param {boolean} [hint] with how the first sign-in goes, where no card says it */
+      function installing(hint = false) {
         const files = local.filesFor(); const link = (/** @type {string} */ href, /** @type {string} */ text, /** @type {any} */ attrs = {}) => h('a', Object.assign({ href, target: '_blank', rel: 'noopener', text }, attrs));
         const ready = local.FILES.released && files.length;
         return h('details', { class: 'dm-more', open: state.localError ? '' : null, 'data-local-install': ready ? 'files' : 'guide' }, h('summary', { text: t('opencde.local.install') }),
-          h('div', { class: 'dm-stack-sm' },
+          h('div', { class: 'dm-stack-sm' }, hint ? h('p', { class: 'dm-help dm-small', text: t('opencde.local.hint') }) : null,
             h('p', { class: 'dm-help dm-small', text: files.length ? t(ready ? 'opencde.local.install.files' : 'opencde.local.install.soon', { version: local.FILES.since }) : t('opencde.local.install.phone') }),
             ready ? h('ul', { class: 'dm-stack-xs' }, files.map((f) => h('li', { class: 'dm-small' }, link(f.url, f.name, { 'data-local-file': f.id }), ' ' + t('opencde.local.install.' + f.id)))) : null,
             ready && files[0].name.endsWith('.sh') ? h('p', { class: 'dm-help dm-small', text: t('opencde.local.install.intel') }) : null,
