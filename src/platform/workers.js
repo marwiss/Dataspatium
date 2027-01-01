@@ -76,7 +76,7 @@
     console.error('[workers] the files of', worker.dmNamespace, 'did not come', err);
     if (!live.has(worker)) return;
     worker.dmFailed = err instanceof Error ? err : new Error(String(err));
-    worker.dispatchEvent(new ErrorEvent('error', { message: worker.dmFailed.message, error: worker.dmFailed }));
+    worker.dispatchEvent(new globalThis.ErrorEvent('error', { message: worker.dmFailed.message, error: worker.dmFailed }));
   }
 
   async function handleControl(worker, msg) {
