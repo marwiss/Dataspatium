@@ -136,8 +136,8 @@
       const key = (k) => /** @type {HTMLElement} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
       key('ArrowRight');
       await wait(100);
-      assert.equal(document.activeElement && document.activeElement.textContent.trim(), t('analysera.tabs.python'), 'focus on the Python tab (after R)');
-      assert.equal(tabs()[1].getAttribute('aria-selected'), 'true', 'Python tab active');
+      assert.equal(document.activeElement && document.activeElement.textContent.trim(), t('analysera.tabs.code'), 'focus on the tab Kod (after Verktyg)');
+      assert.equal(tabs()[1].getAttribute('aria-selected'), 'true', 'Kod active');
       key('End');
       await wait(100);
       assert.equal(document.activeElement && document.activeElement.textContent.trim(), t('analysera.tabs.notebook'), 'End goes to the last tab (the notebook is always last)');

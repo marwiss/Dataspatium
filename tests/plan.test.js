@@ -214,12 +214,11 @@
       shell.activate('hantera');
       await waitFor(() => buttonByText(t('hantera.view.plan')), 5000, 'Visa plan button');
       shell.activate('analysera');
-      await waitFor(() => tabByText(t('analysera.tabs.plan')), 5000, 'Plan tab');
-      tabByText(t('analysera.tabs.plan')).click();
+      const way = D.require('tests/open-check'); await way.analysis(root, 'plan', 'summary');
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length >= 8, 10000, 'summary rows');
-      tabByText(t('plan.tool.provisions')).click();
+      await way.analysis(root, 'plan', 'provisions');
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length === 3, 10000, 'three provisions');
-      tabByText(t('plan.tool.areas')).click();
+      await way.analysis(root, 'plan', 'areas');
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length === 2, 10000, 'two uses with areas');
       return 'ok';
     } finally {

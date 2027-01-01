@@ -380,7 +380,7 @@
   part(7, 'a question in SQL and a notebook', async (assert) => {
     await mode('analysera');
     await choose('jan');
-    await tab(t('analysera.tabs.sql'));
+    await tab(t('analysera.tabs.code')); await tab(t('analysera.tabs.sql'));
     const typed = async (sel, text) => { const el = await until(() => { const x = all(sel).pop(); return x && x.cm ? x : null; }, 'the editor', 20000); el.cm.focus(); el.cm.setValue(text); };
     await typed('dm-code[language="sql"]', 'select Ort, sum(Antal) as Antal from data group by Ort order by 2 desc');
     await press(t('sql.run'));

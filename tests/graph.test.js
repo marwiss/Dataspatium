@@ -268,11 +268,9 @@
       await waitFor(() => buttonByText(t('hantera.view.graph')), 5000, 'Visa graf button');
       assert.ok(/4 kanter|4 edges/.test(root.querySelector('.dm-center').textContent), 'edge badge');
       shell.activate('analysera');
-      await waitFor(() => tabByText(t('analysera.tabs.cypher')) && tabByText(t('analysera.tabs.graph')), 5000, 'Cypher and Graf tabs');
-      const tabIds = Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).map((e) => e.textContent.trim());
+      const way = D.require('tests/open-check'); await waitFor(() => way.at(root) === 'graph', 5000, 'the graph\'s own tools'); await way.analysis(root, 'cypher');
+      const tabIds = Array.from(root.querySelectorAll('.dm-center [data-code-tabs] [role="tab"]')).map((e) => e.textContent.trim());
       assert.ok(tabIds.indexOf(t('analysera.tabs.cypher')) === tabIds.indexOf(t('analysera.tabs.sql')) + 1, 'Cypher directly after SQL: ' + tabIds.join(','));
-      assert.ok(tabIds.indexOf(t('analysera.tabs.graph')) > tabIds.indexOf(t('analysera.tabs.regex')), 'Graf after Regex');
-      tabByText(t('analysera.tabs.cypher')).click();
       await waitFor(() => root.querySelector('.dm-center dm-code'), 5000, 'Cypher editor');
       const editor = /** @type {any} */ (root.querySelector('.dm-center dm-code'));
       editor.value = 'MATCH (a:Person)-[r:KNOWS]->(b) RETURN a.name, b.name';
@@ -280,8 +278,7 @@
       buttonByText(t('common.run')).click();
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length === 2, 10000, 'two result rows');
       assert.ok(root.querySelector('.dm-tool-result .dm-graph-sql'), 'SQL shown');
-      tabByText(t('analysera.tabs.graph')).click();
-      await waitFor(() => tabByText(t('graph.tool.summary')), 5000, 'tool tabs');
+      await way.analysis(root, 'graph', 'summary');
       buttonByText(t('common.run')).click();
       await waitFor(() => root.querySelectorAll('.dm-tool-result dm-table .dm-tr').length >= 10, 10000, 'summary rows');
       return 'ok';

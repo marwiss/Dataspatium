@@ -569,14 +569,14 @@
         // Analysera: the statistics' tool and dataset, SQL's columns, short names and functions, Regex's syntax.
         await shell.activate('analysera');
         await check('analysera stats', () => right.querySelector('[data-pane-section="dataset"]'));
-        await tabTo(t('analysera.tabs.sql'));
+        await D.require('tests/open-check').analysis(root, 'sql'); await settle();
         await check('analysera sql', () => right.querySelector('[data-pane-section="shortnames"]'));
         const short = /** @type {any} */ (right.querySelector('[data-pane-section="shortnames"]'));
         assert.ok(short, 'SQL\'s short names');
         assert.equal(short.querySelector('summary').getAttribute('data-tip'), t('sql.shortnames.hint'), 'the explanation in the heading\'s tip');
-        await tabTo(t('analysera.tabs.regex'));
+        await D.require('tests/open-check').analysis(root, 'regex'); await settle();
         await check('analysera regex', () => right.querySelector('.dm-regex-syntax'));
-        await tabTo(t('analysera.tabs.stats'));
+        await D.require('tests/open-check').analysis(root, 'stats'); await settle();
         // Bearbeta's table: a line until a column is chosen, then the column, Snabbåtgärder, the top values and the comments.
         await shell.activate('bearbeta');
         const table = await (async () => { for (let i = 0; i < 100; i++) { const el = root.querySelector('.dm-center dm-table'); if (el) return el; await wait(30); } return null; })();

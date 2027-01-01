@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/analysera', ['ui/base', 'data/r-bridge', 'data/python-bridge', 'data/recipes', 'presets', 'analysis/notebooks', 'ui/analysis/notebook-panel', 'ui/analysis/regex-panel', 'ui/analysis/stats-panel', 'ui/analysis/text-panel', 'ui/analysis/images-panel', 'ui/analysis/geo-panel', 'ui/analysis/plan-panel', 'ui/analysis/graph-panel', 'ui/analysis/model-panel', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/pane-sections'], (base, rb, pb, recipes, presets, notebooks, notebookPanel, regexPanelModule, statsPanelModule, textPanelModule, imagesPanelModule, geoPanelModule, planPanelModule, graphPanelModule, modelPanelModule, leaflet, kinds, tier, paneSections) => {
+  D.define('ui/modes/analysera', ['ui/base', 'data/r-bridge', 'data/python-bridge', 'data/recipes', 'presets', 'analysis/notebooks', 'ui/analysis/notebook-panel', 'ui/analysis/regex-panel', 'ui/analysis/stats-panel', 'ui/analysis/text-panel', 'ui/analysis/images-panel', 'ui/analysis/geo-panel', 'ui/analysis/plan-panel', 'ui/analysis/graph-panel', 'ui/analysis/model-panel', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/pane-sections', 'ui/analysis/tool-list'], (base, rb, pb, recipes, presets, notebooks, notebookPanel, regexPanelModule, statsPanelModule, textPanelModule, imagesPanelModule, geoPanelModule, planPanelModule, graphPanelModule, modelPanelModule, leaflet, kinds, tier, paneSections, toolListModule) => {
     const { h, t, i18n, replace } = base;
     /** The two code consoles share one implementation; these are their bridges and texts. */
     const bridges = { r: rb.bridge, python: pb.bridge };
@@ -56,7 +56,7 @@
       /** Tools per dataset kind (after Regex, before the notebook): Text for documents, Bilder for image collections. */
       /** The tool tab a kind brings with it; which kind has which comes from data/kinds. */
       const KIND_TABS = { model: { id: 'model', label: 'analysera.tabs.model', icon: 'ruler' }, text: { id: 'text', label: 'analysera.tabs.text', icon: 'text-search' }, images: { id: 'images', label: 'analysera.tabs.images', icon: 'images' }, plan: { id: 'plan', label: 'analysera.tabs.plan', icon: 'layers' }, graph: { id: 'graph', label: 'analysera.tabs.graph', icon: 'share-2' } };
-      let txPanel = null; let imPanel = null; let plPanel = null; let grPanel = null; let cyPanel = null; let tabsEl = null;
+      let txPanel = null; let imPanel = null; let plPanel = null; let grPanel = null; let cyPanel = null; let tabsEl = null; /** @type {any} */ let codeEl = null;
       function textPanel() { if (!txPanel) txPanel = textPanelModule.create(ctx, { rerenderRight: () => { if (slots && tab === 'text') renderRight(); } }); return txPanel; }
       function imagesPanel() { if (!imPanel) imPanel = imagesPanelModule.create(ctx, { rerenderRight: () => { if (slots && tab === 'images') renderRight(); } }); return imPanel; }
       function planPanel() { if (!plPanel) plPanel = planPanelModule.create(ctx, { rerenderRight: () => { if (slots && tab === 'plan') renderRight(); } }); return plPanel; }
@@ -75,42 +75,86 @@
         const ds = selectedDataset();
         const key = ds ? ds.id + ':' + ds.updatedAt : '';
         if (key === geoFor) return;
-        geoFor = key; geoOk = false;
+        geoFor = key; geoOk = false; startAt = '';
         if (ds) {
           const facetsMod = D.require('data/facets');
           const list = await facetsMod.detect(ds.id).catch(() => []);
           if (geoFor !== key) return;
           geoOk = list.some((f) => f.id === 'spatial' && f.on);
-          if (!userChose && slots) {
+          if (slots) {
             const next = await facetsMod.startTab(ds.id).catch(() => null);
             if (geoFor !== key || !slots) return;
+            startAt = next && areaOf(next) === 'tools' ? next : '';
             // A tab chosen while the start tab was being worked out stays.
-            if (next && !userChose && next !== tab && tier.shows('tab:' + next)) { tab = next; renderCenter(); renderLeft(); renderRight(); return; }
+            if (next && !userChose && chosenFor !== ds.id && next !== tab && tier.shows('tab:' + next)) { tab = next; renderCenter(); renderLeft(); renderRight(); return; }
           }
         }
-        if (tabsEl) tabsEl.tabs = tabList();
+        refreshTabs();
       }
       /** Whether a kind's tool has something to do for a dataset. Text reads collections of documents; a table's own text is for Regex. */
       const servesKind = (id, ds) => kinds.ownTab(ds) === id || (id === 'cypher' && !!kinds.of(ds).cypher);
       const KIND_TAB_IDS = ['text', 'images', 'plan', 'geo', 'graph', 'cypher', 'model', 'stats'];
       const kindPanel = () => (tab === 'stats' ? statsPanel() : tab === 'model' ? modelPanel() : tab === 'text' ? textPanel() : tab === 'images' ? imagesPanel() : tab === 'plan' ? planPanel() : tab === 'geo' ? geoPanel() : tab === 'graph' ? graphPanel() : tab === 'cypher' ? cypherPanel() : null);
-      /** The tabs offered, those the tier in effect hides left out (platform/tier, the entries `tab:<id>`). */
-      function tabList() {
-        const ds = selectedDataset();
-        const profile = kinds.of(ds);
-        const own = ds ? kinds.ownTab(ds) : null;
-        const kind = own && KIND_TABS[own] ? KIND_TABS[own] : null;
-        const isGraph = (!!ds && !!profile.cypher) || tab === 'cypher';
-        // Fixed order: R, Python, SQL, Regex, then the kind tool; the notebook is always last because it joins pieces from the others.
-        return [{ id: 'r', label: t('analysera.tabs.r'), icon: 'terminal' }, { id: 'python', label: t('analysera.tabs.python'), icon: 'code' }, { id: 'sql', label: t('analysera.tabs.sql'), icon: 'database' }].concat(isGraph ? [{ id: 'cypher', label: t('analysera.tabs.cypher'), icon: 'git-branch' }] : []).concat([{ id: 'regex', label: t('analysera.tabs.regex'), icon: 'regex' }]).concat(!isGraph ? [{ id: 'stats', label: t('analysera.tabs.stats'), icon: 'chart-column' }] : [])
-          .concat(kind ? [{ id: kind.id, label: t(kind.label), icon: kind.icon }] : KIND_TABS[tab] ? [{ id: tab, label: t(KIND_TABS[tab].label), icon: KIND_TABS[tab].icon }] : [])
-          .concat(geoOk || tab === 'geo' ? [{ id: 'geo', label: t('analysera.tabs.geo'), icon: 'map' }] : [])
-          .concat([{ id: 'notebook', label: t('analysera.tabs.notebook'), icon: 'file-text' }])
+      /** Kod: R, Python, SQL (then Cypher for a graph) and Regex, in this order; those the tier in effect hides left out (platform/tier, the entries `tab:<id>`). */
+      function codeTabs() {
+        const ds = selectedDataset(); const isGraph = (!!ds && !!kinds.of(ds).cypher) || tab === 'cypher';
+        return [{ id: 'r', label: t('analysera.tabs.r'), icon: 'terminal' }, { id: 'python', label: t('analysera.tabs.python'), icon: 'code' }, { id: 'sql', label: t('analysera.tabs.sql'), icon: 'database' }].concat(isGraph ? [{ id: 'cypher', label: t('analysera.tabs.cypher'), icon: 'git-branch' }] : []).concat([{ id: 'regex', label: t('analysera.tabs.regex'), icon: 'regex' }])
           .filter((x) => tier.shows('tab:' + x.id));
       }
+      const CODE_TABS = ['r', 'python', 'sql', 'cypher', 'regex'];
+      /** The one row over everything (A1): the tools, which the object panel lists, the code, and the notebook, always last because it joins pieces from the others. @param {string} id a tab @returns {'tools'|'code'|'notebook'} */
+      const areaOf = (id) => (id === 'notebook' ? 'notebook' : CODE_TABS.includes(id) ? 'code' : 'tools');
+      const areas = () => [{ id: 'tools', label: t('analysera.tabs.tools'), icon: 'ruler' }].concat(codeTabs().length ? [{ id: 'code', label: t('analysera.tabs.code'), icon: 'code' }] : []).concat(tier.shows('tab:notebook') ? [{ id: 'notebook', label: t('analysera.tabs.notebook'), icon: 'file-text' }] : []);
+      /** The language used last, kept in the browser. */
+      let lang = '';
+      services.idb.getSetting('analysera.lang', '').then((v) => { if (!lang && CODE_TABS.includes(v)) lang = v; }).catch(() => {});
+      /** The tools left for code or the notebook, and the dataset they were open for: they are the ones to come back to. */ let left = { tab: '', id: '' };
+      /** The dataset a tool was last chosen for: its start tools do not take that place when they are known late. */ let chosenFor = '';
+      /** The tools the dataset chosen starts with (data/facets), once it is known. */ let startAt = '';
+      /** The tab an area opens with. @param {string} area */
+      function tabIn(area) {
+        if (area === 'notebook') return 'notebook';
+        if (area === 'code') { const list = codeTabs().map((x) => x.id); return list.includes(lang) ? lang : list[0]; }
+        const ds = selectedDataset(); if (!ds) return 'stats'; const to = left.id === ds.id && left.tab ? left.tab : startAt || kinds.ownTab(ds); return tier.shows('tab:' + to) ? to : 'stats';
+      }
+      /** The tools of each kind's tab, as their panels list them; the model's are apart, since they take their wish from the store. */
+      const FAMILIES = /** @type {Array<[string, any, string]>} */ ([['stats', statsPanelModule, 'stats.tool.'], ['text', textPanelModule, 'text.tool.'], ['images', imagesPanelModule, 'images.tool.'], ['geo', geoPanelModule, 'geo.tool.'], ['plan', planPanelModule, 'plan.tool.'], ['graph', graphPanelModule, 'graph.tool.']]);
+      const KIND_LABEL = { stats: 'analysera.tabs.stats', geo: 'analysera.tabs.geo' };
+      const labelOf = (id) => t(KIND_LABEL[id] || KIND_TABS[id].label);
+      /** The tools for the dataset chosen: its kind's own, and Geo where it has places. The tab that is open is always among them. */
+      function toolGroups() {
+        const ds = selectedDataset(); const own = ds ? kinds.ownTab(ds) : 'stats'; const at = [own];
+        if (geoOk || tab === 'geo') at.push('geo');
+        if (areaOf(tab) === 'tools' && !at.includes(tab)) at.push(tab);
+        return at.filter((id) => tier.shows('tab:' + id)).flatMap((id) => {
+          if (id === 'model') return modelPanelModule.groupsFor(ds).map((g) => ({ id: 'model:' + g.id, label: g.label, tools: g.tools.filter((x) => !modelPanelModule.CHECK_TOOLS.includes(x)).map((x) => ({ id: 'model:' + x, label: modelPanelModule.toolText(x), at: id, tool: x })) }));
+          const family = FAMILIES.find((f) => f[0] === id); if (!family) return [];
+          const ids = id === 'geo' ? family[1].TOOLS.filter((x) => tier.shows('geo:' + x)) : id === 'plan' ? D.require('analysis/plan-tables').toolsFor(ds) : family[1].TOOLS;
+          return [{ id, label: labelOf(id), tools: ids.map((x) => ({ id: id + ':' + x, label: t(family[2] + x), at: id, tool: x })) }];
+        });
+      }
+      const pickEl = () => (slots ? /** @type {any} */ (slots.center.querySelector('[data-tool-pick]')) : null);
+      const toolNow = () => { const el = areaOf(tab) === 'tools' ? pickEl() : null; return el && el.active ? tab + ':' + el.active : ''; };
+      /** @type {any} */ let toolsView = null;
+      const toolsList = () => toolsView || (toolsView = toolListModule.create({ groups: toolGroups, active: toolNow, open: (at, tool) => goTool(at, tool) }));
+      /** A tool opened in the mode as it stands. @param {string} at @param {string} tool */
+      function goTool(at, tool) {
+        if (tab !== at) { leaveTab(); tab = at; userChose = true; renderCenter(); renderLeft(); renderRight(); }
+        const el = pickEl(); if (el) { el.active = tool; el.dispatchEvent(new CustomEvent('dm-change', { detail: { id: tool }, bubbles: true })); }
+      }
+      /** The list marks the tool that is open, and the page is named after it. */
+      function markTool() {
+        if (!slots || areaOf(tab) !== 'tools') return;
+        if (toolsView) toolsView.refresh();
+        const el = pickEl(); if (el) el.beside(labelOf(tab), toolGroups().flatMap((g) => g.tools.filter((x) => x.at !== tab).map((x) => Object.assign({ group: g.label }, x))));
+        const on = el && el.tabs.find((/** @type {any} */ x) => x.id === el.active); const head = slots.center.querySelector('.dm-page-head h1');
+        const word = on && head ? Array.from(head.childNodes).find((n) => n.nodeType === 3 && String(n.nodeValue).trim()) : null; if (word) word.nodeValue = on.label;
+      }
 
+      /** The workspace that is listened to for a tool chosen. @type {any} */ let toolEvents = null;
       function activate(s) {
-        slots = s;
+        slots = s; if (toolEvents !== s.center) { toolEvents = s.center; s.center.addEventListener('dm-change', (/** @type {any} */ e) => { if (slots && e.target === pickEl()) { chosenFor = (selectedDataset() || { id: '' }).id; toolsList().used(tab + ':' + e.detail.id); markTool(); } });
+          s.center.addEventListener('dm-tool', (/** @type {any} */ e) => { if (slots) goTool(e.detail.at, e.detail.tool); }); }
         // Opens in the dataset's own tool, so R does not start for someone who came to read a document.
         const opening = selectedDataset();
         // With nothing chosen the forms open rather than a console of code (P-2394).
@@ -133,7 +177,7 @@
           }
           renderLeft(); waits();
           checkGeo();
-          if (tabsEl) tabsEl.tabs = tabList();
+          refreshTabs();
           if (tab === 'sql') { updateSqlHead(); if (changed.includes('selectedId')) renderRight(); }
           if (tab === 'notebook' && changed.includes('datasets')) renderRight();
           if (tab === 'regex') { regexPanel().datasetChanged(); if (changed.includes('selectedId')) { renderCenter(); renderRight(); } }
@@ -158,7 +202,7 @@
         if (txPanel) txPanel.destroy();
         if (imPanel) imPanel.destroy();
         if (gPanel) gPanel.destroy();
-        slots = null; tabsEl = null; sqlOut = null; sqlSaveBtn = null; sqlRunBtn = null; sqlBadge = null;
+        slots = null; tabsEl = null; codeEl = null; sqlOut = null; sqlSaveBtn = null; sqlRunBtn = null; sqlBadge = null;
         if (unsubStore) unsubStore();
         while (unsubBridges.length) unsubBridges.pop()();
         if (unsubNb) unsubNb();
@@ -259,7 +303,9 @@
         const draw = (...more) => paneSections.render(slots.left, 'pane.left.analysera', [datasets, ...more]);
         if (tab === 'notebook') { draw(notebookSection()); return; }
         if (tab === 'regex') { draw(...regexPanel().leftSections(renderLeft)); return; }
-        if (KIND_TAB_IDS.includes(tab)) { draw(); return; }
+        if (tab === 'cypher') { draw(); return; }
+        // The tools before the datasets: a long list of datasets would leave them out of sight.
+        if (KIND_TAB_IDS.includes(tab)) { const list = toolsList(); list.refresh(); paneSections.render(slots.left, 'pane.left.analysera', [{ id: 'tools', title: t('analysera.tools'), content: list.el }, datasets]); return; }
         const selected = selectedDataset();
         if (CONSOLE[tab]) datasets.content.push(h('div', { class: 'dm-row' }, ui.button({ label: t('analysera.insert.read'), title: t('tip.insert.read'), icon: 'braces', size: 'sm', disabled: !selected, onClick: () => selected && insertCode(tab, CONSOLE[tab].readSnippet(selected.shortName || selected.name)) })));
         draw({ id: 'scripts-' + tab, title: t('analysera.scripts.' + tab), actions: [ui.button({ label: t('analysera.new.script'), icon: 'plus', size: 'sm', 'icon-only': true, variant: 'ghost', onClick: () => newScript(tab) })],
@@ -360,23 +406,27 @@
       // ---- centre: tabs plus the active console ----
       function renderCenter() {
         if (!slots) return;
-        const tabs = /** @type {any} */ (h('dm-tabs'));
-        tabs.tabs = tabList();
-        tabs.active = tab;
-        tabsEl = tabs;
-        tabs.addEventListener('dm-change', (e) => {
-          const v = st[tab]; if (v && v.editor) v.draft = v.editor.value;
-          if (nbView) { notebook = nbView.notebook; }
-          tab = /** @type {any} */ (e).detail.id;
-          userChose = true;
-          renderCenter(); renderLeft(); renderRight();
-          if (AUTOSTART[tab]) startEngine(tab);
-        });
+        const tabs = /** @type {any} */ (h('dm-tabs', { 'data-areas': '' }));
+        tabs.tabs = areas(); tabs.active = areaOf(tab); tabsEl = tabs;
+        tabs.addEventListener('dm-change', (e) => { const id = tabIn(/** @type {any} */ (e).detail.id); changeTab(id, id !== 'r' || lang === 'r'); });
+        codeEl = areaOf(tab) === 'code' ? /** @type {any} */ (h('dm-tabs', { 'data-code-tabs': '' })) : null;
+        if (codeEl) { codeEl.tabs = codeTabs(); codeEl.active = tab; codeEl.addEventListener('dm-change', (e) => changeTab(/** @type {any} */ (e).detail.id)); if (lang !== tab) { lang = tab; services.idb.setSetting('analysera.lang', lang).catch(() => {}); } }
         if (tab !== 'notebook' && nbView) { notebook = nbView.notebook; nbView.destroy(); nbView = null; }
         const view = CONSOLE[tab] ? renderConsole(tab) : tab === 'sql' ? renderSql() : tab === 'regex' ? regexPanel().center() : KIND_TAB_IDS.includes(tab) ? kindPanel().center() : renderNotebook();
         // The tabs first: the heads differ in height, and the row must not move from tool to tool (L45). What is counted leaves out the steps in Rita that are not approved (P-3182).
-        replace(slots.center, tabs, waits(), view.head, view.body);
+        replace(slots.center, tabs, codeEl, waits(), view.head, view.body);
+        markTool();
       }
+      /** What is typed in the tab that is left is kept. */
+      function leaveTab() { if (areaOf(tab) === 'tools') left = { tab, id: (selectedDataset() || { id: '' }).id }; const v = st[tab]; if (v && v.editor) v.draft = v.editor.value; if (nbView) notebook = nbView.notebook; }
+      /** Kod opened for the first time shows R without starting it: who came for SQL has no use for it, and Run starts it. @param {string} id @param {boolean} [start] */
+      function changeTab(id, start = true) {
+        leaveTab(); tab = id; userChose = true;
+        renderCenter(); renderLeft(); renderRight();
+        if (start && AUTOSTART[tab]) startEngine(tab);
+      }
+      /** The dataset chosen offers other tabs and tools. */
+      function refreshTabs() { if (tabsEl) tabsEl.tabs = areas(); if (codeEl) codeEl.tabs = codeTabs(); markTool(); }
 
       /** The R and Python consoles: editor, run/stop/save/clear/restart, output with plots. */
       function renderConsole(lang) {
@@ -725,7 +775,7 @@
         if (!slots) return;
         if (tab === 'notebook') { inspect(nbView ? nbView.inspector() : [{ id: 'hint', content: paneSections.hint(t('nb.pick'), t('nb.help')) }]); return; }
         if (tab === 'regex') { inspect(regexPanel().inspector()); return; }
-        if (KIND_TAB_IDS.includes(tab)) { inspect(kindPanel().inspector()); return; }
+        if (KIND_TAB_IDS.includes(tab)) { inspect(kindPanel().inspector()); markTool(); return; }
         if (tab === 'sql') {
           const ds = selectedDataset();
           let cols = [];
@@ -771,14 +821,8 @@
 
       /** A tab asked for by name is one the user chose: the dataset's own tool does not take its place. */
       function openTab(id) { tab = id; userChose = true; shell.activate('analysera'); }
-      /** The tools of each kind's tab, as their panels list them; the model's are apart, since they take their wish from the store. */
-      const FAMILIES = /** @type {Array<[string, any, string]>} */ ([['stats', statsPanelModule, 'stats.tool.'], ['text', textPanelModule, 'text.tool.'], ['images', imagesPanelModule, 'images.tool.'], ['geo', geoPanelModule, 'geo.tool.'], ['plan', planPanelModule, 'plan.tool.'], ['graph', graphPanelModule, 'graph.tool.']]);
       /** A tool of a tab opened as by a press on it. @param {string} at @param {string} tool */
-      async function openTool(at, tool) {
-        tab = at; userChose = true; await shell.activate('analysera'); if (!slots) return;
-        const bar = /** @type {any} */ (Array.from(slots.center.querySelectorAll('dm-tabs')).find((/** @type {any} */ x) => x !== tabsEl && x.tabs.some((/** @type {any} */ y) => y.id === tool)));
-        if (bar) { bar.active = tool; bar.dispatchEvent(new CustomEvent('dm-change', { detail: { id: tool }, bubbles: true })); }
-      }
+      async function openTool(at, tool) { tab = at; userChose = true; await shell.activate('analysera'); if (slots) goTool(at, tool); }
       /** The analyses as commands (B-439): the model's, and those of the tabs that have something to do for the dataset chosen. */
       async function toolCommands() {
         const ds = selectedDataset(); const lead = t('analysera.palette', { tool: '' }); const model = !!ds && ds.kind === 'model' && kinds.shown(ds);
@@ -808,7 +852,7 @@
         });
       }
 
-      return { id: 'analysera', activate, deactivate, get sqlTarget() { return st.sql.target; }, setSqlTarget(v) { st.sql.target = v; if (slots && tab === 'sql') render(); } };
+      return { id: 'analysera', activate, deactivate, openTool, get toolList() { return toolsView; }, get sqlTarget() { return st.sql.target; }, setSqlTarget(v) { st.sql.target = v; if (slots && tab === 'sql') render(); } };
     }
     return { createMode };
   });

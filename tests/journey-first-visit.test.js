@@ -281,13 +281,13 @@
         await open(mode, id);
         look(`${kind}, ${mode}`); folds += await unfold(`${kind}, ${mode}`); views++;
         const tabs = () => { const own = center() && center().querySelector('dm-tabs'); return own ? /** @type {HTMLElement[]} */ (Array.from(own.querySelectorAll('[role="tab"]'))) : []; };
-        const names = tabs().map((x) => x.textContent.trim());
+        const way = mode === 'analysera' ? D.require('tests/open-check').tabs(p.root) : null; const names = way ? way.map((x) => x.name) : tabs().map((x) => x.textContent.trim());
         for (const name of names) {
           // Python fetches; R is tried once, with the table.
           if (mode === 'analysera' && (name === t('analysera.tabs.python') || (name === t('analysera.tabs.r') && kind !== 'table'))) continue;
-          const tab = tabs().find((x) => x.textContent.trim() === name);
+          const tab = way ? way.find((x) => x.name === name) : tabs().find((x) => x.textContent.trim() === name);
           if (!tab) continue;
-          tab.click(); await calm(3000);
+          if (way) await /** @type {any} */ (tab).go(); else /** @type {any} */ (tab).click(); await calm(3000);
           look(`${kind}, ${mode}, ${name}`); folds += await unfold(`${kind}, ${mode}, ${name}`); views++;
           await tidy();
         }

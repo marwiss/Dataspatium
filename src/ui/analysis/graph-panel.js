@@ -41,7 +41,7 @@
         fieldsEl = h('div', { class: 'dm-stack-sm' });
         resultEl = h('div', { class: 'dm-tool-result dm-center-fill' });
         if (mode === 'cypher') { renderCypher(); return { head, body: [fieldsEl, resultEl] }; }
-        const tabs = /** @type {any} */ (h('dm-tabs'));
+        const tabs = D.require('ui/analysis/tool-list').pick('graph');
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('graph.tool.' + id) }));
         tabs.active = s.tool;
         tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; s.result = null; s.error = ''; renderFields(); renderResult(); if (options.rerenderRight) options.rerenderRight(); });
