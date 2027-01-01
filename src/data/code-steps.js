@@ -33,7 +33,7 @@
      */
     async function runCode(lang, ctx, code, options = {}) {
       const bytes = await ctx.engine.export();
-      const res = await (await aiEngines.of(lang, !!ctx.ai)).runStep(String(code), bytes, { limit: options.limit, name: options.name, ask: ctx.ask, ai: !!ctx.ai });
+      const res = await (await aiEngines.of(lang, !!ctx.ai, { code: String(code) })).runStep(String(code), bytes, { limit: options.limit, name: options.name, ask: ctx.ask, ai: !!ctx.ai });
       const tmp = new sqlite.SqliteEngine();
       await tmp.start();
       await tmp.open(res.bytes);

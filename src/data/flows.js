@@ -207,7 +207,7 @@
           async run(p, ctx) {
             const script = need(p.scriptId && (await idb.getScript(p.scriptId)), t('flows.err.script'));
             if (script.language !== 'r' && script.language !== 'python') throw new Error(t('flows.err.script'));
-            const bridge = await D.require('data/ai-engines').of(script.language, !!ctx.ai);
+            const bridge = await D.require('data/ai-engines').of(script.language, !!ctx.ai, { code: String(script.code) });
             const res = await bridge.run(script.code, Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)));
             const failed = res.entries.find((e) => e.kind === 'error');
             if (failed) throw new Error(D.require('data/code-commands').why(res.entries, failed.text));

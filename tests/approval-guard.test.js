@@ -103,6 +103,7 @@
   test('approval guard: an AI\'s new version of a model and a model its code leaves are refused, the person\'s own are not', async (assert) => {
     const before = new Set((await datasets.list('all')).map((d) => d.id)); await D.ensure(['bearbeta', 'draw', 'engines'], () => null);
     const base = plain(); const [[w1]] = wallsOf(base); const was = withLines(base, LINES(w1)); const signed = was.replace('Not approved', 'Approved'); const model = D.require('data/model'); const recipes = D.require('data/recipes'); const python = D.require('data/python-bridge'); const real = python.bridge.runIfcStep; const both = (/** @type {any} */ f) => { python.bridge.runIfcStep = python.PythonBridge.prototype.runIfcStep = f; }; // the person's Python and the AI's (data/ai-engines)
+    const sizes = D.require('data/model-size'); const { roomBeside } = sizes; sizes.roomBeside = () => true;
     try {
       const d = await D.require('io/import').run(new File([was], 'vakt.ifc'), { format: 'model' }, null, 'Vakthuset'); const status = async () => /'KO-1'[^;]*?'(Not approved|Approved)'/.exec(new TextDecoder().decode((await model.original(d.id)).bytes))[1];
       // A step in Python writes in the file itself: an AI's is refused and nothing is left to undo, the person's own is taken.
@@ -118,7 +119,7 @@
       const two = withLines(signed, "#99301=IFCAPPROVAL('KO-2','Ny',$,$,'Approved',$,$,$,$);");
       assert.deepEqual([await left(two, true, d.id), await left(signed, true, d.id), await left(signed, true, ''), await left(base, true, ''), await left(two, false, d.id)], [[0, 1], [1, 0], [1, 0], [1, 0], [1, 0]]);
       const guard = D.require('data/approval-guard'); const copy = async () => datasets.importBytes(await datasets.exportBytes(d.id)); const c1 = await copy(); assert.equal(await guard.stays(c1, [d.id]), true); const c2 = await copy(); assert.equal(await guard.stays(c2, []), false); assert.ok(!(await datasets.get(c2.id)), 'taken away again'); return 'ok';
-    } finally { both(real); await D.require('data/ai-engines').end(); await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
+    } finally { both(real); sizes.roomBeside = roomBeside; await D.require('data/ai-engines').end(); await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
   }, 60000);
 
   test('approval guard: what an AI\'s code left in Python is tried in the person\'s next run too, until Python starts anew', async (assert) => {

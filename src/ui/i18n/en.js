@@ -6299,6 +6299,7 @@
     'remote.stopped.person': 'The person has stopped it in the app and turned the control off.',
     'code.approve.text': 'The code you run in {language} wants to do this:',
     'code.command.none': 'The app\'s commands are only within reach of code that you run yourself: in the console, in a notebook or as a saved script. A step in a recipe and the code of a chart do not reach them.',
+    'code.ai.memory': 'The AI’s code was not run: the computer has too little memory for a session of its own beside your own {engines}. Reload the page to close {engines} and free the memory; the datasets stay, but not the variables. Then let the AI try again.',
     'code.ai.other': 'The AI is already using {language}. Wait until that code is done and try again: an AI has one session of its own at a time, in Python or in R.',
     'code.session.ai': 'An AI has run code in this session, and what it left may have done this. Restart {language} and run your code again.',
     'code.session.person': 'An AI has run code in this session. Your code here may therefore do and read only what an AI may. Restart {language} and run the code again, and your own rights apply. The session\'s variables are lost.',

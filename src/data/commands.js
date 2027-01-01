@@ -1442,7 +1442,7 @@
       }
       define({
         name: 'run_r',
-        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('r', !!ctx.ai)).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('r', !!ctx.ai, { code: String(a.code) })).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
       });
       define({
         name: 'start_python',
@@ -1451,7 +1451,7 @@
       });
       define({
         name: 'run_python',
-        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('python', !!ctx.ai)).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('python', !!ctx.ai, { code: String(a.code) })).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
       });
 
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).

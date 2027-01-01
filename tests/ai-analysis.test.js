@@ -13,7 +13,10 @@
   const FREE = { unattended: false }; const plain = (/** @type {any} */ x) => JSON.parse(JSON.stringify(x)); const engines = () => D.ensure(['engines'], () => null);
   const table = (/** @type {string} */ name, /** @type {number} */ by) => datasets.create({ name, columns: [{ name: 'år', type: 'text' }, { name: 'antal', type: 'number' }], rows: Array.from({ length: 8 }, (_x, i) => [String(2015 + i), by * i + (i % 3)]) });
   /** Runs with a world of its own, that is gone afterwards. @param {(world: any) => Promise<any>} fn */
-  async function within(fn) { await engines(); const world = await connect(); try { return await fn(world); } finally { await world.end(); } }
+  async function within(fn) {
+    await engines(); const world = await connect(); const sizes = D.require('data/model-size'); const { roomBeside } = sizes; sizes.roomBeside = () => true; // whatever the browser says of its memory
+    try { return await fn(world); } finally { sizes.roomBeside = roomBeside; await world.end(); }
+  }
   const trend = (/** @type {any} */ d, n = 0) => outside('run_analysis', { dataset: d.name, analysis: 'analysis.trend', arguments: JSON.stringify({ period: 'år', value: 'antal' }) }, n, FREE);
   /** An engine that has not started, as when the page has just been opened. @param {any} bridge */
   async function cold(bridge) {

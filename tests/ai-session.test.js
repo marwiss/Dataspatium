@@ -34,17 +34,20 @@
     await D.ensure(['flows', 'engines', 'ai'], () => null); const sessions = D.require('data/ai-engines'); await sessions.end(); const ran = /** @type {string[]} */ ([]); const made = /** @type {any[]} */ ([]); const was = /** @type {any[]} */ ([]);
     const mod = { python: D.require('data/python-bridge'), r: D.require('data/r-bridge') }; const own = { python: mod.python.bridge, r: mod.r.bridge };
     for (const [key, name] of [['python', 'PythonBridge'], ['r', 'RBridge']]) {
-      const m = /** @type {any} */ (mod)[key]; const person = m.bridge; was.push([m, name, m[name], person, Object.getOwnPropertyDescriptor(person, 'run')]);
+      const m = /** @type {any} */ (mod)[key]; const person = m.bridge; was.push([m, name, m[name], person, ['run', 'runStep', 'engine'].map((k) => [k, Object.getOwnPropertyDescriptor(person, k)])]); person.engine = null;
+      const step = (/** @type {string} */ who) => async (/** @type {string} */ code, /** @type {any} */ bytes) => { ran.push(`${who}${key}: ${code}`); return { bytes, log: [], read: [] }; }; person.runStep = step('');
       person.run = async (/** @type {string} */ code) => { ran.push(`${key}: ${code}`); return { entries: [], ms: 0 }; };
-      m[name] = class { constructor() { this.state = 'idle'; this.fns = new Set(); made.push(this); } on(/** @type {any} */ f) { this.fns.add(f); return () => this.fns.delete(f); } set(/** @type {string} */ s) { this.state = s; for (const f of this.fns) f('state', { state: s }); }
+      m[name] = class { constructor() { this.state = 'idle'; this.fns = new Set(); made.push(this); this.runStep = step('AI '); } on(/** @type {any} */ f) { this.fns.add(f); return () => this.fns.delete(f); } set(/** @type {string} */ s) { this.state = s; for (const f of this.fns) f('state', { state: s }); }
         async run(/** @type {string} */ code) { ran.push(`AI ${key}: ${code}`); this.set('busy'); await new Promise((r) => { if (/wait/.test(code)) this.stop = r; else setTimeout(r, 1); }); this.set('ready'); return { entries: [{ kind: 'stdout', text: 'klart' }], ms: 0 }; }
         async close() { this.closed = true; if (this.stop) this.stop(); } };
     }
     try { await fn({ ran, made, mod, own }); } finally {
-      await sessions.end(); for (const [m, name, real, person, run] of was) { m[name] = real; if (run) Object.defineProperty(person, 'run', run); else delete person.run; }
+      await sessions.end(); for (const [m, name, real, person, kept] of was) { m[name] = real; for (const [k, d] of kept) if (d) Object.defineProperty(person, k, d); else delete person[k]; }
     }
   }
   const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+  /** Room for the AI's session beside the person's, whatever the browser says of its memory. @returns {() => void} back as it was */
+  const roomy = () => { const sizes = D.require('data/model-size'); const real = sizes.roomBeside; sizes.roomBeside = () => true; return () => { sizes.roomBeside = real; }; };
 
   test('ai-session: code that an AI starts runs in a session of its own, by every way in, and the person\'s in theirs (P-3206)', (assert) => pretend(async ({ ran, made }) => {
     const commands = D.require('data/commands'); const flows = D.require('data/flows'); const sessions = D.require('data/ai-engines'); const idb = D.require('platform/storage/idb'); const yes = { approve: async () => true };
@@ -74,24 +77,44 @@
   }));
 
   test('ai-session: what an AI\'s R leaves does not meet the person\'s, and ending it ends the code that runs (P-3206)', async (assert) => {
-    await D.ensure(['flows', 'engines'], () => null); const sessions = D.require('data/ai-engines'); await sessions.end(); const person = D.require('data/r-bridge').bridge;
+    await D.ensure(['flows', 'engines'], () => null); const sessions = D.require('data/ai-engines'); await sessions.end(); const person = D.require('data/r-bridge').bridge; const back = roomy();
     try {
       const ai = await sessions.of('r', true); assert.ok(ai !== person); assert.equal(said(await ai.run('kvar <- 7; dm_read <- NULL; cat(kvar)', { ai: true })), '7');
       assert.equal(said(await person.run('cat(exists("kvar"), is.function(dm_read))')), 'FALSE TRUE');
       const going = ai.run('while (TRUE) {}', { ai: true }); await wait(1500); await sessions.end(); const out = await Promise.race([going, wait(20000)]);
       assert.ok(out && out.entries.some((/** @type {any} */ e) => e.kind === 'error' && e.text === D.t('r.err.closed')), JSON.stringify(out)); assert.equal(said(await person.run('cat(1 + 1)')), '2');
-    } finally { await sessions.end(); }
+    } finally { back(); await sessions.end(); }
   }, 180000);
 
   test('ai-session: what an AI\'s Python leaves does not meet the person\'s code or their recipe step (P-3206)', async (assert) => {
     if (!(await python())) return 'skipped: Python components not cached (open the page with ?python=1)';
     await D.ensure(['flows', 'engines', 'recipes'], () => null); const sessions = D.require('data/ai-engines'); await sessions.end(); const person = D.require('data/python-bridge').bridge; const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets');
-    const d = await datasets.create({ name: 'AI-session', columns: [{ name: 'a', type: 'integer' }], rows: [[1], [2]] }); const step = 'def step(df):\n    df["a"] = df["a"] * 2\n    return df'; const sum = async () => (await datasets.query(d.id)).reduce((/** @type {number} */ n, /** @type {any} */ r) => n + Number(r[0]), 0);
+    const d = await datasets.create({ name: 'AI-session', columns: [{ name: 'a', type: 'integer' }], rows: [[1], [2]] }); const step = 'def step(df):\n    df["a"] = df["a"] * 2\n    return df'; const back = roomy(); const sum = async () => (await datasets.query(d.id)).reduce((/** @type {number} */ n, /** @type {any} */ r) => n + Number(r[0]), 0);
     try {
       const ai = await sessions.of('python', true); assert.ok(ai !== person); const left = await ai.run('kvar = 7\n_dataspatium._run_step = None\nprint(kvar)', { ai: true }); assert.equal(said(left), '7', JSON.stringify(left.entries));
       assert.equal(said(await person.run('print("kvar" in globals())')), 'False'); await recipes.apply(d.id, 'python_step', { code: step }); assert.equal(await sum(), 6, 'the person\'s step'); assert.equal(person.aiRan, false, 'no AI has been in the person\'s session');
       let no = ''; try { await recipes.apply(d.id, 'python_step', { code: step }, { ai: true }); } catch (err) { no = String(err.message); } assert.ok(no, 'the AI\'s step meets what the AI left, in its own session'); assert.equal(await sum(), 6);
-    } finally { await sessions.end(); await datasets.remove(d.id); }
+    } finally { back(); await sessions.end(); await datasets.remove(d.id); }
     return 'ok';
   }, 300000);
+
+  // ---- the memory
+  test('ai-session: beside the person\'s own Python or R an AI\'s code gets a session only where there is memory for it, else a no with the reason, and never runs in the person\'s (P-3206)', (assert) => pretend(async ({ ran, made, own }) => {
+    const sizes = D.require('data/model-size'); const real = sizes.roomBeside; const commands = D.require('data/commands'); const ai = { ai: true, approve: async () => true }; const sessions = D.require('data/ai-engines'); const asked = /** @type {number[]} */ ([]); const datasets = D.require('data/datasets');
+    const m = await datasets.create({ name: 'Minneshuset', kind: 'model', columns: [{ name: 'a', type: 'text' }], rows: [] });
+    try {
+      let room = false; sizes.roomBeside = (/** @type {number} */ bytes) => { asked.push(bytes); return room; };
+      assert.ok((await commands.run('run_python', { code: 'a' }, ai)).ok, 'the person has none: the AI\'s is the only one'); assert.deepEqual([ran.splice(0), asked.length], [['AI python: a'], 0]); await sessions.end();
+      for (const [engines, names] of [[['python'], 'Python'], [['r'], 'R'], [['r', 'python'], D.require('ui/i18n').listOf(['R', 'Python'])]]) {
+        for (const k of ['python', 'r']) own[k].engine = engines.includes(k) ? {} : null; const n = made.length;
+        for (const name of ['run_python', 'run_r']) { const no = await commands.run(name, { code: 'b' }, ai); assert.deepEqual([no.ok, no.error], [false, D.t('code.ai.memory', { engines: names })], name); }
+        assert.deepEqual([ran, made.length], [[], n], 'nothing started, and nothing ran');
+      }
+      // How much is needed: the model that the code opens, by its name or any of them; a table needs none.
+      room = true; asked.length = 0; const byte = (await datasets.list()).find((/** @type {any} */ d) => d.id === m.id).byteSize; for (const code of ['m = dm_ifc("Minneshuset")', 'print(1)']) assert.ok((await commands.run('run_python', { code }, ai)).ok);
+      assert.deepEqual(asked, [byte / 2.55, 0]); await commands.run('run_python', { code: 'm = dm_ifc(namn)' }, ai); assert.ok(asked[2] >= byte / 2.55, 'the largest, when the name is worked out');
+      // The person starts their own where there is no room for both: theirs goes first.
+      const mine = made[made.length - 1]; own.r.emit('state', { state: 'starting' }); assert.ok(!mine.closed, 'there is room'); room = false; own.r.emit('state', { state: 'starting' }); assert.ok(mine.closed && !sessions.session());
+    } finally { sizes.roomBeside = real; await datasets.remove(m.id); }
+  }));
 })();
