@@ -366,7 +366,7 @@
             r.planless ? h('p', { class: 'dm-small', text: t('plancheck.planless') })
               : h('p', { class: fails ? 'dm-error dm-small' : 'dm-small', text: fails ? t('plancheck.fails', { n: fails }) : open ? t('plancheck.passes.open', { n: open }) : t('plancheck.passes') }),
             // What the act still allows, by the wording that holds today (9 kap. 60 § PBL, P-367).
-            fails ? h('p', { class: 'dm-help dm-small', 'data-plancheck-deviation': '', text: t('plancheck.deviation.' + dates.editions('deviation', dates.today()).open[0]) }) : null,
+            fails ? h('p', { class: 'dm-help dm-small', 'data-plancheck-deviation': '', text: allowed() }) : null,
             warning ? warning.cloneNode(true) : null,
             r.regulation ? h('p', { class: 'dm-help dm-small', 'data-plancheck-regulation': '', text: t('plancheck.regulation') }) : null,
             kv,
@@ -404,6 +404,9 @@
         kept: (v) => ((v.planId && !plans().some((p) => p.id === v.planId)) || (st.chosen && st.planId !== v.planId) ? null : Object.assign({}, v, { chosen: true })) });
       return el;
     }
-    return { wordsOf, originOf, middleOf, conditionsList, neighboursPart, card, run, buildingOf, plansIn, LEFT_OUT: planMeter.LEFT_OUT };
+    /** What the act still allows when something fails, by the wording that holds today (9 kap. 60 § PBL, P-367); check.plan_fit says it too. */
+    const allowed = () => t('plancheck.deviation.' + dates.editions('deviation', dates.today()).open[0]);
+
+    return { wordsOf, allowed, originOf, middleOf, conditionsList, neighboursPart, card, run, buildingOf, plansIn, LEFT_OUT: planMeter.LEFT_OUT };
   });
 })();

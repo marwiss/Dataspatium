@@ -518,7 +518,7 @@
     ];
     /**
      * A permit for what departs from a plan, 9 kap. 60 § PBL (P-367), read in the act as amended up to SFS 2026:2154 at data.riksdagen.se
-     * 2027-01-01. Point 2 gets the words "eller bebyggas" on 2027-03-01 by Lag (2026:2154), which has no transitional provision for it:
+     * 2027-01-01. Point 2 gets the words "eller bebyggas" on 2027-03-01 by Lag (2026:2154), whose original has no transitional provision for it:
      * the day is therefore the decision's and not the application's, and the app goes by today.
      */
     const DEVIATION = [
