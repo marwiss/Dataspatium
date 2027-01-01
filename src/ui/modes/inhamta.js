@@ -57,8 +57,8 @@
         { id: 'mobile', icon: 'smartphone', label: 'import.sources.mobile', sub: 'import.sources.mobile.hint' }] },
       { id: 'databases', label: 'import.sources.databases', items: [
         { id: 'database', icon: 'database', label: 'families.add.short', sub: 'import.sources.database.hint' },
-        { id: 'bridge', icon: 'hard-drive', label: 'bridge.title', sub: 'bridge.hint' },
-        { id: 'neo4j', icon: 'share-2', label: 'families.neo4j.add', sub: 'families.neo4j.add.hint' }] },
+        { id: 'bridge', icon: 'hard-drive', label: 'bridge.title', sub: 'bridge.hint', within: 'database' },
+        { id: 'neo4j', icon: 'share-2', label: 'families.neo4j.add', sub: 'families.neo4j.add.hint', within: 'database' }] },
       { id: 'apis', label: 'import.sources.apis', items: [
         { id: 'catalog', icon: 'globe', label: 'api.sources', sub: 'api.catalog.hint' },
         { id: 'apifile', icon: 'file-json', label: 'api.add.file.short', sub: 'import.sources.api.hint' }] },
@@ -73,7 +73,7 @@
         { id: 'samplemodels', icon: 'box', label: 'samples.title', sub: 'samples.hint' },
         { id: 'guides', icon: 'graduation-cap', label: 'guides.title', sub: 'guides.hint' }] },
     ];
-    /** Deep links to sources that moved: Insamling i fält is a part of Mobilen, Databaskälla is Extern databas. */
+    /** Deep links to sources that moved: Insamling i fält is a part of Mobilen, Databaskälla is Databas. */
     const MOVED = { field: 'mobile', family: 'database' };
     /** A form of Ny datamängd among the tree's rows: the way to it, no source. */
     const NEW = 'new:';
@@ -84,9 +84,7 @@
     const TO_HANTERA = ['newmodel', 'newsite', 'newplan', 'newdetailplan', 'newgermanplan', 'newlayer', 'newtable', 'saved'];
     /** The sources whose form adds a source of a family (ui/api/family-dialog), with the form's options and its lead. */
     const FAMILY_FORMS = {
-      database: { options: { group: 'databases' }, lead: 'families.database.lead' },
       opencde: { options: { family: 'opencde' }, lead: 'families.opencde.add.hint' },
-      neo4j: { options: { family: 'neo4j' }, lead: 'families.neo4j.add.hint' },
     };
     /** Under this key the tree keeps which groups are folded, per browser (ui/tree memory). */
     const GROUPS_KEY = 'inhamta.groups';
@@ -104,6 +102,7 @@
       let unsubConnectors = null;
       /** @type {any} */ let apiUi = null;
       let apiId = null;
+      /** What is chosen as Typ on the page Databas (I4): a family of ui/api/family-dialog, or bridge:<kind> for a kind of ui/api/bridge-view. */ let dbType = 'postgrest'; /** Its list. @type {any} */ let dbSelect = null;
       /** @type {any} */ let bridgeUi = null;
       /** @type {any} */ let guidesUi = null;
       /** Geodata (ui/api/geodata-page), kept with its word and hits from one visit to the next. @type {any} */ let geodataUi = null;
@@ -234,7 +233,7 @@
       function leaveForm() {
         if (!formUi) return;
         for (const el of formUi.el.querySelectorAll('dm-input[type="password"]')) if (el.value) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); }
-        leftForms.set(formUi.id, formUi); formUi = null;
+        leftForms.set(formUi.type ? formUi.id + ':' + formUi.type : formUi.id, formUi); formUi = null;
       }
       /** The tab Mobilen opens at next, when a deep link names Insamling i fält. */
       let mobileTab = '';
@@ -256,6 +255,7 @@
       /** The part of a page that is asked for; '' of it when the page itself is. @param {string} page @param {string} part */
       function askPart(page, part) {
         if (page === 'geodata') geodataWanted = { part: part === page ? '' : part };
+        else if (page === 'database' && part === 'bridge') { if (!dbType.startsWith('bridge:')) dbType = 'bridge:' + (bridgeUi ? bridgeUi.state.source.kind : 'access'); } else if (page === 'database' && part !== page) dbType = part;
         else if (page === 'file') { openWanted = part === 'url' || part === 'paste' ? part : ''; if (openWanted !== 'paste' && !typed.text) typed.open = false; }
       }
       /** Why a link to a source cannot open it: there is no such source, or the tier hides it; '' when it can. @param {string} id */
@@ -499,7 +499,7 @@
        * @param {string} id
        */
       function loadAhead(id) {
-        const sources = id.startsWith('api:') || id.startsWith('bridge') || id === 'guides' || id === 'geodata' || !!FAMILY_FORMS[id];
+        const sources = id.startsWith('api:') || id.startsWith('bridge') || id === 'guides' || id === 'geodata' || id === 'database' || !!FAMILY_FORMS[id];
         const wanted = sources ? D.ensure(['sources']) : id === 'mobile' ? D.ensure(['dela', 'field']) : null;
         if (wanted) wanted.catch((err) => D.log('inhamta', 'load ahead', id, err));
       }
@@ -510,11 +510,10 @@
         // What a source keeps while it is shown goes when another one is chosen.
         if (source !== 'mobile' && mobileUi) { mobileUi.destroy(); mobileUi = null; }
         if (source !== examplesFor && examplesUi) { examplesUi.destroy(); examplesUi = null; }
-        if (formUi && formUi.id !== source) leaveForm();
+        if (formUi && (formUi.id !== source || (source === 'database' && formUi.type !== dbType))) leaveForm();
         if (source === 'catalog') { renderCatalog(); return; }
-        if (source.startsWith('bridge:')) { renderBridge(bridgeSources[Number(source.slice(7))]); return; }
+        if (source === 'database' || source.startsWith('bridge:')) { renderDatabase(bridgeSources[Number(source.slice(7))]); return; }
         if (source.startsWith('api:')) { renderApi(); return; }
-        if (source === 'bridge') { renderBridge(); return; }
         if (source === 'mobile') { renderMobile(); return; }
         if (source === 'guides') { renderGuides(); return; }
         if (source === 'geodata') { renderGeodata(); return; }
@@ -597,7 +596,8 @@
         };
         if (known) { then(known); await openConnector(known); return; }
         const id = FAMILY_FORMS[family] ? family : 'database';
-        formWanted = { id, values: { baseUrl: p.baseUrl }, family, after: then };
+        if (id === 'database') { await D.ensure(['sources']); const types = D.require('ui/api/family-dialog').databases(); dbType = types.some((/** @type {any} */ f) => f.id === family) ? family : types[0].id; }
+        formWanted = { id, values: { baseUrl: p.baseUrl }, after: then };
         formUi = null;
         if (slots) choose(id); else source = id;
       }
@@ -612,7 +612,7 @@
 
       // ---- the forms that add a source, in the workspace with their help (F126 a) ----
       /**
-       * The form of the source chosen, built once per opening: Extern databas, OpenCDE and Neo4j
+       * The form of the source chosen, built once per opening: OpenCDE and a database without the bridge
        * (ui/api/family-dialog in the group 'sources'), API från fil and, where the tier hides the page Geodata, Gränser för kartor
        * (ui/import/source-forms). The same forms open as dialogs from other places. A form that adds a source opens the source
        * when it is saved.
@@ -621,9 +621,19 @@
         const id = source;
         const family = FAMILY_FORMS[id];
         if (family && !sourcesReady()) return;
+        const el = h('div', { class: 'dm-source-form', 'data-source-form': id }, formOf(id, family ? family.options : null));
+        const item = itemOf(id);
+        const lead = family ? family.lead : id === 'apifile' ? 'apifile.lead' : 'boundaries.lead';
+        replace(slots.center,
+          h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(item.icon, 20), t(item.label))),
+          h('p', { class: 'dm-help', 'data-source-lead': id, text: t(lead) }), el);
+      }
+      /** The form itself: the one being filled in, the one left with something in it, or a new one. @param {string} id @param {any} options for ui/api/family-dialog, null for the other forms @param {string} [type] the kind of database @returns {HTMLElement} */
+      function formOf(id, options, type = '') {
+        const kept = type ? id + ':' + type : id;
         const wanted = !formUi && formWanted && formWanted.id === id ? formWanted : null;
-        if (!formUi && !wanted && leftForms.has(id)) formUi = leftForms.get(id);
-        leftForms.delete(id);
+        if (!formUi && !wanted && leftForms.has(kept)) formUi = leftForms.get(kept);
+        leftForms.delete(kept);
         if (!formUi) {
           formWanted = null;
           const opened = async (/** @type {any} */ connector) => {
@@ -631,24 +641,18 @@
             try {
               if (wanted && wanted.after) wanted.after(connector);
               if (formUi === mine) formUi = null;
-              if (leftForms.get(id) === mine) leftForms.delete(id);
+              if (leftForms.get(kept) === mine) leftForms.delete(kept);
               await openConnector(connector);
             } catch (err) { D.require('ui/overlays').failed(shell, err); }
           };
-          const f = family
-            ? D.require('ui/api/family-dialog').form(ctx, Object.assign({ opened }, family.options, wanted ? { values: wanted.values } : {}, wanted && wanted.family && wanted.family !== id && id === 'database' ? { family: wanted.family } : {}))
+          const f = options
+            ? D.require('ui/api/family-dialog').form(ctx, Object.assign({ opened }, options, wanted ? { values: wanted.values } : {}))
             : id === 'apifile' ? sourceForms.apiFileForm.form(ctx) : sourceForms.boundariesForm.form(ctx);
-          const mine = { id, el: f.el, title: f.title };
+          const mine = { id, type, el: f.el, title: f.title };
           formUi = mine;
-          if (!family && id !== 'boundaries') f.done.then(opened);
+          if (!options && id !== 'boundaries') f.done.then(opened);
         }
-        const item = itemOf(id);
-        const lead = family ? family.lead : id === 'apifile' ? 'apifile.lead' : 'boundaries.lead';
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(item.icon, 20), t(item.label))),
-          h('p', { class: 'dm-help', 'data-source-lead': id, text: t(lead) }),
-          id === 'database' ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('bridge.title'), icon: 'hard-drive', size: 'sm', title: t('bridge.hint'), 'data-open-source': 'bridge', onClick: () => choose('bridge') })) : null,
-          h('div', { class: 'dm-source-form', 'data-source-form': id }, formUi.el));
+        return formUi.el;
       }
       function renderExamples() {
         if (!examplesUi) { examplesFor = source; examplesUi = source === 'samplemodels' ? sampleModels.view(ctx) : sourceForms.examplesView(ctx); }
@@ -690,11 +694,35 @@
         if (!guidesUi) guidesUi = D.require('ui/guides/guides-view').create(ctx);
         guidesUi.render(slots.center);
       }
-      function renderBridge(remembered) {
+      const viaBridge = () => source.startsWith('bridge:') || (source === 'database' && dbType.startsWith('bridge:'));
+      /**
+       * Databas (I4): one list of every kind of database, and under it the form of the kind chosen; those that go through the bridge
+       * have its view, which says so. @param {any} [remembered] a database opened through the bridge before (Tillagda källor)
+       */
+      function renderDatabase(remembered) {
         if (!sourcesReady()) return;
-        if (!bridgeUi) { bridgeUi = D.require('ui/api/bridge-view').create(ctx, Object.assign({ onConnected: () => { if (slots && (source === 'bridge' || source.startsWith('bridge:'))) renderRight(); } }, remembered ? { source: remembered.source } : {})); bridgeUi.start(); }
-        else if (remembered) bridgeUi.select(remembered.source).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' }));
-        replace(slots.center, bridgeUi.el);
+        if (remembered) dbType = 'bridge:' + remembered.source.kind; else if (source !== 'database') askPart('database', 'bridge');
+        dbSelect = h('dm-select', { label: t('import.database.type'), 'data-database-type': '' });
+        dbSelect.addEventListener('change', () => { dbType = dbSelect.value; source = 'database'; render(); dbSelect.focus({ preventScroll: true }); });
+        const list = h('div', { class: 'dm-form-grid' }, dbSelect);
+        const form = viaBridge() ? bridgeEl(remembered) : h('div', { class: 'dm-source-form', 'data-source-form': dbType === 'neo4j' ? dbType : 'database' }, formOf('database', dbType === 'neo4j' ? { family: dbType } : { group: 'databases', family: dbType, fixed: true }, dbType));
+        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('database', 20), t('families.add.short'))), list, form);
+        drawTypes();
+      }
+      /** The list of kinds: those the browser reaches itself, then those through the bridge, which tells its own once it has answered. */
+      function drawTypes() {
+        if (!dbSelect) return;
+        const kinds = bridgeUi ? bridgeUi.kinds() : Object.keys(D.require('ui/api/bridge-view').FIELDS);
+        dbSelect.options = D.require('ui/api/family-dialog').databases().map((/** @type {any} */ f) => ({ value: f.id, label: f.name, group: t('import.database.direct') }))
+          .concat(kinds.map((/** @type {string} */ k) => ({ value: 'bridge:' + k, label: t('bridge.kind.' + k), group: t('import.database.bridge') })));
+        dbSelect.value = dbType;
+      }
+      /** The bridge's view at the kind chosen, or at a remembered database. @param {any} [remembered] @returns {HTMLElement} */
+      function bridgeEl(remembered) {
+        if (!bridgeUi) { bridgeUi = D.require('ui/api/bridge-view').create(ctx, Object.assign({ onConnected: () => { if (slots && viaBridge()) renderRight(); },
+          onKinds: () => { if (!slots || !bridgeUi) return; if (viaBridge()) dbType = 'bridge:' + bridgeUi.state.source.kind; drawTypes(); } }, remembered ? { source: remembered.source } : {})); if (!remembered) bridgeUi.choose(dbType.slice(7)); bridgeUi.start(); }
+        else if (remembered) bridgeUi.select(remembered.source).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })); else bridgeUi.choose(dbType.slice(7));
+        return bridgeUi.el;
       }
       /** Fetch a web address: configurations are added directly, data files continue in the wizard. */
       async function fetchUrl(url) {
@@ -1813,11 +1841,11 @@
         if (source === 'examples' || source === 'samplemodels') { if (examplesUi) examplesUi.renderRight(slots.right); return; }
         if (source === 'boundaries' || source === 'geodata') { const key = { owngeodata: 'import.form.right', geoportal: 'geoportal.right', boundaries: 'boundaries.right' }[source === 'geodata' ? (geodataUi ? geodataUi.part() : '') : source] || 'geodata.ready.right'; hintRight(t(key + '.short'), t(key)); return; }
         if (source === 'apifile') { hintRight(t('apifile.right.short'), t('apifile.right')); return; }
-        if (FAMILY_FORMS[source]) { const key = source === 'opencde' ? 'opencde.form.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
+        if (FAMILY_FORMS[source] || (source === 'database' && !viaBridge())) { const key = source === 'opencde' ? 'opencde.form.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
         if (source === 'guides') { hintRight(t('guides.right')); return; }
         if (source.startsWith('api:')) { if (apiUi) apiUi.renderRight(slots.right); else inspect([]); return; }
         if (source === 'catalog') { hintRight(t('api.catalog.hint.short'), t('api.catalog.hint')); return; }
-        if (source === 'bridge' || source.startsWith('bridge:')) { hintRight(t(bridge.isConnected() ? 'bridge.help.connected' : 'bridge.help.short'), t('bridge.help')); return; }
+        if (viaBridge()) { hintRight(t(bridge.isConnected() ? 'bridge.help.connected' : 'bridge.help.short'), t('bridge.help')); return; }
         const items = [];
         if (wiz.project) {
           const p = wiz.project;

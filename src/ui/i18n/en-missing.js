@@ -10,5 +10,9 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'import.database.type': 'Type',
+    'import.database.direct': 'Straight from the browser',
+    'import.database.bridge': 'Through the bridge',
+    'import.sources.database.hint': 'MySQL, SQL Server, Access, Supabase, Neo4j and more',
   }));
 })();
