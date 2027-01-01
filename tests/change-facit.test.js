@@ -33,6 +33,7 @@
     const out = async (/** @type {string} */ code) => { const r = await bridge.run(code); const said = r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); if (!said) throw new Error('Python: ' + r.entries.map((/** @type {any} */ e) => e.text || '').join(' ').slice(-500)); return said; };
     // The rows of the check without their numbers: a new fault is one that the house did not have. The file is held for as long as its rows are told.
     const valid = async (/** @type {Uint8Array} */ bytes) => { await bridge.writeFile('/tmp/facit.ifc', bytes.slice()); return JSON.parse(await out('import ifcopenshell, ifcopenshell.validate as V, json, re\nl = V.json_logger()\nf = ifcopenshell.open("/tmp/facit.ifc")\nV.validate(f, l)\nprint(json.dumps(sorted(re.sub(r"#\\d+", "#", str(s.get("message")) + " " + str(s.get("instance"))) for s in l.statements)))')); };
+    const log = D.log; const t0 = performance.now(); D.log = (/** @type {any[]} */ ...x) => { if (['tables-later', 'recipes', 'model'].includes(x[0])) say(`facit-logg ${Math.round((performance.now() - t0) / 100) / 10} s ${x.slice(0, 3).map(String).join(' | ').slice(0, 500)}`); return log.apply(D, x); };
     const made = /** @type {string[]} */ ([]); const faults = /** @type {string[]} */ ([]); const others = /** @type {string[]} */ ([]); const spoiled = /** @type {string[]} */ ([]); let wrong = 0; let held = 0;
     try {
       const houses = /** @type {Record<string, any>} */ ({}); const load = async (/** @type {string} */ which) => {
@@ -49,13 +50,14 @@
           await recipes.apply(h.id, 'ifc_changeset', { changes: JSON.stringify(x.steps), changeset_id: 'facit-' + facit.CHANGES.indexOf(x) }); const bytes = await file(h.id); const after = same.read(latin(bytes));
           const r = facit.judge(x, h.before, after, same); bad.push(...r.wrong); known = r.known.length; for (const k of r.known) say(`facit ${x.id}: känt fel: ${k}`); for (const k of r.mended) others.push(`${x.id}: rättat, ta bort ur known: ${k}`);
           const left = h.faults.slice(); const fresh = (await valid(bytes)).filter((/** @type {string} */ f) => { const i = left.indexOf(f); if (i >= 0) left.splice(i, 1); return i < 0; }); if (fresh.length) bad.push(`${fresh.length} nya fel mot schemat: ${fresh[0].slice(0, 200)}`);
+          say(`facit-logg ${Math.round((performance.now() - t0) / 100) / 10} s ${x.id}: the undo begins`);
           const plain = (/** @type {any} */ c) => !c.made.length && !c.gone.length && !c.changed.length; const back = same.compare(h.before, same.read(latin((await recipes.undo(h.id), await file(h.id))))); if (!plain(back)) spoiled.push(`${x.id}: ångra: ${JSON.stringify(back).slice(0, 300)}`);
           const again = same.compare(after, same.read(latin((await recipes.redo(h.id), await file(h.id))))); if (!plain(again)) spoiled.push(`${x.id}: gör om: ${JSON.stringify(again).slice(0, 300)}`);
           await recipes.undo(h.id); if (!plain(same.compare(h.before, same.read(latin(await file(h.id)))))) spoiled.push(`${x.id}: ångra igen`);
         } catch (err) { bad.push(String((err && err.message) || err).slice(0, 400)); }
         if (bad.length || known) wrong++; if (known && !bad.length) held++; for (const b of bad) faults.push(`${x.id}: ${b}`); say(`facit ${x.id} (${x.name}): ${bad.length ? 'FEL ' + bad.join(' | ') : known ? 'gjort, med känt fel' : 'rätt'}`);
       }
-    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+    } finally { D.log = log; for (const id of made) await datasets.remove(id).catch(() => {}); }
     say(`facit: ändringar med fel ${wrong} av ${facit.CHANGES.length}, varav kända ${held}`); say(`facit: ångra eller gör om med fel ${spoiled.length} av ${facit.CHANGES.length}`);
     assert.deepEqual([faults, others, spoiled], [[], [], []], 'every change as asked, nothing besides but what is known, and undone'); return `${wrong} of 20 with a known fault`;
   }, 1200000);
