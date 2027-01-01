@@ -26,7 +26,7 @@
         let keepTimer = 0; let keeping = Promise.resolve(); let building = false; /** @type {any} */ let settled = null; /** The last save went wrong: Spara is there to try again. */ let failed = false; let steps = /** @type {any[]} */ ([]);
         /** What the head says of it: Spara for one not in the list yet, else Sparat and Ångra. @type {{save: any, said: HTMLElement, undo: any}|null} */ let headKeep = null;
         let controls = null; let rpanel = null; let gallery = null; let handle = null; let renderTimer = 0; let renderSeq = 0;
-        let list = [];
+        let list = []; /** The chart's dataset has a place, so that a map is among its types (V4). */ let located = false;
         let previewEl = null; let infoEl = null; let nameInput = null; let tableSel = null;
         /** The settings of the chart shown, a section of the inspector (P-1124); null for one written as code. @type {HTMLElement|null} */ let settingsEl = null;
         let dashList = []; let dashView = null; let dashboard = null; let unsubDash = null;
@@ -199,8 +199,9 @@
           const fits = (k) => k === D.require('data/kinds').of(ds).chart || (k === 'map' && onMap);
           // A height profile along the lines of a geometry column (F37 c) is offered where a geometry is likely.
           const profiles = !drawn(ds, 'graph') && ds.kind !== 'model' && await D.require('viz/profile').likely(ds.id).catch(() => false);
-          // The chart types the tier in effect shows (platform/tier, the entries `chart:<kind>`).
-          const order = ['vega', 'map', 'graph', 'model', 'pictures', 'd3', 'r', 'python'].concat(profiles ? ['profile'] : []).filter((k) => D.require('platform/tier').shows('chart:' + k)).sort((a, b) => (Number(stands(a)) - Number(stands(b))) || (Number(fits(b)) - Number(fits(a))));
+          // The chart types the tier in effect shows (platform/tier, the entries `chart:<kind>`); a map only where there is a place, and the
+          // ready-made ones among the builder's types (V4).
+          const order = ['vega', 'map', 'graph', 'model', 'pictures', 'r', 'python'].concat(profiles ? ['profile'] : []).filter((k) => (k !== 'map' || fits(k)) && D.require('platform/tier').shows('chart:' + k)).sort((a, b) => (Number(stands(a)) - Number(stands(b))) || (Number(fits(b)) - Number(fits(a))));
           // What fits this dataset comes first, as real pictures, drawn one at a time while the dialog is open.
           let suggested = null;
           let closeDialog = null;
@@ -258,13 +259,24 @@
           const got = mine.datasetId ? await D.require('viz/data').columnsOf(mine.datasetId, mine.kind === 'vega' && mine.vega ? mine.vega.table : null).catch(() => []) : [];
           // The person has gone to the gallery, a dashboard or another chart meanwhile: what they chose stands.
           if (chart !== mine) { if (!chart && shell.letView) shell.letView(); return; }
-          columns = got;
+          const place = ['vega', 'd3'].includes(mine.kind) && mine.datasetId && D.require('platform/tier').shows('chart:map') ? await D.require('data/facets').has(mine.datasetId, 'spatial').catch(() => false) : false;
+          if (chart !== mine) { if (!chart && shell.letView) shell.letView(); return; }
+          columns = got; located = place;
           if (chart.kind === 'vega' && !chart.vega.state) chart.vega.state = builder.defaultState(chart.vega.type || 'bar', columns);
           // The dataset's kind decides its layers: a raster's pictures and outlines, a table's features.
           if (chart.kind === 'map' && !chart.map) chart.map = leaflet.defaultMap(columns, { id: chart.datasetId, name: chart.datasetName, shortName: chart.datasetShort, kind: (store.get().datasets.find((d) => d.id === chart.datasetId) || {}).kind });
           render();
           if (!isPanel(chart.kind)) schedulePreview(0);
         }
+
+        /** The chart drawn as a type of another kind (viz/chart-types): a ready-made one, the map, or back with the builder. Ångra goes back. @param {string} type */
+        async function retype(type) {
+          fieldsIn(); if (!chart) return;
+          chart = D.require('viz/chart-types').to(chart, type, columns); const mine = chart; await showChart(); if (chart !== mine || !slots) return;
+          touched(); const field = /** @type {any} */ (settingsEl && settingsEl.querySelector('[data-viz-field="type"]')); if (field && field.focus) field.focus({ preventScroll: true });
+        }
+        /** A chart with another table, a list or its own specification stays with the builder: no other kind has them. @param {any} state @param {boolean} own */
+        const typesOf = (state, own) => D.require('viz/chart-types').list({ value: state.type, located, others: !own && !state.listId && !chart.vega.table });
 
         // ---- centre ----
         function renderCenter() {
@@ -329,10 +341,10 @@
           infoEl = h('p', { class: 'dm-help' });
           let controlsEl; building = true; const own = chart;
           if (chart.kind === 'vega') {
-            controls = vegaControls.create({ columns, datasetId: chart.datasetId, state: chart.vega.state, customSpec: chart.vega.customSpec || null, onChange: (state, customSpec) => { if (chart !== own) return; chart.vega.state = state; chart.vega.customSpec = customSpec; touched(); schedulePreview(); } });
+            controls = vegaControls.create({ columns, datasetId: chart.datasetId, state: chart.vega.state, customSpec: chart.vega.customSpec || null, types: typesOf, onType: retype, onChange: (state, customSpec) => { if (chart !== own) return; chart.vega.state = state; chart.vega.customSpec = customSpec; touched(); schedulePreview(); } });
             controlsEl = controls.el;
           } else if (chart.kind === 'd3') {
-            controls = d3Controls.create({ columns, template: chart.d3.template, params: chart.d3.params, filters: (chart.options && chart.options.filters) || [], onChange: (template, params, filters) => { if (chart !== own) return; chart.d3.template = template; chart.d3.params = params; chart.options = Object.assign({}, chart.options, { filters }); touched(); schedulePreview(); } });
+            controls = d3Controls.create({ columns, template: chart.d3.template, params: chart.d3.params, filters: (chart.options && chart.options.filters) || [], types: () => D.require('viz/chart-types').list({ value: 'd3:' + chart.d3.template, located }), onType: retype, onChange: (template, params, filters) => { if (chart !== own) return; chart.d3.template = template; chart.d3.params = params; chart.options = Object.assign({}, chart.options, { filters }); touched(); schedulePreview(); } });
             chart.d3.params = controls.params; // the columns the form proposes are the chart's from the start
             controlsEl = controls.el;
           } else if (chart.kind === 'python') {

@@ -1,17 +1,17 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Controls for D3 templates: template choice with description, parameters generated from the
+ * Controls for D3 templates: the type of chart with its description, parameters generated from the
  * template's schema (columns filtered by kind, texts, numbers, selects), titles and filters.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/d3-controls', ['ui/base', 'ui/basic', 'ui/icons', 'viz/d3-templates', 'viz/data'], (base, basic, icons, d3t, vizData) => {
+  D.define('ui/viz/d3-controls', ['ui/base', 'ui/basic', 'viz/d3-templates', 'viz/data', 'viz/chart-types'], (base, basic, d3t, vizData, chartTypes) => {
     const { h, t, replace } = base;
 
     /**
-     * @param {{columns: any[], template: string, params: Record<string, any>, filters: any[], onChange: (template: string, params: any, filters: any[]) => void}} options
+     * @param {{columns: any[], template: string, params: Record<string, any>, filters: any[], onChange: (template: string, params: any, filters: any[]) => void, types?: () => Array<{value: string, label: string}>, onType?: (type: string) => void}} options types: those to choose among (viz/chart-types), onType: one that is no template was chosen
      */
     function create(options) {
       const columns = options.columns;
@@ -24,14 +24,7 @@
       const emit = (immediate) => { clearTimeout(timer); timer = setTimeout(tell, immediate ? 0 : 250); };
       /** A change not told yet is told now, before the chart is left. */ const flush = () => { if (timer) { clearTimeout(timer); tell(); } };
 
-      function defaults(tpl) {
-        const p = {};
-        for (const param of tpl.params) {
-          if (param.type === 'column') { const used = Object.values(p); const col = columns.find((c) => (!param.kinds || param.kinds.includes(c.type)) && !used.includes(c.name)) || columns.find((c) => !param.kinds || param.kinds.includes(c.type)); if (col) p[param.name] = col.name; }
-          else if (param.default !== undefined) p[param.name] = param.default;
-        }
-        return p;
-      }
+      const defaults = (tpl) => chartTypes.paramsFor(tpl, columns);
 
       function field(param) {
         const label = param.label + (param.required ? ' *' : '');
@@ -75,12 +68,17 @@
 
       function render() {
         const tpl = d3t.get(template) || d3t.templates[0];
-        const tiles = h('div', { class: 'dm-viz-types', role: 'radiogroup' }, d3t.templates.map((x) => h('button', { type: 'button', class: 'dm-viz-type', role: 'radio', 'aria-checked': x.id === template ? 'true' : 'false', title: x.description, onclick: () => { template = x.id; params = Object.assign(defaults(x), { title: params.title, subtitle: params.subtitle }); render(); emit(true); } }, icons.icon(x.icon, 18), h('span', { text: x.name }))));
+        // The same list of types as the builder has, in the same place (V4).
+        const kind = /** @type {any} */ (h('dm-select', { label: t('viz.type'), inline: '', 'data-viz-field': 'type' })); kind.options = options.types ? options.types() : d3t.templates.map((x) => ({ value: 'd3:' + x.id, label: x.name })); kind.value = 'd3:' + tpl.id;
+        kind.addEventListener('change', () => {
+          const next = kind.value.startsWith('d3:') ? d3t.get(kind.value.slice(3)) : null; if (!next) { if (options.onType) options.onType(kind.value); return; }
+          template = next.id; params = Object.assign(defaults(next), { title: params.title, subtitle: params.subtitle }); render(); emit(true); const again = /** @type {any} */ (el.querySelector('[data-viz-field="type"]')); if (again && again.focus) again.focus({ preventScroll: true });
+        });
         if (!Object.keys(params).some((k) => tpl.params.some((p) => p.name === k))) params = Object.assign(defaults(tpl), params);
         const title = /** @type {any} */ (h('dm-input', { label: t('viz.title') })); title.value = params.title || ''; title.addEventListener('input', () => { params.title = title.value; emit(); });
         const subtitle = /** @type {any} */ (h('dm-input', { label: t('viz.subtitle') })); subtitle.value = params.subtitle || ''; subtitle.addEventListener('input', () => { params.subtitle = subtitle.value; emit(); });
         replace(el,
-          h('div', { class: 'dm-stack-sm' }, h('span', { class: 'dm-label', text: t('viz.template') }), tiles, h('p', { class: 'dm-help', text: tpl.description })),
+          h('div', { class: 'dm-stack-sm' }, kind, h('p', { class: 'dm-help', text: tpl.description })),
           h('div', { class: 'dm-form-grid' }, tpl.params.map(field)),
           h('div', { class: 'dm-form-grid' }, title, subtitle),
           filtersEditor());

@@ -2683,7 +2683,6 @@
     'viz.rows.aggregated': 'in SQL zusammengefasst',
     'viz.rows.truncated': 'auf {rows} {rows|Zeile|Zeilen} begrenzt; erhöhen Sie die Grenze unter Weitere Optionen oder filtern Sie',
     'viz.type': 'Typ',
-    'viz.template': 'Vorlage',
     'viz.channel.x': 'Entlang',
     'viz.channel.y': 'Zeigt',
     'viz.of': 'von',

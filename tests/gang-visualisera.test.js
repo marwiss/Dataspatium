@@ -72,8 +72,8 @@
   }, 240000);
 
   step('D3-mallarna, R och Python', async (assert, g) => {
-    const ds = await table(g); await fresh(g, ds, new RegExp('^' + t('viz.kind.d3'))); const list = ['Rangordning', 'Lutningsdiagram', 'Befolkningspyramid'];
-    for (const name of list) { await g.press(new RegExp('^' + name), { inside: '.dm-right' }); await settle(g); g.say(`D3 ${name}: ${told(g)}; right ${size(panel(g))}`); const x = g.root.querySelector('[data-chart-saved]'); if (/Fyll i/.test(told(g))) assert.equal(x && x.textContent, t('viz.save.waits'), name + ' is not kept before it can be drawn'); }
+    const ds = await table(g); await fresh(g, ds, new RegExp('^' + t('viz.kind.vega'))); const list = ['Rangordning', 'Lutningsdiagram', 'Befolkningspyramid'];
+    for (const name of list) { await g.choose(t('viz.type'), new RegExp('^' + name)); await settle(g); g.say(`D3 ${name}: ${told(g)}; right ${size(panel(g))}`); const x = g.root.querySelector('[data-chart-saved]'); if (/Fyll i/.test(told(g))) assert.equal(x && x.textContent, t('viz.save.waits'), name + ' is not kept before it can be drawn'); }
     for (const name of [t('viz.kind.r'), t('viz.kind.python')]) { await fresh(g, ds, new RegExp('^' + name)); g.say(`${name}: ${g.read().slice(0, 900)} || presses ${g.names('.dm-center').join(' | ')} || right ${g.read('.dm-right').slice(0, 500)}`); }
     assert.ok(true); return 'ok';
   }, 240000);

@@ -705,10 +705,6 @@ fieldset > .dm-check span { white-space: normal; }
 .dm-chart-preview.vega-embed canvas, .dm-chart-preview .vega-embed canvas { height: auto !important; }
 .dm-chart-preview .vega-embed { width: 100%; }
 .dm-chart-preview .vega-embed details { display: none; }
-.dm-viz-types { display: flex; flex-wrap: wrap; gap: var(--dm-s-1); }
-.dm-viz-type { display: inline-flex; align-items: center; gap: var(--dm-s-1); padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text-muted); font: inherit; font-size: var(--dm-text-sm); cursor: pointer; }
-.dm-viz-type:hover { border-color: var(--dm-accent); color: var(--dm-text); }
-.dm-viz-type[aria-checked="true"] { background: var(--dm-accent-soft); border-color: var(--dm-accent); color: var(--dm-accent); font-weight: var(--dm-weight-medium); }
 .dm-viz-pick { display: flex; flex-direction: column; gap: var(--dm-s-2); }
 /* The names in one narrow column, so that a row holds the calculation and its column; a map's names are long and stand over their fields. */
 .dm-viz-pick > dm-select[inline], .dm-viz-measure { display: grid; grid-template-columns: 20% minmax(0, 1fr); align-items: center; gap: var(--dm-s-2); }

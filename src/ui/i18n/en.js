@@ -2781,7 +2781,6 @@
     'viz.rows.aggregated': 'aggregated in SQL',
     'viz.rows.truncated': 'limited to {rows} {rows|row|rows}; raise the limit under More options or filter',
     'viz.type': 'Type',
-    'viz.template': 'Template',
     'viz.channel.x': 'Along',
     'viz.channel.y': 'Shows',
     'viz.of': 'of',
