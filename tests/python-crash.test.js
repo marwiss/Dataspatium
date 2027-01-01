@@ -59,6 +59,26 @@
     return 'ok';
   }, 30000);
 
+  test('python: a kept model that will not go neither stops the next job nor leaves Python busy, and a Python that dies of it is told of', async (assert) => {
+    const { PythonBridge } = D.require('data/python-bridge'); let asked = 0; let ends = false;
+    const b = new PythonBridge(); b.attend = () => {}; b.start = async () => { if (b.state !== 'busy') b.setState('ready'); };
+    b.engine = { mkdir: async () => {}, listdir: async () => [], unlink: async () => {}, evalJson: async (/** @type {string} */ code) => {
+      if (!code.includes('_ifc_let_go')) return null;
+      asked++; if (ends) { b.forget(); b.setState('error'); }
+      throw new Error(ends ? t('python.err.fatal') : 'PermissionError: the file is in use');
+    } };
+    const job = (/** @type {string} */ name) => b.ifcJob(async () => name).catch((/** @type {any} */ err) => err.message);
+    b.modelsOpen = true;
+    assert.deepEqual([await job('a'), b.state, asked], ['a', 'ready', 1], 'the job goes on, and Python is free after it');
+    const next = await Promise.race([job('b'), new Promise((r) => setTimeout(() => r('still waiting'), 1500))]);
+    assert.deepEqual([next, b.state, asked], ['b', 'ready', 2], 'and the next one tries again to let the model go');
+    ends = true;
+    assert.deepEqual([await job('c'), b.state, b.waiting], [t('python.err.fatal'), 'error', 0], 'a session that died of it is told of, and is not busy');
+    ends = false;
+    assert.deepEqual([await job('d'), b.state], ['d', 'ready'], 'the next job starts anew');
+    return 'ok';
+  });
+
   test('python crash: the real Python that reads outside its memory is told dead at once, and works again at the next command', async (assert) => {
     if (!/[?&]python=1\b/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
     const { PythonBridge } = D.require('data/python-bridge'); const own = new PythonBridge();
