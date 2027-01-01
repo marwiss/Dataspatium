@@ -216,7 +216,7 @@
     return 'ok';
   }, 60000);
 
-  test('statistics: a time series has a trend, in R, and the panel starts there', async (assert) => {
+  test('statistics: a time series has a trend, in R, with its period found', async (assert) => {
     const stats = D.require('analysis/stats');
     assert.deepEqual(stats.TOOLS.slice(0, 2), ['describe', 'trend']);
     const series = await make('Trendserie', [['ar', 'integer'], ['tal', 'number']], [[2020, 10], [2020, 12], [2021, 13], [2022, 15], [2023, 17]]);
@@ -234,10 +234,10 @@
       shell.store.set({ selectedId: series.id });
       shell.activate('analysera');
       /** @type {HTMLElement} */ (await waitFor(() => tabButton(root, t('analysera.tabs.stats')), 5000, 'the tab')).click();
+      /** @type {HTMLElement} */ (await waitFor(() => tabButton(root, t('stats.tool.trend')), 5000, 'Trend')).click();
       await waitFor(() => Array.from(root.querySelectorAll('dm-select')).some((s) => s.getAttribute('label') === t('stats.field.period')), 5000, 'the trend');
       assert.ok(Array.from(root.querySelectorAll('dm-select')).find((s) => s.getAttribute('label') === t('stats.field.period')).value === 'ar', 'the period is found');
-      shell.store.set({ selectedId: plain.id });
-      await waitFor(() => !Array.from(root.querySelectorAll('dm-select')).some((s) => s.getAttribute('label') === t('stats.field.period')), 5000, 'not for a plain table');
+      /** @type {HTMLElement} */ (tabButton(root, t('stats.tool.describe'))).click();
     });
     return 'ok';
   }, 120000);

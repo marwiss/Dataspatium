@@ -522,15 +522,18 @@
     assert.ok(size(small) > 100, 'has a size: ' + size(small));
     return 'ok';
   }, 60000);
-  test('stats: the inspector is told when a time series makes Trend the tool, and its button stands in the fields\' row', async (assert) => {
+  test('stats: a time series opens on Beskrivande like every table, and the button stands in the fields\' row (A2)', async (assert) => {
     const rows = Array.from({ length: 12 }, (_, i) => [`2024-${String(i + 1).padStart(2, '0')}-01`, i * 2]);
     const meta = await make('Serie för inspektören', [['tid', 'date'], ['varde', 'number']], rows);
-    let told = 0; const store = { get: () => ({ datasets: [meta], selectedId: meta.id }), set() {} };
-    const panel = D.require('ui/analysis/stats-panel').create({ ui: { button: D.require('ui/basic').button, icon: D.require('ui/icons').icon }, store, shell: { log() {} } }, { rerenderRight: () => { told++; } });
+    const { tools } = D.require('ui/last-used'); const was = localStorage.getItem(tools.KEY); localStorage.removeItem(tools.KEY);
+    const store = { get: () => ({ datasets: [meta], selectedId: meta.id }), set() {} };
+    const panel = D.require('ui/analysis/stats-panel').create({ ui: { button: D.require('ui/basic').button, icon: D.require('ui/icons').icon }, store, shell: { log() {} } });
+    if (was !== null) localStorage.setItem(tools.KEY, was);
     const { body } = panel.center();
-    for (let i = 0; i < 100 && !told; i++) await new Promise((r) => setTimeout(r, 50));
-    assert.equal(panel.state.tool, 'trend'); assert.equal(told, 1);
-    assert.equal(panel.inspector()[0].title, D.require('ui/i18n').t('stats.tool.trend'));
+    for (let i = 0; i < 100 && !panel.state.columnsFor; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(panel.state.columnsFor, meta.id, 'the columns are read'); assert.equal(panel.state.tool, 'describe');
+    for (let i = 0; i < 100 && !body[1].querySelector('.dm-row-end dm-button'); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(panel.inspector()[0].title, D.require('ui/i18n').t('stats.tool.describe'));
     assert.ok(body[1].querySelector('.dm-row-end dm-button'), 'Kör beside the fields');
     panel.destroy();
     return 'ok';

@@ -114,6 +114,21 @@
       await g.write(t('stats.columns.find'), ''); await wait(200); await g.press(t('api.picker.all'), { inside: '[data-stats-every]' }); assert.equal(picked(), t('stats.picked', { n: 8, all: 8 }), 'all are chosen'); await run(); assert.equal(g.seen('[data-stats-covers]').length, 0, 'the answer covers all');
     } finally { stats.run = real; }
   }), 60000);
+  test('analysera: a table with dates opens on Beskrivande and a model on Mängder, and then on what was chosen last for the kind (A2)', async (assert) => {
+    const { tools } = D.require('ui/last-used'); const was = localStorage.getItem(tools.KEY); localStorage.removeItem(tools.KEY); const all = (/** @type {any} */ g) => g.seen('.dm-center [role="tab"][aria-selected="true"]').map((/** @type {any} */ x) => x.textContent.trim());
+    const tool = (/** @type {any} */ g) => { const pick = g.seen('.dm-center [data-model-tool-pick]')[0]; return pick ? t('model.tool.' + pick.value) : all(g).pop(); }; const opens = async (/** @type {any} */ g, /** @type {any} */ d, /** @type {string} */ name) => { await g.show(d, 'analysera'); await waitFor(() => tool(g) === name, 15000, `${d.name} on ${name}: ${tool(g)}`); };
+    const dated = async (/** @type {any} */ g, /** @type {any} */ made) => has(g, made, 'dag;tal\n2024-01-01;1\n2024-02-01;3\n2024-03-01;4\n', 'd.csv', 'Med datum'); const house = async (/** @type {any} */ g, /** @type {any} */ made) => has(g, made, D.require('tests/house-fixture').house().text, 'a.ifc', 'Mängdhuset', { format: 'model' });
+    try {
+      await own(async (g, made) => {
+        const d = await dated(g, made); const m = await house(g, made); await opens(g, d, t('stats.tool.describe')); await g.press(t('stats.tool.trend'), { inside: '.dm-center' }); await waitFor(() => tool(g) === t('stats.tool.trend'), 5000, 'Trend');
+        await opens(g, m, t('model.tool.quantities')); await D.require('tests/open-check').tool(g.root, 'areas'); await waitFor(() => tool(g) === t('model.tool.areas'), 5000, 'Areor');
+        // What another part of the app opens is not a choice of one's own.
+        g.shell.store.set({ openModelTool: { datasetId: m.id, tool: 'entities' } }); await g.mode('bearbeta'); await g.mode('analysera'); await wait(500); assert.equal(tools.get('model'), 'areas');
+      });
+      await own(async (g, made) => { const d = await dated(g, made); const m = await house(g, made); await opens(g, d, t('stats.tool.trend')); await opens(g, m, t('model.tool.areas')); });
+      tools.set('table', 'no such tool'); tools.set('model', 'no such tool'); await own(async (g, made) => { const d = await dated(g, made); const m = await house(g, made); await opens(g, d, t('stats.tool.describe')); await opens(g, m, t('model.tool.quantities')); });
+    } finally { if (was === null) localStorage.removeItem(tools.KEY); else localStorage.setItem(tools.KEY, was); }
+  }, 120000);
   test('analysera: the heading of the tools for a model, a layer, documents, pictures and a plan names what they work on', (assert) => own(async (g, made) => {
     const c = document.createElement('canvas'); c.width = 80; c.height = 60; /** @type {any} */ (c.getContext('2d')).fillRect(0, 0, 40, 30); const png = /** @type {Blob} */ (await new Promise((r) => c.toBlob(r, 'image/png')));
     const all = /** @type {Array<[string, string, any]>} */ ([

@@ -425,7 +425,7 @@
       shell.activate('analysera');
       const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('analysera.tabs.model')), 5000, 'the Modell tab');
       tab.click();
-      await waitFor(() => root.querySelector('.dm-center') && root.querySelector('.dm-center').textContent.includes('IFC4'), 8000, 'the summary');
+      await waitFor(() => root.querySelector('[data-model-result="quantities"]'), 8000, 'the quantities, which a model opens on (A2)');
       const names = Array.from(root.querySelectorAll('.dm-center [role="tab"], .dm-center dm-tabs button')).map((b) => b.textContent.trim());
       assert.ok(names.indexOf(t('analysera.tabs.model')) > names.indexOf(t('analysera.tabs.regex')), 'after Regex');
       assert.ok(names.indexOf(t('analysera.tabs.model')) < names.indexOf(t('analysera.tabs.notebook')), 'before the notebook');
@@ -440,7 +440,7 @@
         assert.deepEqual(heads.map((g) => g.label), groups.filter((g) => heads.some((x) => x.label === g)), 'the groups are the headings, in their order'); assert.ok(heads.length > 2, 'several of them');
         assert.deepEqual(named(heads[0].children), GROUPS[0][1].map((id) => t('model.tool.' + id)), 'the first group');
       }
-      else assert.deepEqual(named(root.querySelectorAll('.dm-center [data-model-analysis-tools] button')), GROUPS[0][1].map((id) => t('model.tool.' + id)), 'the first group');
+      else assert.deepEqual(named(root.querySelectorAll('.dm-center [data-model-analysis-tools] button')), GROUPS.find(([id]) => id === 'amounts')[1].filter((id) => id !== 'road').map((id) => t('model.tool.' + id)), 'the group of the quantities');
       await tool('properties');
       const values = await waitFor(() => root.querySelector('[data-model-result="properties"]:not([hidden])'), 8000, 'the first property');
       await waitFor(() => values.querySelector('.dm-tr'), 5000, 'its values');
