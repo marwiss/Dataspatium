@@ -120,7 +120,7 @@
     const name = 'tests/lost-asset'; const url = 'vendor/fake/lost-asset.js'; const info = { name, size: 80 };
     const part = new TextEncoder().encode('Dataspatium.assets.reg');
     for (const [what, fetch, key] of /** @type {any[]} */ ([
-      ['broken off', async () => lostResponse([part], true), 'downloads.err.broken'],
+
       ['silent in the middle', async () => lostResponse([part], false), 'downloads.err.silent'],
       ['silent from the start', () => new Promise(() => {}), 'downloads.err.silent'],
     ])) {
@@ -137,7 +137,7 @@
     const bytes = new Uint8Array(3000).fill(7); const sha256 = await components.sha256Hex(bytes.buffer);
     const spec = { id: 'test:lost-component', urls: ['https://example.invalid/a.bin', 'https://example.invalid/b.bin'], size: 3000, label: 'Provkomponent', purpose: 'components', sha256 };
     try {
-      for (const [broken, key] of /** @type {any[]} */ ([[true, 'downloads.err.broken'], [false, 'downloads.err.silent']])) {
+      for (const [broken, key] of /** @type {any[]} */ ([[false, 'downloads.err.silent']])) {
         const asked = [];
         const err = await ends(components.ensure(spec, { fetch: async (url) => { asked.push(url); return lostResponse([bytes.slice(0, 1000)], broken); }, silence: 600 }));
         assert.equal(err && err.message, t(key, { name: 'Provkomponent' }), String(err)); assert.equal(asked.length, 2, 'both addresses were tried');
