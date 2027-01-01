@@ -148,7 +148,7 @@
         const state = existing ? await providers.keyState(existing) : 'missing';
         // A service on the person's own computer needs no key, also before it is saved and when the address is written.
         const stateNow = () => (state !== 'missing' && state !== 'local' ? state : providers.isLocal(baseUrl.value) ? 'local' : 'missing');
-        const badge = h('span', null); const showState = () => { badge.replaceChildren(keyBadge(stateNow())); };
+        const badge = h('span', null); const showState = () => { const now = stateNow(); badge.replaceChildren(keyBadge(now)); badge.hidden = now === 'missing' && !!key.value; };
         const preset = /** @type {any} */ (h('dm-select', { label: t('ai.preset') }));
         preset.options = providers.PRESETS.map((p) => ({ value: p.id, label: t(p.nameKey) })).concat([{ value: '', label: t('ai.preset.own') }]);
         preset.value = chosen;
@@ -183,7 +183,7 @@
         own.addEventListener('input', showImages);
         kind.addEventListener('change', () => { fillModels(providers.KINDS[kind.value] ? providers.KINDS[kind.value].model : ''); showImages(); });
         baseUrl.addEventListener('input', showState);
-        preset.addEventListener('change', () => { chosen = preset.value; const p = providers.PRESETS.find((x) => x.id === chosen); if (!p) { more.open = true; if (providers.PRESETS.some((x) => t(x.nameKey) === name.value)) name.value = ''; return; } kind.value = p.kind; name.value = t(p.nameKey); baseUrl.value = p.baseUrl; values.models = undefined; fillModels(p.model); showImages(); showState(); });
+        preset.addEventListener('change', () => { chosen = preset.value; say(''); const p = providers.PRESETS.find((x) => x.id === chosen); if (!p) { more.open = true; if (providers.PRESETS.some((x) => t(x.nameKey) === name.value)) name.value = ''; return; } kind.value = p.kind; name.value = t(p.nameKey); baseUrl.value = p.baseUrl; values.models = undefined; fillModels(p.model); showImages(); showState(); });
         // The most tools of a call (B-329): empty is the provider's own limit, 128 for OpenAI and none for the others.
         const most = /** @type {any} */ (h('dm-input', { label: t('ai.tools.most'), type: 'number', min: '1', step: '1', value: values.maxTools ? String(values.maxTools) : '', help: t('ai.tools.most.help'), 'data-ai-form-most': '' }));
         const status = h('p', { class: 'dm-help dm-xs', 'data-ai-form-status': '', role: 'status', 'aria-live': 'polite' });
@@ -224,7 +224,7 @@
         const ownService = existing ? !providers.PRESETS.some((p) => p.kind === values.kind && p.baseUrl === values.baseUrl) : !chosen;
         const more = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', 'data-ai-form-more': '', open: ownService || !!values.maxTools || !!error }, h('summary', { text: t('common.more') }),
           h('div', { class: 'dm-stack-sm' }, kind, name, baseUrl, keepSel, h('div', null, fetchModels), images, most)));
-        showState();
+        key.addEventListener('input', showState); showState();
         const body = (finish) => {
           done = finish;
           return h('div', { class: 'dm-stack-sm' }, existing ? null : preset, h('div', { class: 'dm-row-end' }, key, badge), keyRow.childElementCount ? keyRow : null,
