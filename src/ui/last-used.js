@@ -17,6 +17,6 @@
       const set = (kind, what) => { try { localStorage.setItem(KEY, JSON.stringify(Object.assign(read(), { [kind]: what }))); } catch { /* not kept where nothing can be */ } };
       return { KEY, get, set };
     }
-    return { of, /** The tool last chosen in Statistik (`table`) and in Mängder (`model`, `drawing`). */ tools: of('dataspatium.analysis.tools') };
+    return { of, /** The tool last chosen in Statistik (`table`) and in Mängder (`model`, `drawing`). */ tools: of('dataspatium.analysis.tools'), /** The language last chosen for the code of Statistik (`stats`; A6). */ code: of('dataspatium.analysis.code') };
   });
 })();
