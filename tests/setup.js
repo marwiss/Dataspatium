@@ -89,6 +89,12 @@ if (forFrame || /[?&]canvas=software/.test(location.search)) {
 // ?lines=1 keeps the lines of the run where a driver can read them: Safari shows its console to nobody (tools/safari_tests.py).
 if (/[?&]lines=1/.test(location.search)) {
   const lines = /** @type {any} */ (globalThis).DATASPATIUM_LINES = [];
+  // A spot of two pixels that is painted anew all the time: a window where nothing is painted has its timers held back to whole seconds (P-3318).
+  // It stands outside the body, and nothing can be pressed on it.
+  const spot = document.createElement('div'); spot.setAttribute('aria-hidden', 'true'); let odd = false;
+  spot.style.cssText = 'position:fixed; right:0; bottom:0; width:2px; height:2px; z-index:2147483647; pointer-events:none;';
+  document.documentElement.append(spot);
+  const paint = () => { odd = !odd; spot.style.background = odd ? '#777777' : '#888888'; requestAnimationFrame(paint); }; paint();
   const log = console.log;
   // Whether a canvas can be read before anything of the app has run (P-1673): the harness looks again before the first test.
   let works = 'yes';
