@@ -148,6 +148,16 @@
       // The link to either part opens the page at it.
       await again(); await shell.openRoute({ mode: 'inhamta', object: 'paste' }); await waitFor(() => document.activeElement && document.activeElement.closest('[data-open-part="paste"]'), 3000, 'the box');
       await shell.openRoute({ mode: 'inhamta', object: 'url' }); await waitFor(() => document.activeElement && document.activeElement.closest('[data-open-part="url"]'), 3000, 'the address');
+      assert.ok(!root.querySelector('.dm-center [data-import-more]').open, 'an empty box is folded again');
+      // A finger has a button for the clipboard; a browser that does not hand it out gets the box.
+      const media = globalThis.matchMedia; const board = Object.getOwnPropertyDescriptor(navigator, 'clipboard'); let held = async () => 'vik;djup\nRåstasjön;3\n';
+      try {
+        globalThis.matchMedia = /** @type {any} */ ((q) => (/any-pointer: coarse/.test(q) ? { matches: true, addEventListener() {}, removeEventListener() {} } : media.call(globalThis, q)));
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: () => held() } });
+        const here = async () => { await again(); click(await waitFor(() => root.querySelector('.dm-center [data-paste-here]'), 3000, 'Klistra in')); };
+        await here(); await waitFor(() => root.querySelector('.dm-center [data-paste-recognised]') && root.querySelector('.dm-center').textContent.includes('Råstasjön'), 8000, 'the text of the clipboard');
+        held = async () => { throw new Error('no'); }; await here(); await waitFor(() => document.activeElement && document.activeElement.closest('[data-open-part="paste"]'), 3000, 'the box to paste in');
+      } finally { globalThis.matchMedia = media; if (board) Object.defineProperty(navigator, 'clipboard', board); else delete (/** @type {any} */ (navigator)).clipboard; }
       assert.equal(shell.modes.get('inhamta').sourceTree.el.querySelectorAll('[data-source="paste"], [data-source="url"]').length, 0, 'no rows of their own');
     });
     return 'ok';

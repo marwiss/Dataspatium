@@ -256,7 +256,7 @@
       /** The part of a page that is asked for; '' of it when the page itself is. @param {string} page @param {string} part */
       function askPart(page, part) {
         if (page === 'geodata') geodataWanted = { part: part === page ? '' : part };
-        else if (page === 'file') openWanted = part === 'url' || part === 'paste' ? part : '';
+        else if (page === 'file') { openWanted = part === 'url' || part === 'paste' ? part : ''; if (openWanted !== 'paste' && !typed.text) typed.open = false; }
       }
       /** Why a link to a source cannot open it: there is no such source, or the tier hides it; '' when it can. @param {string} id */
       function sourceGap(id) {
