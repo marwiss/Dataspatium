@@ -20,6 +20,7 @@ Exit code: 0 no failures, 1 failures, no test passed, or tests not run although 
 from __future__ import annotations
 
 import argparse
+import errno
 import functools
 import http.server
 import json
@@ -100,6 +101,22 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def copyfile(self, source, outputfile):
+        """macOS refuses to take more at times (ENOBUFS): the rest is sent a little later. Given up there, the page had half a file, and R never
+        answered in the tests after it (P-3291)."""
+        while piece := source.read(65536):
+            left = memoryview(piece)
+            tries = 0
+            while left:
+                try:
+                    left = left[self.connection.send(left):]
+                    tries = 0
+                except OSError as err:
+                    tries += 1
+                    if err.errno != errno.ENOBUFS or tries > 200:
+                        raise
+                    time.sleep(0.05)
 
     def log_message(self, *_args):
         pass

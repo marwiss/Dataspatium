@@ -29,7 +29,7 @@
   });
   step('Två modeller: Öppna tillsammans', async (assert, g) => {
     const fx = D.require('tests/fixtures/ifc'); await g.mode('hantera'); await clear(g); const a = await has(g, fx.ifcText({ walls: 2 }), 'm1.ifc', 'Huset A'); const b = await has(g, fx.ifcText({ walls: 3 }), 'm2.ifc', 'Huset K'); await tick(g, a); await tick(g, b); g.say('beside the tree: ' + g.names('.dm-left').join(' | '));
-    await batch(g); await g.press(t('datasets.batch.model')); await wait(600); if (g.top()) { g.say('asks: ' + g.read() + ' || ' + g.names('dialog[open]').join(' | ')); const go = g.names('dialog[open]').filter((/** @type {string} */ x) => x !== 'Avbryt' && x !== 'Stäng' && x !== 'Öppna hjälp').pop(); await g.press(go, { inside: 'dialog[open]' }); }
+    await batch(g); await g.press(t('datasets.batch.model')); await wait(600); if (g.top()) { g.say('asks: ' + g.read() + ' || ' + g.names('dialog[open]').join(' | ')); /* By its name: a notice, such as the one of the backup in Safari, stands in the dialog too. */ await g.press(t('datasets.batch.model.open'), { inside: 'dialog[open]' }); }
     await waitFor(() => g.shell.store.get().mode !== 'hantera', 60000, 'they open; ' + g.read('.dm-toast')); await wait(1500); assert.ok(true); return `${g.shell.store.get().mode}; ${g.read('.dm-toast')}`;
   }, 180000);
   step('Flera: Ta bort, papperskorgen, Återställ', async (assert, g) => {

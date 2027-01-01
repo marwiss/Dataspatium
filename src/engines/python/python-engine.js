@@ -93,6 +93,10 @@
         return { default: self._createPyodideModule };
       });
     };
+    // Pyodide takes a JavaScript error for one only when it, or something it inherits from, has `stack` (or it is a DOMException), and a
+    // promise rejected with anything else leaves the Python code that awaits it waiting for ever. Safari gives an error that the browser
+    // itself makes, such as a fetch that cannot reach its address, no stack: it has an empty one to inherit (P-3282).
+    if (!('stack' in Error.prototype)) Object.defineProperty(Error.prototype, 'stack', { value: '', writable: true, configurable: true });
     function loadLoader() {
       return fetch(INDEX_URL + 'pyodide.js').then(function (r) { return r.text(); }).then(function (src) {
         var patched = src.split('await import(/* webpackIgnore */e)').join('await self.__dmImportAsm(e)');
