@@ -302,19 +302,22 @@
   test('row steps: tables that are made anew from the file while a change is taken back or made again leave its way back, and say what the file says (P-3179)', async (assert) => {
     const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)]; const wrong = /** @type {string[]} */ ([]);
     try {
-      const x = await renamed('tabeller görs om'); const { engine } = x.h; const right = { was: await x.read(x.was), now: await x.read(x.now) }; assert.ok(right.was !== right.now); assert.equal(await tablesOf(engine), right.now, 'the change by hand is the whole change');
       for (const way of ['undo', 'redo']) {
+        const x = await renamed('tabeller görs om, ' + way); const { engine } = x.h; const right = { was: await x.read(x.was), now: await x.read(x.now) }; assert.ok(right.was !== right.now); assert.equal(await tablesOf(engine), right.now, 'the change by hand is the whole change'); if (way === 'redo') await recipes.undo(x.id);
         // A row that a change forgot, so that the comparison makes the tables anew; they are held back beside the old ones until the step is in the middle of its own.
         later.begin(x.id, await byHand(x.id, (h) => h.engine.run(FORGET)));
         let go = () => {}; const gate = new Promise((done) => { go = () => done(undefined); }); let there = () => {}; const staged = new Promise((done) => { there = () => done(undefined); });
-        engine.insertRows = async (/** @type {any[]} */ ...a) => { if (/^_ny\d+_data$/.test(a[0])) { there(); await gate; } return Object.getPrototypeOf(engine).insertRows.apply(engine, a); };
+        engine.insertRows = async (/** @type {any[]} */ ...a) => { if (/^_ny\d+_data$/.test(a[0])) { delete engine.insertRows; there(); await gate; } return Object.getPrototypeOf(engine).insertRows.apply(engine, a); };
         const compared = later.now(x.id); await staged; const asked = before(engine, () => { go(); return compared; });
         try { await recipes[way](x.id); } finally { go(); delete engine.changes; delete engine.insertRows; } await compared;
         const undone = way === 'undo'; assert.ok(asked() > 0, 'asked for its rows'); assert.ok(await x.file() === (undone ? x.was : x.now), way + ': the file'); await later.now(x.id);
         if (await tablesOf(engine) !== (undone ? right.was : right.now)) wrong.push(`${way}: the tables are another file's`);
-        if (!(undone ? recipes.canRedo(x.id) : recipes.canUndo(x.id))) { wrong.push(`${way}: no way back`); break; }
+        if (!(undone ? recipes.canRedo(x.id) : recipes.canUndo(x.id))) { wrong.push(`${way}: no way back`); continue; }
+        // And the way back holds, though the tables have been made anew since.
+        await recipes[undone ? 'redo' : 'undo'](x.id); await later.now(x.id); if (await tablesOf(engine) !== (undone ? right.now : right.was) || await x.file() !== (undone ? x.now : x.was)) wrong.push(`${way}: gone over again it is another`);
+        await datasets.flushSaves(); datasets.close(x.id); assert.equal(await tablesOf((await datasets.ensureOpen(x.id)).engine), undone ? right.now : right.was, 'opened again');
       }
-      assert.deepEqual(wrong, []); await recipes.undo(x.id); await later.now(x.id); await datasets.flushSaves(); datasets.close(x.id); assert.equal(await tablesOf((await datasets.ensureOpen(x.id)).engine), right.was, 'opened again');
+      assert.deepEqual(wrong, []);
       return 'undo, redo';
     } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
   }, 120000);
@@ -366,7 +369,7 @@
     const holes = async (/** @type {any} */ h) => { for (const t of ['data', '_properties', '_quantities']) await h.engine.run(`update ${t} set _rowid_ = _rowid_ + 100000`).then(() => h.engine.run(`update ${t} set _rowid_ = _rowid_ - 100001 where _rowid_ > 100001`)); };
     try {
       for (const [name, old, remake] of /** @type {Array<[string, boolean, boolean]>} */ ([['ny', false, true], ['äldre', true, true], ['äldre, ej omgjord', true, false], ['orörd', false, false]])) {
-        const x = await renamed(name, { old, first: holes }); const { engine } = x.h; const sorted = async (/** @type {any} */ e) => JSON.stringify((await Promise.all(Object.entries(TABLES()).map(async ([t, cols]) => (await e.exec(`select ${cols.join(', ')} from ${t}`))[0].values.map((/** @type {any} */ r) => JSON.stringify(r)).sort()))));
+        const x = await renamed(name, { old, first: holes }); const { engine } = x.h; const sorted = async (/** @type {any} */ e) => JSON.stringify((await Promise.all(Object.entries(TABLES()).map(async ([t, cols]) => ((await e.exec(`select ${cols.join(', ')} from ${t}`))[0] || { values: [] }).values.map((/** @type {any} */ r) => JSON.stringify(r)).sort()))));
         const right = async (/** @type {string} */ text) => { const d = await read(text, name + ' läst'); return sorted((await datasets.ensureOpen(d)).engine); }; const was = await right(x.was); const now = await right(x.now); assert.equal(await sorted(engine), now, name + ': the change');
         if (remake) { later.begin(x.id, await byHand(x.id, (h) => h.engine.run(FORGET))); assert.equal((await later.now(x.id)).same, false); assert.equal(await sorted(engine), now, name + ': made anew'); }
         for (const way of ['undo', 'redo', 'undo']) {
