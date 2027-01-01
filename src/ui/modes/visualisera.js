@@ -292,7 +292,7 @@
           nameInput.value = chart.name || '';
           const saveBtn = hiddenKind ? null : ui.button({ label: t('viz.save'), icon: 'save', size: 'sm', variant: 'primary', title: t('viz.save.hint'), 'data-chart-save': '', onClick: () => saveChart() });
           const said = h('span', { class: 'dm-help', role: 'status', 'data-chart-saved': '' });
-          const undoBtn = hiddenKind ? null : ui.button({ label: t('common.undo'), icon: 'undo-2', size: 'sm', variant: 'ghost', title: t('viz.undo.tip'), 'data-chart-undo': '', onClick: undoChart });
+          const undoBtn = hiddenKind ? null : ui.button({ label: t('common.undo'), icon: 'undo-2', 'icon-only': matchMedia('(max-width: 759px)').matches, size: 'sm', variant: 'ghost', title: t('viz.undo.tip'), 'data-chart-undo': '', onClick: undoChart });
           headKeep = hiddenKind ? null : { save: saveBtn, said, undo: undoBtn }; showKeep();
           // A graph's edges and a model's quantities can be charted as well as its main table.
           const chartTables = chart.kind === 'vega' ? (D.require('data/kinds').of(store.get().datasets.find((d) => d.id === chart.datasetId)).chartTables || []) : [];
@@ -416,7 +416,10 @@
         /** What of a chart its maker has chosen, without its picture and its times. @param {any} c */
         const wordsOf = (c) => JSON.stringify([c.name, c.datasetId, c.datasetName, c.options, c[c.kind]]);
         /** Why the chart cannot be drawn, and so is not saved yet; '' when it can. */
-        const faulty = () => (chart && chart.kind === 'vega' && !chart.vega.customSpec && chart.vega.state ? builder.validate(chart.vega.state).join(' ') : '');
+        const faulty = () => {
+          if (chart && chart.kind === 'd3') return D.require('viz/d3-templates').missing(chart.d3.template, chart.d3.params);
+          return chart && chart.kind === 'vega' && !chart.vega.customSpec && chart.vega.state ? builder.validate(chart.vega.state).join(' ') : '';
+        };
         /** Something in the chart was changed: it is saved in a moment. What a panel fills in itself as it is made is no change. */
         function touched() {
           if (building || !chart) return;

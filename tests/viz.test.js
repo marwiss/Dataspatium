@@ -206,6 +206,7 @@
     let missing = '';
     try { await d3t.render('lollipop', holder, data.rows, { category: 'kommun' }, {}); } catch (err) { missing = err.message; }
     assert.ok(missing.includes('Fyll i'), missing);
+    assert.deepEqual([!!d3t.missing('lollipop', { category: 'kommun' }), d3t.missing('lollipop', { category: 'kommun', value: 'befolkning' })], [true, ''], 'told before it is drawn');
   }, 20000);
 
   test('viz: export helpers produce SVG with fonts, PNG and PDF', async (assert) => {
@@ -261,7 +262,7 @@
     const field = (/** @type {string} */ v) => { const f = one('.dm-viz-controls [data-viz-field="type"]'); f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); };
     try {
       const shell = await D.require('app').start(root); shell.store.set({ selectedId: id }); await shell.activate('visualisera'); const had = (await charts.list()).length; const mine = async () => (await charts.list()).filter((/** @type {any} */ c) => c.datasetId === id && !chartIds.includes(c.id));
-      const open = async () => { one('.dm-left [data-course="new-chart"] button').click(); await waitFor(() => document.querySelector('dialog .dm-op-tile[data-kind="vega"]'), 5000, 'the dialog'); /** @type {HTMLElement} */ (document.querySelector('dialog .dm-op-tile[data-kind="vega"]')).click(); await waitFor(() => one('.dm-chart-preview canvas') && !dialogs(), 20000, 'drawn'); };
+      const open = async () => { (await waitFor(() => one('.dm-left [data-course="new-chart"] button'), 10000, 'Nytt diagram')).click(); await waitFor(() => document.querySelector('dialog .dm-op-tile[data-kind="vega"]'), 5000, 'the dialog'); /** @type {HTMLElement} */ (document.querySelector('dialog .dm-op-tile[data-kind="vega"]')).click(); await waitFor(() => one('.dm-chart-preview canvas') && !dialogs(), 20000, 'drawn'); };
       const gallery = async () => { one('.dm-left [data-viz-gallery]').click(); await waitFor(() => one('.dm-gallery, dm-empty-state') && !one('[data-chart-frame]'), 10000, 'the gallery'); };
       // Only looked at: Spara is there, nothing is kept and nothing asked.
       await open(); assert.ok(!one('[data-chart-save]').hidden && one('[data-chart-undo]').hidden && q() === '', 'Spara for one that is not kept'); await wait(900); await gallery(); assert.deepEqual([dialogs(), (await charts.list()).length], [0, had], 'not kept, and not asked about');
