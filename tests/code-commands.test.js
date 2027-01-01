@@ -181,13 +181,13 @@
   });
 
   test('code-commands: a recipe\'s step in Python or R and on a model says when it is an AI\'s, and the log counts code after an AI\'s as an AI\'s', async (assert) => {
-    const ds = await made('Stegets avsändare'); const recipes = D.require('data/recipes'); const own = [bridge, D.require('data/r-bridge').bridge]; const both = [...own, D.require('data/python-bridge').PythonBridge.prototype, D.require('data/r-bridge').RBridge.prototype]; const real = both.map((p) => p.runStep); const seen = /** @type {any[]} */ ([]);
+    const ds = await made('Stegets avsändare'); const recipes = D.require('data/recipes'); const own = [bridge, D.require('data/r-bridge').bridge]; const both = [...own, D.require('data/python-bridge').PythonBridge.prototype, D.require('data/r-bridge').RBridge.prototype]; const real = both.map((p) => p.runStep); const sizes = D.require('data/model-size'); const { roomBeside } = sizes; const seen = /** @type {any[]} */ ([]);
     const stand = async function (/** @type {any} */ _code, /** @type {any} */ bytes, /** @type {any} */ options) { seen.push(!!options.ai, own.includes(this)); return { bytes, log: [], read: [] }; };
     try {
-      for (const p of both) p.runStep = stand;
+      for (const p of both) p.runStep = stand; sizes.roomBeside = () => true;
       for (const op of ['python_step', 'r_step']) for (const ai of [true, false]) await recipes.apply(ds.id, op, { code: 'x' }, { ai });
       assert.deepEqual(seen, [true, false, false, true, true, false, false, true], 'an AI\'s step in its own session, the person\'s in theirs');
-    } finally { both.forEach((p, i) => { p.runStep = real[i]; }); await D.require('data/ai-engines').end(); }
+    } finally { both.forEach((p, i) => { p.runStep = real[i]; }); sizes.roomBeside = roomBeside; await D.require('data/ai-engines').end(); }
     const log = D.require('data/ai-log'); const by = async (/** @type {any} */ more) => { await commands.run('list_datasets', {}, more); return (await log.list(20)).entries.find((/** @type {any} */ e) => e.command === 'list_datasets'); };
     const first = await by({ by: { way: 'code', name: 'Python' } }); assert.deepEqual([first.own, first.by.after], [true, undefined]);
     const later = await by({ ai: true, by: { way: 'code', name: 'Python', after: true } }); assert.deepEqual([later.own, later.by.after], [false, true]);
