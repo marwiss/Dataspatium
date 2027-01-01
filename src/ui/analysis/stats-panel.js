@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models', 'ui/analysis/tool-list', 'ui/find-field', 'ui/last-used'], (base, datasets, stats, models, toolList, findField, lastUsed) => {
+  D.define('ui/analysis/stats-panel', ['ui/base', 'data/datasets', 'analysis/stats', 'data/models', 'ui/analysis/tool-list', 'ui/find-field', 'ui/last-used', 'data/column-names'], (base, datasets, stats, models, toolList, findField, lastUsed, colNames) => {
     const { h, t, i18n, replace } = base;
     const NUMERIC = ['integer', 'number'];
     const TOOLS = stats.TOOLS.concat(['models']);
@@ -96,7 +96,9 @@
 
       // ---- the form -------------------------------------------------------------------------------------------
       const numeric = () => s.columns.filter((c) => NUMERIC.includes(c.type));
-      const optionsOf = (list) => list.map((c) => ({ value: c.name, label: c.name }));
+      /** A column as the table heads it; the code has its own name (A4). @param {string} name @returns {string} */
+      const read = (name) => colNames.readerOf(s.columns, selected())(name);
+      const optionsOf = (list) => list.map((c) => ({ value: c.name, label: read(c.name) }));
       function select(key, label, opts, fallback) {
         const p = paramsOf();
         const el = /** @type {any} */ (h('dm-select', { label }));
@@ -115,10 +117,10 @@
         const many = list.length > FEW_COLUMNS; const names = h('span', { class: 'dm-small', 'data-stats-columns': '' });
         const told = () => {
           count.textContent = many || p[key].length < list.length ? t('stats.picked', { n: p[key].length, all: list.length }) : '';
-          names.textContent = p[key].slice(0, 2).join(', ') + (p[key].length > 2 ? ` +${p[key].length - 2}` : '');
+          names.textContent = p[key].slice(0, 2).map(read).join(', ') + (p[key].length > 2 ? ` +${p[key].length - 2}` : '');
         };
         const boxes = list.map((c) => {
-          const sw = /** @type {any} */ (h('dm-switch', { label: c.name }));
+          const sw = /** @type {any} */ (h('dm-switch', { label: read(c.name), 'data-column': c.name }));
           sw.checked = p[key].includes(c.name);
           sw.addEventListener('change', () => { p[key] = list.map((x) => x.name).filter((n) => (n === c.name ? sw.checked : p[key].includes(n))); told(); renderCode(); });
           return sw;
@@ -131,7 +133,7 @@
         const seen = () => boxes.filter((sw) => !sw.hidden);
         const find = findField.create({ label: t('stats.columns.find'), onFind: (q) => { const w = q.toLocaleLowerCase(); for (const sw of boxes) sw.hidden = !!w && !String(sw.getAttribute('label')).toLocaleLowerCase().includes(w); return seen().length; } });
         /** All those in sight, or none of them. @param {boolean} on */
-        const every = (on) => { const which = new Set(seen().map((sw) => { sw.checked = on; return sw.getAttribute('label'); })); p[key] = list.map((c) => c.name).filter((n) => (which.has(n) ? on : p[key].includes(n))); told(); renderCode(); };
+        const every = (on) => { const which = new Set(seen().map((sw) => { sw.checked = on; return sw.getAttribute('data-column'); })); p[key] = list.map((c) => c.name).filter((n) => (which.has(n) ? on : p[key].includes(n))); told(); renderCode(); };
         const body = h('div', { class: 'dm-stack-sm', 'data-stats-pick': key }, find.el, h('div', { class: 'dm-row-wrap' },
           ui.button({ label: t('api.picker.all'), size: 'sm', title: t('stats.columns.all.tip'), 'data-stats-every': 'all', onClick: () => every(true) }), ui.button({ label: t('api.picker.none'), size: 'sm', title: t('stats.columns.none.tip'), 'data-stats-every': 'none', onClick: () => every(false) })), grid);
         const change = ui.button({ label: t('common.edit'), icon: 'pencil', size: 'sm', title: t('stats.columns.edit.tip'), 'data-stats-change': key, onClick: () => { s.open[id] = !s.open[id]; show(); } });
@@ -288,7 +290,7 @@
         const v = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts'), builder: D.require('viz/vega-builder'), render: D.require('viz/render') })); const column = (/** @type {string} */ name) => s.columns.find((c) => c.name === name);
         const chart = v.charts.create('vega', ds, p.columns[0]); const state = v.builder.defaultState('histogram', s.columns); state.x = v.builder.channel(column(p.columns[0]), { bin: true }); state.color = p.group ? v.builder.channel(column(p.group)) : null; chart.vega.type = 'histogram'; chart.vega.state = state;
         const svg = await (await v.render.toBlob(chart, 'svg', { width: 672, look: 'screen', credit: false })).text(); const size = (/** @type {string} */ side, /** @type {number} */ or) => Math.round(Number((new RegExp(`<svg[^>]*\\s${side}="([\\d.]+)`).exec(svg) || [])[1]) || or);
-        return { kind: 'plot', svg, width: size('width', 672), height: size('height', 400), label: t('stats.describe.plot', { column: p.columns[0] }) };
+        return { kind: 'plot', svg, width: size('width', 672), height: size('height', 400), label: t('stats.describe.plot', { column: read(p.columns[0]) }) };
       }
       /** A result that belongs to other choices than those in the form now says so. */
       function staleNote() {
@@ -308,12 +310,12 @@
       const headOf = (r, name) => {
         const v = r.values || {};
         if (Array.isArray(v.grupper) && v.grupper.length === 2 && /^skattning2?$/.test(name)) return t('stats.col.mean.of', { group: groupName(r, v.grupper[name === 'skattning' ? 0 : 1]) });
-        if (r.tool === 'trend' && name === 'varde') return r.params.value;
-        if (r.tool === 'crosstab') return name === r.params.row ? name : yesNo(r.params.column, name);
-        return i18n.has('stats.col.' + name) ? t('stats.col.' + name) : name;
+        if (r.tool === 'trend' && name === 'varde') return read(r.params.value);
+        if (r.tool === 'crosstab') return name === r.params.row ? read(name) : yesNo(r.params.column, name);
+        return i18n.has('stats.col.' + name) ? t('stats.col.' + name) : read(name);
       };
       /** A cell as it is read: a small p-value is not nought, and the constant has a name in the language. */
-      const cellOf = (r, c, v) => (r.tool === 'crosstab' && c.name === r.params.row ? yesNo(c.name, v) : r.tool === 'describe' && c.name === 'grupp' ? groupName(r, v) : c.name === 'p' && typeof v === 'number' && v < 0.001 ? pAlone(v) : c.name === 'term' && (v === '(Intercept)' || v === 'const') ? t('stats.term.constant') : round(v));
+      const cellOf = (r, c, v) => (r.tool === 'crosstab' && c.name === r.params.row ? yesNo(c.name, v) : r.tool === 'describe' && c.name === 'grupp' ? groupName(r, v) : c.name === 'p' && typeof v === 'number' && v < 0.001 ? pAlone(v) : c.name === 'term' && (v === '(Intercept)' || v === 'const') ? t('stats.term.constant') : /^(kolumn|variabel|term)$/.test(c.name) ? read(v) : round(v));
       /** The rows of a result as objects by the columns' names. */
       const rowsOf = (r) => r.table.rows.map((row) => Object.fromEntries(r.table.columns.map((c, i) => [c.name, row[i]])));
       const isNumber = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -326,11 +328,11 @@
           const own = rows.filter((x) => String(x.kolumn) === name); const say = (x) => short(x) + unitOf(name);
           if (own.length > 1) {
             const byMean = own.slice().sort((a, b) => b.medel - a.medel); const top = byMean[0]; const low = byMean[byMean.length - 1];
-            return top.medel === low.medel ? t('stats.say.groups.same', { column: name, mean: say(top.medel) }) : t('stats.say.groups', { column: name, a: say(top.medel), ga: groupName(r, top.grupp), b: say(low.medel), gb: groupName(r, low.grupp) });
+            return top.medel === low.medel ? t('stats.say.groups.same', { column: read(name), mean: say(top.medel) }) : t('stats.say.groups', { column: read(name), a: say(top.medel), ga: groupName(r, top.grupp), b: say(low.medel), gb: groupName(r, low.grupp) });
           }
           const x = own[0];
-          if (!isNumber(x.q1) || !isNumber(x.q3) || x.n < 4) return t('stats.say.mean', { column: name, mean: say(x.medel) });
-          const usual = t('stats.say.describe', { column: name, mean: say(x.medel), q1: short(x.q1), q3: say(x.q3) });
+          if (!isNumber(x.q1) || !isNumber(x.q3) || x.n < 4) return t('stats.say.mean', { column: read(name), mean: say(x.medel) });
+          const usual = t('stats.say.describe', { column: read(name), mean: say(x.medel), q1: short(x.q1), q3: say(x.q3) });
           return x.medel > x.q3 || x.medel < x.q1 ? usual + ' ' + t('stats.say.describe.skew', { median: say(x.median) }) : usual;
         });
         return parts.concat(names.length > SAID_COLUMNS ? [t('stats.say.rest')] : []).join(' ');
@@ -342,7 +344,7 @@
         rows.forEach((row, i) => names.slice(i + 1).forEach((other) => { if (isNumber(row[other]) && (!best || Math.abs(row[other]) > Math.abs(best.r))) best = { a: names[i], b: other, r: row[other] }; }));
         if (!best) return '';
         const key = Math.abs(best.r) < 0.3 ? 'stats.say.pair.weak' : best.r > 0 ? 'stats.say.pair.up' : 'stats.say.pair.down';
-        return t(key, { a: best.a, b: best.b, r: short(best.r) }) + ' ' + t('stats.say.caution');
+        return t(key, { a: read(best.a), b: read(best.b), r: short(best.r) }) + ' ' + t('stats.say.caution');
       }
       /** One sentence on what the result says, in plain language. */
       function sentence(r) {
@@ -350,7 +352,7 @@
         const pct = (x) => i18n.formatNumber(Math.round(x * 1000) / 10);
         if (r.tool === 'describe') return describeSaid(r);
         if (r.tool === 'correlation') return strongest(r);
-        if (r.tool === 'trend' && typeof v.lutning === 'number') return t(v.lutning < 0 ? 'stats.say.trend.down' : 'stats.say.trend.up', { column: r.params.value, slope: short(Math.abs(v.lutning)), n: i18n.formatNumber(v.n || 0), r2: pct(v.r2) });
+        if (r.tool === 'trend' && typeof v.lutning === 'number') return t(v.lutning < 0 ? 'stats.say.trend.down' : 'stats.say.trend.up', { column: read(r.params.value), slope: short(Math.abs(v.lutning)), n: i18n.formatNumber(v.n || 0), r2: pct(v.r2) });
         if (r.tool === 'tree' && typeof v.traffsakerhet === 'number') return t('stats.say.tree.class', { share: pct(v.traffsakerhet), leaves: i18n.formatNumber(v.lov || 0), n: i18n.formatNumber(v.n || 0) });
         if (r.tool === 'tree' && typeof v.r2 === 'number') return t('stats.say.tree.number', { r2: pct(v.r2), leaves: i18n.formatNumber(v.lov || 0), n: i18n.formatNumber(v.n || 0) });
         if (r.tool === 'regression' && r.params.kind === 'multinomial') return t('stats.say.multinomial', { share: pct(v.traffsakerhet || 0), n: i18n.formatNumber(v.n || 0), classes: Array.isArray(v.nivaer) ? v.nivaer.length : 0, level: Array.isArray(v.nivaer) ? String(v.nivaer[0]) : '' });
@@ -358,7 +360,7 @@
         if (r.tool === 'regression') return t('stats.say.logistic', { n: i18n.formatNumber(v.n || 0), level: Array.isArray(v.nivaer) ? String(yesNo(r.params.target, v.nivaer[v.nivaer.length - 1])) : '' });
         if (r.tool === 'cluster' && typeof v.forklarad === 'number') return t('stats.say.cluster', { share: pct(v.forklarad), n: i18n.formatNumber(v.n || 0) });
         const means = Array.isArray(v.grupper) && v.grupper.length === 2 && r.table.rows[0] ? ['skattning', 'skattning2'].map((c) => r.table.rows[0][r.table.columns.findIndex((x) => x.name === c)]) : [];
-        const said = means.length === 2 && means.every((x) => typeof x === 'number') ? t('stats.say.means', { column: r.params.value, a: short(means[0]), ga: groupName(r, v.grupper[0]), b: short(means[1]), gb: groupName(r, v.grupper[1]) }) + ' ' : '';
+        const said = means.length === 2 && means.every((x) => typeof x === 'number') ? t('stats.say.means', { column: read(r.params.value), a: short(means[0]), ga: groupName(r, v.grupper[0]), b: short(means[1]), gb: groupName(r, v.grupper[1]) }) + ' ' : '';
         if (typeof v.p === 'number') return `${said}${t(v.p < 0.05 ? 'stats.say.sig' : 'stats.say.nonsig', { p: pText(v.p) })} ${t('stats.say.caution')}${v.sma > 0.2 ? ' ' + t('stats.say.small') : ''}`;
         return '';
       }

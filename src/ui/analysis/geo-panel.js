@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier', 'analysis/geo-tables', 'ui/analysis/tool-list'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier, tables, toolList) => {
+  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier', 'analysis/geo-tables', 'ui/analysis/tool-list', 'data/column-names'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier, tables, toolList, colNames) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['measure', 'points', 'nearest', 'buffer', 'overlay', 'dissolve', 'simplify', 'terrain'];
     /** The tools the tier in effect shows. */
@@ -96,8 +96,8 @@
         if (needsAreas) for (const d of others) if (await hasAreas(d)) withAreas.push(d);
         if (my !== seq || !fieldsEl) return;
         const geometryName = leaflet.geometryColumn(cols);
-        const names = cols.filter((c) => c.name !== geometryName).map((c) => ({ value: c.name, label: c.name }));
-        const nums = cols.filter((c) => (c.type === 'integer' || c.type === 'number') && c.name !== geometryName).map((c) => ({ value: c.name, label: c.name }));
+        const read = colNames.readerOf(cols, ds); const names = cols.filter((c) => c.name !== geometryName).map((c) => ({ value: c.name, label: read(c.name) }));
+        const nums = cols.filter((c) => (c.type === 'integer' || c.type === 'number') && c.name !== geometryName).map((c) => ({ value: c.name, label: read(c.name) }));
         const otherOpts = (needsAreas ? withAreas : others).map((d) => ({ value: d.id, label: d.name }));
         // Counting per area also works against the boundaries that come with the app, so nothing else is needed.
         const areaOpts = otherOpts.concat(boundaries.BASEMAPS.map((b) => ({ value: 'boundary:' + b.id, label: t(b.key) })));
