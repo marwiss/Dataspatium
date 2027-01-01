@@ -55,9 +55,10 @@
       await tab('documents'); assert.ok((await said('Dokument')).textContent.includes(answer));
       await tab('data'); choose(clear); await silent('Exportera');
 
+      const way = async (id) => { /** @type {HTMLElement} */ (await waitFor(() => D.require('tests/person').shareWay(root, id), 20000, 'the way ' + id)).click(); await waitFor(() => root.querySelector('.dm-center [data-share-part="' + id + '"]'), 20000, 'the part ' + id); };
       await shell.activate('dela');
-      for (const id of ['paket', 'github', 'devices', 'share', 'publish']) { await tab(id); assert.ok((await said('Dela, ' + id)).textContent.includes('Väntehus: ' + sent), id); assert.ok(!line().textContent.includes('Klarhus'), 'only the one that has them is named'); }
-      await tab('receive'); await silent('Ta emot');
+      for (const id of ['paket', 'github', 'devices', 'share', 'publish']) { await way(id); assert.ok((await said('Dela, ' + id)).textContent.includes('Väntehus: ' + sent), id); assert.ok(!line().textContent.includes('Klarhus'), 'only the one that has them is named'); }
+      await way('receive'); await silent('Ta emot');
 
       choose(waits); await shell.activate('hantera'); assert.ok((await said('Hantera')).textContent.includes(answer));
       choose(clear); await waitFor(() => root.querySelector(`[data-dataset-page="${clear.id}"] dm-kv`), 20000, 'the page of the other'); await silent('Hantera');
