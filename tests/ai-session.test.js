@@ -91,9 +91,9 @@
     await D.ensure(['flows', 'engines', 'recipes'], () => null); const sessions = D.require('data/ai-engines'); await sessions.end(); const person = D.require('data/python-bridge').bridge; const recipes = D.require('data/recipes'); const datasets = D.require('data/datasets');
     const d = await datasets.create({ name: 'AI-session', columns: [{ name: 'a', type: 'integer' }], rows: [[1], [2]] }); const step = 'def step(df):\n    df["a"] = df["a"] * 2\n    return df'; const back = roomy(); const sum = async () => (await datasets.query(d.id)).reduce((/** @type {number} */ n, /** @type {any} */ r) => n + Number(r[0]), 0);
     try {
-      const ai = await sessions.of('python', true); assert.ok(ai !== person); const left = await ai.run('kvar = 7\n_dataspatium._run_step = None\nprint(kvar)', { ai: true }); assert.equal(said(left), '7', JSON.stringify(left.entries));
+      const ai = await sessions.of('python', true, { who: 'samma' }); assert.ok(ai !== person); const left = await ai.run('kvar = 7\n_dataspatium._run_step = None\nprint(kvar)', { ai: true }); assert.equal(said(left), '7', JSON.stringify(left.entries));
       assert.equal(said(await person.run('print("kvar" in globals())')), 'False'); await recipes.apply(d.id, 'python_step', { code: step }); assert.equal(await sum(), 6, 'the person\'s step'); assert.equal(person.aiRan, false, 'no AI has been in the person\'s session');
-      let no = ''; try { await recipes.apply(d.id, 'python_step', { code: step }, { ai: true }); } catch (err) { no = String(err.message); } assert.ok(no, 'the AI\'s step meets what the AI left, in its own session'); assert.equal(await sum(), 6);
+      let no = ''; try { await recipes.apply(d.id, 'python_step', { code: step }, { ai: true, who: 'samma' }); } catch (err) { no = String(err.message); } assert.ok(no, 'the AI\'s step meets what the AI left, in its own session'); assert.equal(await sum(), 6);
     } finally { back(); await sessions.end(); await datasets.remove(d.id); }
     return 'ok';
   }, 300000);
@@ -197,7 +197,14 @@
         await ask('run_plan', { name: 'AI-vägar plan', steps: JSON.stringify([{ type: 'command', params: { command: 'run_python', args: { code: 'i planen' } } }]) }, ['AI python: i planen']);
       }
       // A source fetched again and a list counted again run the steps of its recipe: an AI's as an AI's, and all of them when an AI asks.
-      const fetch = async () => ({ columns: ['a'], rows: [['2']] }); const again = Object.assign(flows.blank('AI-vägar hämta'), { steps: [{ type: 'refresh', params: { datasetId: from.id } }] }); const got = await flows.run(again, { ai: true, fetch }); assert.ok(got.ok, JSON.stringify(got.steps)); assert.deepEqual(ran.splice(0), both('personens'), 'a source'); await flows.run(again, { fetch }); assert.deepEqual(ran.splice(0), ['r: personens', 'python: personens']);
+      const fetch = async () => ({ columns: ['a'], rows: [['2']] }); const again = Object.assign(flows.blank('AI-vägar hämta'), { steps: [{ type: 'refresh', params: { datasetId: from.id } }] }); const own = ['r: personens', 'python: personens'];
+      // The steps are done on a copy, and on a new one when the dataset is changed or saved meanwhile (datasets.aside): each copy has each step once, all in one and the same session.
+      const { aside } = datasets; let copies = 0; let meddle = false; datasets.aside = (/** @type {string} */ id, /** @type {any} */ work) => aside(id, async (/** @type {string} */ copy) => { copies++; const out = await work(copy); if (meddle) { meddle = false; await datasets.save(from.id); } return out; });
+      try {
+        for (const [who, options, want] of /** @type {Array<[string, any, string[]]>} */ ([['an AI', { ai: true, fetch }, both('personens')], ['the person', { fetch }, own]])) for (const often of [1, 2]) {
+          await datasets.flushSaves(); copies = 0; meddle = often === 2; const got = await flows.run(again, options); assert.ok(got.ok, JSON.stringify(got.steps)); assert.deepEqual([copies, ran.splice(0)], [often, often === 2 ? [...want, ...want] : want], `a source that ${who} fetches, ${often} times copied`);
+        }
+      } finally { datasets.aside = aside; }
       const m = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'AI-vägar hus'); made.push(m.id); const lists = D.require('analysis/quantity-list'); const list = await lists.create(m.id, { groups: ['typ'], source: 'file' }, 'AI-vägar lista'); made.push(list.id);
       await recipes.apply(list.id, 'r_step', { code: 'ai' }, { ai: true }); await recipes.apply(list.id, 'r_step', { code: 'egen' }); ran.length = 0; await lists.recount(list.id); assert.deepEqual(ran.splice(0), ['AI r: ai', 'r: egen'], 'a list counted again');
     } finally { for (const id of made.reverse()) await datasets.remove(id).catch(() => {}); if (flow) await flows.remove(flow.id); for (const x of scripts) await idb.deleteScript(x.id); }
