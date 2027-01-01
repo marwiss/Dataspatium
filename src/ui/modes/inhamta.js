@@ -51,8 +51,8 @@
     const GROUPS = [
       { id: 'common', label: 'import.sources.common', items: [
         { id: 'file', icon: 'folder-open', label: 'import.sources.files', sub: 'import.sources.files.hint' },
-        { id: 'paste', icon: 'clipboard-paste', label: 'import.sources.paste', sub: 'import.sources.paste.hint' },
-        { id: 'url', icon: 'link', label: 'import.sources.url', sub: 'import.sources.url.hint' },
+        { id: 'paste', icon: 'clipboard-paste', label: 'import.sources.paste', sub: 'import.sources.paste.hint', within: 'file' },
+        { id: 'url', icon: 'link', label: 'import.sources.url', sub: 'import.sources.url.hint', within: 'file' },
         { id: 'opencde', icon: 'building-2', label: 'families.opencde.add', sub: 'families.opencde.add.hint' },
         { id: 'mobile', icon: 'smartphone', label: 'import.sources.mobile', sub: 'import.sources.mobile.hint' }] },
       { id: 'databases', label: 'import.sources.databases', items: [
@@ -203,10 +203,12 @@
         if (store.get().pendingFiles) consumeFiles(store.get());
         if (store.get().pendingLink) void consumeLink(store.get());
         services.importer.loadAhead();
+        document.addEventListener('paste', onPaste);
       }
       /** Geodata is left for another source or mode. */
       const leaveGeodata = () => { if (geodataUi && slots && slots.center.contains(geodataUi.el)) geodataUi.leave(slots.center); };
       function deactivate() {
+        document.removeEventListener('paste', onPaste);
         leaveGeodata(); if (linkCard) linkCard.stop();
         slots = null;
         freeThumbs();
@@ -227,7 +229,7 @@
       /** The forms left with something in them, by source: another source or mode does not lose what was typed. @type {Map<string, any>} */
       const leftForms = new Map();
       /** What is typed for a text to import and an address to fetch, until it is used. */
-      const typed = { text: '', url: '' };
+      const typed = { text: '', url: '', open: false };
       /** The form open is put aside; its keys and passwords are emptied, which never wait in a form out of sight. */
       function leaveForm() {
         if (!formUi) return;
@@ -246,10 +248,15 @@
         const wanted = MOVED[id] || id;
         if (!itemOf(wanted) || !shownItem(itemOf(wanted))) return false;
         if (id === 'field') mobileTab = 'field';
-        const page = pageOf(wanted); if (page !== wanted || wanted === 'geodata') geodataWanted = { part: page === wanted ? '' : wanted };
+        const page = pageOf(wanted); askPart(page, wanted);
         if (store.get().mode !== 'inhamta' || !slots) { source = page; shell.activate('inhamta'); return true; }
         choose(page);
         return true;
+      }
+      /** The part of a page that is asked for; '' of it when the page itself is. @param {string} page @param {string} part */
+      function askPart(page, part) {
+        if (page === 'geodata') geodataWanted = { part: part === page ? '' : part };
+        else if (page === 'file') { openWanted = part === 'url' || part === 'paste' ? part : ''; if (openWanted !== 'paste' && !typed.text) typed.open = false; }
       }
       /** Why a link to a source cannot open it: there is no such source, or the tier hides it; '' when it can. @param {string} id */
       function sourceGap(id) {
@@ -271,15 +278,15 @@
         if (wiz.step !== 'file') restart();
         void chooseFiles(files);
       }
-      /** The card for a file that a link to the app names (ui/import/link-card), under Webbadress until it is fetched or closed. @type {any} */ let linkCard = null;
+      /** The card for a file that a link to the app names (ui/import/link-card), on the page Öppna until it is fetched or closed. @type {any} */ let linkCard = null;
       const leaveLink = () => { if (linkCard) { linkCard.stop(); linkCard = null; } };
       async function consumeLink(state) {
         const { query } = state.pendingLink; store.set({ pendingLink: null });
         if (wiz.busy) { ui.toast.show(t('import.drop.busy'), { kind: 'info' }); return; }
         if (!(await importersReady())) return;
-        leaveLink(); choose('url'); if (wiz.step !== 'file') restart();
+        leaveLink(); choose('file'); if (wiz.step !== 'file') restart();
         linkCard = D.require('ui/import/link-card').create({ address: D.require('io/link-import').addressIn(query),
-          onFile: (url, file, license) => { leaveLink(); if (slots) { choose('url'); void useFetched(url, file, { config: false, license }); } }, onClose: () => { leaveLink(); render(); } });
+          onFile: (url, file, license) => { leaveLink(); if (slots) { choose('file'); void useFetched(url, file, { config: false, license }); } }, onClose: () => { leaveLink(); render(); } });
         render();
       }
       /** The presets the user has added; the other presets wait in the catalogue of open APIs. */
@@ -306,7 +313,7 @@
         const hiddenApi = source.startsWith('api:') && connectorList.some((c) => c.id === source.slice(4) && !tier.showsConnector(c));
         const item = itemOf(source);
         if (hiddenApi || (item && !shownItem(item))) source = 'file';
-        else if (pageOf(source) !== source) { geodataWanted = { part: source }; source = pageOf(source); }
+        else if (pageOf(source) !== source) { askPart(pageOf(source), source); source = pageOf(source); }
         // A file the tier did not read: once the tier is raised the notice goes, with the refusal it stood for, and the file can be
         // chosen again.
         if (wiz.hidden && tier.shows(wiz.hidden)) { wiz.hidden = ''; wiz.error = ''; }
@@ -372,10 +379,10 @@
       /** @param {string} id */
       function choose(id) {
         const other = source !== id;
-        source = id; if (other) leaveLink();
+        source = id; if (other || id === 'file') leaveLink();
         // What went wrong with one source says nothing about the next.
         // The same source pressed again starts over: the card of a DWG waits only for the one who comes back from the bridge.
-        if (other) { wiz.error = ''; wiz.hidden = ''; } else wiz.dwg = null;
+        wiz.error = ''; wiz.hidden = ''; if (!other) wiz.dwg = null;
         // A file being taken in keeps what was chosen for it (its link, its part of a model, its address) until it is in.
         if (!id.startsWith('api:') && !wiz.importing && (wiz.step !== 'file' || (wiz.kept && other))) restart(); else render();
       }
@@ -517,6 +524,12 @@
         stepper.steps = STEPS; stepper.active = wiz.step === 'sort' ? 'options' : wiz.step;
         const body = wiz.project ? stepProject() : wiz.step === 'file' ? stepFile() : wiz.step === 'sort' ? stepSort() : wiz.step === 'options' ? stepOptions() : wiz.step === 'columns' ? stepColumns() : stepDone();
         replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('download', 20), t('import.title')), stepper), body);
+        if (openWanted && wiz.step === 'file' && !linkCard) {
+          const field = /** @type {any} */ (slots.center.querySelector(`[data-open-part="${openWanted}"]`));
+          if (field) { field.focus(); field.scrollIntoView({ block: 'nearest' }); }
+        }
+        // A start draws the page more than once: the field asked for is kept until this turn is over.
+        if (openWanted) setTimeout(() => { openWanted = ''; }, 0);
       }
 
       function renderApi() {
@@ -656,7 +669,7 @@
        */
       const geoportalActions = {
         add: (family, url, rec) => { geodataWanted = { part: 'owngeodata', given: { values: { baseUrl: url, name: String((rec && rec.titel) || '').trim().slice(0, 120) }, family, perHost: true } }; choose('geodata'); },
-        open: (file, url) => { source = 'url'; restart(); useFetched(url, file, { config: false }); },
+        open: (file, url) => { source = 'file'; restart(); useFetched(url, file, { config: false }); },
         bridge: () => choose('bridge'),
         // A layer fetched straight from a catalogue post: chosen in the list, opened where the person goes next.
         fetched: (meta) => { store.set({ selectedId: meta.id }); },
@@ -775,55 +788,85 @@
       }
 
       function stepFile() {
-        if (source === 'url' && linkCard) return linkCard.el;
-        if (source === 'url') {
-          const input = /** @type {any} */ (h('dm-input', { type: 'url', label: t('import.url.label'), placeholder: 'https://', value: typed.url || wiz.url || '' }));
-          input.addEventListener('input', () => { typed.url = input.value; });
-          input.addEventListener('keydown', (e) => { if (/** @type {any} */ (e).key === 'Enter') fetchUrl(input.value.trim()); });
-          return h('div', { class: 'dm-stack' }, onAgain(), input,
-            h('div', { class: 'dm-row' }, ui.button({ title: t('tip.url.fetch'), label: t('import.url.fetch'), variant: 'primary', icon: 'download', loading: wiz.busy, onClick: () => fetchUrl(input.value.trim()) })),
-            problem(),
-            h('p', { class: 'dm-help', text: t('import.url.help') }));
-        }
-        if (source === 'paste') {
-          const ta = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '12', label: t('import.paste.label'), mono: true }));
-          ta.value = typed.text || wiz.text;
-          ta.addEventListener('input', () => { typed.text = ta.value; });
-          // A picture of a table becomes text in the box first, so that it can be corrected before the import reads it.
-          const fromPicture = async (file) => {
-            // The reading of pictures is the group 'ocr' (src/boot.js).
-            await D.ensure(['ocr']);
-            const res = await D.require('ui/kinds/ocr-dialog').open(ctx, { title: t('import.paste.picture'), lead: t('ocr.lead.table'), pick: !file, file, progress: () => t('ocr.running'), run: (o, f) => D.require('data/ocr').readTable(f, { language: o.language }) });
-            if (!res) return;
-            ta.value = res.text; typed.text = res.text;
-            ui.toast.show(t('ocr.table.done', { confidence: i18n.formatNumber(res.confidence) }), { kind: 'ok', timeout: 8000 });
-          };
-          ta.addEventListener('paste', (e) => {
-            const item = Array.from(/** @type {any} */ (e).clipboardData ? /** @type {any} */ (e).clipboardData.items : []).find((/** @type {any} */ x) => x.type.startsWith('image/'));
-            if (!item) return;
-            e.preventDefault();
-            fromPicture(/** @type {any} */ (item).getAsFile());
-          });
-          return h('div', { class: 'dm-stack' }, onAgain(wiz.text), ta,
-            problem(),
-            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('import.paste.picture'), icon: 'scan-line', title: t('import.paste.picture.hint'), onClick: () => fromPicture(null) }), ui.button({ title: t('tip.paste.use'), label: t('import.paste.use'), variant: 'primary', icon: 'check', loading: wiz.busy, onClick: () => usePasted(ta.value) })),
-            // The formats a text is recognised as, from the table that io/sniff recognises them by (io/formats pasted).
-            h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('import.paste.formats') }), formatList(formats.grouped((f) => !!f.text && listed(f.id)), 'data-paste-formats'),
-              h('p', { class: 'dm-help dm-small', text: t('import.paste.formats.other') })));
-        }
+        if (linkCard) return linkCard.el;
         // A DWG waits for the user's own converter through the bridge (P-493).
         if (wiz.dwg) { wiz.dwg.refresh(); return wiz.dwg.el; }
         const dz = h('dm-dropzone', { text: t('import.drop'), hint: t('import.drop.hint'), accept: ACCEPT + ',.dwg,.ipynb', multiple: true });
         dz.addEventListener('dm-files', (e) => chooseFiles(/** @type {any} */ (e).detail.files));
         const first = store.get().datasets.length ? null : emptyPage(dz);
-        // A folder is dropped like files; the button that picks one is for the keyboard, under Fler alternativ.
-        const more = h('details', { class: 'dm-more', 'data-import-more': '' }, h('summary', { text: t('common.more') }),
-          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('import.folder'), icon: 'folder', title: t('import.folder.hint'), onClick: async () => chooseFiles(await services.files.pick({ directory: true })) })));
-        return h('div', { class: 'dm-stack' }, first, onAgain(), dz,
+        const address = /** @type {any} */ (h('dm-input', { class: 'dm-grow', type: 'url', label: t('import.url.label'), placeholder: 'https://', value: typed.url || wiz.url || '', 'data-open-part': 'url' }));
+        address.addEventListener('input', () => { typed.url = address.value; });
+        address.addEventListener('keydown', (e) => { if (/** @type {any} */ (e).key === 'Enter') fetchUrl(address.value.trim()); });
+        // A finger has no Ctrl+V: there the clipboard has a button.
+        const byHand = matchMedia('(any-pointer: coarse)').matches ? ui.button({ label: t('import.sources.paste'), icon: 'clipboard-paste', title: t('import.sources.paste.hint'), 'data-paste-here': '', onClick: pasteByButton }) : null;
+        return h('div', { class: 'dm-stack' }, first, onAgain(wiz.pasted ? wiz.text : undefined), dz,
+          h('div', { class: 'dm-row-end dm-open-link' }, address, ui.button({ title: t('tip.url.fetch'), label: t('import.url.fetch'), icon: 'download', loading: wiz.busy, onClick: () => fetchUrl(address.value.trim()) })),
           problem(),
+          h('div', { class: 'dm-row-wrap' }, byHand,
+            ui.button({ label: t('import.folder'), icon: 'folder', title: t('import.folder.hint'), onClick: async () => chooseFiles(await services.files.pick({ directory: true })) }),
+            linked.supported() ? ui.button({ title: t('linked.pick.hint'), label: t('linked.pick'), icon: 'link', onClick: pickLinked }) : null),
           h('details', { class: 'dm-more' }, h('summary', { text: t('import.formats.which') }), formatList(formats.grouped((f) => listed(f.id)), 'data-import-formats')),
-          linked.supported() ? h('div', { class: 'dm-row-wrap' }, ui.button({ title: t('tip.linked'), label: t('linked.pick'), icon: 'link', onClick: pickLinked }), h('span', { class: 'dm-help', text: t('linked.pick.hint') })) : null,
-          more);
+          typedText());
+      }
+      /** The part of Öppna asked for next, by a link, a command or the clipboard: the field to stand in. @type {''|'url'|'paste'} */
+      let openWanted = '';
+      /** Fler alternativ of Öppna: a text written or corrected by hand, a picture of a table, and what an address needs. */
+      function typedText() {
+        const ta = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '12', label: t('import.paste.label'), mono: true, 'data-open-part': 'paste' }));
+        ta.value = typed.text || wiz.text;
+        ta.addEventListener('input', () => { typed.text = ta.value; });
+        // A picture of a table becomes text in the box first, so that it can be corrected before the import reads it.
+        const fromPicture = async (file) => {
+          // The reading of pictures is the group 'ocr' (src/boot.js).
+          await D.ensure(['ocr']);
+          const res = await D.require('ui/kinds/ocr-dialog').open(ctx, { title: t('import.paste.picture'), lead: t('ocr.lead.table'), pick: !file, file, progress: () => t('ocr.running'), run: (o, f) => D.require('data/ocr').readTable(f, { language: o.language }) });
+          if (!res) return;
+          ta.value = res.text; typed.text = res.text;
+          ui.toast.show(t('ocr.table.done', { confidence: i18n.formatNumber(res.confidence) }), { kind: 'ok', timeout: 8000 });
+        };
+        ta.addEventListener('paste', (e) => {
+          const item = Array.from(/** @type {any} */ (e).clipboardData ? /** @type {any} */ (e).clipboardData.items : []).find((/** @type {any} */ x) => x.type.startsWith('image/'));
+          if (!item) return;
+          e.preventDefault();
+          fromPicture(/** @type {any} */ (item).getAsFile());
+        });
+        const more = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', 'data-import-more': '', open: typed.open || openWanted === 'paste' || wiz.pasted ? '' : null }, h('summary', { text: t('common.more') }),
+          h('div', { class: 'dm-stack' }, ta,
+            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('import.paste.picture'), icon: 'scan-line', title: t('import.paste.picture.hint'), onClick: () => fromPicture(null) }), ui.button({ title: t('tip.paste.use'), label: t('import.paste.use'), icon: 'check', loading: wiz.busy, onClick: () => usePasted(ta.value) })),
+            // The formats a text is recognised as, from the table that io/sniff recognises them by (io/formats pasted).
+            h('details', { class: 'dm-more' }, h('summary', { text: t('import.paste.which') }), h('p', { class: 'dm-help', text: t('import.paste.formats') }), formatList(formats.grouped((f) => !!f.text && listed(f.id)), 'data-paste-formats'),
+              h('p', { class: 'dm-help dm-small', text: t('import.paste.formats.other') })),
+            h('p', { class: 'dm-help dm-small', text: t('import.url.help') }))));
+        more.addEventListener('toggle', () => { typed.open = more.open; });
+        return more;
+      }
+      /** Ctrl+V anywhere on Öppna but in a field: what is on the clipboard is taken in as if it were dropped there. @param {ClipboardEvent} e */
+      function onPaste(e) {
+        if (e.defaultPrevented || !slots || !slots.center.isConnected || source !== 'file' || wiz.step !== 'file' || wiz.project || wiz.dwg || linkCard || document.querySelector('dialog[open]')) return;
+        const at = /** @type {any} */ (e.target); if (at && at.closest && at.closest('input, textarea, select, [contenteditable], .CodeMirror')) return;
+        const data = e.clipboardData; if (!data) return;
+        const text = data.getData('text/plain'); const files = Array.from(data.files || []);
+        if (!text.trim() && !files.length) return;
+        e.preventDefault(); takePasted(text, files);
+      }
+      /**
+       * A spreadsheet puts a picture of its cells beside their text, and some systems the name of a copied file beside the file: the
+       * text counts in the first case, the file in the second. An address waits in its field for Hämta.
+       * @param {string} text @param {File[]} files
+       */
+      function takePasted(text, files) {
+        if (wiz.busy) { ui.toast.show(t('import.drop.busy'), { kind: 'info' }); return; }
+        const clean = text.trim();
+        if (files.length && (!clean || files.some((f) => f.name === clean || !f.type.startsWith('image/')))) { void chooseFiles(files); return; }
+        if (/^https?:\/\/\S+$/i.test(clean)) { typed.url = clean; wiz.error = ''; openWanted = 'url'; render(); return; }
+        void usePasted(text);
+      }
+      /** The button for the clipboard; a browser that does not hand it out gets the box to paste in. */
+      async function pasteByButton() {
+        let text = '';
+        try { text = await navigator.clipboard.readText(); } catch (err) { D.log('inhamta', 'clipboard', err); }
+        if (!slots || source !== 'file' || wiz.step !== 'file') return;
+        if (text.trim()) takePasted(text, []); else { openWanted = 'paste'; render(); }
       }
 
       /**
@@ -835,7 +878,7 @@
       async function usePasted(text) {
         if (wiz.busy) return;
         if (!text.trim()) { wiz.error = t('import.paste.empty'); render(); return; }
-        wiz.text = text; typed.text = '';
+        wiz.text = text; typed.text = ''; typed.open = false;
         if (!(await importersReady())) return;
         fresh();
         const file = await services.importer.recognise(new File([text], t('import.paste.file')));

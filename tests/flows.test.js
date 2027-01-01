@@ -196,16 +196,13 @@
       assert.equal(axes.length, 2); for (const s of axes) /** @type {HTMLElement} */ (s).click();
       await wait(400);
       area('chart builder');
-      // Inhämta: file, pasted text and web address (the API sources would call the network).
+      // Inhämta: a file, an address and a text on one page, as it is and with the box for a text (the API sources would call the network).
       shell.activate('inhamta');
       await wait(500);
-      for (const key of ['import.sources.files', 'import.sources.paste', 'import.sources.url']) {
-        const item = Array.from(root.querySelectorAll('.dm-left .dm-list-item')).find((b) => b.textContent.includes(t(key)));
-        assert.ok(item, 'source ' + key);
-        /** @type {HTMLElement} */ (item).click();
-        await wait(400);
-        area('inhamta: ' + key);
-      }
+      const files = Array.from(root.querySelectorAll('.dm-left .dm-list-item')).find((b) => b.textContent.includes(t('import.sources.files')));
+      assert.ok(files, 'the source');
+      /** @type {HTMLElement} */ (files).click(); await wait(400); area('inhamta: a file');
+      for (const id of ['paste', 'url']) { shell.modes.get('inhamta').openSource(id); await wait(400); area('inhamta: ' + id); }
       // Shell: command palette (Ctrl+K), help and the language chooser.
       // The palette is opened with its button: on this test page earlier app instances also listen for Ctrl+K.
       await dialog('palette', () => press(toolbar(root, t('palette.open'))));

@@ -546,6 +546,22 @@
         await tab(1); await shot('diagram-tom'); D.shell.store.set({ selectedId: ds.id }); await tab(2); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800); await shot('dokument'); await shot('dokument-knappar', { show: '.dm-doc-actions' });
         const edit = q('[data-doc-edit] button'); if (edit) { edit.click(); await wait(600); await shot('dokument-mallen'); q('[data-doc-edit] button').click(); await wait(200); }
       } },
+      // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
+      { name: 'matt-inhamta', widths: [390], async run() {
+        await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());
+        const windows = (sel) => { const box = q(sel); let got = 1; for (const e of [box, ...box.querySelectorAll('*')]) if (e.clientHeight > innerHeight * 0.3 && /auto|scroll/.test(getComputedStyle(e).overflowY)) got = Math.max(got, e.scrollHeight / e.clientHeight); return got.toFixed(2); };
+        const said = (what) => { const box = q('.dm-center'); console.error(`T1 | inhamta ${what} | ${innerWidth} | windows ${windows('.dm-center')} | left ${seen(q('.dm-left')) ? windows('.dm-left') : '-'} | words ${box.innerText.split(/\s+/).filter(Boolean).length} | fields ${Array.from(box.querySelectorAll('input, select, textarea')).filter(seen).length}`); };
+        await s.mode('inhamta'); await shot('tom', { before: async () => { await wait(200); said('tom'); } });
+        const ds = await s.table(); await s.mode('inhamta', ds);
+        for (const id of ['file', 'paste', 'url', 'opencde']) { D.shell.store.set({ pendingImportSource: id }); await wait(1200); await shot(id, { before: async () => { await wait(200); said(id); } }); }
+      } },
+      // Analysera: how many rows of tabs stand over the first field, and how far down it is (A1).
+      { name: 'matt-analysera', widths: [390], async run() {
+        const table = await s.table(); const model = await s.house(); const seen = (e) => e.getClientRects().length && (!e.checkVisibility || e.checkVisibility());
+        const said = (what) => { const rows = all('.dm-center [role="tablist"]').filter(seen); const first = all('.dm-center :is(input, select, textarea, .CodeMirror)').filter(seen).find((e) => !e.closest('[role="tablist"]')); const box = q('.dm-center'); let of = 1; for (const e of [box, ...box.querySelectorAll('*')]) if (e.clientHeight > innerHeight * 0.3 && /auto|scroll/.test(getComputedStyle(e).overflowY)) of = Math.max(of, e.scrollHeight / e.clientHeight);
+          console.error(`T1 | analysera ${what} | ${innerWidth} | rows of tabs ${rows.length} | tabs ${all('.dm-center [role="tab"]').filter(seen).length} | first field at ${first ? Math.round((100 * first.getBoundingClientRect().top) / innerHeight) + ' %' : '-'} | windows ${of.toFixed(2)}`); };
+        for (const [name, ds] of [['tabell', table], ['modell', model]]) { await s.mode('analysera', ds); await wait(2500); await shot(name, { before: async () => { await wait(300); said(name); } }); }
+      } },
       // Enheter: how far the page is scrolled and whether the blue button is in sight, before a device is connected, with the code shown and with all opened (D3).
       { name: 'enheter-i-dela', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('dela', ds); D.shell.store.set({ selectedIds: [ds.id, model.id] }); D.shell.store.set({ delaTab: 'devices', selectedId: null }); D.shell.store.set({ selectedId: ds.id }); await until(() => q('.dm-center .dm-devices-identity'), 'the panel', 20000); await wait(600);
