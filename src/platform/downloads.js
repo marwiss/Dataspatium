@@ -79,26 +79,38 @@
    * Waits for the next that a connection gives (its answer, or a piece of it), and gives up when it breaks or falls silent, with an
    * error for the person and `lost: true`. Bytes of any download count as life for all: one that stands in the browser's queue behind
    * another is silent without being lost. The time is counted in short steps, so that a computer that slept, or a page that was busy,
-   * is not taken for a silent connection.
-   * @template T @param {Promise<T>} promise @param {{name: string, stop?: () => void, silence?: number}} spec stop: ends the transfer
+   * is not taken for a silent connection. `alone`: it goes by its own bytes, as an answer that has begun does (one asked for again and again
+   * elsewhere would else keep a lost one waiting). The error of a silent one has `silent: true` too.
+   * @template T @param {Promise<T>} promise @param {{name: string, stop?: () => void, silence?: number, alone?: boolean}} spec stop: ends the transfer
    * @returns {Promise<T>}
    */
   function heard(promise, spec) {
     const limit = spec.silence || SILENCE_MS; const step = Math.min(5000, limit / 4);
     const lost = (/** @type {string} */ key, /** @type {any} */ cause) => Object.assign(new Error(D.t ? D.t(key, { name: spec.name }) : spec.name + ': ' + key), { lost: true, cause });
     return new Promise((resolve, reject) => {
-      const own = { quiet: 0 }; let last = performance.now(); waits.add(own);
+      const own = { quiet: 0 }; let last = performance.now(); if (!spec.alone) waits.add(own);
       const end = () => { clearInterval(timer); waits.delete(own); };
       const timer = setInterval(() => {
         const now = performance.now(); own.quiet += Math.min(now - last, 2 * step); last = now;
         if (own.quiet < limit) return;
-        end(); reject(lost('downloads.err.silent'));
+        end(); reject(Object.assign(lost('downloads.err.silent'), { silent: true }));
         try { if (spec.stop) spec.stop(); } catch (err) { console.error('[downloads] stop failed', err); }
       }, step);
-      promise.then((value) => { end(); for (const w of waits) w.quiet = 0; resolve(value); },
+      promise.then((value) => { end(); if (!spec.alone) for (const w of waits) w.quiet = 0; resolve(value); },
         // An abort is the person's own; anything else is the connection's.
         (err) => { end(); reject(isAbort(err) ? err : lost('downloads.err.broken', err)); });
     });
+  }
+
+  /**
+   * The whole body of an answer, each piece waited for with `heard`. @param {Response} res @param {{name: string, silence?: number, alone?: boolean}} spec
+   * @returns {Promise<ArrayBuffer>}
+   */
+  async function bytesOf(res, spec) {
+    const reader = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null; if (!reader) return heard(res.arrayBuffer(), spec);
+    const parts = []; let n = 0; const stop = () => { reader.cancel().catch(() => {}); };
+    for (;;) { const { done, value } = await heard(reader.read(), Object.assign({ stop }, spec)); if (done) break; parts.push(value); n += value.byteLength; }
+    const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.byteLength; } return out.buffer;
   }
 
   /**
@@ -145,6 +157,6 @@
     return now.remaining === null ? line : line + ' · ' + t('shell.loading.eta', { time: formatSeconds(now.remaining) });
   }
 
-  D.downloads = { begin, heard, list, summary, estimate, abort, abortAll, onChange, isAbort, formatSeconds, describe, speed: () => lastSpeed };
+  D.downloads = { begin, heard, bytesOf, list, summary, estimate, abort, abortAll, onChange, isAbort, formatSeconds, describe, speed: () => lastSpeed };
   D.define('platform/downloads', [], () => D.downloads);
 })();

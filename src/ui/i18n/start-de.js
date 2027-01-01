@@ -4270,6 +4270,8 @@
     'shell.mode.retry.hint': 'Lädt die Dateien des Bereichs noch einmal',
     'shell.part.failed': 'Ein Teil der App konnte nicht geladen werden ({file}). Versuchen Sie es erneut oder laden Sie die Seite neu.',
     'components.err.aborted': 'Das Herunterladen von {label} wurde abgebrochen.',
+    'downloads.err.broken': '{name}: Die Übertragung wurde unterbrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
+    'downloads.err.silent': '{name}: Die Verbindung ist verstummt, und die Übertragung wurde abgebrochen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.',
     'assets.err.aborted': 'Das Laden von {name} wurde abgebrochen.',
     'manage.role': 'Rolle',
     'manage.role.confirm': '{name} die Rolle „{role}“ geben?',

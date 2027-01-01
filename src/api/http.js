@@ -67,7 +67,7 @@
 
     /**
      * Perform a request.
-     * @param {{url: string, method?: string, headers?: Record<string, string>, body?: any, signal?: AbortSignal, timeoutMs?: number, notModifiedOk?: boolean, rateKey?: string, rateLimit?: {requests: number, perSeconds: number}, retries?: number, responseType?: 'text'|'arraybuffer'|'stream', ask?: boolean, cors?: {file?: boolean, web?: boolean}, perHost?: boolean, purpose?: string, sends?: string, openView?: object, direct?: boolean, begun?: (headers: Headers) => void}} req
+     * @param {{url: string, method?: string, headers?: Record<string, string>, body?: any, signal?: AbortSignal, timeoutMs?: number, notModifiedOk?: boolean, rateKey?: string, rateLimit?: {requests: number, perSeconds: number}, retries?: number, responseType?: 'text'|'arraybuffer'|'stream', ask?: boolean, cors?: {file?: boolean, web?: boolean}, perHost?: boolean, purpose?: string, sends?: string, openView?: object, direct?: boolean, silence?: number, begun?: (headers: Headers) => void}} req
      *   `cors`: what was measured for the source (api/reach), so that a refused request names the bridge; `perHost`: the address
      *   came from content (a source added from a catalogue post), so consent is asked for its host (F102 a, F103 a), in the name of its `rateKey`; `purpose`: the
      *   consent the request goes out under, 'api' unless a family has its own (an OpenCDE server's requests: 'opencde'); `responseType:
@@ -123,10 +123,22 @@
         const out = { ok: res.ok || (res.status === 304 && !!req.notModifiedOk), status: res.status, statusText: res.statusText, headers: res.headers, url: res.url || url, text: '', buffer: null, contentType, ms };
         if (req.begun && res.ok) { try { req.begun(res.headers); } catch (err) { controller.abort(); throw err; } }
         // A refusal has words, whatever was asked for: it is given as text too, so that its code and its reason reach the caller.
-        if (req.responseType === 'arraybuffer') { out.buffer = await res.arrayBuffer(); if (!out.ok) out.text = new TextDecoder().decode(out.buffer.slice(0, 1e6)); }
+        if (req.responseType === 'arraybuffer') { out.buffer = await whole(res, req); if (!out.ok) out.text = new TextDecoder().decode(out.buffer.slice(0, 1e6)); }
         else if (streaming && res.ok) out.body = res.body;
-        else out.text = await res.text();
+        else out.text = new TextDecoder().decode(await whole(res, req));
         return out;
+      }
+    }
+
+    /**
+     * The body of an answer that has begun, given up when it breaks off or says nothing for as long as a request waits for its answer. Its
+     * kind is 'lost', not 'network': the service has had the request, so it must not be sent again by itself.
+     * @param {Response} res @param {{url: string, timeoutMs?: number, silence?: number}} req silence: a shorter one, for tests @returns {Promise<ArrayBuffer>}
+     */
+    async function whole(res, req) {
+      try { return await D.require('platform/downloads').bytesOf(res, { name: D.t('api.answer', { host: hostOf(req.url) }), silence: req.silence || Math.max(90000, req.timeoutMs || 0), alone: true }); } catch (err) {
+        if (!err || !(/** @type {any} */ (err).lost)) throw err;
+        throw new ApiError(/** @type {any} */ (err).message, { kind: 'lost', url: req.url, cause: /** @type {any} */ (err).cause });
       }
     }
 

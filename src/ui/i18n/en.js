@@ -3070,6 +3070,7 @@
     'api.http.429': 'Too many requests (429). Wait a moment and try again.',
     'api.http.5xx': 'The service responded with an error ({status}). Try again later.',
     'api.http.other': 'The service responded with status {status}.',
+    'api.answer': 'The answer from {host}',
     'api.err.timeout': 'The service {host} did not respond within the time limit.',
     'api.err.network': 'Could not reach {host}. Either the service does not allow requests from the browser (CORS) or there is no network. Your own proxy can be set under More options when a source is open in Import.',
     'api.err.jsonstat': 'The response is not a JSON-stat dataset.',
