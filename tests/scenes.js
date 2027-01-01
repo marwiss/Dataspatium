@@ -815,7 +815,20 @@
         await s.mode('soka', ds); await shot('tom'); await seek('kök'); await shot('traffar'); q('.dm-search-result .dm-chip').click(); await wait(1200); await shot('filter'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('posten');
         const place = q('.dm-center details'); place.open = true; await wait(200); await shot('plats'); place.open = false; press('.dm-search-result dm-button[data-tip], .dm-search-result dm-button'); await wait(400); if (q('dialog[open]')) { await shot('spara-lista'); const save = all('dialog[open] dm-button').pop(); press(save); await wait(500); }
         await tab('fraga'); await shot('fraga'); const qt = D.shell.modes.get('soka').queryTab; await qt.setSpec({ from: { datasetId: ds.id }, joins: [], columns: qt.state.metas.get(ds.id).columns.slice(0, 3).map((c) => ({ source: 0, column: c.name })), where: { op: 'and', items: [{ source: 0, column: qt.state.metas.get(ds.id).columns[2].name, cmp: '>', value: '20' }] }, orderBy: [], limit: 1000 }); await shot('fraga-byggd'); await qt.run(); await wait(500); await shot('fraga-svar');
-        await qt.saveAsList('Rum över 20 m²'); await tab('listor'); await shot('listor'); await tab('sok'); D.shell.store.set({ selectedId: model.id }); await wait(300); await seek('IfcWall'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('modell');
+        await qt.saveAsList('Rum över 20 m²'); await tab('sok'); await set('.dm-center dm-input', ''); await wait(600); await shot('listor'); D.shell.store.set({ selectedId: model.id }); await wait(300); await seek('IfcWall'); q('.dm-search-result .dm-tr').click(); await wait(400); await shot('modell');
+      } },
+      // The saved lists as they are met in Söka (S1): none, three and twelve of them, and one run; words, windows and how far down the first Kör stands.
+      { name: 'soka-listor', widths: [390], async run() {
+        const ds = await s.table(); const model = await s.house(); const lists = D.require('data/lists'); const cost = D.require('tests/task-cost'); const made = []; const first = () => q('.dm-center [data-list] dm-button');
+        const said = (what) => { const box = q('.dm-center'); const b = first(); console.error(`S1 | ${what} | ${innerWidth} | tabs ${q('.dm-center dm-tabs').tabs.length} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | words ${cost.wordsIn(box.innerText).length} | lists ${all('.dm-center [data-list]').length} | first Kör ends at ${b ? Math.round((100 * b.getBoundingClientRect().bottom) / innerHeight) + ' %' : '-'}`); };
+        const save = async (n, o) => { made.push(await lists.save(Object.assign({ name: 'Lista ' + n, datasetId: ds.id, text: 'kök' }, o))); await wait(30); };
+        const there = async () => { if (q('.dm-center dm-tabs').tabs.some((x) => x.id === 'listor')) { q('.dm-center dm-tabs').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'listor' } })); await wait(700); } };
+        await s.mode('soka', ds); await wait(700); await shot('utan', { before: async () => said('no lists') });
+        await save(1, { name: 'Väggar utan brandklass', datasetId: model.id, text: 'IfcWall', hits: 12 }); await save(2, { name: 'Kök', hits: 2 }); await save(3, { name: 'Rum på plan 1', text: '"plan 1"', hits: 5 }); await wait(600); await shot('tre', { before: async () => said('three lists, as met') });
+        await there(); if (q('.dm-center dm-tabs').active === 'listor') await shot('tre-i-fliken', { before: async () => said('three lists, in their tab') });
+        for (let i = 4; i <= 12; i++) await save(i, { hits: i }); await wait(600); await shot('tolv', { before: async () => said('twelve lists') });
+        await save(13, { name: 'Lista 12', datasetId: model.id, text: 'IfcDoor' }); await wait(600); await shot('samma-namn', { before: async () => said('two of the same name') });
+        press(first()); await until(() => q('.dm-search-result'), 'the hits'); await wait(900); await shot('kord', { before: async () => said('one run') }); for (const x of made) await lists.remove(x.id);
       } },
       // A box with a text written in it, closed with its cross and with Escape (G3).
       { name: 'rutan-med-text', widths: [390], async run() {
