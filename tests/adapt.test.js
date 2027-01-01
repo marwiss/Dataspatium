@@ -845,7 +845,7 @@
       /** @type {any} */ (select).value = 'csv';
       select.dispatchEvent(new Event('change', { bubbles: true }));
       const note = await waitFor(() => root.querySelector('[data-loses]'), 2000, 'what is lost');
-      assert.equal(note.textContent, t('export.loses.graph'));
+      assert.equal(note.textContent.trim(), t('export.loses.graph'));
     });
     return 'ok';
   }, 45000);
