@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/duct-sound', ['data/model', 'data/ifc-step', 'engines/ifc', 'analysis/network-checks', 'analysis/flow-balance', 'analysis/run-measures', 'analysis/building-analysis', 'platform/storage/idb'], (model, ifcStep, ifc, network, balance, measures, building, idb) => {
+  D.define('analysis/duct-sound', ['data/model', 'data/ifc-step', 'engines/ifc-said', 'analysis/network-checks', 'analysis/flow-balance', 'analysis/run-measures', 'analysis/building-analysis', 'platform/storage/idb'], (model, ifcStep, ifc, network, balance, measures, building, idb) => {
     const BANDS = [63, 125, 250, 500, 1000, 2000, 4000, 8000];
     /** Why a level is not whole: an attenuation that is missing makes it at most so high, a sound that is missing at least. */
     const LOW = ['loss', 'nosize', 'length', 'taps']; const HIGH = ['fan', 'own', 'nofan']; const BOTH = ['ring']; const WHY = [...HIGH, ...LOW, ...BOTH, 'noroom', 'noabsorption'];

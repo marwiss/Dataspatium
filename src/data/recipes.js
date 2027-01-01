@@ -29,7 +29,7 @@
     const hidesSecret = (op) => ((op && op.params) || []).some((p) => p.secret);
     /**
      * How many steps are at work in each dataset, and how many there have been. `mark`: where the log stood after
-     * the last of them (data/undo-keep). @type {Map<string, {busy: number, n: number, late: boolean, last: Promise<void>, mark: any}>} */
+     * the last of them (data/undo-keep). @type {Map<string, {busy: number, n: number, late: boolean, last: Promise<void>, mark: any, next?: any[][]|null}>} */
     const works = new Map();
     const workOf = (id) => { let w = works.get(id); if (!w) { w = { busy: 0, n: 0, late: false, last: Promise.resolve(), mark: null }; works.set(id, w); } return w; };
     /**
@@ -95,6 +95,12 @@
         w.busy -= 1; if (!w.busy && w.late) { w.late = false; keep(id); }
       }
     }
+    // What can be undone goes into the browser with the content it belongs to, when no step is at work or one that is taken back has said what its lists become (rowsBack).
+    datasets.undoBy((id) => {
+      const w = works.get(id); if (!w || (w.busy && !w.next)) return null;
+      const at = w.n; const { next } = w; const lists = next || [(undoStacks.get(id) || []).slice(), (redoStacks.get(id) || []).slice()]; const same = () => w.n === at && (next ? w.next === next : !w.busy);
+      return async () => (!same() || (!next && w.mark && !(await undoKeep.fits(await datasets.ensureOpen(id), w.mark))) ? null : undoKeep.listOf(id, lists[0], lists[1], same));
+    });
     datasets.subscribe((type, x) => {
       const id = x && x.id;
       if (type === 'saved' && (undoStacks.has(id) || redoStacks.has(id))) keep(id);
@@ -401,18 +407,19 @@
     }
     /**
      * A step taken back, or done again, by the rows it changed (P-3179): they get what they had, and all else stays. The IFC file gets back, byte for byte, what went.
-     * @param {string} id @param {any} entry @param {'undo'|'redo'} action @returns {Promise<any>} the entry for the way back
+     * @param {string} id @param {any} entry @param {'undo'|'redo'} action @param {(back: any) => any[][]} lists what can be undone and done again once it is done
+     * @returns {Promise<any>} the entry for the way back
      */
-    async function rowsBack(id, entry, action) {
-      const handle = await datasets.ensureOpen(id); const rows = await datasets.follow(handle); const back = /** @type {any} */ ({ label: entry.label });
+    async function rowsBack(id, entry, action, lists) {
+      const handle = await datasets.ensureOpen(id); const w = workOf(id); const rows = await datasets.follow(handle); const back = /** @type {any} */ ({ label: entry.label });
       // A dataset that cannot be followed (it has moved to a folder since) keeps the whole file for the way back.
       if (!rows) back.bytes = await handle.engine.export();
       try {
-        await datasets.replaceBytes(id, { patch: entry.patch, then: async () => { if (rows) { const got = await rows.changes(); if (got) back.patch = got.back; else D.log('recipes', 'the step cannot be gone over again', id); rows.done(); } } }, { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) });
+        await datasets.replaceBytes(id, { patch: entry.patch, then: async () => { if (rows) { const got = await rows.changes(); if (got) back.patch = got.back; else D.log('recipes', 'the step cannot be gone over again', id); rows.done(); if (back.patch && !('source' in entry)) w.next = lists(back); } } }, { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) });
       } catch (err) {
         // The rows are laid all or none: a file that is another than the one the step made is left as it is.
         if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
-      } finally { if (rows) rows.done(); }
+      } finally { w.next = null; if (rows) rows.done(); }
       if (back.patch && D.has('data/tables-later')) D.require('data/tables-later').begin(id, back.patch);
       return back;
     }
@@ -439,7 +446,7 @@
         if (entry.forward) redo.push({ forward: entry.forward, label: entry.label });
       } else if (entry.meta) redo.push(await besideBack(id, entry));
       else if (entry.patch) {
-        const back = await rowsBack(id, entry, 'undo').catch((err) => { stack.push(entry); throw err; });
+        const back = await rowsBack(id, entry, 'undo', (x) => [stack.slice(), redo.concat(x).slice(-UNDO_LIMIT)]).catch((err) => { stack.push(entry); throw err; });
         await sourceBack(id, entry, back); if (back.patch || back.bytes) redo.push(back);
       } else {
         const now = await (await datasets.ensureOpen(id)).engine.export();
@@ -461,7 +468,7 @@
       const held = stack[stack.length - 1]; const bytes = held.forward || held.meta || held.patch ? null : await undoKeep.bytesOf(id, held);
       const entry = stack.pop();
       if (entry.meta) pushUndo(id, await besideBack(id, entry));
-      else if (entry.patch) { const back = await rowsBack(id, entry, 'redo').catch((err) => { stack.push(entry); throw err; }); if (back.patch || back.bytes) pushUndo(id, back); await sourceBack(id, entry, back); }
+      else if (entry.patch) { const back = await rowsBack(id, entry, 'redo', (x) => [(undoStacks.get(id) || []).concat(x).slice(-UNDO_LIMIT), stack.slice()]).catch((err) => { stack.push(entry); throw err; }); if (back.patch || back.bytes) pushUndo(id, back); await sourceBack(id, entry, back); }
       else if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
       else {
         const back = /** @type {any} */ ({ bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });

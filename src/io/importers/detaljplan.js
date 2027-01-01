@@ -289,9 +289,7 @@
         return { kind, parsed, tables: tables.map((x) => x.name) };
       } finally { engine.terminate(); }
     }
-    /** Kept for callers of the 2.9.0 name. */
-    const importOpGeoPackage = importGeoPackage;
 
-    return { id: 'detaljplan', kind: 'plan', detect, sniff, sniffNorwegian, sniffXplan, readNorwegian, readXplan, tablesOf, plansIn, plansCounted, read, preview, parse, importFile, importTable, tableName, importParsed, importGeoPackage, importOpGeoPackage, readGeoPackage, gpkgKind, columnsFor, createPlanDataset, defaultName };
+    return { id: 'detaljplan', kind: 'plan', detect, sniff, sniffNorwegian, sniffXplan, readNorwegian, readXplan, tablesOf, plansIn, plansCounted, read, preview, parse, importFile, importTable, tableName, importParsed, importGeoPackage, readGeoPackage, gpkgKind, columnsFor, createPlanDataset, defaultName };
   });
 })();

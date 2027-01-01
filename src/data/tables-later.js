@@ -16,7 +16,7 @@
   D.define('data/tables-later', ['data/datasets', 'data/model', 'data/ifc-step'], (datasets, model, step) => {
     /** How long a model is left alone first, and from which size it waits longer: reading 290 MB takes a processor for seconds, and memory. */
     let rest = 4000; const LARGE = 100e6; const LONGER = 5;
-    /** What is not compared yet: the patches that give back what was, newest last. @type {Map<string, {backs: any[], timer: any, turn: number}>} */
+    /** What is not compared yet: the patches that give back what was, newest last. @type {Map<string, {backs: any[], timer: any, turn: number, work?: Promise<any>|null, pressed?: boolean}>} */
     const owed = new Map(); /** The differences that are the person's own, as they were found. @type {Map<string, string>} */ const own = new Map();
     /** The comparison under way, or the last one. @type {Map<string, Promise<any>>} */ const last = new Map();
 
@@ -31,13 +31,18 @@
     /** @param {string} id */
     function wait(id) {
       const x = owed.get(id); if (!x) return; clearTimeout(x.timer); const handle = datasets.handleOf(id); if (!handle) { owed.delete(id); own.delete(id); return; }
-      x.timer = setTimeout(() => { if (datasets.busy(id)) wait(id); else void now(id); }, Math.min(2e9, rest * (Number(handle.meta.byteSize) > LARGE ? LONGER : 1)));
+      x.timer = setTimeout(() => { if (x.work || datasets.busy(id)) wait(id); else void run(id, x); }, Math.min(2e9, rest * (Number(handle.meta.byteSize) > LARGE ? LONGER : 1)));
     }
     /** Compares at once what is not compared; resolves at once when there is nothing. @param {string} id @returns {Promise<{same: boolean, where?: string[], own?: boolean, longest: number}|null>} null when it could not be done or something came between */
     function now(id) {
-      const x = owed.get(id); if (!x) return last.get(id) || Promise.resolve(null); clearTimeout(x.timer);
-      const work = datasets.during(id, () => compare(id, x)).catch((/** @type {any} */ err) => { D.log('tables-later', 'the tables could not be compared with the file', err); if (datasets.handleOf(id)) wait(id); else owed.delete(id); return null; });
-      last.set(id, work); return work;
+      const x = owed.get(id); if (!x) return last.get(id) || Promise.resolve(null); clearTimeout(x.timer); x.pressed = true;
+      // One under way is not begun a second time: the two would share what the worker has counted. When something came between, it is done once more.
+      return x.work ? x.work.then((got) => (got || owed.get(id) !== x ? got : now(id))) : run(id, x);
+    }
+    /** @param {string} id @param {any} x @returns {Promise<any>} */
+    function run(id, x) {
+      const work = datasets.during(id, () => compare(id, x)).catch((/** @type {any} */ err) => { D.log('tables-later', 'the tables could not be compared with the file', err); if (datasets.handleOf(id)) wait(id); else owed.delete(id); return null; }).finally(() => { x.work = null; x.pressed = false; });
+      x.work = work; last.set(id, work); return work;
     }
     /** What differs between two sets of sums: "table: class, columns". @param {any} a @param {any} b @returns {{where: string[], mark: string}} */
     function differs(a, b) {
@@ -64,7 +69,7 @@
     async function compare(id, x) {
       const handle = await datasets.ensureOpen(id); const { engine } = handle; const { turn } = x; const at = engine.tabled; const file = await model.original(id); if (!file) { forget(id); return null; }
       const still = () => owed.get(id) === x && x.turn === turn && engine.tabled === at; const t0 = performance.now();
-      const [read, mine] = await Promise.all([step.tableSums(file.bytes), engine.sums(model.TABLE_FIELDS, still)]);
+      const [read, mine] = await Promise.all([step.tableSums(file.bytes), engine.sums(model.TABLE_FIELDS, still, () => !!x.pressed)]);
       if (!mine || !still()) { if (owed.get(id) === x) wait(id); return null; }
       const { longest } = mine; const { where, mark } = differs(mine, read); const other = facts(handle.meta.model || {}, read.summary);
       D.log('tables-later', `${where.length + other.length ? 'another' : 'the same'} in the tables as in the file`, `${Math.round(performance.now() - t0)} ms, the longest slice ${Math.round(mine.longest)} ms`);

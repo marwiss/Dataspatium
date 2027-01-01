@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/clash-remedy', ['data/model', 'data/datasets', 'engines/ifc', 'analysis/clash', 'analysis/clash-coverings', 'data/ifc-step', 'analysis/clash-wholes'], (model, datasets, ifc, clash, coverings, ifcStep, wholes) => {
+  D.define('analysis/clash-remedy', ['data/model', 'data/datasets', 'engines/ifc-said', 'analysis/clash', 'analysis/clash-coverings', 'data/ifc-step', 'analysis/clash-wholes'], (model, datasets, ifc, clash, coverings, ifcStep, wholes) => {
     /** What stays and gets a hole: walls, slabs and roofs. */
     const HOST = /^Ifc(Wall|Slab|Roof|Plate|Covering|CurtainWall)/;
     /** What a hole is never made for: what fills or lines the host itself. */

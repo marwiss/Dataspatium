@@ -15,13 +15,13 @@ I *Analysera* räknar *Text* ord och nyckelord och visar var de står. *Bilder* 
 
 1. Välj en datamängd, gå till *Exportera* och öppna *Dokument*.
 2. Välj en mall, till exempel en rapport eller en kodbok.
-3. Ändra texten. Resultatet visas bredvid medan du skriver.
+3. Vill du ändra texten: tryck på *Ändra mallen*. Resultatet visas bredvid medan du skriver.
 4. Välj format, till exempel Word eller PDF, och tryck på *Skapa dokument*.
 
 Mallen är vanlig text där värden skrivs mellan klamrar, till exempel `{{antal_rader}}`. Hjälprutan bredvid mallen visar vad som finns.
 Diagram som du har sparat kan läggas in.
 
-Med *Batch per grupp* får varje kommun, år eller byggnad sitt eget dokument.
+Med *En fil per grupp* får varje kommun, år eller byggnad sitt eget dokument.
 
 ## Bra att veta
 

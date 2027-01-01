@@ -21,7 +21,7 @@
 
     /** Who an entry is from, in words. @param {any} by */
     function whoOf(by) {
-      if (by && by.way === 'code') return t('ailog.who.code', { language: by.name });
+      if (by && by.way === 'code') return t(by.after ? 'ailog.who.code.after' : 'ailog.who.code', { language: by.name });
       if (by && by.way === 'flow') return t('ailog.who.flow', { name: by.name });
       if (by && by.way === 'panel') return [t('ailog.who.panel'), by.name].filter(Boolean).join(' · ');
       if (by && by.name) return by.name + (by.way === 'bridge' && by.version ? ' ' + by.version : '');

@@ -39,9 +39,7 @@
     /** Whether a place lies in Sweden, or in the sea nearest it. @param {number} lon @param {number} lat */
     function inSweden(lon, lat) {
       if (lat < 55.3 || lat > 69.1 || lon < 10.8 || lon > 24.3) return false;
-      const r = sweden(); let inside = false;
-      for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > lat) !== (r[j][1] > lat) && lon < (r[j][0] - r[i][0]) * (lat - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
-      return inside;
+      return geo.inRing([lon, lat], sweden());
     }
     /**
      * The grid to measure in at a place (F536 a): the plan's own when it is a local SWEREF 99 zone, else the local zone nearest
@@ -203,14 +201,7 @@
       return { segs, pts };
     }
     /** Whether a grid point lies inside rings (even-odd). */
-    function inside(p, rings) {
-      let inn = false;
-      for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-        const a = r[i]; const b = r[j];
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inn = !inn;
-      }
-      return inn;
-    }
+    const inside = geo.inRings;
     /**
      * The shortest distance between two objects (PLAN 29 c, M2) in the grid `gridFor` gives at the first one, with the two nearest
      * points in [lon, lat] for the line in the map. 0 when they touch, cross or one lies inside the other.

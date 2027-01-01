@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/wall-fits', [], () => {
+  D.define('data/wall-fits', ['data/geo'], (geo) => {
     /** What of edit_element moves the underside of a roof and of a slab. */
     const ROOF = ['pitch', 'pitches', 'base', 'outline', 'thickness', 'type']; const SLAB = ['thickness', 'type', 'slope', 'falls'];
     const given = (/** @type {any} */ v) => v !== undefined && v !== null;
@@ -37,7 +37,6 @@
       const names = new Set([x.to, x.guid, ...x.parts].filter(given).map(String)); const planes = /** @type {any[]} */ ([]); let blind = false;
       for (const plan of plans) for (const o of plan.outlines || []) if (names.has(String(o.id)) || (o.guid && names.has(String(o.guid)))) { if (o.under) planes.push({ plan, rings: o.rings, under: o.under }); else if (String(o.id) !== String(x.to)) blind = true; }
       if (blind || !planes.length) return x.walls;
-      const inside = (/** @type {number[]} */ p, /** @type {number[][]} */ r) => { let is = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) is = !is; return is; };
       return x.walls.filter((/** @type {any} */ w) => {
         const plan = plans.find((p) => (p.outlines || []).some((/** @type {any} */ o) => String(o.id) === String(w.id))); if (!plan) return true;
         const o = plan.outlines.find((/** @type {any} */ y) => String(y.id) === String(w.id)); const axis = (plan.axes || []).find((/** @type {any} */ y) => String(y.id) === String(w.id));
@@ -49,7 +48,7 @@
           const p = on(0.04 + 0.92 * i / 12); const d = [p[0] - o.seat.origin[0], p[1] - o.seat.origin[1]]; const own = [c * d[0] + s * d[1], -s * d[0] + c * d[1]];
           const top = Math.min(o.top, ...(o.cuts || []).map((/** @type {any} */ y) => o.seat.origin[2] + y.at[2] + (y.up[0] * (y.at[0] - own[0]) + y.up[1] * (y.at[1] - own[1])) / y.up[2])) + rise(plan)[2];
           const g = turn(plan); const world = [rise(plan)[0] + Math.cos(g) * p[0] - Math.sin(g) * p[1], rise(plan)[1] + Math.sin(g) * p[0] + Math.cos(g) * p[1]];
-          const under = planes.flatMap((y) => { const e = [world[0] - rise(y.plan)[0], world[1] - rise(y.plan)[1]]; const t = turn(y.plan); const q = [Math.cos(t) * e[0] + Math.sin(t) * e[1], -Math.sin(t) * e[0] + Math.cos(t) * e[1]]; return inside(q, y.rings[0]) ? [y.under[0] * q[0] + y.under[1] * q[1] + y.under[2] + rise(y.plan)[2]] : []; });
+          const under = planes.flatMap((y) => { const e = [world[0] - rise(y.plan)[0], world[1] - rise(y.plan)[1]]; const t = turn(y.plan); const q = [Math.cos(t) * e[0] + Math.sin(t) * e[1], -Math.sin(t) * e[0] + Math.cos(t) * e[1]]; return geo.inRing(q, y.rings[0]) ? [y.under[0] * q[0] + y.under[1] * q[1] + y.under[2] + rise(y.plan)[2]] : []; });
           if (!under.length) continue; met++; if (Math.min(...under.map((v) => Math.abs(v - top))) > 0.005) return true;
         }
         return !met;

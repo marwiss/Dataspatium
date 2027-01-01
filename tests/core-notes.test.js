@@ -14,6 +14,11 @@
   const DIFFERS = () => t('model.types.differs.shape') + ', ' + t('model.types.differs.parts');
   /** @type {Array<[string, string, Record<string, any>]>} a note of the core's, its key and the values it is said with */
   const NOTES = [
+    ["the Plan drawing of #12 'D1' has an arc over what would grow, so it was taken off with the old size; create_plan_symbols draws a plan symbol", 'drawn.plan', { id: 'Plan', element: "#12 'D1'" }],
+    ["IfcWindowType 'Fast' has 2 more of its own size, which stay as they are: #12 'F1' has got a type of its own, 'Fast 1000 x 1500'", 'drawn.type', { type: 'Fast', n: '2', element: "#12 'F1'", name: 'Fast 1000 x 1500' }],
+    ["#12 'F1' has the new size, but these values that another program wrote still say the old one: Mått.Höjd; set_properties or set_quantities changes them", 'drawn.values', { element: "#12 'F1'", what: 'Mått.Höjd' }],
+    ["type Fast gives no lining depth (IfcDoorLiningProperties or IfcWindowLiningProperties), so its shape says where it stands: flush with the wall's face", 'drawn.stands.depth.flush', { type: 'Fast' }],
+    ["type Fast has its shape beside its lining, outside the wall, so its shape says where it stands: in the middle of the wall, which it is deeper than", 'drawn.stands.beside.middle', { type: 'Fast' }],
     ["the material of type D 9x21 does not say what its leaf 1, leaf 2 and glass are of, so those parts have none", 'fillparts.bare', { type: 'D 9x21', fillparts: () => ['leaf', 'leaf'].map((x, i) => t('core.fillpart.' + x) + ' ' + (i + 1)).join(', ') + ` ${t('core.and')} ` + t('core.fillpart.glass') }],
     ["the shape aspects 'Seat', 'Leg' of type 'B' went with their solids", 'solids.aspects', { names: "'Seat', 'Leg'", type: "'B'" }],
     ['type Skylt A is made of 3 parts, of 3 types', 'typeparts.made', { type: 'Skylt A', n: 3, types: 3 }],

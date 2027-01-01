@@ -161,8 +161,6 @@
       await datasets.updateMeta(graph.id, { source, folder: meta.folder || '', description: t('ifc5save.description', { name: meta.name, file: file.name }) });
       return { meta: await datasets.get(graph.id), objects, kept, lost, measured: beside.parts };
     }
-    /** Whether a dataset is a model saved as an IFC5 graph. @param {any} ds */
-    const isSaved = (ds) => !!(ds && ds.source && ds.source.tool === TOOL);
-    return { TOOL, KEYS, WHY, MOST, losses, save, isSaved };
+    return { TOOL, KEYS, WHY, MOST, losses, save };
   });
 })();

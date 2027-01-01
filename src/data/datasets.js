@@ -353,7 +353,7 @@
         // Asked before the file is taken out of the engine too, so that a save that waits for an answer costs next to nothing.
         await untouched(handle); await inPlace(handle);
         await between(handle); const small = await writeRows(handle); if (small) return small;
-        const upTo = handle.steps || 0;
+        const upTo = handle.steps || 0; const undo = handle.meta.place ? null : undoOf(handle.meta.id);
         const bytes = await exported(handle); const { engine } = handle; const at = engine.exported;
         if (handle.watching) { handle.watching = null; await engine.unwatch(); }
         handle.meta.byteSize = bytes.byteLength;
@@ -364,7 +364,7 @@
           const sha = await digest.sha256Hex(bytes);
           const mark = await places.write(handle.meta.place, handle.meta.placeFile, bytes, { before: (look) => sameFile(handle, look) });
           handle.file = { mark, sha }; record.placeSha = sha;
-        } else await idb.saveBlob('ds:' + handle.meta.id, bytes, { id: handle.meta.id, upTo, record, was: handle.base }, () => !handle.removed);
+        } else await withUndo(undo, (list) => idb.saveBlob('ds:' + handle.meta.id, bytes, { id: handle.meta.id, upTo, record, was: handle.base, undo: list }, () => !handle.removed));
         if (handle.steps === upTo) handle.steps = 0;
         // Removed meanwhile: the catalogue entry must not come back without its file.
         if (handle.removed) return record;
@@ -392,14 +392,25 @@
     }
     /** Nothing is written in the middle of a step that is followed: it waits, half a minute at most. @param {any} handle */
     async function between(handle) { for (let left = 300; handle.stepping && left && !handle.removed; left--) await new Promise((done) => setTimeout(done, 100)); }
+    /**
+     * What can be undone is written in the same go as the content it belongs to (data/recipes): a page that goes away between the two would else have the change and
+     * no way back from it. Asked before the content is taken out; the answer gives the list, or null when it is written afterwards as before. @type {(id: string) => (() => Promise<any>)|null}
+     */
+    let undoOf = () => null;
+    /** @template T @param {(() => Promise<any>)|null} undo @param {(list: any) => Promise<T>} put @returns {Promise<T>} */
+    async function withUndo(undo, put) {
+      const list = undo ? await undo().catch(() => null) : null;
+      // No room for the list as well: the content goes before it.
+      try { return await put(list); } catch (err) { if (!list || (err && /** @type {any} */ (err).code === 'changed')) throw err; D.log('datasets', 'saved without what can be undone', err); return put(null); }
+    }
     /** The changed rows written beside the file, in one go with the record, when all that is not stored is in the journal. @param {any} handle @returns {Promise<any|null>} the record, null when the file has to be written whole */
     async function writeRows(handle) {
       const w = handle.watching; const { engine, meta } = handle;
       if (!w || !w.clean || handle.stepping || meta.place || (handle.steps || 0) >= MOST_STEPS) return null;
-      handle.watching = null; const got = await engine.changes(0, true); const at = engine.exported;
+      handle.watching = null; const undo = undoOf(meta.id); const got = await engine.changes(0, true); const at = engine.exported;
       if (!got) return null;
       const record = Object.assign(recordOf(handle), { rev: idb.stamp() });
-      const n = handle.removed ? 0 : await idb.addSteps(meta.id, handle.base, record, [got.forth], true);
+      const n = handle.removed ? 0 : await withUndo(undo, (list) => idb.addSteps(meta.id, handle.base, record, [got.forth], true, list));
       if (handle.removed) return record;
       if (!n) throw idb.changed();
       handle.steps = n; handle.base = idb.stampOf(record); clashes.delete(meta.id); engine.stored = Math.max(engine.stored, at); settleLater(handle);
@@ -1817,7 +1828,7 @@
       /** How long a dataset rests before the rows beside its file are put into it. @param {number} ms */ restFor: (ms) => { const was = rest; rest = ms; return was; }, follow,
       /** What is open of a dataset, for those who work beside it. @param {string} id */ handleOf: (id) => openHandles.get(id) || null,
       /** Whether something is being done in a dataset, or waits to be saved. @param {string} id */ busy: (id) => { const h = openHandles.get(id); return !!h && (changing(id) || !!h.stepping || saveTimers.has(id)); },
-      /** @param {(id: string) => Promise<any>} fn */ provedBy: (fn) => { prove = fn; },
+      /** @param {(id: string) => Promise<any>} fn */ provedBy: (fn) => { prove = fn; }, /** @param {(id: string) => (() => Promise<any>)|null} fn */ undoBy: (fn) => { undoOf = fn; },
       /** The whole file is written at the next save, not the rows. @param {string} id */ saveWhole: async (id) => { const h = openHandles.get(id); if (h) { h.watching = null; await h.engine.unwatch(); scheduleSave(id, 0); } },
       contentMarker, notify, unlessRemoved, holdsText, filterSql: (/** @type {any[]} */ columns, /** @type {any} */ options) => { const w = buildWhere(columns, options); return { sql: w.sql.replace(/^ where /, ''), params: w.params }; }, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),

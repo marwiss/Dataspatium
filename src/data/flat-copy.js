@@ -31,7 +31,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/flat-copy', ['data/house-steps'], (house) => {
+  D.define('data/flat-copy', ['data/house-steps', 'data/geo'], (house, geo) => {
     const tidy = (/** @type {number} */ v) => Math.round(v * 1e6) / 1e6 || 0;
     const WALL = /^IfcWall/i; const ROOM = /^IfcSpace$/i;
     /** What holds the building up or shuts it off, and never goes with a flat. */
@@ -41,11 +41,7 @@
     /** A ring without its last corner when that is its first. @param {number[][]} ring */
     const open = (ring) => { const n = ring.length; return n > 1 && Math.hypot(ring[0][0] - ring[n - 1][0], ring[0][1] - ring[n - 1][1]) < 1e-6 ? ring.slice(0, -1) : ring; };
     /** Whether a point lies in a ring. @param {number[]} p @param {number[][]} r */
-    function inside(p, r) {
-      let on = false;
-      for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on;
-      return on;
-    }
+    const inside = geo.inRing;
     /** The middle of a ring's area, or of its corners when it has none. @param {number[][]} ring */
     function middle(ring) {
       const r = open(ring); let a = 0; let x = 0; let y = 0; const o = r[0] || [0, 0];

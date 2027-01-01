@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/design-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc', 'analysis/design-core', 'platform/worker-parts', 'data/ifc-step', 'ui/i18n', 'analysis/stair-headroom', 'data/rulesets', 'data/ruleset-choice', 'data/ifc-places', 'data/wall-parts'], (datasets, model, schedule, health, ifc, core, workerParts, ifcStep, i18n, headroom, rulesets, choice, places, wallParts) => {
+  D.define('analysis/design-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc-said', 'analysis/design-core', 'platform/worker-parts', 'data/ifc-step', 'ui/i18n', 'analysis/stair-headroom', 'data/rulesets', 'data/ruleset-choice', 'data/ifc-places', 'data/wall-parts'], (datasets, model, schedule, health, ifc, core, workerParts, ifcStep, i18n, headroom, rulesets, choice, places, wallParts) => {
     const { dataspatiumDesignCore } = core; const { dataspatiumStairHeadroom } = headroom;
     const CHECKS = [
       { id: 'D01', severity: 'major' }, { id: 'D02', severity: 'minor' }, { id: 'D03', severity: 'major' }, { id: 'D04', severity: 'minor' },

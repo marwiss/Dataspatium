@@ -372,10 +372,6 @@
     const useSwatch = (color, code) => swatchCanvas({ kind: 'use', color, code });
     /** A pattern's swatch: the pattern with an egenskapsgräns around it. @param {string} kind */
     const patternSwatch = (kind) => swatchCanvas({ kind: 'pattern', pattern: kind });
-    /** A property's designation as on the map (e₁, a height in its romb). @param {any} block */
-    const blockSwatch = (block) => swatchCanvas({ kind: 'block', block });
-    /** A symbol line's or point's swatch. @param {string} id @param {string} [text] */
-    const symbolSwatch = (id, text) => swatchCanvas({ kind: 'symbol', symbol: id, height: text });
 
     /**
      * The drawing functions as the source of one expression, for a page of its own that carries them (docgen/plan-web-detail-page): the very
@@ -399,6 +395,6 @@ return { FRAME_PAD, LINE, PATTERNS, SYMBOLS, pattern, layout, drawBlock, drawLea
 })()`;
     }
 
-    return { standalone, FRAME_PAD, hitBlock, ready, onPaper, INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, swatchOf, paintSwatch, swatchCanvas, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
+    return { standalone, FRAME_PAD, hitBlock, ready, onPaper, INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, swatchOf, paintSwatch, swatchCanvas, lineSwatch, useSwatch, patternSwatch };
   });
 })();

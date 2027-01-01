@@ -80,6 +80,8 @@
       }
       return hit;
     }
+    /** Whether a position lies inside rings taken together: in an odd number of them, so that a hole is outside. @param {number[]} p @param {number[][][]} rings */
+    function inRings(p, rings) { let hit = false; for (const ring of rings) if (inRing(p, ring)) hit = !hit; return hit; }
     function firstCoordinate(c) { let v = c; while (Array.isArray(v) && Array.isArray(v[0])) v = v[0]; return Array.isArray(v) && typeof v[0] === 'number' ? v : null; }
     /** True when the first coordinate found cannot be longitude/latitude (projected metres such as SWEREF99 TM). */
     function isProjected(geometries) {
@@ -573,6 +575,6 @@
       return [(x / R) / DEG, Math.atan(Math.sinh(y / R)) / DEG];
     }
 
-    return { SWEREF_ZONES, TM_ZONES, ISN93, LCC_GRIDS, SYSTEMS, HEIGHT_SYSTEMS, COMPOUND, swerefZone, epsgOf, crsCode, compoundHeight, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, crsIdentity, heightCode, compareHeights, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, fromWgs84, tmFromWgs84, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84, inRing };
+    return { SWEREF_ZONES, TM_ZONES, ISN93, LCC_GRIDS, SYSTEMS, HEIGHT_SYSTEMS, COMPOUND, swerefZone, epsgOf, crsCode, compoundHeight, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, crsIdentity, heightCode, compareHeights, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, fromWgs84, tmFromWgs84, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84, inRing, inRings };
   });
 })();

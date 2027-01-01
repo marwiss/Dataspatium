@@ -305,7 +305,7 @@
     function record(datasetId, check, result) {
       const at = new Date().toISOString();
       const mine = writing.then(async () => {
-        const sum = await fileSum(datasetId);
+        const sum = (result && result.sum) || await fileSum(datasetId);
         const one = Object.assign({ at }, sum ? { sum } : {}, choice.USES[check] ? { rules: choice.stamp(choice.USES[check]) } : {}, result);
         return idb.changeSetting(PREFIX + datasetId, {}, (was) => {
           const all = Object.assign({}, was);

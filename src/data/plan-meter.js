@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-meter', ['ui/i18n', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-geometry', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'data/site-layers', 'engines/ifc', 'data/plan-draft', 'data/step-scan', 'platform/turns'],
+  D.define('data/plan-meter', ['ui/i18n', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-geometry', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'data/site-layers', 'engines/ifc-said', 'data/plan-draft', 'data/step-scan', 'platform/turns'],
     (i18n, datasets, model, plan, catalog, pg, planCheck, photoPlans, draw, plan3d, geo, siteLayers, ifc, planDraft, scan, turns) => {
       const { t } = i18n;
       /** The kinds of element that are no part of the building's body. */

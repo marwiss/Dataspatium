@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/profile-insulation', ['data/datasets', 'data/ifc-step', 'analysis/schedule', 'analysis/clash-coverings', 'engines/ifc', 'engines/ifc/profile-reach', 'data/step-pick'], (datasets, step, schedule, coverings, ifc, profileReach, stepPick) => {
+  D.define('analysis/profile-insulation', ['data/datasets', 'data/ifc-step', 'analysis/schedule', 'analysis/clash-coverings', 'engines/ifc-said', 'engines/ifc/profile-reach', 'data/step-pick'], (datasets, step, schedule, coverings, ifc, profileReach, stepPick) => {
     const TAKES = /^IFC(PIPE|DUCT|FLOW)(SEGMENT|FITTING)$/; const NAMED = /^\s*(insulation|isolering)/i;
     const rowsOf = (/** @type {any} */ res) => (res[0] ? res[0].values : []);
 

@@ -57,7 +57,7 @@
      */
     async function standing(bytes, classes, rowsOf) {
       const types = classes.filter((x) => /^IfcKerb$/i.test(x) || !NOT_PASSED.test(x)).map((x) => x.toUpperCase()); if (!types.length) return [];
-      const ifc = await D.ensure(['draw'], () => D.require('engines/ifc'));
+      const ifc = await D.ensure(['draw'], () => D.require('engines/ifc-said'));
       try {
         const got = (await ifc.bodies(bytes, types)).filter((b) => b.ix.length >= 3); const rows = new Map((await rowsOf(got.map((b) => b.id))).map((r) => [Number(r.id), r]));
         const land = new Set(types.includes('IFCGEOGRAPHICELEMENT') ? (await ifcStep.terrains(bytes)).terrains.map((x) => Number(x.id)) : []);
@@ -89,7 +89,7 @@
       // The ground is an IfcGeographicElement as a tree is: only what is read as a terrain is left out.
       if (Array.from(rows.values()).some((r) => r.typ === 'IfcGeographicElement')) for (const x of (await ifcStep.terrains(bytes)).terrains) rows.delete(Number(x.id));
       const types = Array.from(new Set(Array.from(rows.values(), (r) => r.typ.toUpperCase()))); let bodies = /** @type {any[]} */ ([]);
-      if (types.length) { const ifc = await D.ensure(['draw'], () => D.require('engines/ifc')); try { bodies = (await ifc.bodies(bytes, types)).filter((b) => rows.has(b.id) && b.ix.length >= 3); } finally { ifc.release(); } }
+      if (types.length) { const ifc = await D.ensure(['draw'], () => D.require('engines/ifc-said')); try { bodies = (await ifc.bodies(bytes, types)).filter((b) => rows.has(b.id) && b.ix.length >= 3); } finally { ifc.release(); } }
       const items = bodies.map((b) => ({ id: b.id, pos: b.pos, ix: b.ix, need: needOf(o, rows.get(b.id).typ) }));
       const raw = await workerParts.compute('line-clearance', core.source, 'dataspatiumClearanceCore', { items, line, left: o.left, right: o.right, beside: o.beside, fall: fallsOf(o) });
       return resultOf(raw, { datasetId: modelId, name: ds ? ds.name : '', seconds: Math.round((performance.now() - t0) / 100) / 10, rows, choices: Object.assign({}, o, { only: !!o.only, line: chosen.key }), line: { key: chosen.key, name: chosen.name, length: chosen.line.length }, lines: lines.map((x) => ({ key: x.key, name: x.name })),

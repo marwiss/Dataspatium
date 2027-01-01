@@ -221,6 +221,34 @@
     return told.join(' | ');
   }, 120000);
 
+  test('check list: a card made anew while its model is read says that it goes on, and shows the answer or the error (P-3297)', async (assert) => {
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation');
+    const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops')); const real = Object.assign({}, ops);
+    const CHECKS = /** @type {Array<[string, string, any, string]>} */ ([['topology', 'topologyOf', [{ storey: 'Plan 1', closed: true, walls: 4, rooms: [{}], external: [], dangles: [] }], '[data-topology-storey]'],
+      ['classes', 'classReportOf', { schema: 'IFC4', elements: 3 }, '[data-classes-summary]'], ['native', 'nativeReportOf', { status: { count: 1, examples: [] } }, '[data-native-check]'], ['basics', 'basicsOf', { schema: 'IFC4', checks: [] }, '[data-basics-summary]']]);
+    try {
+      const ds = await model('Omritade huset'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      for (const [id, fn, answer, sign] of CHECKS) {
+        let reads = 0; let end = /** @type {any} */ (null); ops[fn] = () => { reads++; return new Promise((ok, no) => { end = { ok, no }; }); };
+        const card = () => p.root.querySelector(`[data-card="${id}"]`); const busy = () => !!card() && card().querySelector(`[data-${id}-run]`).loading;
+        /** Pressed, and the page drawn anew by a save before the answer has come. @param {() => Promise<any>} save */
+        const begun = async (save) => {
+          end = null; reads = 0; const was = await waitFor(() => step(p.root, id), 20000, id); await p.press(`[data-${id}-run]`); await waitFor(() => end, 5000, id + ' is read'); assert.ok(busy(), id + ': the wait is shown');
+          await save(); await waitFor(() => card() && card() !== was, 10000, id + ': the card made anew'); assert.ok(busy(), id + ': the new card says that it goes on');
+        };
+        // A description, as an example gets when it has been taken in: the file is the same.
+        await begun(() => datasets.updateMeta(ds.id, { description: id })); end.ok(answer); await waitFor(() => card().querySelector(sign), 5000, id + ': the answer in the new card'); assert.deepEqual([busy(), reads], [false, 1], id + ': read once');
+        await waitFor(async () => { const all = await validation.results(ds.id); const r = validation.latestOf(all, id); return r && r.sum === await validation.fileSum(ds.id); }, 5000, id + ': kept as of the file as it is');
+        await begun(() => datasets.updateMeta(ds.id, { description: id + ' 2' })); end.no(new Error('the wheel broke')); const fault = await waitFor(() => card().querySelector(`[data-${id}-error]`), 5000, id + ': the error in the new card'); assert.ok(fault.textContent.includes('the wheel broke') && !busy(), fault.textContent);
+        if (id !== 'classes') continue;
+        // Another file meanwhile: the answer is of the one before, and is told of as older instead of shown.
+        await begun(async () => { const text = D.require('tests/fixtures/ifc').ifcText({ walls: 3 }); await D.require('data/model').replaceOriginal({ engine: (await datasets.ensureOpen(ds.id)).engine, datasetId: ds.id }, new TextEncoder().encode(text), 'testhus.ifc'); await datasets.save(ds.id); });
+        end.ok(answer); await waitFor(() => !busy(), 5000, 'done'); await waitFor(() => { const r = rowOf(p.root, id); return r && r.hasAttribute('data-check-old'); }, 5000, 'the row says that it is of an older version'); assert.ok(!card().querySelector(sign), 'not shown as the answer of the new file');
+      }
+    } finally { Object.assign(ops, real); await p.leave(); await clean(); }
+    return 'ok';
+  }, 120000);
+
   test('check list: Brister runs after the others chosen, and native IFC tried from it stands in its own row and is counted the next time', async (assert) => {
     await D.ensure(['kontrollera', 'draw']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation'); const defects = D.require('analysis/defects');
     const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops')); const real = ops.nativeReportOf; const told = []; let off = () => {};

@@ -331,6 +331,27 @@
     assert.ok(Object.keys(await zip.readZip(texBatch.blob)).some((n) => /\/main\.tex$/.test(n)), 'one folder per group for LaTeX');
   }, 60000);
 
+  test('app: Dokument shows the document over the whole width, and the template, its name, saving, files and help come with Ändra mallen, which is remembered (E1)', async (assert) => {
+    const root = document.createElement('div'); root.style.cssText = `position:absolute; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px;`; document.body.appendChild(root); const KEY = 'dataspatium.document.template'; localStorage.removeItem(KEY);
+    try {
+      history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); shell.store.set({ selectedId: id }); shell.activate('exportera');
+      const go = async () => { await waitFor(() => root.querySelectorAll('.dm-center dm-tabs [role="tab"]').length === 3, 5000, 'three tabs'); /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center dm-tabs [role="tab"]')[2]).click(); await waitFor(() => root.querySelector('.dm-doc-preview h1'), 20000, 'the document'); };
+      await go(); const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center')); const box = () => /** @type {HTMLElement} */ (root.querySelector('.dm-doc-preview'));
+      const has = (/** @type {string} */ key) => Array.from(center.querySelectorAll('dm-button, dm-input')).some((x) => x.getAttribute('label') === t(key)); const LATER = ['doc.name', 'doc.body', 'doc.save.copy', 'doc.export.template', 'doc.import.template']; const help = () => root.querySelector('.dm-right [data-pane-section="doc-vars"]');
+      const shut = { windows: Math.round(center.scrollHeight / center.clientHeight * 100) / 100, wide: Math.round(box().getBoundingClientRect().width / (center.clientWidth) * 100) / 100, over: box().scrollWidth - box().clientWidth, braces: (center.innerText.match(/\{\{/g) || []).length, fields: LATER.filter(has).length };
+      console.log('DATASPATIUM-LOG: docgen document ' + JSON.stringify(shut));
+      assert.ok(shut.windows <= 1.01 && shut.wide > 0.85 && !shut.braces && !shut.fields, 'the document alone: ' + JSON.stringify(shut)); assert.ok(!help(), 'and no help for writing'); assert.ok(has('doc.create') && has('doc.batch'), 'the ways to a file'); if (innerWidth >= 1400) assert.ok(shut.over <= 0, 'the table has room');
+      const drawn = box().querySelector('h1'); const press = () => /** @type {HTMLElement} */ (root.querySelector('[data-doc-edit] button')).click(); press();
+      assert.deepEqual(LATER.filter((k) => !has(k)), [], 'all of it beside the document'); assert.ok(box().querySelector('h1') === drawn, 'which is not drawn anew'); await waitFor(help, 3000, 'the help'); assert.equal(root.querySelector('[data-doc-edit] button').getAttribute('aria-pressed'), 'true');
+      const text = /** @type {any} */ (Array.from(center.querySelectorAll('dm-input')).find((x) => x.getAttribute('label') === t('doc.body'))); text.value = '# Egen rubrik'; text.dispatchEvent(new Event('input')); press();
+      await waitFor(() => box().querySelector('h1') && box().querySelector('h1').textContent === 'Egen rubrik', 5000, 'what was written is in the document when the template is shut'); assert.ok(!has('doc.body') && !help(), 'shut again'); press();
+      shell.activate('hantera'); await waitFor(() => !root.querySelector('.dm-doc-preview'), 5000, 'another mode'); shell.activate('exportera'); await go(); assert.ok(has('doc.body') && localStorage.getItem(KEY) === 'open', 'it was open, and is');
+      // What was written here is let go of, as a person does, so that no later test meets it.
+      const templates = /** @type {any} */ (root.querySelector('.dm-doc-head dm-select')); templates.value = 'builtin-kodbok'; templates.dispatchEvent(new Event('change')); const yes = () => /** @type {any} */ (Array.from(document.querySelectorAll('dialog[open] .dm-dialog-actions dm-button')).find((x) => x.getAttribute('label') === t('doc.discard.ok') && x.querySelector('button'))); await waitFor(yes, 5000, 'the question');
+      yes().querySelector('button').click(); await waitFor(() => /** @type {any} */ (root.querySelector('.dm-doc-head dm-select')).value === 'builtin-kodbok' && !document.querySelector('dialog[open]'), 5000, 'another template'); return JSON.stringify(shut);
+    } finally { localStorage.removeItem(KEY); history.replaceState(null, '', location.pathname + location.search); root.remove(); }
+  }, 60000);
+
   test('app: Exportera has Data, Diagram and Dokument tabs and previews a template', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
@@ -345,7 +366,7 @@
       await waitFor(() => root.querySelector('.dm-doc-preview h1'), 20000, 'document preview');
       assert.ok(root.querySelector('.dm-doc-preview h1').textContent.includes('Doktest'), 'preview shows the dataset name');
       assert.ok(root.querySelector('.dm-doc-preview table'), 'preview has a table');
-      const sel = /** @type {any} */ (root.querySelector('.dm-form-grid dm-select'));
+      const sel = /** @type {any} */ (root.querySelector('.dm-doc-head dm-select'));
       assert.ok(sel.options.length >= 3, 'templates listed: ' + sel.options.length);
       assert.ok(Array.from(root.querySelectorAll('dm-button')).some((b) => b.getAttribute('label') === t('doc.create')), 'create button');
       /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center dm-tabs [role="tab"]')[1]).click();

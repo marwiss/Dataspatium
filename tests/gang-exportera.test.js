@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness');
+  const { test } = D.require('tests/harness'); D.require('tests/harness').restores('dataspatium.document.template');
   const { t } = D.require('ui/base');
   const { walk, take, waitFor, wait } = D.require('tests/gang');
   const w = walk(test, 'exportera'); const { step, end } = w; const charts = /** @type {string[]} */ ([]); const docs = /** @type {string[]} */ ([]);
@@ -110,27 +110,28 @@
 
   /** Dokument with a table and the template text. */
   const dokument = async (/** @type {any} */ g, /** @type {any} */ ds, /** @type {string|RegExp} */ template) => { await g.show(ds, 'exportera'); await tab(g, t('doc.tab.documents')); await waitFor(() => g.names('.dm-center').includes(t('doc.create')), 30000, 'Dokument'); await g.choose(t('doc.template'), template); await wait(300); if (g.top()) { await g.press(t('doc.discard.ok'), { inside: 'dialog[open]' }); await wait(300); } await wait(1200); };
+  /** The template's text beside the document. */ const mall = async (/** @type {any} */ g) => { if (!g.seen('.dm-doc-editor').length) { await g.press(t('doc.edit')); await wait(300); } };
   const make = async (/** @type {any} */ g, /** @type {string} */ format) => { await g.choose(t('doc.format'), new RegExp('^' + format)); const n = g.saved.length; await g.press(t('doc.create')); await waitFor(() => g.saved.length > n || g.top(), 60000, 'the document; ' + g.read('.dm-toast')); return g.saved.length > n ? g.saved[g.saved.length - 1] : null; };
   step('Dokument: de inbyggda mallarna och de fem formaten', async (assert, g) => {
     const ds = await has(g, ODD, 'dok.csv', 'Rummen'); await dokument(g, ds, /^Rapport om/); for (const f of ['HTML', 'Word', 'PDF', 'Markdown', 'LaTeX']) { const got = await make(g, f); g.say(`${f}: ${got ? got.name + ', ' + got.blob.size : 'asks ' + g.read()}`); assert.ok(got && got.blob.size > 200, f); }
     const list = (await g.field(t('doc.template'))).options.map((/** @type {any} */ o) => o.label); g.say('templates: ' + list.join(' | ')); for (const x of list.slice(1)) { await dokument(g, ds, x); g.say(`${x}: ${g.read('.dm-doc-preview').slice(0, 260)}`); } return `${list.length} templates`;
   }, 400000);
   step('Dokument: ett utkast finns kvar när man har varit i ett annat läge', async (assert, g) => {
-    const ds = await has(g, 'ort;antal\nLund;1\n', 'u.csv', 'Utkast'); await dokument(g, ds, /^Rapport om/); await g.write(t('doc.body'), '# Mitt brev\n\nSkrivet för hand.\n'); await wait(300); await g.mode('hantera'); await wait(500); await g.mode('exportera'); await tab(g, t('doc.tab.documents')); await waitFor(() => g.names('.dm-center').includes(t('doc.create')), 30000, 'Dokument'); await wait(600);
+    const ds = await has(g, 'ort;antal\nLund;1\n', 'u.csv', 'Utkast'); await dokument(g, ds, /^Rapport om/); await mall(g); await g.write(t('doc.body'), '# Mitt brev\n\nSkrivet för hand.\n'); await wait(300); await g.mode('hantera'); await wait(500); await g.mode('exportera'); await tab(g, t('doc.tab.documents')); await waitFor(() => g.names('.dm-center').includes(t('doc.create')), 30000, 'Dokument'); await wait(600);
     const f = await g.field(t('doc.body')); assert.ok(String(f.value).includes('Skrivet för hand'), 'the text is still there: ' + String(f.value).slice(0, 80)); return 'ok';
   });
   step('Dokument: en tagg som inte finns och en filterrad som inte går att läsa sägs', async (assert, g) => {
-    const ds = await has(g, 'ort;Area m²\nLund;1\nUmeå;20\n', 't.csv', 'Taggar'); await dokument(g, ds, /^Rapport om/); await g.write(t('doc.body'), '# {{datamangd}}\n\nAntal: {{antal}}.\n'); await wait(900); assert.ok(await make(g, 'HTML')); await wait(300); assert.ok(g.read('.dm-toast').includes('{{antal}}'), 'the empty place is told of: ' + g.read('.dm-toast'));
+    const ds = await has(g, 'ort;Area m²\nLund;1\nUmeå;20\n', 't.csv', 'Taggar'); await dokument(g, ds, /^Rapport om/); await mall(g); await g.write(t('doc.body'), '# {{datamangd}}\n\nAntal: {{antal}}.\n'); await wait(900); assert.ok(await make(g, 'HTML')); await wait(300); assert.ok(g.read('.dm-toast').includes('{{antal}}'), 'the empty place is told of: ' + g.read('.dm-toast'));
     const made = async (/** @type {string} */ body) => { await g.write(t('doc.body'), body); await wait(900); return (await (await make(g, 'HTML')).blob.text()).replace(/^[\s\S]*<main/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); };
     const some = await made('# T\n\n{{#tabell}}filter: Area m² > 10{{/tabell}}\n'); assert.ok(some.includes('Umeå') && !some.includes('Lund'), 'a column with a space filters: ' + some); const wrong = await made('# T\n\n{{#tabell}}filter: Yta > 10{{/tabell}}\n'); assert.ok(!wrong.includes('Lund') && wrong.includes('Yta'), 'a filter that cannot be used gives no table of everything: ' + wrong);
     const few = await made('# T\n\n{{#tabell}}filter: Area m² mer än 10{{/tabell}}\n'); assert.ok(!few.includes('Lund'), 'nor one that cannot be read: ' + few); await wait(300); const said = messages(g).filter((/** @type {string} */ x) => x.includes('filtret')); assert.equal(said.length, 1, 'only the last document is told of, so that Skapa dokument stays free: ' + said.join(' // ')); return 'ok';
   });
   step('Dokument: ett lodstreck och en radbrytning i ett värde håller tabellens kolumner', async (assert, g) => {
-    const ds = await has(g, 'ort;antal\n"Lund | Malmö\nHelsingborg";7\n', 'l.csv', 'Lodstreck'); await dokument(g, ds, /^Rapport om/); await g.write(t('doc.body'), '# T\n\n| Ort | Antal |\n| --- | --- |\n{{#rader}}\n| {{ort}} | {{antal}} |\n{{/rader}}\n'); await wait(900); const html = await (await make(g, 'HTML')).blob.text(); const cells = Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('tbody td'), (x) => /** @type {any} */ (x.textContent)); assert.deepEqual(cells, ['Lund | Malmö Helsingborg', '7']); return 'ok';
+    const ds = await has(g, 'ort;antal\n"Lund | Malmö\nHelsingborg";7\n', 'l.csv', 'Lodstreck'); await dokument(g, ds, /^Rapport om/); await mall(g); await g.write(t('doc.body'), '# T\n\n| Ort | Antal |\n| --- | --- |\n{{#rader}}\n| {{ort}} | {{antal}} |\n{{/rader}}\n'); await wait(900); const html = await (await make(g, 'HTML')).blob.text(); const cells = Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('tbody td'), (x) => /** @type {any} */ (x.textContent)); assert.deepEqual(cells, ['Lund | Malmö Helsingborg', '7']); return 'ok';
   });
   step('Dokument: en egen kopia av en kontrollplan är kvar en kontrollplan, också som fil', async (assert, g) => {
     const documents = await D.ensure(['documents'], () => D.require('docgen/documents')); const ds = await has(g, D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), 'kp.ifc', 'Huset K'); const name = t('doc.builtin.kp.kalmar.name'); await dokument(g, ds, new RegExp('^' + name.replace(/[()]/g, '\\$&'))); g.say('the built-in: ' + g.read('.dm-doc-preview').slice(0, 500));
-    const was = g.read('.dm-doc-preview'); const n = (await documents.list()).length; await g.press(t('doc.save.copy')); await waitFor(async () => (await documents.list()).length > n, 10000, 'the copy'); const mine = (await documents.list()).filter((/** @type {any} */ x) => !x.builtin).pop(); docs.push(mine.id); await wait(1500); g.say('the copy: ' + g.read('.dm-doc-preview').slice(0, 500)); assert.equal(g.read('.dm-doc-preview'), was, 'the copy says what the built-in says');
+    const was = g.read('.dm-doc-preview'); const n = (await documents.list()).length; await mall(g); await g.press(t('doc.save.copy')); await waitFor(async () => (await documents.list()).length > n, 10000, 'the copy'); const mine = (await documents.list()).filter((/** @type {any} */ x) => !x.builtin).pop(); docs.push(mine.id); await wait(1500); g.say('the copy: ' + g.read('.dm-doc-preview').slice(0, 500)); assert.equal(g.read('.dm-doc-preview'), was, 'the copy says what the built-in says');
     const file = await documents.importJson(documents.exportJson(mine)); docs.push(file.id); assert.equal(file.controlplan, true, 'and from a file'); return 'ok';
   }, 200000);
   step('Dokument: ja och nej i en grupps namn', async (assert, g) => {

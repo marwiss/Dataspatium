@@ -75,6 +75,19 @@
       const same = (await tried([draw, del('new-1')]))[1]; assert.ok(/the hole drawn with new-1 .*stays/.test(same.note) && !same.next && !same.openings_deleted, JSON.stringify(same));
       assert.equal((await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([draw, del('new-1')]) })).steps[1].note, t('holes.drawn', { n: 1 }), 'and the person reads it before the yes');
       assert.ok(!(await tried([draw, del('new-1', guid['Vagg soder'])]))[1].note, 'the wall goes, and the hole with it');
+      // The wall by its number in one step and by its GlobalId in another (P-3278).
+      const byNumber = Object.assign({}, draw, { wall_id: ids['Vagg soder'] });
+      for (const steps of [[byNumber, del('new-1', guid['Vagg soder'])], [draw, del('new-1', ids['Vagg soder'])], [byNumber, del('new-1'), del(guid['Vagg soder'])]]) assert.ok((await tried(steps)).every((/** @type {any} */ x) => !x.note || !/stays/.test(x.note)), 'the wall goes: ' + JSON.stringify(steps));
+      assert.ok(/stays in the wall/.test((await tried([byNumber, del('new-1', ids['Dorr A'])]))[1].note), 'and stays with a wall that stays');
+      // Ändringar in the AI panel says the same at its steps as the approval (P-3277).
+      const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: model.id, mode: 'change', preview: () => {} }); document.body.appendChild(panel.el);
+      try {
+        const steps = [draw, del('new-1'), del(guid['Dorr A']), keep(guid['Dorr B'])]; const notes = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify(steps) })).steps.map((/** @type {any} */ x) => x.note || '');
+        assert.deepEqual(notes, ['', t('holes.drawn', { n: 1 }), t('holes.gone', { n: 1, names: 'Vagg soder' }), t('holes.stay', { n: 1, names: 'Vagg soder' })], 'the approval');
+        for (const { tool, ...args } of steps) { const got = await stepWriter.call(panel.state.changeset, tool, args); assert.ok(got.ok, JSON.stringify(got)); } panel.render();
+        const lines = () => Array.from(panel.el.querySelectorAll('[data-ai-changes] > li'), (li) => { const x = /** @type {any} */ (li.querySelector('[data-ai-step-holes]')); return x && !x.hidden ? x.textContent : ''; });
+        await waitFor(() => lines().filter(Boolean).length === 3, 10000, 'what the list says of the holes: ' + JSON.stringify(lines())); assert.deepEqual(lines(), notes, 'the list says it in the same words');
+      } finally { panel.destroy(); panel.el.remove(); }
       for (const steps of [[del(guid['Dorr A'], guid['hal Dorr A'])], [del(guid['Dorr A']), one.next && del(...one.next.args.ids)], [del(guid['Dorr A'], guid['Vagg soder'])], [del(guid['Vagg soder'])]]) assert.ok((await tried(steps)).every((/** @type {any} */ x) => !x.holes), 'nothing is left: ' + JSON.stringify(steps));
       const left = (await commands.explain('change_model', { dataset: model.id, steps: JSON.stringify([keep(guid['Dorr A'])]) })).steps[0]; assert.equal(left.note, t('holes.stay', { n: 1, names: 'Vagg soder' }), 'also of one that stays');
       const answer = D.require('ui/approve').approve({ name: 'change_model' }, { dataset: model.id, steps: JSON.stringify([keep(guid['Dorr A'])]) }, { source: 'bridge' });

@@ -15,13 +15,13 @@ In *Analyse*, *Text* counts words and keywords and shows where they stand. *Imag
 
 1. Choose a dataset, go to *Export* and open *Documents*.
 2. Choose a template, for example a report or a codebook.
-3. Change the text. The result is shown beside it while you write.
+3. To change the text, press *Edit the template*. The result is shown beside it while you write.
 4. Choose a format, for example Word or PDF, and press *Create document*.
 
 The template is ordinary text where values are written between braces, for example `{{antal_rader}}`. The help beside the template shows
 what there is. Charts that you have saved can be put in.
 
-With *Batch per group* every municipality, year or building gets a document of its own.
+With *One file per group* every municipality, year or building gets a document of its own.
 
 ## Good to know
 

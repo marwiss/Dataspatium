@@ -52,7 +52,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/rule-library', ['api/bfs', 'data/rule-tables'], (bfs, tables) => {
-    const { RULES, TABLES, JUDGE_WIDTH, JUDGE_HEIGHT } = tables;
+    const { RULES, TABLES, JUDGE_WIDTH } = tables;
     /** Rounding in the model: a slope or measure within this of the limit meets it. */
     const TOLERANCE = 1e-4;
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0, measured: 0 };
@@ -276,6 +276,6 @@ ${specs.join('\n')}
 `;
     }
 
-    return { RULES, inEffect: tables.inEffect, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, liftOf, restated, measure, verify, unquoted, reference, titleOf, helpOf, ruleFor, requirementOf, toIds };
+    return { RULES, inEffect: tables.inEffect, JUDGE_WIDTH, TOLERANCE, statusOf, evaluate, liftOf, restated, measure, verify, unquoted, reference, titleOf, helpOf, ruleFor, requirementOf, toIds };
   });
 })();

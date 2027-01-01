@@ -62,4 +62,18 @@
     await g.press(new RegExp('^' + t('flows.title')), { inside: '.dm-left' }); await wait(400); await g.press(/Nytt flöde/); await wait(600); g.say('new flow: ' + (g.top() ? 'dialog ' : '') + g.read() + ' || ' + g.names().join(' | ').slice(0, 900)); if (g.top()) g.top().close(); await g.press(new RegExp('^' + t('library.title')), { inside: '.dm-left' }); await wait(500); await g.press(/^Städa en inläst tabell/); await wait(500); g.say('one of the library: ' + g.read('.dm-right') + ' || ' + g.names('.dm-right').join(' | ')); assert.ok(true); return 'ok';
   });
   end();
+
+  test('hantera: a model\'s page begins with its storeys and drawings, with its facts and its elements folded under them (H5)', async (assert) => {
+    const g = await D.require('tests/gang').start(); let id = '';
+    try {
+      const a = await take(D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', {}, 'Kvarnen'); id = a.id; await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === id), 10000, 'the model'); await g.show(a, 'hantera');
+      const page = g.shell.el.querySelector('.dm-center'); await waitFor(() => page.querySelector('[data-card="model-browser"] [data-key^="drawing:"]') && page.querySelector('.dm-sketch-bar'), 30000, 'its page'); await wait(300);
+      const top = (/** @type {string} */ sel) => page.querySelector(sel).getBoundingClientRect().top; const fold = (/** @type {string} */ x) => page.querySelector(`[data-model-fold="${x}"] details`);
+      assert.ok(top('[data-card="model-browser"]') < top('[data-model-fold="facts"]') && top('[data-model-fold="facts"]') < top('[data-model-fold="elements"]'), 'the order'); assert.ok(!fold('facts').open && !fold('elements').open, 'folded'); assert.ok(!page.querySelector('.dm-ds-picture'), 'no bars above');
+      await g.press(t('model.field.elements'), { inside: '.dm-center [data-model-fold="elements"]' }); await wait(300); const bar = Array.from(page.querySelectorAll('.dm-sketch-bar')).find((x) => x.getAttribute('data-tip') === 'IfcWall'); assert.ok(bar && bar.textContent.startsWith('Vägg') && bar.getClientRects().length, g.read('.dm-center'));
+      assert.ok(!/Ifc[A-Z]/.test(fold('elements').textContent), 'no names of the standard: ' + fold('elements').textContent);
+      await g.press(t('hantera.inspector.facts'), { inside: '.dm-center [data-model-fold="facts"]' }); await wait(300); assert.ok(g.read('.dm-center').includes(t('datasets.shortname')), 'the facts are there');
+      for (const x of ['facts', 'elements']) fold(x).querySelector('summary').click();
+    } finally { await g.leave(); if (id) await D.require('data/datasets').remove(id).catch(() => {}); } return 'ok';
+  }, 60000);
 })();
