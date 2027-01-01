@@ -4,7 +4,8 @@
  * Bygg upp i delar, one of ui/bearbeta/form-tools' tools (P-2643, core 1.134.0; floors and roof faces since 1.138.0, walls that lean or curve since 1.151.0, with studs too and under a roof since 1.155.0; a slab that falls toward drains gets no joists, and over a level underside one layer takes up the fall, since 1.156.0): the walls marked get studs, insulation, sheets and what else
  * their layers are, by one rule per layer that data/layer-parts proposes and the person changes, with the number of objects told before; and
  * Tillbaka till skikt, which makes one body of a wall built up so again. Walls marked together have the same layers. What the way back would
- * lose the core says by name, and the person says that it may.
+ * lose the core says by name, and the person says that it may. What one of the changes not yet saved took back can be built up again as it
+ * was, by the rules the core read from its parts (core 1.175.0, P-3293).
  */
 (function () {
   'use strict';
@@ -68,6 +69,11 @@
       /** Whether the slabs fall over a level underside, so that one layer is thinner toward the drains. */
       const uneven = () => slab() && got.walls.every((w) => w.uneven);
       const back = () => got.walls.length > 0 && got.walls.every((w) => w.built);
+      /** Whether each of the marked was taken back to layers by a change not yet saved and not built up since. */
+      const taken = () => {
+        const ids = walls(); const all = (kit.allOps || kit.ops || (() => []))();
+        return ids.length > 0 && ids.every((/** @type {any} */ id) => (all.filter((/** @type {any} */ op) => /^(layers_to_parts|parts_to_layers)$/.test(op.tool) && (op.ids || []).some((/** @type {any} */ x) => String(x) === String(id))).pop() || {}).tool === 'parts_to_layers');
+      };
       /** The rules as the step has them. @returns {any[]} */
       const rules = () => st.layerparts.rules.map((r) => {
         if (r.as === 'frame') { const material = r.material.trim() || null; return { layer: r.layer, as: 'frame', spacing: r.spacing || layerParts.FRAME.spacing, thickness: r.thickness || layerParts.FRAME.thickness, top_plates: slab() ? null : Number(r.plates), header: null, fill: !!r.fill, width: null, material, material_category: material && r.category ? r.category : null, ...(slab() ? { direction: typed(r.direction) } : {}) }; }
@@ -82,6 +88,7 @@
         const step = { ids: got.walls.map((w) => w.id), layers: list }; layerParts.remember(step, layerParts.total(got.walls, list.map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }))).all);
         if (kit.add('layers_to_parts', step)) kit.letGo(kit.view ? kit.view() : {});
       }
+      function again() { s.error = ''; if (taken() && kit.add('layers_to_parts', { ids: walls(), layers: null })) kit.letGo(kit.view ? kit.view() : {}); }
       function restore() {
         s.error = ''; if (hindered() || !back()) return;
         if (kit.add('parts_to_layers', { ids: got.walls.map((w) => w.id), lose: st.layerparts.lose || null })) { st.layerparts.lose = false; kit.letGo(kit.view ? kit.view() : {}); }
@@ -131,16 +138,17 @@
       }
       /** The tool's options. @returns {any[]} */
       function fields() {
-        load(); const why = hindered(); if (why) return [note(why, label(why))];
+        load(); const why = hindered(); const asItWas = !got.busy && taken() ? basic.button({ label: label('again'), icon: 'redo-2', size: 'sm', title: label('again.tip'), 'data-model-tools-form': 'layerparts.again', onClick: () => { again(); kit.render(); } }) : null;
+        if (why) return [note(why, label(why)), asItWas].filter(Boolean);
         if (back()) {
           const lose = /** @type {any} */ (h('dm-switch', Object.assign({ label: label('lose') }, attr('lose')))); lose.checked = st.layerparts.lose; lose.addEventListener('change', () => { st.layerparts.lose = !!lose.checked; });
           return [note('built', label('built', { walls: i18n.formatNumber(got.walls.length), n: i18n.formatNumber(got.walls.reduce((a, w) => a + w.parts, 0)) })), lose,
-            basic.button({ label: label('back'), icon: 'undo-2', size: 'sm', title: label('back.tip'), 'data-model-tools-form': 'layerparts.back', onClick: () => { restore(); kit.render(); } })];
+            basic.button({ label: label('back'), icon: 'undo-2', size: 'sm', title: label('back.tip'), 'data-model-tools-form': 'layerparts.back', onClick: () => { restore(); kit.render(); } }), asItWas].filter(Boolean);
         }
         const layers = got.walls[0].layers;
         return [...st.layerparts.rules.flatMap((r, i) => row(r, layers[i])), uneven() ? basic.select(label('taper'), st.layerparts.rules.filter((r) => r.as !== 'none').map((r) => ({ value: String(r.layer), label: label('layer', { n: r.layer, name: layers[r.layer - 1].name || t('object.layer', { n: r.layer }), mm: mm(layers[r.layer - 1].thickness) }) })), st.layerparts.taper, (/** @type {string} */ v) => { st.layerparts.taper = v; s.error = ''; kit.render(); }, attr('taper')) : null,
           got.bent ? note('bent', label(uneven() ? 'bent.level' : 'bent')) : null, ...(shown = told()),
-          basic.button({ label: label('go'), icon: 'check', size: 'sm', title: label('go.tip'), 'data-model-tools-form': 'layerparts.go', onClick: () => { build(); kit.render(); } })].filter(Boolean);
+          basic.button({ label: label('go'), icon: 'check', size: 'sm', title: label('go.tip'), 'data-model-tools-form': 'layerparts.go', onClick: () => { build(); kit.render(); } }), asItWas].filter(Boolean);
       }
       const step = () => { const why = hindered(); const key = `model.edit.layerparts.${why || (back() ? 'step.back' : 'step')}`; return slab() && i18n.has(key + '.slab') ? key + '.slab' : key; };
       const choices = () => (back() || !got.walls.length ? [] : st.layerparts.rules.filter((r) => r.as !== 'none').map((r) => label('as.' + r.as)));

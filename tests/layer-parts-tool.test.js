@@ -27,9 +27,9 @@
 
   /** The tool with a stubbed form around it. @param {Record<string, any>} walls id → facts */
   function toolOf(walls) {
-    const basic = D.require('ui/basic'); const added = /** @type {any[]} */ ([]); const x = /** @type {any} */ ({ added, marked: Object.keys(walls).map(Number), draws: 0 }); const s = { tool: 'layerparts', error: '' };
+    const basic = D.require('ui/basic'); const added = /** @type {any[]} */ ([]); const x = /** @type {any} */ ({ added, marked: Object.keys(walls).map(Number), draws: 0, ops: [] }); const s = { tool: 'layerparts', error: '' };
     const input = (/** @type {string} */ label, /** @type {any} */ attrs) => { const el = document.createElement('div'); el.textContent = label; for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v)); return el; };
-    x.tool = D.require('ui/bearbeta/layer-parts-tool').create({ s, marked: () => x.marked, typeOf: () => 'IfcWall', shapeOf: async (/** @type {any} */ id) => walls[id], add: (/** @type {string} */ name, /** @type {any} */ args) => { added.push([name, args]); return true; },
+    x.tool = D.require('ui/bearbeta/layer-parts-tool').create({ s, marked: () => x.marked, typeOf: () => 'IfcWall', shapeOf: async (/** @type {any} */ id) => walls[id], ops: () => [], allOps: () => x.ops, add: (/** @type {string} */ name, /** @type {any} */ args) => { added.push([name, args]); return true; },
       render: () => { x.draws++; }, letGo: () => {}, num: (/** @type {string} */ l, /** @type {any} */ _v, /** @type {any} */ a, /** @type {any} */ set) => Object.assign(input(l, a), { set }), textField: (/** @type {string} */ l, /** @type {any} */ _o, /** @type {string} */ _k, /** @type {any} */ a) => input(l, a), optionalNumber: (/** @type {string} */ l, /** @type {any} */ _o, /** @type {string} */ _k, /** @type {any} */ a) => input(l, a) });
     x.s = s; x.draw = () => { x.els = x.tool.fields(); return x.els; }; x.at = (/** @type {string} */ key) => x.els.find((/** @type {Element} */ e) => e.getAttribute('data-model-tools-form') === 'layerparts.' + key) || null;
     x.ready = async () => { x.draw(); for (let i = 0; i < 100 && x.at('reading'); i++) { await wait(10); x.draw(); } }; x.press = (/** @type {string} */ key) => x.at(key).click(); void basic;
@@ -47,6 +47,35 @@
     assert.deepEqual(x.added, [['layers_to_parts', { ids: [5, 6], layers: [Object.assign({ layer: 1, as: 'solid' }, none), Object.assign({ layer: 2, as: 'sheet' }, none, { width: 1.2 }),
       Object.assign({ layer: 3, as: 'frame' }, none, { spacing: 0.6, thickness: 0.045, top_plates: 1, fill: true, material: 'C24', material_category: 'wood' }), Object.assign({ layer: 4, as: 'solid' }, none)] }]]);
     rules.forEach((/** @type {any} */ r) => { r.as = 'none'; }); x.press('go'); assert.deepEqual([x.added.length, x.s.error], [1, t('model.edit.layerparts.nothing')]);
+  }, 30000);
+
+  test('layer-parts-tool: what a change not yet saved took back is built up again as it was, with one press (core 1.175.0, P-3293)', async (assert) => {
+    await ai();
+    const { t } = D.require('ui/base'); const whole = await facts('whole'); const built = await facts('built'); const x = toolOf({ 5: whole, 6: whole }); await x.ready(); assert.equal(x.at('again'), null, 'nothing was taken back');
+    x.ops = [{ tool: 'parts_to_layers', ids: [5] }]; x.draw(); assert.equal(x.at('again'), null, 'one of the two was not');
+    x.ops = [{ tool: 'parts_to_layers', ids: [5] }, { tool: 'create_opening', wall_id: 5 }, { tool: 'parts_to_layers', ids: ['6'] }]; x.draw(); assert.equal(x.at('again').textContent.trim(), t('model.edit.layerparts.again')); assert.ok(x.at('go'), 'and rules of one\'s own may still be given');
+    x.press('again'); assert.deepEqual(x.added, [['layers_to_parts', { ids: [5, 6], layers: null }]]);
+    x.ops.push({ tool: 'layers_to_parts', ids: [5, 6], layers: null }); x.draw(); assert.equal(x.at('again'), null, 'they are built up since');
+    // Before the candidate is drawn the file still has the parts, and walls of different layers can each be as they were.
+    const early = toolOf({ 5: built }); early.ops = [{ tool: 'parts_to_layers', ids: [5] }]; await early.ready(); assert.ok(early.at('back') && early.at('again'));
+    const other = toolOf({ 5: whole, 6: Object.assign({}, whole, { layerRows: [{ name: 'Tegel', thickness: 0.12 }] }) }); other.ops = [{ tool: 'parts_to_layers', ids: [5, 6] }]; await other.ready(); assert.ok(other.at('differ') && !other.at('go')); other.press('again'); assert.equal(other.added[0][1].layers, null);
+  }, 30000);
+
+  test('layer-parts-tool: build up as before is taken, sent and said, and what the core says of it is in words (core 1.175.0 to 1.177.0)', async (assert) => {
+    await ai(); const { t, i18n } = D.require('ui/base'); const w = D.require('ai/write-tools'); const cs = w.create('igen'); const { wordsOf, noteOf } = D.require('ai/core-words');
+    const ok = w.call(cs, 'layers_to_parts', { ids: [7], layers: null }); assert.ok(ok.ok, ok.error); assert.deepEqual([w.toWheel(cs)[0].tool, w.toWheel(cs)[0].ids, w.toWheel(cs)[0].layers], ['layers_to_parts', [7], null]);
+    assert.ok(w.describe(cs.ops[0]).includes(t('ai.change.layers_to_parts.again', { ids: '#7' })) || /igen|again|wieder/.test(w.describe(cs.ops[0])), w.describe(cs.ops[0])); for (const bad of [[], undefined, 'as before']) assert.ok(w.call(cs, 'layers_to_parts', { ids: [7], layers: bad }).error, String(bad));
+    const e = "#30 'Tak'"; const untold = (/** @type {string} */ k, /** @type {any} */ p) => t('core.untold.' + k, p); const join = (/** @type {string[]} */ ...list) => list.join('; ');
+    for (const [text, key, p] of /** @type {Array<[string, string, any]>} */ ([
+      [`layers may be left out only for what parts_to_layers took back earlier in the same change set, which ${e} was not: give a rule per layer`, 'core.err.built.again.none', { element: e }],
+      [`the rules ${e} was built up by cannot be told from its parts: the frame in layer 2 is not as the rules lay it; layer 1 is made of parts of different kinds; the 3 parts of layer 4 are not sheets of one width. Give a rule per layer`, 'core.err.built.again.untold', { element: e, untold: join(untold('frame', { layer: '2' }), untold('kinds', { layer: '1' }), untold('sheets', { count: '3', layer: '4' })) }],
+      [`the rules ${e} was built up by cannot be told from its parts: the frame in layer 2 is not of one material; layer 3 holds more than a frame and what fills it; no one layer takes up the fall. Give a rule per layer`, 'core.err.built.again.untold', { element: e, untold: join(untold('material', { layer: '2' }), untold('more', { layer: '3' }), untold('taper')) }],
+      [`${e} has other layers than when it was built up: give a rule per layer`, 'core.err.built.again.layers', { element: e }],
+      [`the geometry kernel makes no solid of a part of slab ${e} as it is cut, so the slab cannot be built up in parts`, 'core.err.built.slab.cut', { slab: e }],
+      [`layer 2 of slab ${e} takes up the fall, so it is one body that is thinner toward the drains: leave its width null`, 'core.err.built.taper.width', { layer: '2', slab: e }],
+      [`the layers cannot say this of the parts, so it would be lost: the form of #41 'Skiva', which is not cut as the slab is. Give lose true when it may be`, 'core.err.built.lost', { lost: t('core.lost.cut', { element: "#41 'Skiva'" }) }]])) assert.equal(wordsOf(text), t(key, p), text);
+    assert.equal(noteOf(`${e} is built up as it was, but layer 2 is too short to tell the spacing of its frame, so 0.6 m is taken; layer 3 is one sheet, so the width of a sheet cannot be told and it is made whole`), t('core.note.built.again', { element: e, untold: join(untold('short', { layer: '2', spacing: i18n.formatNumber(0.6) }), untold('one', { layer: '3' })) }));
+    assert.equal(noteOf(`layer 1, 2 of slab ${e} lies wholly in what cuts the slab, so nothing was made of it`), t('core.note.built.away', { layers: '1, 2', slab: e }));
   }, 30000);
 
   test('layer-parts-tool: a wall that leans or curves gets studs as an upright one, and is known when it is built up', async (assert) => {
@@ -90,7 +119,7 @@
     const rules = x.tool.state.layerparts.rules; assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['sheet', 'frame', 'sheet']); x.press('go'); assert.equal(x.s.error, t('model.edit.layerparts.material.needed.slab'));
     rules[1].material = 'C24'; rules[1].direction = '90'; x.draw(); assert.ok(x.at('count').textContent.includes('22'), x.at('count').textContent); x.press('go');
     const frame = x.added[0][1].layers[1]; assert.deepEqual([frame.as, frame.direction, frame.top_plates, frame.spacing], ['frame', 90, null, 0.6]);
-    // One that falls toward drains: its layers follow the falls, so no joists and no sheets of a width.
+    // One that is cut or falls toward drains: no joists and no sheets of a width from this form.
     const falls = toolOf({ 5: Object.assign({}, floor, { items: [{ kind: 'brep' }], holes: [] }) }); await falls.ready(); assert.equal(falls.at('bent').textContent, t('model.edit.layerparts.bent')); assert.deepEqual([falls.at('spacing'), falls.at('width')], [null, null]);
     falls.press('go'); assert.deepEqual(falls.added[0][1].layers.map((/** @type {any} */ l) => [l.as, l.width]), [['sheet', null], ['insulation', null], ['sheet', null]]);
     const both = toolOf({ 5: floor, 6: whole }); await both.ready(); assert.ok(both.at('kinds'));
