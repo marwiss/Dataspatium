@@ -4500,6 +4500,7 @@
     'lists.err.file': 'Filen är ingen sparad lista.',
     'soka.lists': 'Listor',
     'soka.lists.show': 'Visa alla {n}',
+    'soka.lists.show.tip': 'Visar också de listor som inte fick plats här',
     'soka.lists.all': 'Alla rader',
     'lists.place.region': 'inom {name}',
     'lists.place.near': 'högst {km} km från {lat}, {lon}',

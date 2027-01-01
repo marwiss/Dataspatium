@@ -4478,6 +4478,7 @@
     'lists.err.file': 'The file is not a saved list.',
     'soka.lists': 'Lists',
     'soka.lists.show': 'Show all {n}',
+    'soka.lists.show.tip': 'Also shows the lists that did not fit here',
     'soka.lists.all': 'All rows',
     'lists.place.region': 'within {name}',
     'lists.place.near': 'at most {km} km from {lat}, {lon}',

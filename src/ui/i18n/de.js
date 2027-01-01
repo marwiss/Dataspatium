@@ -4364,6 +4364,7 @@
     'lists.err.file': 'Die Datei ist keine gespeicherte Liste.',
     'soka.lists': 'Listen',
     'soka.lists.show': 'Alle {n} anzeigen',
+    'soka.lists.show.tip': 'Zeigt auch die Listen, die hier keinen Platz hatten',
     'soka.lists.all': 'Alle Zeilen',
     'lists.place.region': 'innerhalb von {name}',
     'lists.place.near': 'höchstens {km} km von {lat}, {lon}',

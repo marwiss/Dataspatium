@@ -303,7 +303,7 @@
           tree.create({ label: t('soka.lists'), nodes: shown.map((rec) => listNode(rec, datasetById(rec.datasetId))), simple: true, wrap: true,
             onActivate: (node) => { if (node.data.ds) runList(node.data.rec); return true; },
             menu: (node) => listActions(node.data.rec, node.data.ds) }).el,
-          shown.length < kept.length ? h('div', null, ui.button({ label: t('soka.lists.show', { n: i18n.formatNumber(kept.length) }), variant: 'ghost', size: 'sm', 'data-soka-lists-all': '', onClick: () => { allLists = true; render(); } })) : null);
+          shown.length < kept.length ? h('div', null, ui.button({ label: t('soka.lists.show', { n: i18n.formatNumber(kept.length) }), title: t('soka.lists.show.tip'), variant: 'ghost', size: 'sm', 'data-soka-lists-all': '', onClick: () => { allLists = true; render(); } })) : null);
       }
       /** A list's row: its name, what it asks for, its hits, Kör, and the rest under Fler alternativ. */
       function listNode(rec, ds) {
