@@ -150,7 +150,9 @@
       const about = () => t('model.chart.about');
       function destroy() { seq++; if (handle) { handle.destroy(); handle = null; } if (sheet) { sheet.dispose(); sheet = null; } }
       drawNow();
-      return { el, side, bar, exportBlob, thumbnail, inspector, about, destroy, redraw: drawNow };
+      /** Drawn again for another theme: only a picture is. A sheet is the same in every theme, and its form is not begun again (P-3310); the 3D view changes its own colours. */
+      const redraw = () => { if (!sheet && !handle) drawNow(); };
+      return { el, side, bar, exportBlob, thumbnail, inspector, about, destroy, redraw };
     }
     return { create };
   });

@@ -368,7 +368,7 @@
         sel.options = SNAP_CHOICES.map((n) => ({ value: String(n), label: t('plan.edit.tolerance.px', { n }) }));
         sel.value = String(st.tolerance);
         sel.addEventListener('change', () => { st.tolerance = Number(sel.value) || SNAP_PX; });
-        return h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), sel);
+        return h('details', { class: 'dm-more', open: st.more ? true : null, ontoggle: (/** @type {any} */ ev) => { st.more = ev.target.open; } }, h('summary', { text: t('common.more') }), sel);
       }
 
       // ---- the edit tools under the map (B-129) ---------------------------------------------------------------------
