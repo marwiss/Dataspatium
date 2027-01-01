@@ -12,11 +12,13 @@ in turn, -Rounds times. The first start with the profile that is kept is not cou
 -Part heap: what the page holds after a map and a large model have been removed, and by what, by heap snapshots (tools/heap_held.py; Edge only).
 -Part house: the benchmarks' house of 26 MB opened, changed and approved, over http, with the browser's memory and processor time beside.
 -Query <text>: more for the page's address, such as laps=0&walls=100000.
+-Part trace: what holds the page in its long tasks, and then what its process holds in memory, step by step for a map and a large model
+(tools/trace_layout.mjs; Edge only, P-3160 and P-3220). A trace slows the page: its times are not those of the other parts.
 -Before <full hash>: the same at that commit, in turn on the same machine, with this commit's page for the measuring.
 The figures are told and never judged: exit code 1 only when a page did not end or a step failed.
 #>
 param(
-  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory', 'heap', 'house')][string]$Part,
+  [Parameter(Mandatory)][ValidateSet('start', 'modes', 'memory', 'heap', 'house', 'trace')][string]$Part,
   [ValidateSet('edge', 'firefox')][string]$Browser = 'edge',
   [string]$Before = '',
   [int]$Rounds = 0,
@@ -82,6 +84,19 @@ try {
         "${tree}: $what"
         python -I tools/heap_held.py --port $ports[$tree] --query $what --snap 'tom app' 'öppen' 'borttagen'
         if ($LASTEXITCODE) { $script:code = 1 }
+      }
+    }
+  }
+  if ($Part -eq 'trace') {
+    foreach ($tree in $trees.Keys) {
+      foreach ($what in 'parts=map&again=2', 'parts=models&walls=100000', 'memory') {
+        $query = if ($what -eq 'memory') { 'parts=models&walls=100000' } else { $what }; $told = Join-Path ([IO.Path]::GetTempPath()) 'app-trace.txt'
+        $words = @('--max-old-space-size=12000', (Join-Path $root 'tools/trace_layout.mjs'), '9333'); if ($what -eq 'memory') { $words += '--memory' }
+        $node = Start-Process node -ArgumentList $words -WindowStyle Hidden -RedirectStandardOutput $told -RedirectStandardError "$told.err" -PassThru
+        $out = @(& (Join-Path $trees[$tree] 'tools/run-tests.ps1') -Url "http://127.0.0.1:$($ports[$tree])/tests/perf-app.html?step=memory&trace=1&$query" -Browsers edge -TimeoutSec 1500 -SoftwareGl -DebugPort 9333)
+        if ($LASTEXITCODE) { $script:code = 1; $out | Select-Object -Last 25 }
+        $null = $node.WaitForExit(20000); if (-not $node.HasExited) { Stop-Process -Id $node.Id -Force }
+        "${tree}: $what"; $out | Select-String -Pattern 'perf:' | ForEach-Object { $_.Line.Trim() }; Get-Content $told, "$told.err" -Encoding utf8
       }
     }
   }

@@ -21,7 +21,7 @@
   const params = new URLSearchParams(location.search);
   const STEP = params.get('step') || 'memory'; const MODE = params.get('mode') || 'bearbeta';
   const SIZES = (params.get('walls') || '1000,20000,100000').split(',').map(Number); const ROWS = Number(params.get('rows')) || 300000; const AREAS = Number(params.get('areas')) || 20000;
-  const PARTS = (params.get('parts') || 'laps,map,table,models,words').split(','); const AGAIN = Number(params.get('again')) || 1; const STOP = params.has('stop');
+  const PARTS = (params.get('parts') || 'laps,map,table,models,words').split(','); const AGAIN = Number(params.get('again')) || 1; const STOP = params.has('stop'); const TRACE = params.has('trace');
   const QUIET_MS = 400; const LIMIT_MS = 180000; const STEP_MS = 300000;
   const MODES = ['inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
   // The start may ask nothing, and what asks later is refused, so that no map or source goes to the network.
@@ -66,16 +66,21 @@
     const groups = () => D.groups.list().map((/** @type {any} */ g) => g.name).filter((/** @type {string} */ n) => D.groups.loaded(n));
 
     /** What the last step took, in ms, and the longest task of all steps since it was set to 0. */ let took = 0; let worst = 0;
+    /** With &trace=1 tools/trace_layout.mjs follows each step, and the page waits for its answer. @param {string} word @param {string} label */
+    async function traced(word, label) {
+      if (!TRACE) return; const count = () => Number(/** @type {any} */ (globalThis).dmTraced) || 0; const was = count(); const end = Date.now() + 240000;
+      console.log(`DATASPATIUM-TRACE: ${word} ${label}`); while (count() === was && Date.now() < end) await wait(50);
+    }
     /** A step: the time until what it is to show stands there, until the last change, and the long tasks. @param {string} label @param {() => any} act @param {(() => any)} [shown] */
     async function step(label, act, shown) {
-      await wait(200); long.length = 0; const from = performance.now();
+      await wait(200); await traced('start', label); long.length = 0; const from = performance.now();
       try {
         const out = await Promise.race([act(), wait(STEP_MS).then(() => { throw new Error(`no answer within ${STEP_MS / 1000} s`); })]); if (shown) await until(shown, label); const there = performance.now(); const last = await quiet(from); await wait(150);
         const own = long.filter((x) => x[0] >= from - 5).map((x) => x[1]);
         took = there - from; worst = Math.max(worst, ...own);
         log(`${label}: ${Math.round(there - from)} ms, stilla efter ${Math.round(Math.max(last, there) - from)} ms, långa uppgifter ${!can ? 'mäts inte här' : own.length ? `${own.length} (${own.reduce((a, b) => a + b, 0)} ms, längst ${Math.max(...own)} ms)` : 'inga'}`);
-        passed++; return out;
-      } catch (err) { failed++; log(`${label}: FEL ${String((err && err.message) || err)}`); return null; }
+        await traced('stop', label); passed++; return out;
+      } catch (err) { await traced('stop', label); failed++; log(`${label}: FEL ${String((err && err.message) || err)}`); return null; }
     }
     const go = (/** @type {string} */ id) => async () => { await shell.activate(id); };
     const inMode = (/** @type {string} */ id) => () => shell.active && shell.active.id === id;

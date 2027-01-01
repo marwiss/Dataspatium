@@ -8,6 +8,8 @@
 import { pathToFileURL } from 'node:url';
 
 const CATEGORIES = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-devtools.timeline.invalidationTracking', 'blink.user_timing', 'toplevel', 'v8', 'gpu', 'cc'];
+/** With --memory the trace has what each process holds, four times a second, instead of the page's tasks. */
+const MEMORY = ['disabled-by-default-memory-infra'];
 const TASK = /^(RunTask|ThreadControllerImpl::RunTask)$/;
 const ms = (us) => (us / 1000).toFixed(us < 10000 ? 1 : 0);
 const at = (f) => `${f.functionName || '(anonymous)'} ${String(f.url || f.scriptName || '').split(/[?#]/)[0].split('/').slice(-1)[0]}:${(f.lineNumber || 0)}`;
@@ -79,6 +81,32 @@ export async function report(raw, profile, nameOf) {
   return lines;
 }
 
+/**
+ * What the process that held most was holding at its largest moment, by allocator, and its size along the step (P-3220).
+ * @param {any[]} raw the trace @returns {string[]}
+ */
+export function holding(raw) {
+  const mb = (n) => Math.round(n / 1e6); const value = (x) => (x ? parseInt(x.value, 16) || 0 : 0); const dumps = new Map();
+  for (const e of raw) {
+    if (e.ph !== 'v' || !e.args || !e.args.dumps) continue; const key = `${e.pid}/${e.id}`; const d = dumps.get(key) || { pid: e.pid, ts: e.ts, size: 0, parts: {} }; dumps.set(key, d);
+    const t = e.args.dumps.process_totals; if (t) d.size = parseInt(t.private_footprint_bytes || t.private_bytes || t.resident_set_bytes, 16) || d.size;
+    for (const [k, v] of Object.entries(e.args.dumps.allocators || {})) d.parts[k] = { size: value(v.attrs.size), used: value(v.attrs.allocated_objects_size) };
+  }
+  const all = Array.from(dumps.values()).filter((d) => d.size); if (!all.length) return [`no memory dumps among ${raw.length} events`];
+  const top = all.reduce((a, b) => (b.size > a.size ? b : a)); const own = all.filter((d) => d.pid === top.pid).sort((a, b) => a.ts - b.ts); const first = own[0].ts;
+  // The parts with a size of their own; a name without one has the sum of those under it.
+  const sizeOf = (d, name) => {
+    if (d.parts[name] && d.parts[name].size) return d.parts[name].size;
+    const under = Object.keys(d.parts).filter((k) => k.startsWith(name + '/') && d.parts[k].size);
+    return under.filter((k) => !under.some((o) => k.startsWith(o + '/'))).reduce((n, k) => n + d.parts[k].size, 0);
+  };
+  const roots = (d) => Array.from(new Set(Object.keys(d.parts).map((k) => k.split('/')[0]))).map((k) => [k, sizeOf(d, k)]).filter((x) => x[1] > 3e6).sort((a, b) => b[1] - a[1]);
+  const lines = own.map((d) => `  at ${((d.ts - first) / 1e6).toFixed(1)} s ${mb(d.size)} MB: ${roots(d).map(([k, n]) => `${k} ${mb(n)}`).join(', ')}; buffers ${mb(sizeOf(d, 'partition_alloc/partitions/array_buffer'))}`);
+  lines.push(`MOST ${mb(top.size)} MB at ${((top.ts - first) / 1e6).toFixed(1)} s`);
+  for (const k of Object.keys(top.parts).sort()) { const n = sizeOf(top, k); if (n > 8e6 && k.split('/').length < 7) lines.push(`  ${k}: ${mb(n)} MB${top.parts[k].used ? `, in use ${mb(top.parts[k].used)}` : ''}`); }
+  return lines;
+}
+
 /** Runs in the page: how many elements there are, and the chain of the largest subtrees. */
 function census() {
   const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : '');
@@ -92,14 +120,14 @@ function census() {
   return `${total} elements, ${boxes.get(document.body)} shown: ` + out.slice(0, 14).join('; ');
 }
 
-async function main(port) {
+async function main(port, memory) {
   const wait = (n) => new Promise((r) => setTimeout(r, n)); let page = null;
   for (let i = 0; i < 240 && !page; i++) {
-    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page' && /perf\.html/.test(t.url)); } catch { /* the browser is not up yet */ }
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page' && /perf(-app)?\.html/.test(t.url)); } catch { /* the browser is not up yet */ }
     if (!page) await wait(500);
   }
   if (!page) throw new Error('no page to follow');
-  const socket = new WebSocket(page.webSocketDebuggerUrl); const asked = new Map(); let seq = 0; let trace = []; let ended = () => {}; let queue = Promise.resolve();
+  const socket = new WebSocket(page.webSocketDebuggerUrl); const asked = new Map(); let seq = 0; let trace = []; let ended = () => {}; let queue = Promise.resolve(); let beat = /** @type {any} */ (0);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error('the browser refused the connection')); });
   const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++seq; asked.set(id, { resolve, reject, method }); socket.send(JSON.stringify({ id, method, params })); });
   const nameOf = async (id) => {
@@ -109,14 +137,16 @@ async function main(port) {
     const m = /^DATASPATIUM-TRACE: (start|stop) (.*)$/.exec(text); if (!m) return;
     try {
       if (m[1] === 'start') {
-        trace = []; await send('Profiler.start');
-        await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordAsMuchAsPossible', includedCategories: CATEGORIES, excludedCategories: ['*'] } });
+        trace = []; if (!memory) await send('Profiler.start');
+        await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordAsMuchAsPossible', includedCategories: memory ? MEMORY : CATEGORIES, excludedCategories: ['*'] } });
+        // One at a time: a dump waits for every process.
+        if (memory) { let busy = false; beat = setInterval(() => { if (busy) return; busy = true; send('Tracing.requestMemoryDump', { levelOfDetail: 'light' }).catch((err) => console.log('trace: ' + err.message)).finally(() => { busy = false; }); }, 250); }
       } else {
-        const { profile } = await send('Profiler.stop'); const done = new Promise((r) => { ended = r; });
+        clearInterval(beat); const profile = memory ? null : (await send('Profiler.stop')).profile; const done = new Promise((r) => { ended = r; });
         await send('Tracing.end'); await done;
         console.log(`trace: ===== ${m[2]}`);
-        for (const line of await report(trace, profile, nameOf)) console.log('trace: ' + line.slice(0, 1800));
-        console.log('trace: document: ' + (await send('Runtime.evaluate', { expression: `(${census})()`, returnByValue: true })).result.value);
+        for (const line of memory ? holding(trace) : await report(trace, profile, nameOf)) console.log('trace: ' + line.slice(0, 1800));
+        if (!memory) console.log('trace: document: ' + (await send('Runtime.evaluate', { expression: `(${census})()`, returnByValue: true })).result.value);
       }
     } catch (err) { console.log(`trace: ${m[2]}: ${err && err.stack}`); }
     await send('Runtime.evaluate', { expression: 'globalThis.dmTraced = (globalThis.dmTraced || 0) + 1' });
@@ -132,4 +162,4 @@ async function main(port) {
   await new Promise((resolve) => { socket.onclose = resolve; });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(Number(process.argv[2]) || 9333).then(() => process.exit(0), (err) => { console.log('trace: ' + err.message); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(Number(process.argv[2]) || 9333, process.argv.includes('--memory')).then(() => process.exit(0), (err) => { console.log('trace: ' + err.message); process.exit(1); });
