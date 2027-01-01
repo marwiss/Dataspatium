@@ -539,6 +539,16 @@
         await s.mode('inhamta'); await shot('kallorna', { before: sheet });
         for (const id of ['paste', 'url', 'opencde', 'mobile', 'database', 'bridge', 'neo4j', 'catalog', 'apifile', 'geodata', 'owngeodata', 'geoportal', 'boundaries', 'examples', 'samplemodels', 'guides']) { D.shell.store.set({ pendingImportSource: id }); await wait(900); await shot(id); }
       } },
+      // Exportera's form and what it costs to read (E3, E4): a table in Excel, a wide one as PDF, rows without a place in KML, a model's table, a document.
+      { name: 'exportera-formular', widths: [390], async run() {
+        try { localStorage.removeItem('dataspatium.export.formats'); } catch { /* none is kept */ } const cost = D.require('tests/task-cost'); const ds = await s.table(); const model = await s.house(); const names = Array.from({ length: 20 }, (_x, i) => 'Kolumn ' + (i + 1));
+        const wide = await s.file('bred.csv', names.join(';') + '\n' + names.map((_x, i) => i + 1).join(';') + '\n', 'Bred tabell'); const places = await s.file('platser.csv', 'namn;lat;lon\nUmeå;63,82;20,26\nUtan plats;;\nLund;55,7;13,19\n', 'Platser');
+        const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => ['csv', 'docx'].includes(o.value))); const format = async (id) => { const f = await until(() => { const x = sel(); return x && x.options.some((o) => o.value === id) ? x : null; }, id, 30000); f.value = id; f.dispatchEvent(new Event('change', { bubbles: true })); await wait(1500); };
+        const said = (what) => { const card = sel().closest('.dm-card'); const box = q('.dm-center'); const lines = Array.from(card.querySelectorAll('p')).filter((p) => p.getClientRects().length); console.error(`E4 | ${what} | ${innerWidth} | format ${sel().value} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | lines ${lines.length} | words ${cost.wordsIn(lines.map((p) => p.innerText).join(' ')).length} | ${lines.map((p) => p.innerText).join(' / ')}`); };
+        await s.mode('exportera', ds); await shot('tabell', { before: async () => said('tabell') }); await s.mode('exportera', wide); await format('pdf'); await shot('pdf', { before: async () => said('20 kolumner som PDF') }); await s.mode('exportera', places); await format('kml'); await shot('kml', { before: async () => said('platser som KML') });
+        await s.mode('exportera', model); await format('csv'); await shot('modellens-tabell', { before: async () => said('modellens tabell') }); D.shell.store.set({ selectedId: ds.id }); all('.dm-center dm-tabs [role="tab"]')[2].click(); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800);
+        await shot('dokument', { before: async () => console.error(`E3 | dokument | ${innerWidth} | format ${sel().value}`) });
+      } },
       // Exportera as it is met: the formats of each kind, the saved charts and the templates.
       { name: 'gang-exportera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('exportera', ds); await wait(1500); await shot('tabell'); const format = async (id) => { const f = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === id)); f.value = id; f.dispatchEvent(new Event('change', { bubbles: true })); await wait(900); };

@@ -14555,7 +14555,6 @@
     'export.group.table': 'Nur die Tabelle',
     'export.group.common': 'Am häufigsten verwendet',
     'export.group.more': 'Weitere Formate',
-    'export.without.places': 'Die Kartenformate, etwa GeoJSON, stehen zur Wahl, wenn die Tabelle Koordinaten hat.',
     'export.pdf.count': '{n} Zeilen',
     'export.pdf.count.one': '1 Zeile',
     'export.pdf.rows': 'Die PDF-Datei hat die ersten {n} von {all} Zeilen.',
