@@ -109,14 +109,16 @@
         const went = enterSoon(ids[0]);
         if (went === true) { ev.preventDefault(); ev.stopImmediatePropagation(); } else if (went) quietly(went);
       }
+      /** What is stood in drawn in full again; while Objekt is open it alone says what is shown, so that a view made anew never puts back what the person has left (P-3327). */
+      function again() { if (!(host.quiet && host.quiet())) host.show(visible(), s.inside); }
       /** The line and the keys put in the view's pane, which is made anew with the view, and what is drawn in full given to it. */
       function attach() {
         const pane = host.pane();
         if (pane && pane !== kept) { if (kept) kept.removeEventListener('keydown', onKey, true); kept = pane; pane.addEventListener('keydown', onKey, true); }
         if (pane && bar.parentElement !== pane) { pane.insertBefore(bar, pane.querySelector(':scope > [data-model-tools-prompt], :scope > dm-view-bar')); overlays.toast.above(bar); }
-        if (inside() !== null && !host.read()) quietly(ready().then(() => { draw(); host.show(visible(), s.inside); }));
+        if (inside() !== null && !host.read()) quietly(ready().then(() => { draw(); again(); }));
         draw();
-        if (s.inside !== null) host.show(visible(), s.inside);
+        if (s.inside !== null) again();
       }
 
       // ---- what is done with parts and wholes ----------------------------------------------------------------
