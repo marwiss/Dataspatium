@@ -3039,6 +3039,8 @@
     'api.fetched.at': 'hämtad {date}',
 
     'dialog.confirm.title': 'Bekräfta',
+    'dialog.unsaved': 'Stänga utan att spara?',
+    'dialog.unsaved.stay': 'Fortsätt skriva',
     'dialog.prompt.title': 'Ange värde',
 
     // ---- strings moved out of the code modules (errors, descriptions, generated text) ----

@@ -2923,6 +2923,8 @@
     'api.refetch.running': '{name} wird erneut abgerufen …',
     'api.fetched.at': 'abgerufen {date}',
     'dialog.confirm.title': 'Bestätigen',
+    'dialog.unsaved': 'Schließen, ohne zu speichern?',
+    'dialog.unsaved.stay': 'Weiterschreiben',
     'dialog.prompt.title': 'Wert eingeben',
     'app.started': 'Dataspatium {version} gestartet über {protocol}',
     'app.updated': 'Seit dem Öffnen der Seite wurde eine neue Version der App installiert, in diesem oder einem anderen Tab oder im Ordner. Zum Fortfahren die Seite neu laden: Das Erledigte bleibt im Browser erhalten.',
