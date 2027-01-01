@@ -597,6 +597,17 @@
         for (const name of ['wall', 'door', 'roof', 'stair', 'space']) { await taken(name); await shot('verktyg-' + name); }
         await s.draw(ds, [wall]); await storey(); await shot('vagg-vald');
       } },
+      // A tool's fields on a phone: how much of the window the plan has and how far the fields are scrolled, folded to a row and opened (R3).
+      { name: 'falten-pa-telefon', async run() {
+        await s.draw(await s.house()); await storey();
+        const said = (what) => { const dock = q('[data-model-tools-dock]:not([hidden])'); const plan = q('.dm-model-plan:not([hidden])'); const tall = (e) => (e ? Math.round((100 * e.getBoundingClientRect().height) / innerHeight) : 0);
+          console.error(`T1 | falten ${what} | ${innerWidth} | plan ${tall(plan)} % | fields ${tall(dock)} % | windows ${dock ? (dock.scrollHeight / dock.clientHeight).toFixed(2) : '-'}`); };
+        for (const name of ['wall', 'roof', 'stair', 'door']) {
+          await s.menu('build', name); await wait(700); await shot(name, { before: async () => { await wait(200); said(name); } });
+          const fold = q('[data-model-tools-fold] > summary'); if (!fold || !fold.getClientRects().length) continue;
+          fold.click(); await wait(300); await shot(name + '-oppen', { before: async () => { await wait(200); said(name + '-oppen'); } });
+        }
+      } },
       { name: 'gang-visualisera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('visualisera', ds); await shot('tomt'); const inspect = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
         const shut = () => { for (const x of /** @type {any[]} */ (Array.from(document.querySelectorAll('dialog[open]')))) x.close(); }; q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); await shot('nytt-diagram'); shut();
