@@ -91,6 +91,8 @@
         onNarrow();
       };
       if (narrowQuery) narrowQuery.addEventListener('change', onWidth);
+      /** On a phone the tool's fields are one row until they are asked for (R3). */
+      const toolFold = D.require('ui/bearbeta/tool-fold').create({ changed: onNarrow });
       document.addEventListener('keydown', onAll); document.addEventListener('keydown', onClip);
       // Light or dark chosen while a storey shows in plan: drawn again in the new colours; while a drawing's parts are asked for, or found and not yet added, or an underlay is measured or straightened, the plan as it stands takes them, since the points would be lost (P-3091).
       const offTheme = D.require('ui/theme').onChange(() => {
@@ -700,7 +702,7 @@
         structureSide = null; structureView = null; structureDrawn = null; watchFold(null);
         clearTimeout(searchTimer); clearTimeout(meterTimer); clearTimeout(draftFrame.timer); meterEl = null;
         if (headFit) { headFit.disconnect(); headFit = null; }
-        document.removeEventListener('keydown', onAll); document.removeEventListener('keydown', onClip); if (narrowQuery) narrowQuery.removeEventListener('change', onWidth); if (shutEye) { shutEye.disconnect(); shutEye = null; }
+        document.removeEventListener('keydown', onAll); document.removeEventListener('keydown', onClip); if (narrowQuery) narrowQuery.removeEventListener('change', onWidth); toolFold.destroy(); if (shutEye) { shutEye.disconnect(); shutEye = null; }
         offTheme(); lineStrip.destroy();
         if (handle) { handle.destroy(); handle = null; } letSpare();
         if (plan) { plan.destroy(); plan = null; }
@@ -1775,6 +1777,7 @@
           onTitle: (head) => {
             const old = dockEl && head ? dockEl.querySelector('[data-model-tools-heading]') : null;
             if (old) old.replaceWith(dockHeading(head));
+            toolFold.sync();
             const sum = toolSection && head ? toolSection.querySelector('summary') : null;
             if (!sum) return;
             toolSection.setAttribute('heading', head.text);
@@ -5315,7 +5318,8 @@
         toolSection = toolOn && !docked ? inspector.tool({ heading: head ? head.text : t('model.edit.options'), tip: head ? head.tip : '',
           headAttrs: { 'data-model-tools-heading': head ? head.tool : '' }, attrs: { 'data-model-tools-panel': '' } }, modelTools.el) : null;
         if (toolSection) top.push(toolSection);
-        if (dockEl) { if (docked) replace(dockEl, dockHeading(head), modelTools.el); else if (dockEl.firstChild) replace(dockEl); dockEl.hidden = !docked; }
+        if (!docked) toolFold.off();
+        if (dockEl) { if (docked && head && toolFold.on() && modelTools.draws()) replace(dockEl, toolFold.show(dockHeading(head), head.tool, modelTools.el)); else if (docked) replace(dockEl, dockHeading(head), modelTools.el); else if (dockEl.firstChild) replace(dockEl); dockEl.hidden = !docked; }
         changesIn = changesShown() && !looking();
         syncWaiting(); syncStrip();
         // Ändringar, what it is and that Python previews it the heading's tip (B-151, B-154).

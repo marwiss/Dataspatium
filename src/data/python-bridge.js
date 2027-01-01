@@ -116,7 +116,12 @@
         // The job's own code (a recipe step's) reaches no command, though the code that waits does.
         if (this.inner) this.calls = null;
         // The models of the last preview stay open for the next change alone; before anything else they go (P-2312).
-        if (this.modelsOpen && !(options && options.models)) { this.modelsOpen = false; this.made = null; await this.engine.evalJson('_dataspatium._ifc_let_go()'); await this.dropBegun(); }
+        if (this.modelsOpen && !(options && options.models)) {
+          this.modelsOpen = false; this.made = null;
+          // A model that will not go is no fault of this job's: it goes on, and the next one tries again. A session that died of it is told of.
+          try { await this.engine.evalJson('_dataspatium._ifc_let_go()'); } catch (err) { if (this.state !== 'busy') throw err; this.modelsOpen = true; D.log('python', 'the model kept open', err); }
+          await this.dropBegun();
+        }
       }
 
       /**

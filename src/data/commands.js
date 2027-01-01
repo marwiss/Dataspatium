@@ -1498,7 +1498,10 @@
       // A flow and a dashboard from scratch (data/commands-flows).
       flowCommands.add({ define, pick, get, validate, resolve });
       // A dataset against its saved versions, a model's quantities and its climate impact (data/commands-figures).
-      figureCommands.add({ define, dataset, modelDataset });
+      figureCommands.add({ define, dataset, modelDataset, fileAt: async (/** @type {any} */ a) => {
+        const { opencde, connector } = await cde(a.source); const p = await cdeProject(opencde, connector, a.project);
+        return { opencde, connector, file: one(await opencde.filesList(connector, p.project_id), a.file, (f) => f.documentId, (f) => f.filename, 'file') };
+      } });
 
       return { looked: () => looking, define, get, list, tools, validate, run, explain, stepCommand, stepAs, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };

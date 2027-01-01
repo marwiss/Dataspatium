@@ -151,6 +151,8 @@
      * name typed as its ObjectType.
      */
     const ASSEMBLY_TYPES = ['BEAM_GRID', 'BRACED_FRAME', 'GIRDER', 'REINFORCEMENT_UNIT', 'RIGID_FRAME', 'SLAB_FIELD', 'TRUSS', 'USERDEFINED'];
+    /** The tools that are drawn with the measures as they are: on a phone their fields are one row until they are asked for (R3). */
+    const BY_MEASURES = ['wall', 'slab', 'roof', 'stair', 'railing', 'door', 'window', 'recess', 'beam', 'column', 'footing', 'slabhole', 'covering'];
     /** The tools that create an element, and the IFC class each creates (phase 2 g): Klassifikation goes on that element. */
     const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', roof: 'IfcRoof', stair: 'IfcStair', railing: 'IfcRailing', door: 'IfcDoor', window: 'IfcWindow', beam: 'IfcBeam', column: 'IfcColumn', ...buildTools.CLASSES };
     /**
@@ -4793,7 +4795,7 @@
         begin();
         return () => { had.forEach((m, i) => Object.assign(m, before[i])); s.made = had; begin(); };
       }
-      return { take, awaitsPlan, newStorey() { if (!s.storeyOpen) toggleStoreyForm(); }, rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, near: near.el, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
+      return { take, awaitsPlan, draws: () => BY_MEASURES.includes(s.tool), newStorey() { if (!s.storeyOpen) toggleStoreyForm(); }, rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, near: near.el, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
         /** Whether the tools have something for the inspector's top: a tool chosen, or Ny våning's form. */
         active: () => !!s.tool || s.storeyOpen };
     }

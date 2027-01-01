@@ -147,7 +147,7 @@
       if (now && was) return { kind: 'changed', fields: [{ name: 'GlobalId', here: String(now.guid), there: String(was.guid) }] };
       if (now) return { kind: 'added', fields: [] };
       if (was) return { kind: 'removed', fields: [] };
-      if (changed) return { kind: 'changed', fields: modelDiff.serverFields(changed.attributes, unit) };
+      if (changed) return { kind: 'changed', fields: modelDiff.serverFields(changed.attributes, unit, { scale: json.unit_scale, moved: changed.moved }) };
       return { kind: json.truncated ? 'unknown' : 'same', fields: [] };
     }
     /**
@@ -194,7 +194,7 @@
         const steps = /** @type {any[]} */ (by.get(version)); const came = steps.find((x) => x.change === 'added' || x.change === 'returned'); const went = steps.find((x) => x.change === 'removed'); const moved = came && went;
         const x = moved ? came : steps.find((s) => s.change === 'changed') || came || went || steps[0];
         // A step's `old` is the version before; a comparison is asked for with the later version first, and there `old` is the later.
-        const fields = moved ? [{ name: 'GlobalId', here: came.guid, there: went.guid }] : modelDiff.serverFields(x.attributes.map((/** @type {any} */ f) => Object.assign({}, f, { old: f.new, new: f.old })), options.unit);
+        const fields = moved ? [{ name: 'GlobalId', here: came.guid, there: went.guid }] : modelDiff.serverFields(x.attributes.map((/** @type {any} */ f) => Object.assign({}, f, { old: f.new, new: f.old })), options.unit, { moved: x.moved, back: true });
         return { kind: moved ? 'changed' : x.change, version, author: x.author, ts: x.date, subject: '', fields, approved: '' };
       });
       if (opencde.versionMetadata) {

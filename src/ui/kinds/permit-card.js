@@ -21,16 +21,7 @@
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'permit' });
       const st = { busy: false, error: '', report: /** @type {any} */ (null), pkgBusy: false, pkgSaved: '' };
-      async function run() {
-        if (st.busy) return;
-        st.busy = true; st.error = ''; st.report = null; draw();
-        try {
-          st.report = await permit.run(ds.id);
-          D.require('data/process-guide').mark(ds.id, 'permit', { ok: !!st.report.ready }).catch((err) => D.log('process-guide', err));
-          memo.keep();
-        } catch (err) { st.error = String((err && err.message) || err); }
-        st.busy = false; draw();
-      }
+      const run = () => memo.start();
       /**
        * The application's package (L3): after the review (the model leaves as it is), the model, its drawings (viz/model-sheets)
        * and the report with their checksums, saved as one ZIP. Nothing is sent.
@@ -119,7 +110,8 @@
         replace(el, ...parts);
       }
       draw();
-      const memo = memory.of(el, ds, 'permit', { run, get: () => st.report, error: () => st.error, found: (r) => ({ state: r.ready ? 'ok' : 'warn' }), set: (r) => { if (!st.busy) { st.report = r; draw(); } } });
+      const memo = memory.of(el, ds, 'permit', { state: st, draw, field: 'report', read: () => permit.run(ds.id), found: (r) => ({ state: r.ready ? 'ok' : 'warn' }),
+        done: (r) => { D.require('data/process-guide').mark(ds.id, 'permit', { ok: !!r.ready }).catch((err) => D.log('process-guide', err)); } });
       return el;
     }
     return { card };

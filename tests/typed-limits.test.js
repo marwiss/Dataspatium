@@ -77,7 +77,7 @@
     const country = D.require('data/country'); const choice = D.require('data/ruleset-choice'); const before = country.choice(); const chosen = choice.all(); const datasets = D.require('data/datasets'); let ds = null; const root = document.createElement('div');
     try {
       ds = await D.require('io/import').run(new File([D.require('tests/house-fixture').house({ windows: true, envelope: true }).text], 'talo.ifc'), { format: 'model' }, null, 'Talo');
-      root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search); await choice.restore({}); await country.set('FI');
+      root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search); await choice.restore({}); await country.set('FI'); await choice.choose('energy', OLD); // By name: the register's own pick changes on 2027-01-01.
       const shell = await D.require('app').start(root); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset');
       const q = (sel) => /** @type {any} */ (root.querySelector(sel)); const says = (text) => waitFor(() => root.textContent.includes(text), 30000, text);
       const show = async (view) => { await shell.activate('hantera'); shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'energy' } }); await shell.activate('analysera'); const x = await waitFor(() => q(`[data-energy-by] option[value="${view}"]`) && q('[data-energy-by]'), 30000, view); x.value = view; x.dispatchEvent(new Event('change')); };

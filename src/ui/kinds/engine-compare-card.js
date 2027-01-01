@@ -58,25 +58,7 @@
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'engine-compare' });
       const st = { busy: false, error: '', result: /** @type {any} */ (null), runs: /** @type {any[]} */ ([]) };
-      async function run() {
-        if (st.busy) return;
-        st.busy = true; st.error = ''; st.result = null; draw();
-        try {
-          const file = await model.original(ds.id);
-          if (!file) throw new Error(t('model.err.nofile'));
-          st.runs = [];
-          for (const name of ifc.ENGINES) {
-            const t0 = performance.now();
-            const out = await ifc.meshes(file.bytes, { engine: name });
-            st.runs.push({ name, ms: performance.now() - t0, out });
-            ifc.release();
-          }
-          st.result = compare(st.runs[0].out, st.runs[1].out);
-          st.runs = st.runs.map((x) => ({ name: x.name, ms: x.ms, out: { memory: x.out.memory } }));
-          memo.keep();
-        } catch (err) { st.error = String((err && err.message) || err); }
-        st.busy = false; draw();
-      }
+      const run = () => memo.start();
       function section(key, items, kind) {
         if (!items.length) return null;
         return h('div', { class: 'dm-stack-xs', 'data-engine-compare-section': key },
@@ -115,7 +97,17 @@
           body);
       }
       draw();
-      const memo = memory.of(el, ds, 'engine-compare', { run, error: () => st.error, get: () => (st.result ? { result: st.result, runs: st.runs } : null), set: (v) => { if (!st.busy) { Object.assign(st, v); draw(); } },
+      const memo = memory.of(el, ds, 'engine-compare', { state: st, draw,
+        read: async () => {
+          const file = await model.original(ds.id); if (!file) throw new Error(t('model.err.nofile'));
+          const runs = /** @type {any[]} */ ([]);
+          for (const name of ifc.ENGINES) {
+            const t0 = performance.now(); const out = await ifc.meshes(file.bytes, { engine: name });
+            runs.push({ name, ms: performance.now() - t0, out }); ifc.release();
+          }
+          return { result: compare(runs[0].out, runs[1].out), runs: runs.map((x) => ({ name: x.name, ms: x.ms, out: { memory: x.out.memory } })) };
+        },
+        get: () => (st.result ? { result: st.result, runs: st.runs } : null), show: (v) => { Object.assign(st, v || { result: null }); },
         found: (v) => memory.counted(v.result.onlyA.length + v.result.onlyB.length + new Set(v.result.moved.concat(v.result.measured).map((x) => x.id)).size, { tried: v.result.elements[0] + v.result.elements[1] }) });
       return el;
     }

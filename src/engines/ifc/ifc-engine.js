@@ -1001,7 +1001,7 @@
     /** The files with a copy of their bytes each, for a worker. @param {any[]} files @returns {Promise<any[]>} */
     async function copied(files) { const out = []; for (const f of files) out.push(Object.assign({}, f, { bytes: (await turns.copy(f.bytes)).buffer })); return out; }
     /** IFClite's version, the one in vendor/vendor.json; a test holds the two together. */
-    const LITE_VERSION = '19.0.0';
+    const LITE_VERSION = '20.0.0';
     /** The default engine (F569 b). */
     const DEFAULT = 'ifclite';
     /** The engines, in the order the comparison of the two shows them. */

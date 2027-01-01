@@ -87,7 +87,7 @@
   test('kontrollera: the answer of a check that ran while the model changed is kept as one of the version before', async (assert) => {
     await D.ensure(['kontrollera']); const memory = D.require('ui/kinds/check-memory'); const validation = D.require('data/ifc-validation'); const m = await take(ifc({ walls: 2 }), 'm.ifc', { format: 'model' }, 'Under tiden');
     try {
-      const ds = Object.assign({}, await datasets.get(m.id)); const card = (/** @type {HTMLElement} */ el) => memory.of(el, ds, 'rooms', { run: () => null, get: () => ({ n: 1 }), set: () => {}, found: () => ({ state: 'ok', count: 0 }) });
+      const ds = Object.assign({}, await datasets.get(m.id)); const card = (/** @type {HTMLElement} */ el) => memory.of(el, ds, 'rooms', { state: {}, draw() {}, read: () => null, get: () => ({ n: 1 }), found: () => ({ state: 'ok', count: 0 }) });
       const kept = async () => validation.latestOf(await validation.results(m.id), 'rooms'); await card(document.createElement('div')).keep(); assert.equal(validation.isOld(await kept(), await validation.fileSum(m.id)), false, 'of the model as it is');
       await wait(20); await datasets.updateMeta(m.id, { description: 'Ändrad' }); await card(document.createElement('div')).keep(); assert.equal(validation.isOld(await kept(), await validation.fileSum(m.id)), true, 'told as older');
     } finally { await datasets.remove(m.id); }

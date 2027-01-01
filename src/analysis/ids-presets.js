@@ -12,6 +12,12 @@
   const D = globalThis.Dataspatium;
   D.define('analysis/ids-presets', ['data/country'], (country) => {
     const PREFIX = 'presets/ids/';
+    /**
+     * IDS files their issuer publishes without an open licence (P-751): the app carries none of them, only the way to the page, and the person picks the
+     * file fetched there. Shown with the same country's rules as the files that come with the app.
+     */
+    const ELSEWHERE = Object.freeze([{ file: 'NO-Statsbygg_SIMBA.ids', label: 'model.ids.simba', hint: 'model.ids.simba.hint', url: 'https://simba.statsbygg.no/innsikt/bim-ekspertenes-beste-tips' }]);
+    const elsewhere = () => ELSEWHERE.filter((x) => country.idsShown(PREFIX + x.file));
     /** @type {Map<string, string>} name → title */
     const titles = new Map();
     const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -45,6 +51,6 @@
       const text = await D.assets.loadText(name);
       return { name: fileOf(name), title: titleOf(text) || fileOf(name), text, bytes: new TextEncoder().encode(text) };
     }
-    return { PREFIX, list, load, titleOf };
+    return { PREFIX, list, load, titleOf, elsewhere };
   });
 })();

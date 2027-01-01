@@ -130,6 +130,23 @@
     return 'ok';
   }, 60000);
 
+  test('ai picture: a picture of a national interest on the page goes into no picture for an AI and no export, and is no dataset (P-714)', async (assert) => {
+    await D.ensure(['kontrollera', 'draw'], () => null); const interests = D.require('api/national-interests'); const at = 'tests/boverket/wms-shown'; const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    D.net.virtual(at, (/** @type {string} */ u) => Promise.resolve(u.includes('GetMap') ? { kind: 'binary', data: png.buffer } : { kind: 'text', data: '<WMS_Capabilities><Capability><Layer><Title>Riksintressen</Title><Layer><Name>78</Name><Title>Kulturmiljövård 6 §</Title></Layer></Layer></Capability></WMS_Capabilities>' }));
+    interests.setView('dataspatium-asset://' + at); const view = D.require('ui/kinds/site-sources-view').create({ button: D.require('ui/basic').button }); document.body.appendChild(view.el); const drawn = /** @type {any[]} */ ([]); const written = /** @type {string[]} */ ([]);
+    const contexts = [CanvasRenderingContext2D.prototype].concat(typeof OffscreenCanvasRenderingContext2D === 'function' ? /** @type {any} */ ([OffscreenCanvasRenderingContext2D.prototype]) : []).map((proto) => ({ proto, was: proto.drawImage })); const write = XMLSerializer.prototype.serializeToString;
+    try {
+      await view.place([[674000, 6580000], [674012, 6580000], [674012, 6580008], [674000, 6580000]]); const b = view.el.querySelector('[data-site-fetch="view"]'); /** @type {HTMLElement} */ (b.querySelector('button') || b).click();
+      for (let i = 0; i < 100 && !view.el.querySelector('[data-site-view] image'); i++) await new Promise((r) => setTimeout(r, 40)); const shown = view.el.querySelector('[data-site-view] image'); assert.ok(shown, view.el.textContent); const url = shown.getAttribute('href');
+      for (const c of contexts) c.proto.drawImage = /** @type {any} */ (function (/** @type {any} */ ...a) { drawn.push(a[0]); return c.was.apply(this, /** @type {any} */ (a)); });
+      XMLSerializer.prototype.serializeToString = function (node) { const s = write.call(this, node); written.push(s); return s; };
+      const before = (await D.require('data/datasets').list()).length; const out = await tools.call(model.id, 'render_view', VIEW, { images: true }); assert.ok(out.picture && out.picture.data, String(out.error));
+      const svg = await (await D.require('viz/model-draw').toBlob({ kind: 'model', datasetId: model.id, name: 'Huset' }, 'svg', { width: 800, height: 600 })).text();
+      assert.ok(svg.includes('<svg') && ![svg].concat(written).some((s) => s.includes(url) || s.includes('dm-site-picture')), 'not in the drawing that is exported'); assert.ok(!drawn.some((x) => x === shown || String((x && (x.src || x.currentSrc)) || '') === url || (x && x.contains && x.contains(shown))), 'not in the AI\'s picture');
+      assert.equal((await D.require('data/datasets').list()).length, before, 'no dataset'); return `${drawn.length} drawn, ${written.length} written`;
+    } finally { for (const c of contexts) c.proto.drawImage = c.was; XMLSerializer.prototype.serializeToString = write; interests.setView(null); view.el.remove(); D.net.unvirtual(at); }
+  }, 60000);
+
   test('ai picture: the lowest storey is cut from its own floor, whatever lies under it (P-3089)', async (assert) => {
     const made = D.require('tests/house-fixture').house({ furniture: [['Sula', 0, [0, 0, -0.5], [8, 0.4, -0.2], 'STRIP_FOOTING', 'IFCFOOTING']] }); const ds = await importer.run(new File([made.text], 'Sulhuset.ifc'), { format: 'model' }, null, 'Sulhuset');
     try {

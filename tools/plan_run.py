@@ -143,7 +143,13 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
         for word in ("firefox", "768", "python"):
             if has(word) and not (word == "firefox" and has("ocr")):
                 told.append(f"[{word}] was dropped: it needs [files=...], the test files to run that way.")
-    return dict(parts=[dict(part=p, browser=b, shard=s) for p, b, s in parts], webkit=webkit, pictures=pictures, told=told)
+    # [datum=2027-03-01] lets the test pages' clock say that day (tests/setup.js), to find what a rule's change of date breaks before it comes.
+    day = re.search(r"\[datum=(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))\]", message)
+    if day and (gate or tag):
+        told.append("[datum=...] does nothing on prov/samlad or at a tag, which are tried as of today.")
+    elif day:
+        told.append(f"The clock of tests/index.html and tests/lazy.html says {day[1]}.")
+    return dict(day=day[1] if day and not gate and not tag else "", parts=[dict(part=p, browser=b, shard=s) for p, b, s in parts], webkit=webkit, pictures=pictures, told=told)
 
 
 def rows(out: dict) -> str:
@@ -177,6 +183,8 @@ def examples() -> list[str]:
         ("Measure [perf-large=linked=150] [perf-large=linked=150+trace] [files=a]", {}, "files/edge perf-large/edge perf-large/edge", 0),
         ("Measure [perf-large=block-10] [before=" + "a" * 40 + "] [files=a]", {}, "files/edge perf-large/edge", 0),
         ("Mend [files=lazy]", {}, "lazy/edge", 0),
+        ("Try [datum=2027-03-01]", {}, edge, 1),
+        ("Try [datum=2027-13-01] [files=a]", {}, "files/edge", 0),
         ("Mend [files=a,lazy] [firefox] [768]", {}, "files/edge files/firefox files-768/edge lazy/edge lazy/firefox", 0),
         ("Mend [files=a]", {"lazy_changed": True}, "files/edge lazy/edge", 0),
         ("Mend", {"lazy_changed": True}, edge, 0),
@@ -213,6 +221,9 @@ def examples() -> list[str]:
         wrong.append("prov/samlad runs the benchmarks")
     if len(plan("Merge [zip]", ref="prov/samlad")["parts"]) != 40:
         wrong.append("prov/samlad with [zip] does not run every part and the ZIP")
+    days = [plan("Try [datum=2027-03-01]", ref=ref)["day"] for ref in ("prov/x", "prov/samlad")]
+    if days != ["2027-03-01", ""]:
+        wrong.append(f"[datum=...]: {days}")
     return wrong
 
 
@@ -227,6 +238,7 @@ def main() -> int:
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         for key in ("parts", "webkit", "pictures"):
             f.write(f"{key}={json.dumps(out[key])}\n")
+        f.write(f"day={out['day']}\n")
     said = [f"This run: {rows(out) or 'no part of the suite'}"] + out["told"]
     with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
         f.write("".join(f"- {line}\n" for line in said))

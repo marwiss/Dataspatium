@@ -22,23 +22,17 @@
     function card(ctx, ds) {
       const { ui, shell, store } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'bsdd' });
-      const s = { busy: '', error: '', progress: '', result: /** @type {any} */ (null), dicts: /** @type {any[]|null} */ (null), chosen: /** @type {Record<string, string>} */ ({}), stop: /** @type {AbortController|null} */ (null) };
+      const s = { busy: '', error: '', progress: '', result: /** @type {any} */ (null), dicts: /** @type {any[]|null} */ (null), chosen: /** @type {Record<string, string>} */ ({}), stop: /** @type {any} */ (null), again: () => {} };
       const doing = async (what, fn) => {
         if (s.busy) return;
         s.busy = what; s.error = ''; s.progress = ''; s.again = () => doing(what, fn); draw();
         try { await ready(fn); } catch (err) { if (!err || err.name !== 'AbortError') s.error = words(err); }
-        s.busy = ''; s.stop = null; draw();
+        s.busy = ''; draw();
       };
       /** What was looked up and what was not: classes without an answer, dictionaries without an address and those past the most (G499). */
       const triedOf = (r) => ({ tried: r.classes.filter((c) => c.state !== 'noaddress').length, left: (r.untried || 0) + (r.unread || []).length + (r.more || 0) });
       const badOf = (r) => r.findings.length + r.classes.filter((c) => c.state === 'missing' || c.state === 'inactive').length;
-      const run = () => doing('run', async () => {
-        s.result = null; s.stop = new AbortController();
-        s.result = await D.require('data/bsdd-check').run(ds.id, { dictionaries: s.chosen, signal: s.stop.signal, onProgress: (n, all) => { s.progress = t('bsddcheck.progress', { n: fmt(n + 1), all: fmt(all) }); draw(); } });
-        const bad = badOf(s.result);
-        shell.log(t('bsddcheck.done', { name: ds.name, n: bad }), bad ? 'warn' : 'ok');
-        memo.keep();
-      });
+      const run = () => memo.start();
       const list = () => doing('list', async () => { s.dicts = (await D.require('api/bsdd').dictionaries()).sort((a, b) => a.name.localeCompare(b.name)); });
       const save = () => doing('save', async () => {
         const table = D.require('data/bsdd-check').tableOf(s.result);
@@ -94,14 +88,16 @@
           h('p', { class: 'dm-help', text: t('bsddcheck.help') }),
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('bsddcheck.run'), icon: 'book-open', size: 'sm', loading: s.busy === 'run', title: t('bsddcheck.run.hint'), 'data-bsdd-run': '', onClick: run }),
-            s.stop ? ui.button({ title: t('tip.stop'), label: t('common.cancel'), icon: 'octagon-x', size: 'sm', variant: 'ghost', onClick: () => { if (s.stop) s.stop.abort(); } }) : null,
+            s.stop ? ui.button({ title: t('tip.stop'), label: t('common.cancel'), icon: 'octagon-x', size: 'sm', variant: 'ghost', onClick: () => { if (s.stop) s.stop(); } }) : null,
             ui.button({ label: t('bsddids.open'), icon: 'list-checks', size: 'sm', variant: 'ghost', title: t('bsddids.open.hint'), 'data-bsdd-ids': '', onClick: () => idsDialog(ctx) })),
           s.busy === 'run' && s.progress ? h('p', { class: 'dm-help dm-small', role: 'status', text: s.progress }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-bsdd-error': '', text: s.error }) : null, consentWay.button(s.error, () => s.again()),
           s.result ? resultPart(s.result) : null);
       }
       draw();
-      const memo = memory.of(el, ds, 'bsdd', { run, get: () => s.result, error: () => s.error, found: (r) => memory.counted(badOf(r), triedOf(r)), set: (r) => { if (!s.busy) { s.result = r; draw(); } } });
+      const memo = memory.of(el, ds, 'bsdd', { state: s, draw, busy: 'run', found: (r) => memory.counted(badOf(r), triedOf(r)), told: (x) => { s.progress = x; draw(); },
+        read: ({ tell, signal }) => ready(() => D.require('data/bsdd-check').run(ds.id, { dictionaries: s.chosen, signal, onProgress: (n, all) => tell(t('bsddcheck.progress', { n: fmt(n + 1), all: fmt(all) })) })),
+        show: (r) => { s.result = r; s.progress = ''; }, done: (r) => { const bad = badOf(r); shell.log(t('bsddcheck.done', { name: ds.name, n: bad }), bad ? 'warn' : 'ok'); } });
       return el;
     }
 

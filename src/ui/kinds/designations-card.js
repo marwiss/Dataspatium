@@ -30,12 +30,7 @@
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'designations' });
       const st = { busy: false, error: '', result: /** @type {any} */ (null), scope: 'systems', storey: true, system: true, replace: false, write: /** @type {any} */ (null), tagged: /** @type {any} */ (null) };
-      async function run() {
-        if (st.busy) return;
-        st.busy = true; st.error = ''; st.result = null; draw();
-        try { st.result = await designations.read(ds.id); if (!st.result.systems.length) st.scope = 'all'; memo.keep(); } catch (err) { st.error = String((err && err.message) || err); }
-        st.busy = false; draw();
-      }
+      const run = () => memo.start();
       /** A heading with a badge and the items below it, or nothing when the list is empty. */
       function section(key, items, kind) {
         if (!items.length) return null;
@@ -150,7 +145,7 @@
           body);
       }
       draw();
-      const memo = memory.of(el, ds, 'designations', { run, get: () => st.result, error: () => st.error, found: (r) => memory.counted(r.findings + (r.names ? r.names.findings : 0), { tried: r.rows.length }), set: (r) => { if (st.busy) return; st.result = r; if (!r.systems.length) st.scope = 'all'; draw(); } });
+      const memo = memory.of(el, ds, 'designations', { state: st, draw, read: () => designations.read(ds.id), show: (r) => { st.result = r; if (r && !r.systems.length) st.scope = 'all'; }, found: (r) => memory.counted(r.findings + (r.names ? r.names.findings : 0), { tried: r.rows.length }) });
       return el;
     }
     return { card };

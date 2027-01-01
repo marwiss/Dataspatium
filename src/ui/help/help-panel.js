@@ -20,6 +20,8 @@
     const MODE_DOCS = { inhamta: 'kallor', soka: 'soka', rita: 'modellera', bearbeta: 'bearbeta', kontrollera: 'kontrollera', analysera: 'analysera', visualisera: 'visualisera', dela: 'dela' };
     /** What is seen and changed has a document by its kind (G767): in Bearbeta a building is looked at, in Rita it is changed. */
     const KIND_DOCS = /** @type {Record<string, string>} */ ({ model: 'cad-bim', plan: 'planer' });
+    /** So many hits are shown at first, the best ones, and so long an excerpt of each at the most. */
+    const BEST = 5; const EXCERPT = 200;
     const REPO = 'https://github.com/marwiss/Dataspatium/blob/main/';
     /** @type {Map<string, Promise<any>>} language code -> loaded handbook */
     const cache = new Map();
@@ -63,14 +65,31 @@
       return { url: REPO + full + (hash ? '#' + hash : '') };
     }
 
-    /** Plain text of a block, for search. */
-    function blockText(b) {
-      if (b.type === 'paragraph') return markdown.plain(b.runs);
-      if (b.type === 'list') return b.items.map((it) => markdown.plain(it)).join(' ');
-      if (b.type === 'table') return b.columns.concat(...b.rows).map((c) => markdown.plain(markdown.inline(String(c)))).join(' ');
-      if (b.type === 'code') return b.text;
-      if (b.type === 'image') return b.alt || '';
-      return '';
+    /** Plain text of a block, for search: a paragraph, each item of a list and each row of a table by itself. @returns {string[]} */
+    function blockTexts(b) {
+      if (b.type === 'paragraph') return [markdown.plain(b.runs)];
+      if (b.type === 'list') return b.items.map((it) => markdown.plain(it));
+      if (b.type === 'table') return [b.columns, ...b.rows].map((row) => row.map((c) => markdown.plain(markdown.inline(String(c)))).join(' '));
+      if (b.type === 'code') return [b.text];
+      if (b.type === 'image') return b.alt ? [b.alt] : [];
+      return [];
+    }
+
+    /**
+     * The whole sentence of a section that has the most of the words, where one begins before inside another; one longer than an
+     * excerpt ends (and, for the word's sake, begins) between two words.
+     * @param {{text: string, texts?: string[]}} section @param {string[]} words @param {RegExp[]} begins the words at a beginning
+     */
+    function excerpt(section, words, begins) {
+      const sentences = (section.texts || [section.text]).flatMap((x) => x.split(/(?<=[.!?][”"’')]?)\s+(?=[^\p{Ll}])/u)).filter(Boolean);
+      let found = sentences[0] || ''; let most = 0;
+      for (const x of sentences) { const low = x.toLowerCase(); const n = words.reduce((sum, w, i) => sum + (begins[i].test(low) ? 2 : low.includes(w) ? 1 : 0), 0); if (n > most) { found = x; most = n; } }
+      if (found.length <= EXCERPT) return found;
+      const low = found.toLowerCase(); const word = words.find((_w, i) => begins[i].test(low)) || words.find((w) => low.includes(w)) || '';
+      const end = low.indexOf(word) + word.length;
+      const from = end > EXCERPT ? found.indexOf(' ', end - EXCERPT) + 1 : 0;
+      const cut = found.length - from > EXCERPT ? Math.max(found.lastIndexOf(' ', from + EXCERPT), end) : found.length;
+      return (from ? '… ' : '') + found.slice(from, cut) + (cut < found.length ? ' …' : '');
     }
 
     /**
@@ -78,7 +97,7 @@
      * by docgen/markdown. Every heading gets a slug (unique within the document); a section's text is the plain
      * text up to the next heading.
      * @param {string} text
-     * @returns {{title: string, blocks: any[], sections: Array<{slug: string, title: string, level: number, text: string}>}}
+     * @returns {{title: string, blocks: any[], sections: Array<{slug: string, title: string, level: number, text: string, texts: string[]}>}}
      */
     function compile(text) {
       const blocks = [];
@@ -106,12 +125,12 @@
           while (used.has(s)) s = baseSlug + '-' + n++;
           used.add(s); b.slug = s;
           if (!title) title = name;
-          sections.push({ slug: s, title: name, level: b.level, text: '' });
+          sections.push({ slug: s, title: name, level: b.level, text: '', texts: [] });
         } else if (sections.length) {
-          const last = sections[sections.length - 1];
-          last.text += (last.text ? ' ' : '') + blockText(b);
+          sections[sections.length - 1].texts.push(...blockTexts(b));
         }
       }
+      for (const s of sections) s.text = s.texts.join(' ');
       return { title, blocks, sections };
     }
 
@@ -189,35 +208,32 @@
     }
 
     /**
-     * Sections containing every word of the query, with a snippet around the first word. Those whose heading has the words come
+     * Sections containing every word of the query, those with the words whole first, each with the sentence that has the most of them. Those whose heading has the words come
      * first: the words as written, then every word, then as much of the words as the heading has (a word counts where one begins, so
      * that "en" in "ta bort en rad" lifts nothing by standing inside another).
-     * @returns {Array<{doc: any, section: any, inTitle: boolean, snippet: string}> & {total?: number}} `total`: all found, also those past the limit
+     * @returns {Array<{doc: any, section: any, inTitle: boolean, snippet: string}>}
      */
-    function search(bundle, query, limit = 40) {
+    function search(bundle, query) {
       const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
       if (!words.length) return [];
       const phrase = words.join(' ');
       const begins = words.map((w) => new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u'));
+      const wholes = begins.map((r) => new RegExp(r.source + '(?![\\p{L}\\p{N}])', 'u'));
       const hits = [];
       const letters = words.reduce((n, w) => n + w.length, 0);
-      /** The words in the heading weigh before anything in the text, however much of it there is. */
+      /** A section with every word whole goes before one where a word is only the beginning of another; then the words in the heading weigh before anything in the text, however much of it there is. */
       const rankOf = (title, body) => {
         const got = words.filter((_w, i) => begins[i].test(title)).reduce((n, w) => n + w.length, 0);
-        return (title.includes(phrase) ? 4 : 0) + (got === letters ? 2 : got / letters) + (words.length > 1 && body.includes(phrase) ? 0.1 : 0);
+        return (wholes.every((r) => r.test(title) || r.test(body)) ? 8 : 0) + (title.includes(phrase) ? 4 : 0) + (got === letters ? 2 : got / letters) + (words.length > 1 && body.includes(phrase) ? 0.1 : 0);
       };
       for (const doc of bundle.docs) {
         for (const section of doc.sections) {
           const title = section.title.toLowerCase(); const body = section.text.toLowerCase();
           if (!words.every((w) => title.includes(w) || body.includes(w))) continue;
-          const at = body.indexOf(words[0]);
-          const from = Math.max(0, at - 60);
-          const snippet = at < 0 ? section.text.slice(0, 160) : (from > 0 ? '… ' : '') + section.text.slice(from, at + 120) + (at + 120 < section.text.length ? ' …' : '');
-          hits.push({ doc, section, inTitle: words.some((w) => title.includes(w)), snippet, rank: rankOf(title, body) });
+          hits.push({ doc, section, inTitle: words.some((w) => title.includes(w)), snippet: excerpt(section, words, begins), rank: rankOf(title, body) });
         }
       }
-      hits.sort((a, b) => b.rank - a.rank);
-      return Object.assign(hits.slice(0, limit), { total: hits.length });
+      return hits.sort((a, b) => b.rank - a.rank);
     }
 
     /**
@@ -272,7 +288,7 @@
     /** @param {{doc?: string, section?: string, query?: string, lang?: string}} where */
     async function make(where) {
       const bundle = await load(where.lang);
-      const state = { doc: null, section: null, lang: bundle.lang, query: '', hits: /** @type {any} */ ([]), before: null };
+      const state = { doc: null, section: null, lang: bundle.lang, query: '', hits: /** @type {any} */ ([]), all: false, before: null };
       const nav = h('nav', { class: 'dm-help-nav', 'aria-label': t('help.contents') });
       const content = h('div', { class: 'dm-help-content dm-prose', tabindex: '-1' });
       const searchInput = /** @type {any} */ (h('dm-input', { type: 'search', placeholder: t('help.search.placeholder'), 'aria-label': t('help.search'), inline: true }));
@@ -328,31 +344,37 @@
         onActivate: (node) => { show(node.data.doc, node.data.section); return true; } });
       nav.appendChild(contents.el);
       /** Show a document, scrolled to a section (a Swedish slug or one of the document's own); a query searches instead. */
-      async function show(docId, section, query, back) {
+      async function show(docId, section, query, back, all) {
         clearTimeout(timer); // a search on its way does not take the place of what was chosen after it
-        if (query) { searchInput.value = query; runSearch(query); return; }
+        if (query) { searchInput.value = query; runSearch(query, all); return; }
         const doc = bundle.byId.get(docId) || bundle.byId.get(state.doc || state.before) || bundle.docs[0];
         const { doc: shown, slug: resolved } = await locate(bundle, doc.id, section);
-        state.doc = doc.id; state.section = resolved; state.lang = shown.lang; state.query = ''; state.hits = [];
+        state.doc = doc.id; state.section = resolved; state.lang = shown.lang; state.query = ''; state.hits = []; const wasAll = state.all;
         unfolded.add(doc.id);
         searchInput.value = '';
         // From a hit there is a way back to the others.
-        replace(content, back ? h('p', { class: 'dm-help-back' }, basic.button({ label: t('help.back', { query: back }), title: t('help.back.tip'), icon: 'chevron-left', size: 'sm', variant: 'ghost', 'data-help-back': '', onClick: () => show(null, undefined, back) })) : null, render(bundle, shown, (d, s) => show(d, s)));
+        replace(content, back ? h('p', { class: 'dm-help-back' }, basic.button({ label: t('help.back', { query: back }), title: t('help.back.tip'), icon: 'chevron-left', size: 'sm', variant: 'ghost', 'data-help-back': '', onClick: () => show(null, undefined, back, undefined, wasAll) })) : null, render(bundle, shown, (d, s) => show(d, s)));
         renderNav();
         const target = resolved ? content.querySelector(`[data-section="${CSS.escape(resolved)}"]`) : null;
         if (target) target.scrollIntoView({ block: 'start' }); else content.scrollTop = 0;
       }
-      function runSearch(query) {
-        state.query = query; state.hits = search(bundle, query);
+      /** The best hits for a query, or all of them. @param {string} query @param {boolean} [all] */
+      function runSearch(query, all = false) {
+        state.query = query; state.hits = search(bundle, query); state.all = all || state.hits.length <= BEST;
         // An emptied search goes back to the document that was read.
         if (state.doc) state.before = state.doc;
         if (!query.trim()) { show(state.before || bundle.docs[0].id); return; }
         state.doc = null; renderNav();
+        const row = (x) => h('li', null, h('button', { type: 'button', class: 'dm-help-hit', onclick: () => show(x.doc.id, x.section.slug, '', query).then(() => content.focus({ preventScroll: true })) }, h('strong', { text: x.doc.title + ' › ' + x.section.title }), h('span', { text: x.snippet })));
+        const list = h('ul', { class: 'dm-help-hits' }, (state.all ? state.hits : state.hits.slice(0, BEST)).map(row));
+        // The rest is put below those already read, and the focus on the first of them.
+        const more = state.all ? null : basic.button({ label: t('help.hits.all', { n: state.hits.length }), title: t('help.hits.all.tip'), icon: 'chevron-down', size: 'sm', 'data-help-all': '', onClick: () => {
+          state.all = true; const rest = state.hits.slice(BEST).map(row); list.append(...rest); more.remove(); rest[0].querySelector('button').focus({ preventScroll: true });
+        } });
         replace(content,
-          h('p', { class: 'dm-help', text: state.hits.length ? (state.hits.total > state.hits.length ? t('help.hits.part', { n: state.hits.length, total: state.hits.total }) : t('help.hits', { n: state.hits.length })) : t('help.nohits') }),
-          h('div', { class: 'dm-help-actions', 'data-help-actions': '' }),
-          h('ul', { class: 'dm-help-hits' }, state.hits.map((x) => h('li', null, h('button', { type: 'button', class: 'dm-help-hit', onclick: () => show(x.doc.id, x.section.slug, '', query).then(() => content.focus({ preventScroll: true })) }, h('strong', { text: x.doc.title + ' › ' + x.section.title }), h('span', { text: x.snippet }))))));
-        drawActions();
+          h('p', { class: 'dm-help', text: state.hits.length ? t('help.hits', { n: state.hits.length }) : t('help.nohits') }),
+          h('div', { class: 'dm-help-actions', 'data-help-actions': '' }), list, more ? h('div', null, more) : null);
+        content.scrollTop = 0; drawActions();
         collectActions();
       }
       function drawActions() {

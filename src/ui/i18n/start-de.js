@@ -2641,7 +2641,6 @@
     'geodata.add.hint': 'WFS, OGC API Features oder ArcGIS REST von einer Adresse, mit Schlüssel, wenn der Dienst ihn verlangt',
     'geoportal.title': 'Geodataportalen',
     'geoportal.hint': 'Den schwedischen Geodatenkatalog durchsuchen und daraus abrufen',
-    'geoportal.lead': 'Durchsuchen Sie die Geodaten schwedischer Behörden, Regionen und Gemeinden in Geodataportalen und rufen Sie ab, was abrufbar ist: Ein Dienst wird eine Geodatenquelle, eine Datei wird eingelesen und ein WMS auf der Karte gezeigt. Die Adressen kommen aus dem Katalog, daher fragt die App vor jedem neuen Host.',
     'geoportal.right': 'Jeder Eintrag zeigt, worauf er verweist. Als Geodatenquelle hinzufügen öffnet das Formular mit ausgefüllter Adresse, Datei abrufen liest eine Datei ein (bei einem ATOM-Feed wählen Sie die Datei zuerst), und Auf der Karte zeigen zeichnet die Ebene des Dienstes. Einträge, die einen Schlüssel oder eine Vereinbarung verlangen, sind markiert. Lässt ein Dienst den Browser nicht zu, kann die Brücke auf Ihrem eigenen Computer für Sie abrufen.',
     'datasets.kind.raster': 'Raster',
     'datasets.picture.raster': 'Das Raster in kleiner Größe',
@@ -2773,9 +2772,7 @@
     'viewbar.selectMany': 'Mehrere markieren',
     'op.text.unthemed': 'Ohne Flächen auf der Karte',
     'geodata.own.short': 'Eigene Geodatenquelle',
-    'geodata.own.lead': 'Ein WFS-, OGC-API-Features- oder ArcGIS-REST-Dienst, der nicht unter den fertigen Geodatenquellen ist: Geben Sie die Adresse ein und den Schlüssel, wenn der Dienst ihn verlangt. Die App liest die Ebenen des Dienstes, und jede Ebene wird ein Endpunkt der neuen Quelle.',
-    'geodata.ready.sub': 'Fertige offene Dienste von Behörden und Gemeinden',
-    'geodata.ready.lead': 'Offene Geodatendienste nordischer Behörden und Gemeinden, aus dem Browser erprobt. Ein Dienst, der hier nicht steht, wird unter Eigene Geodatenquelle hinzugefügt.',
+    'geodata.ready.sub': 'Fertige Dienste, Geodataportalen, eigene Adresse und Grenzen',
     'geodata.ready.right': 'Wählen Sie Hinzufügen neben einem Dienst. Die neue Quelle steht unter Hinzugefügte Quellen und wird hier geöffnet; eine mitgelieferte Quelle öffnet sofort.',
     'plan.import.whole': 'Den ganzen Plan als einen Plan',
     'plan.import.whole.hint': 'Das GeoPackage enthält {format}. Eingeschaltet werden alle Ebenen in einen Plan importiert, der mit den Farben des Landes gezeichnet wird; ausgeschaltet eine Tabelle nach der anderen.',
@@ -5604,5 +5601,6 @@
     'changes.check.confirm': 'Die Änderung konnte nicht gegen das geprüft werden, was bereits im Modell ist. Trotzdem freigeben?',
     'rulesets.now.latest': 'Die neuesten des Landes',
     'rulesets.now.own': '{n} {n|eigene Wahl|eigene Wahlen}',
+    'commands.do.cde_compare_versions': 'Die Versionen {a} und {b} von {file} auf dem Server vergleichen',
   }));
 })();

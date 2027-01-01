@@ -41,4 +41,18 @@
       assert.deepEqual(got, engines.map((_, i) => i));
     } finally { for (const e of engines) e.terminate(); }
   }, 60000);
+
+  test('sqlite: files come out of the dataset to the byte, small and large, after its memory has grown and after an export (P-3179)', async (assert) => {
+    const engine = new SqliteEngine(); await engine.start(); await engine.open(); await engine.run('create table filer (n integer, bytes blob)');
+    const made = (/** @type {number} */ size, /** @type {number} */ seed) => { const out = new Uint8Array(size); let x = seed; for (let i = 0; i < size; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; out[i] = x >> 16; } return out; };
+    const files = [0, 1, 3, 4097, 1000001, 5000000].map((size, k) => made(size, k + 1)); const alike = (/** @type {Uint8Array} */ a, /** @type {Uint8Array} */ b) => a instanceof Uint8Array && a.length === b.length && a.every((v, i) => v === b[i]);
+    const read = async (/** @type {string} */ when) => {
+      const [r] = await engine.exec('select bytes, n from filer order by n'); assert.equal(r.values.length, files.length + 1);
+      files.forEach((f, k) => assert.ok(alike(r.values[k][0], f), `${when}: the file of ${f.length} bytes`)); assert.equal(r.values[files.length][0], null, when + ': none is none');
+    };
+    try {
+      for (const [k, f] of files.entries()) await engine.run('insert into filer values (?, ?)', [k, f]); await engine.run('insert into filer values (?, null)', [files.length]);
+      await read('written'); await engine.run('create table stor as select randomblob(40000000) as b'); await read('its memory grown'); await engine.export(); await read('after an export'); return files.map((f) => f.length).join(', ');
+    } finally { engine.terminate(); }
+  }, 60000);
 })();
