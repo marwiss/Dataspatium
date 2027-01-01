@@ -70,6 +70,15 @@
     return 'ok';
   });
 
+  test('link import: a file that falls silent or breaks off on the way ends with what to do, before its answer and in the middle', async (assert) => {
+    const L = await links(); const link = L.target(FILE); const never = new Promise(() => {}); let given = 0;
+    const body = (/** @type {() => Promise<any>} */ next) => ({ type: 'cors', status: 200, ok: true, headers: new Headers(), body: { getReader: () => { let n = 0; return { read: async () => (n++ ? next() : { done: false, value: new Uint8Array(3) }), cancel: async () => { given++; } }; } } });
+    const get = (/** @type {any} */ answer) => Promise.race([failure(() => L.get(link, { fetch: net(answer).fetch, view: {}, silence: 600 })), new Promise((r) => setTimeout(() => r('waits for ever'), 8000))]);
+    const got = []; for (const answer of [() => never, () => body(() => never), () => body(async () => { throw new TypeError('network error'); })]) got.push(await get(answer));
+    assert.deepEqual(got, [t('downloads.err.silent', { name: 'Hus A.ifc' }), t('downloads.err.silent', { name: 'Hus A.ifc' }), t('downloads.err.broken', { name: 'Hus A.ifc' })]);
+    assert.equal(given, 1, 'the silent one is given up'); return 'ok';
+  }, 60000);
+
   test('link import: the link shows a card, asks nothing at start, and a press takes the file to the import\'s preview', async (assert) => {
     await links(); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
     const real = globalThis.fetch; const calls = /** @type {string[]} */ ([]); const text = await fixtures.ifcFile().text();
