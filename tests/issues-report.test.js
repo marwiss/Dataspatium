@@ -89,7 +89,7 @@
       try {
         shell.store.set({ selectedId: plain.id });
         shell.activate('dela');
-        const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('dela.tabs.publish')), 3000, 'the tab');
+        const tab = await waitFor(() => D.require('tests/person').shareWay(root, 'publish'), 3000, 'the tab');
         /** @type {HTMLElement} */ (tab).click();
         const { publishAs } = D.require('tests/person');
         await publishAs(root, 'page', 'Inga ärenden här');

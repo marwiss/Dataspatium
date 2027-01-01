@@ -15,14 +15,16 @@
     try {
       await p.shell.activate('dela');
       const card = await waitFor(() => p.root.querySelector('.dm-center [data-share-who]'), 10000, 'the question');
-      const tabs = () => /** @type {any} */ (p.root.querySelector('.dm-center dm-tabs'));
-      assert.ok(card.compareDocumentPosition(tabs()) & Node.DOCUMENT_POSITION_FOLLOWING, 'over the tabs');
-      assert.deepEqual(tabs().tabs.map((/** @type {any} */ x) => x.id), ['paket', 'github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive']);
+      const shown = () => p.root.querySelector('.dm-center [data-share-part]').getAttribute('data-share-part'); const more = () => p.root.querySelector('[data-share-more]'); const own = () => Array.from(p.root.querySelectorAll('[data-share-to]'), (x) => x.getAttribute('data-share-to'));
+      assert.ok(card && !p.root.querySelector('.dm-center > dm-tabs'), 'no tabs beside the question'); assert.deepEqual(own().slice(0, 4).concat(more().items().map((/** @type {any} */ x) => x.id)).sort(), D.require('ui/modes/dela').TABS.slice().sort(), 'every part, once');
       for (const to of ['publish', 'cde', 'paket']) {
         /** @type {HTMLElement} */ (p.root.querySelector(`[data-share-to="${to}"] button`)).click();
-        await waitFor(() => tabs().active === to, 5000, to);
+        await waitFor(() => shown() === to, 5000, to);
         assert.equal(Array.from(p.root.querySelectorAll('[data-share-to]')).filter((x) => x.getAttribute('pressed') === 'true').map((x) => x.getAttribute('data-share-to')).join(), to, 'the one shown is pressed in');
       }
+      // One of the rest has a button of its own from then on, and Dela begins with the one used last (X5).
+      more().items().find((/** @type {any} */ x) => x.id === 'github').onSelect(); await waitFor(() => shown() === 'github', 5000, 'github'); assert.deepEqual(own(), ['publish', 'paket', 'devices', 'cde', 'github']); assert.ok(p.root.querySelector('[data-share-to="github"]').contains(document.activeElement), 'the focus on it');
+      /** @type {HTMLElement} */ (p.root.querySelector('[data-share-to="publish"] button')).click(); await waitFor(() => shown() === 'publish', 5000, 'publish'); assert.ok(own().includes('github'), 'still one press away'); assert.deepEqual(JSON.parse(localStorage.getItem('dataspatium.dela.last') || '{}'), { tab: 'publish', other: 'github' }, 'kept for the next time');
     } finally { await p.leave(); }
   }, 60000);
 

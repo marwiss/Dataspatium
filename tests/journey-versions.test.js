@@ -84,7 +84,7 @@
   async function dela(p, who) {
     turn(who);
     await p.mode('dela'); await p.pick(who.id);
-    await p.press(() => p.all('.dm-center [role="tab"]').find((b) => squash(b.textContent) === t('dela.tabs.cde')), t('dela.tabs.cde'));
+    await p.press(() => p.see('.dm-center [data-share-to="cde"] button'), t('dela.who.server'));
   }
   const outcome = (p) => p.see('.dm-center [data-cde-done]') || (p.see('.dm-center [data-cde-conflict-reading]') ? null : p.see('.dm-center [data-cde-conflicts]')) || p.see('.dm-center .dm-error');
   /** Where Dela stands, for a step that timed out: the server's last requests, what is asked and what the card shows. */

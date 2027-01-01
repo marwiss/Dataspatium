@@ -14,7 +14,7 @@
     const t0 = performance.now();
     for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
   }
-  const tab = (root, id) => /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.' + id))));
+  const tab = (root, id) => /** @type {HTMLElement} */ (D.require('tests/person').shareWay(root, id));
 
   test('dela G688: Publicera tells two plans with the same name apart, and leaves a name alone in its list as it is', async (assert) => {
     const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search);

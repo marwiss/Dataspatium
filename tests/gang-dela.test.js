@@ -14,7 +14,7 @@
   const w = walk(test, 'dela'); const { step, end } = w; const TABS = ['paket', 'github', 'devices', 'share', 'publish', 'cde', 'issues', 'receive'];
   const charts = /** @type {string[]} */ ([]); const docs = /** @type {string[]} */ ([]);
   const has = async (/** @type {any} */ g, /** @type {string} */ text, /** @type {string} */ file, /** @type {string} */ title) => { const d = await take(text, file, {}, title); w.at.made.push(d.id); await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === d.id), 10000, title); return d; };
-  const tab = async (/** @type {any} */ g, /** @type {string} */ id) => { await g.press(t('dela.tabs.' + id), { inside: '.dm-center' }); await wait(600); };
+  const tab = async (/** @type {any} */ g, /** @type {string} */ id) => { const who = /** @type {Record<string, string>} */ ({ publish: 'without', paket: 'with', devices: 'own', cde: 'server' })[id]; if (who) await g.press(t('dela.who.' + who), { inside: '.dm-center' }); else { await g.press(t('common.more'), { inside: '.dm-center [data-share-who]' }); await wait(150); await g.press(new RegExp('^' + t('dela.tabs.' + id)), { inside: '.dm-menu' }); } await wait(600); };
   const open = async (/** @type {any} */ g, /** @type {any} */ ds, /** @type {string} */ id) => { await g.show(ds, 'dela'); await wait(300); await tab(g, id); };
   const dialog = (/** @type {any} */ g) => waitFor(() => g.top(), 20000, 'a dialog');
   const inDialog = (/** @type {any} */ g, /** @type {string|RegExp} */ name) => g.press(name, { inside: 'dialog[open]' });
@@ -24,9 +24,9 @@
   const outcome = async (g, n, ms = 60000) => { const t0 = performance.now(); await waitFor(() => g.saved.length > n || g.top() || messages(g).length, ms, 'a file, a question or a message'); await wait(150); const f = g.saved.length > n ? g.saved[g.saved.length - 1] : null; return { f, says: messages(g).join(' '), ms: Math.round(performance.now() - t0) }; };
   const ORDINARY = 'ort;antal\nLund;1\nUmeå;2\n'; const PERSONAL = 'namn;epost\nGranen;gran@example.com\nTallen;tall@example.com\n';
 
-  step('De åtta flikarna och frågan Vem ska få det?', async (assert, g) => {
+  step('De åtta delarna under frågan Vem ska få det?', async (assert, g) => {
     await g.mode('dela'); await wait(600); g.shell.store.set({ selectedId: null }); await wait(300); for (const x of TABS) { await tab(g, x); await wait(500); g.say(`${x}: ${g.read().slice(0, 900)} || ${g.names('.dm-center').join(' | ').slice(0, 500)} || right: ${g.read('.dm-right').slice(0, 200)}`); }
-    for (const [who, to] of [['without', 'publish'], ['with', 'paket'], ['own', 'devices'], ['server', 'cde']]) { await g.press(t('dela.who.' + who)); await wait(400); const on = g.seen('.dm-center dm-tabs [role="tab"][aria-selected="true"]')[0]; assert.ok(on && on.textContent.includes(t('dela.tabs.' + to)), `${who} leads to ${to}`); } return 'ok';
+    for (const [who, to] of [['without', 'publish'], ['with', 'paket'], ['own', 'devices'], ['server', 'cde']]) { await g.press(t('dela.who.' + who)); await wait(400); assert.ok(g.seen(`.dm-center [data-share-part="${to}"]`)[0], `${who} leads to ${to}`); } return 'ok';
   }, 120000);
   step('Publicera: allt en tabell kan bli, ett i taget, och en dashboard under hela arbetsytan', async (assert, g) => {
     const ds = await has(g, ORDINARY, 'orter.csv', 'Orterna'); const [store, builder, dash, documents] = await D.ensure(['draw', 'documents'], () => ['viz/charts', 'viz/vega-builder', 'viz/dashboards', 'docgen/documents'].map((x) => D.require(x)));
