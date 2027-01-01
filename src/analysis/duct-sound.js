@@ -121,7 +121,7 @@
     /** What count needs of a model dataset, read once; null without air terminals or its file. @param {string} id */
     async function load(id) {
       const { ds, net, places, runs, sizes } = await network.read(id, true); const file = net.nodes.size ? await model.original(id) : null; if (!file) return null; const bytes = async () => file.bytes;
-      const said = new Map(await ifcStep.soundValues(id + ':' + ((ds && ds.updatedAt) || ''), bytes, Array.from(net.nodes.keys())));
+      const said = new Map(await ifcStep.soundValues(id + ':' + ((ds && ds.updatedAt) || '') + D.require('data/datasets').waits(id), bytes, Array.from(net.nodes.keys())));
       for (const x of said.values()) if (x.heavy) x.sound = x.sound.map((/** @type {number} */ v, /** @type {number} */ i) => v - WEIGHTS[i]);
       const ends = Array.from(net.nodes.values()).filter((n) => AIR.terminal.test((said.get(n.id) || {}).what || n.typ)); if (!ends.length) return null;
       const got = await building.run(id, 'reverberation', await building.kept(id)).catch((/** @type {any} */ err) => { D.log('duct-sound', err); return { rooms: [] }; }); const known = new Map(got.rooms.map((/** @type {any} */ r) => [r.id, r]));

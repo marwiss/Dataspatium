@@ -48,7 +48,7 @@
       if (a.changes === false || !cs || !Array.isArray(cs.ops) || !cs.ops.length || !D.has('ai/write-tools')) return null;
       const steps = JSON.stringify(D.require('ai/write-tools').toWheel(cs));
       const meta = await datasets.get(datasetId);
-      const key = `${datasetId}|${meta ? meta.updatedAt : ''}|${steps}`;
+      const key = `${datasetId}|${meta ? meta.updatedAt : ''}${datasets.waits(datasetId)}|${steps}`;
       if (kept && kept.key === key && !kept.value.missing) return kept.value;
       let value;
       try {

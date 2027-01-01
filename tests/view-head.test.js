@@ -425,9 +425,10 @@
       // The backup has its button in its row (P-3217). The rows folded out make the page long enough to scroll.
       assert.ok(root.querySelector('.dm-center [data-settings="backup"] [data-backup]'), 'the backup in its row');
       for (const id of ['backup', 'restore', 'folder', 'storage']) /** @type {any} */ (root.querySelector(`.dm-center [data-settings="${id}"] summary`)).click();
-      body().scrollTop = 60; const before = body();
+      // How far it can go is the browser's: Safari's page is only a little longer than the window.
+      body().scrollTop = 60; const before = body(); const place = before.scrollTop; assert.ok(place > 0, 'long enough to scroll');
       shell.store.set({ datasets: shell.store.get().datasets.slice() });
-      await waitFor(() => body() && body() !== before && body().scrollTop === 60, 8000, 'the same place');
+      await waitFor(() => body() && body() !== before && body().scrollTop === place, 8000, 'the same place');
       const head = (/** @type {string} */ sel) => /** @type {HTMLElement} */ (root.querySelector('.dm-center > .dm-view-frame > .dm-view-head ' + sel));
       await page('__servers', 'servers');
       assert.equal(head('h1 .dm-truncate').textContent, t('servers.title'));

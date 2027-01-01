@@ -143,7 +143,7 @@
       }
       draw();
       // Without a plan its heights are not tried: the list says so and gives no clean bill.
-      const memo = memory.of(el, ds, 'norway-check', { state: st, draw, read: (_job, fetch = false) => run(ds.id, { fetch, list: ctx.store.get().datasets || [] }),
+      const memo = memory.of(el, ds, 'norway-check', { state: st, draw, basis: () => memory.workspace(ds, ctx.store.get().datasets), read: (_job, fetch = false) => run(ds.id, { fetch, list: ctx.store.get().datasets || [] }),
         // Shown in the plans it stands in, as a building tried against a Swedish plan is (G661).
         done: (r) => {
           const fails = r.findings.filter((f) => f.status === 'fail');

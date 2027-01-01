@@ -107,7 +107,7 @@
       /** What belongs to each storey and stands on another (P-1308), read once for the model. @type {{key: string, by: Promise<Map<string, number[]>>}|null} */ let beyond = null;
       function furtherNow() {
         const has = !model.isDxf(meta) && meta && meta.model && meta.model.geometry !== 'server' && (meta.model.types || []).some((x) => /^IfcRelReferencedInSpatialStructure$/i.test(String(x.name))); if (!has) return Promise.resolve(new Map());
-        const key = `${meta.id}:${meta.updatedAt || ''}`;
+        const key = `${meta.id}:${meta.updatedAt || ''}${D.require('data/datasets').waits(meta.id)}`;
         if (!beyond || beyond.key !== key) beyond = { key, by: model.original(meta.id).then((f) => (f ? structure.readFurther(f.bytes) : new Map())).catch((err) => { options.log(String((err && err.message) || err), 'error'); return new Map(); }) };
         return beyond.by;
       }
@@ -150,7 +150,9 @@
       const about = () => t('model.chart.about');
       function destroy() { seq++; if (handle) { handle.destroy(); handle = null; } if (sheet) { sheet.dispose(); sheet = null; } }
       drawNow();
-      return { el, side, bar, exportBlob, thumbnail, inspector, about, destroy, redraw: drawNow };
+      /** Drawn again for another theme: only a picture is. A sheet is the same in every theme, and its form is not begun again (P-3310); the 3D view changes its own colours. */
+      const redraw = () => { if (!sheet && !handle) drawNow(); };
+      return { el, side, bar, exportBlob, thumbnail, inspector, about, destroy, redraw };
     }
     return { create };
   });

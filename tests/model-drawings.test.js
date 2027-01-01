@@ -332,7 +332,7 @@
         assert.ok(!about.textContent.includes(t('drawing.form.toobig')));
         await set('paper', 'A3', 'paper', undefined); await set('scale', '20', 'scale', 20);
         await waitFor(() => about.textContent.includes(t('drawing.form.toobig')), 60000, 'too large said');
-        assert.ok(find('styles') && find('styles').getAttribute('help').includes('Betong'), 'the model\'s own hatching offered, with its material');
+        assert.ok(find('styles') && (find('styles').getAttribute('title') || find('styles').getAttribute('data-tip')).includes('Betong'), 'the model\'s own hatching offered, with its material');
         await set('styles', 'app', 'styles', 'app');
         document.querySelector('[data-drawing-note-remove]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await waitFor(async () => !(await read())[0].notes, 30000, 'the text removed');

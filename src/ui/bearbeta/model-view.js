@@ -1585,7 +1585,7 @@
       /** The model whose types have been read. */ let typesRead = ''; /** The GlobalIds of its types without a form. @type {Set<string>} */ let bareTypes = new Set();
       /** The types that can be set out, the change set's among them, with what they are drawn by (P-2635). @type {any} */ let typePlacing = null;
       const setsOut = () => typePlacing || (typePlacing = D.require('ui/bearbeta/type-placing').create({ ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), shaped: () => shapedTypes, pieceTypes: () => pieceTypes, schema: () => String(facts().schema || ''),
-        file: () => (ds ? { key: ds.id + ':' + (ds.updatedAt || ''), bytes: async () => { const file = ds ? await model.original(ds.id) : null; return (file && file.bytes) || null; } } : null),
+        file: () => (ds ? { key: ds.id + ':' + (ds.updatedAt || '') + datasets.waits(ds.id), bytes: async () => { const file = ds ? await model.original(ds.id) : null; return (file && file.bytes) || null; } } : null),
         read: () => { if (modelTools) modelTools.render(); drawDraft(); }, log: (/** @type {any} */ err) => D.log('type-placing', err) }));
       function loadModelTypes() {
         if (!ds || isDxf() || !D.has('data/type-library')) return undefined;
@@ -1812,7 +1812,7 @@
           },
           // The saved file's lines and what lies along one, for Rita om efter linjen: as they were before the steps (P-2203).
           alongLine: () => {
-            if (!ds || isDxf() || facts().geometry === 'server' || !(facts().types || []).some((x) => /^IfcAlignment$/i.test(String(x.name)))) return null; const id = ds.id; const key = id + ':' + (ds.updatedAt || ''); const bytes = async () => ((await model.original(id)) || {}).bytes || null;
+            if (!ds || isDxf() || facts().geometry === 'server' || !(facts().types || []).some((x) => /^IfcAlignment$/i.test(String(x.name)))) return null; const id = ds.id; const key = id + ':' + (ds.updatedAt || '') + datasets.waits(id); const bytes = async () => ((await model.original(id)) || {}).bytes || null;
             const ask = (/** @type {'alignments'|'followers'|'crossing'} */ what, /** @type {number} */ line) => D.require('data/ifc-step').details(what, key, bytes, line); return { key, lines: async () => (await ask('alignments')).alignments, things: (/** @type {number} */ line) => ask('followers', line), crossing: (/** @type {number} */ mark) => ask('crossing', mark),
               // The file as it was before, for the markings a line has left behind (P-2244).
               copies: () => D.ensure(['recipes'], () => D.require('data/model-past').copies(id)),
@@ -2924,7 +2924,7 @@
        */
       function keepPlan() {
         const had = plan && ds && plan.name === s.plan && (plan.drawnIds().length > 0 || plan.drewHere) ? plan.left() : null;
-        if (had) planKept = { storey: s.plan, id: ds.id, center: had.center, resolution: had.resolution, height: had.own ? had.height : 0, now: had.height, frame: JSON.stringify(plan.frame), at: had.at, whole: plan.whole(), wide: plan.fittedAt() };
+        if (had) planKept = { storey: s.plan, id: ds.id, center: had.center, resolution: had.resolution, height: had.own ? had.height : 0, now: had.height, frame: JSON.stringify(plan.frame), at: had.at, parts: had.parts, whole: plan.whole(), wide: plan.fittedAt() };
       }
       /** The plan taken down for a new drawing: what is on the screen stays as a picture until that is there, and the focus is kept in mind. */
       function letPlanGo() {
@@ -3060,7 +3060,7 @@
           if (stood && !again && stood.storey === key && stood.id === ds.id && stood.center && stood.resolution && stood.frame === JSON.stringify(view.frame)) {
             const look = view.map.getView(); look.setCenter(stood.center); look.setResolution(stood.resolution);
             // Moved for the rows once: by the height it was kept with, or else by its place on the screen, never by both.
-            view.standAs(stood.height ? null : stood.at, stood.height ? { center: stood.center, resolution: stood.resolution, height: stood.height } : null, stood.whole); view.map.renderSync();
+            view.standAs(stood.height ? null : stood.at, stood.height ? { center: stood.center, resolution: stood.resolution, height: stood.height } : null, stood.whole, stood.parts); view.map.renderSync();
           }
           if (hiddenNow().size) view.setHidden(hiddenNow());
           if (alone()) view.setWithin(s.object.id, alone(), faintBeside()); else if (wholeMode && wholeMode.inside() !== null) view.setWithin(wholeMode.inside(), wholeMode.visible());
@@ -5410,7 +5410,7 @@
       function shownFile() {
         if (!ds) return null;
         const id = ds.id; const b = s.preview && s.preview.bytes ? s.preview.bytes : null;
-        return { key: b ? bytesKey(b) : id + ':' + (ds.updatedAt || ''), bytes: async () => b || ((await model.original(id)) || {}).bytes || null, ops: opsToCome() };
+        return { key: b ? bytesKey(b) : id + ':' + (ds.updatedAt || '') + datasets.waits(id), bytes: async () => b || ((await model.original(id)) || {}).bytes || null, ops: opsToCome() };
       }
       /** Form, made with the first element chosen; its steps go through the tools, so that Ångra steg takes one change back whole. */
       function ensureShape() {
@@ -5496,7 +5496,7 @@
       /** The analysis models of the file as it is without the steps (P-764), read once for each version of it; null without a file. */
       function analysisSource() {
         if (!ds || isDxf() || facts().geometry === 'server') return null;
-        const id = ds.id; const key = id + ':' + (ds.updatedAt || ''); const bytes = async () => ((await model.original(id)) || {}).bytes || null;
+        const id = ds.id; const key = id + ':' + (ds.updatedAt || '') + datasets.waits(id); const bytes = async () => ((await model.original(id)) || {}).bytes || null;
         const read = () => {
           if (!analysisRead || analysisRead.key !== key) {
             const mine = { key, got: bytes().then((b) => { if (!b) throw new Error(t('model.structure.nofile')); return D.require('data/model-analysis').load(b); }) };

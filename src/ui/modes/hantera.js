@@ -27,6 +27,8 @@
       const writer = serverSend.create(ctx);
       /** What the dataset page shown scrolls, and what keeps it in place when it is drawn again: the card from the CDE where it is in sight. @type {{id: string, el: HTMLElement}|null} */
       let page = null; const place = D.require('ui/keep-place').create(['[data-card="cde"]']);
+      /** The table of the page's columns, and whether the page is to be drawn when nothing is written in it. @type {any} */
+      let facts = null; let owed = false;
       let slots = null; let tab = 'overview'; let unsubscribe = null; let unsubFolder = null;
       /** The inspector as sections (ui/pane-sections, B-154): one part alone without a heading, several that fold. */
       const inspect = (sections, item = '') => paneSections.render(slots.right, RIGHT, sections, item);
@@ -55,6 +57,8 @@
           if (changed.includes('pendingManage') && state.pendingManage) { consumePending(state); return; }
           // The dataset a form of Ny datamängd just made is chosen by the shell; the form stays, with its buttons for what comes next.
           if (changed.includes('selectedId') && newUi && newDataset.idOfPage(shownId) && state.selectedId !== shownId && newUi.claims(state.selectedId)) { store.set({ selectedId: shownId }); return; }
+          // What a column was given is a change of the dataset: the page is not drawn anew under the next field.
+          if (tab === 'columns' && facts && facts.el.isConnected && facts.busy() && changed.every((x) => x === 'datasets') && state.selectedId === facts.id) { owed = true; return; }
           if (changed.includes('datasets') || changed.includes('selectedId') || changed.includes('selectedIds') || (changed.includes('flowsTab') && state.flowsTab)) render();
         });
         // Re-render the workspace view when the portable folder finishes an automatic save.
@@ -64,7 +68,7 @@
         services.importer.loadAhead();
       }
       function deactivate() {
-        place.stop(); slots = null;
+        place.stop(); slots = null; facts = null; owed = false;
         if (libraryUi) { libraryUi.destroy(); libraryUi = null; }
         if (unsubscribe) unsubscribe();
         if (unsubFolder) unsubFolder();
@@ -344,10 +348,11 @@
           replace(body, D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), ...about, ds.kind === 'model' && D.require('ui/kinds/process-card').shown() ? D.require('ui/kinds/process-card').card(ctx, ds) : null, D.require('ui/kinds/quantity-card').card(ctx, ds), D.require('ui/kinds/ifc5-saved').card(ds), insight.cdeCard(ctx, ds), insight.filesCard(ctx, ds), kinds.shown(ds) ? insight.validationCard(ctx, ds) : D.require('ui/settings/tier').notice(ctx, 'kind:' + ds.kind), kinds.shown(ds) ? insight.typesCard(ctx, ds) : null, tier.shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' }) ? insight.bcfCard(ctx, ds) : null, insight.facetCard(ctx, ds), insight.codeListCard(ctx, ds), insight.healthCard(ds), ds.kind === 'document' ? documentList(ds) : null, ds.kind === 'images' ? await imageGrid(ds) : null);
         } else if (tab === 'columns') {
           const cols = await services.datasets.columns(ds.id);
-          const table = /** @type {any} */ (h('dm-table'));
-          replace(body, h('div', { class: 'dm-table-wrap' }, table));
-          table.setData({ columns: [{ key: 'name', label: t('common.name'), type: 'text', width: 220 }, { key: 'type', label: t('common.type'), type: 'text', width: 130 }, { key: 'label', label: t('param.label'), type: 'text', width: 220 }, { key: 'description', label: t('column.description'), type: 'text', width: 280 }, { key: 'unit', label: t('column.unit'), type: 'text', width: 120 }, { key: 'valueLabels', label: t('column.valuelabels'), type: 'text', width: 240 }, { key: 'source', label: t('common.source'), type: 'text', width: 200 }],
-            rowCount: cols.length, rowProvider: async (start, count) => cols.slice(start, start + count).map((c) => [c.name, t('type.' + c.type), c.label, c.description || '', c.unit || '', services.datasets.valueLabelsText(c.valueLabels), c.sourceName]) });
+          await D.ensure(['cards']); if (my !== drawn || !slots) return;
+          // Drawn again, the page keeps the table, its place and the row that is chosen.
+          if (facts && facts.id === ds.id) facts.show(ds, cols);
+          else facts = D.require('ui/kinds/column-facts').create(ctx, ds, cols, () => { if (owed) { owed = false; render(); } });
+          replace(body, facts.el);
         } else if (tab === 'comments') {
           await D.ensure(['cards']); if (my !== drawn || !slots) return;
           await renderComments(ds, body);

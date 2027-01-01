@@ -274,6 +274,27 @@
     assert.equal(await two.done, undefined);
     return 'ok';
   });
+  test('dialogs: a longer text written is asked about before the cross or Escape takes it away; an untouched one, an emptied one, a short field and one the app remembers are not (G3, B-441)', async (assert) => {
+    const { dialog } = D.require('ui/overlays'); const { h, t, keepText, forgetText } = D.require('ui/base');
+    const all = () => /** @type {HTMLDialogElement[]} */ (Array.from(document.querySelectorAll('dialog[open]'))); const n = all().length;
+    const make = (/** @type {any} */ attrs, /** @type {string} */ saved = '', key = '') => { const el = /** @type {any} */ (h('dm-input', attrs)); if (key) keepText(key, el, saved); else el.value = saved; let gone = false; const done = dialog.open({ title: 'Prov', body: el, actions: [{ label: 'Avbryt', value: false }] }).then((v) => { gone = true; return v; }); return { el, done, dlg: all()[n], isGone: () => gone }; };
+    const write = (/** @type {any} */ el, /** @type {string} */ text) => { const c = el.querySelector('textarea, input'); c.focus(); c.dispatchEvent(new Event('beforeinput', { bubbles: true })); c.value = text; c.dispatchEvent(new Event('input', { bubbles: true })); };
+    const cross = (/** @type {any} */ d) => d.querySelector('.dm-dialog-close button').click(); const button = (/** @type {any} */ d, /** @type {string} */ label) => Array.from(d.querySelectorAll('.dm-dialog-actions dm-button')).find((/** @type {any} */ b) => b.textContent.trim() === label).querySelector('button').click();
+    const LONG = { type: 'textarea', rows: '3', label: 'Text' }; const settle = () => new Promise((r) => setTimeout(r, 20));
+    const a = make(LONG, 'från början'); write(a.el, 'från början och mer'); cross(a.dlg); await settle(); assert.equal(all().length, n + 2, 'the cross asks'); assert.ok(all()[n + 1].textContent.includes(t('dialog.unsaved')));
+    cross(a.dlg); await settle(); assert.equal(all().length, n + 2, 'once, though it is pressed again');
+    button(all()[n + 1], t('dialog.unsaved.stay')); await settle(); assert.ok(a.dlg.open && a.el.value === 'från början och mer', 'goes on, with the text'); assert.ok(a.el.contains(document.activeElement), 'in the field');
+    const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); a.el.querySelector('textarea').dispatchEvent(key); await settle(); assert.ok(key.defaultPrevented && all().length === n + 2, 'Escape asks');
+    all()[n + 1].dispatchEvent(new Event('cancel', { cancelable: true })); await settle(); assert.ok(a.dlg.open && all().length === n + 1, 'Escape in the question goes on writing');
+    a.dlg.dispatchEvent(new Event('cancel', { cancelable: true })); await settle(); button(all()[n + 1], t('common.close')); await settle(); assert.ok(a.isGone() && !a.dlg.isConnected, 'closed'); assert.equal(await a.done, undefined);
+    const b = make(LONG, 'från början'); cross(b.dlg); await settle(); assert.ok(b.isGone(), 'untouched');
+    const c = make(LONG, 'från början'); write(c.el, 'x'); write(c.el, 'från början'); cross(c.dlg); await settle(); assert.ok(c.isGone(), 'as it was again');
+    const d = make(LONG); write(d.el, '  '); cross(d.dlg); await settle(); assert.ok(d.isGone(), 'nothing in it');
+    const e = make({ label: 'Namn' }); write(e.el, 'Ett namn'); cross(e.dlg); await settle(); assert.ok(e.isGone(), 'a field of one line');
+    const f = make(LONG, '', 'prov.g3'); write(f.el, 'kvar till nästa gång'); cross(f.dlg); await settle(); assert.ok(f.isGone(), 'remembered by the app'); forgetText('prov.g3');
+    const g = make(LONG); write(g.el, 'bort'); button(g.dlg, 'Avbryt'); assert.equal(await g.done, false, 'Avbryt says what it does'); assert.equal(all().length, n);
+    return 'ok';
+  });
   test('dialogs: the focus on the first field, on the main button without fields, never on one that takes something away', async (assert) => {
     const { dialog } = D.require('ui/overlays');
     const { h } = D.require('ui/base');
@@ -324,6 +345,10 @@
         arrow().focus(); arrow().click(); await waitFor(() => shown() === want, 3000, `${want}, not ${shown()}`);
         assert.equal(head().getAttribute('aria-sort'), sort); assert.ok(document.activeElement === arrow(), 'the keyboard stays on the arrow');
       }
+      // The column chosen is seen and heard, also when the rows are sorted, and the keyboard stays where it was.
+      const marks = () => Array.from(table.querySelectorAll('.dm-th[data-picked]')).map((/** @type {any} */ x) => x.textContent.trim()); const heard = () => Array.from(table.querySelectorAll('.dm-th-pick[aria-current="true"]')).map((/** @type {any} */ x) => x.textContent.trim());
+      assert.deepEqual(marks(), []); const plain = getComputedStyle(head()).backgroundColor; table.querySelectorAll('.dm-th-pick')[1].focus(); table.picked = 'v'; assert.deepEqual([marks(), heard()], [['Värde'], ['Värde']]); assert.ok(getComputedStyle(head()).backgroundColor !== plain, 'another colour'); assert.ok(document.activeElement === table.querySelectorAll('.dm-th-pick')[1], 'the keyboard stays');
+      arrow().click(); await waitFor(() => shown() === 'aBÖ', 3000, 'sorted'); assert.deepEqual([marks(), heard()], [['Värde'], ['Värde']], 'kept when sorted'); table.picked = 'n'; assert.deepEqual([marks(), heard()], [['Namn'], ['Namn']]); table.picked = null; assert.deepEqual([marks(), heard()], [[], []]); for (const want of ['ÖBa', 'ÖaB']) { arrow().click(); await waitFor(() => shown() === want, 3000, want); }
       assert.equal(chosen.length, 2, 'sorting chooses nothing'); assert.ok(arrow().getAttribute('aria-label').includes('Värde') && arrow().dataset.tip, 'the arrow says what it does');
       const th = head().getBoundingClientRect(); const td = table.querySelector('.dm-tr .dm-td:nth-child(3)').getBoundingClientRect(); assert.ok(Math.abs(th.left - td.left) < 1 && Math.abs(th.width - td.width) < 1, 'the cells stand under their heading');
       const label = head().querySelector('.dm-th-label'); assert.ok(label.scrollWidth <= label.clientWidth, 'the name is whole beside the arrow'); const coarse = matchMedia('(max-width: 1099px), (any-pointer: coarse)').matches; const r = arrow().getBoundingClientRect(); if (coarse) assert.ok(r.width >= 43.5 && r.height >= 42.5, `a finger's size: ${r.width} x ${r.height}`);

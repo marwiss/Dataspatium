@@ -46,10 +46,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 WINDOWS = os.name == "nt"
 #: The start files that have been read, by their SHA-256.
 FILES = {
-    "dataregium.cmd": "d8cbef0b045d0b2ab70f07094d7316317449a388d984e400e21ce2f973056175",
-    "dataregium.sh": "5dff7e50cbf051eafd6b888b432599d7b5e976c130ff7acfebef543336be8669",
+    "dataregium.cmd": "590119b3b519f8efdee7466507a187ef08290c92f8c164b080a420413108470e",
+    "dataregium.sh": "b9919af8f79e108a58c3e21aca21c8c84b3301170a598aa4916d85e5b76521ea",
 }
-VERSION = "0.5.9"
+VERSION = "0.5.11"
 AT = f"https://github.com/marwiss/Dataregium/releases/download/v{VERSION}/"
 ENGINE = "http://127.0.0.1:8000"
 # What the start file opens once the server is up (P-2814).

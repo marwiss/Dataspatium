@@ -245,7 +245,7 @@
       /** The model's lines (IfcAlignment), to say where along them a place is. @param {string} id @param {any} ds @param {any} file @returns {Promise<Array<{name: string, line: any}>>} */
       async function linesOf(id, ds, file) {
         if (!(ds && ds.model && (ds.model.types || []).some((x) => x.name === 'IfcAlignment'))) return [];
-        const got = await ifcStep.details('alignments', id + ':' + (ds.updatedAt || ''), async () => new Uint8Array(file.bytes)).catch((err) => { D.log('buried-pipes', err); return null; });
+        const got = await ifcStep.details('alignments', id + ':' + (ds.updatedAt || '') + datasets.waits(id), async () => new Uint8Array(file.bytes)).catch((err) => { D.log('buried-pipes', err); return null; });
         return ((got && got.alignments) || []).map((a) => ({ name: a.name || '', line: alignment.lineOf(a) })).filter((x) => x.line);
       }
       /** Where a place is along the nearest line. @param {Array<{name: string, line: any}>} lines @param {number[]} at @returns {{name: string, station: number, offset: number}|null} */

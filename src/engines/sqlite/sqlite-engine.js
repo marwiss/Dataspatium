@@ -39,7 +39,7 @@
         this.pending = new Map();
         /** How many times the tables have changed place as a whole (data/whole-tables, another file, a step taken back): data/datasets `whole`. */ this.epoch = 0;
         // Whether something is changed here that the stored file lacks (data/datasets `changing`): told by the calls' own numbers, which the worker answers in order.
-        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** Another number each time the files in it may have altered, as a call that may do it is sent and as it is answered: as long as it is the same, so are they. */ this.filed = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
+        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last that wrote in a model's tables (data/tables-later). */ this.tabled = 0; /** Another number each time the files in it may have altered, as a call that may do it is sent and as it is answered: as long as it is the same, so are they. */ this.filed = 0; /** The last call that may have altered them, when it was answered. */ this.altered = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
         /** The savepoints that are open, with the last change before each. @type {Array<{name: string, was: number}>} */ this.points = [];
         /** The tables that were made for the moment. @type {Set<string>} */ this.moment = new Set();
         /** When somebody last asked for something, the sums that nobody waits for apart (sums). */ this.asked = 0;
@@ -66,6 +66,8 @@
         };
         this.worker.onerror = (ev) => {
           const err = new Error('SQLite worker error: ' + (ev.message || 'unknown'));
+          // One that never got its files answers nothing: the next start makes another.
+          const dead = this.worker; if (dead && dead.dmFailed) { dead.terminate(); this.worker = null; this.ended = err; }
           for (const p of this.pending.values()) p.reject(err);
           this.pending.clear();
         };
@@ -77,7 +79,7 @@
         if (op !== 'sums') this.asked = performance.now();
         return new Promise((resolve, reject) => {
           const id = ++this.seq; let answer = { resolve, reject };
-          if (onFiles(op, args)) { this.filed++; answer = { resolve: (/** @type {any} */ v) => { this.filed++; resolve(v); }, reject: (/** @type {any} */ err) => { this.filed++; reject(err); } }; }
+          if (onFiles(op, args)) { this.filed++; answer = { resolve: (/** @type {any} */ v) => { this.filed++; this.altered = id; resolve(v); }, reject: (/** @type {any} */ err) => { this.filed++; this.altered = id; reject(err); } }; }
           this.pending.set(id, this.counted(id, op, args, beside, answer));
           this.worker.postMessage({ id, op, args }, transfer || []);
         });
@@ -193,6 +195,8 @@
       mendFile(rid, splices, bytes, given = false) { return this.call('mendFile', { rid, splices, bytes }, given ? [bytes.buffer] : []); }
       /** Lays a patch on the dataset, all of it or nothing. @param {any} patch @param {string[]} [but] the tables left as they are @param {string[]} [keys] the facts in _meta left as they are */
       patch(patch, but, keys) { this.epoch++; return this.call('patch', { patch, but, keys }); }
+      /** What takes the last patch laid back again, once; null without one. @returns {Promise<any|null>} */
+      laid() { return this.call('laid'); }
       /** @returns {Promise<ArrayBuffer>} the database file */
       export() { return this.call('export'); }
       /** @returns {Promise<string>} */

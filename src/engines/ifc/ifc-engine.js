@@ -1117,6 +1117,7 @@
             if (msg.ok) p.resolve(workerParts.whole(p, msg.result)); else p.reject(new Error(msg.error));
           };
           worker.onerror = (ev) => {
+            if (/** @type {any} */ (worker).dmFailed) reject(/** @type {any} */ (worker).dmFailed);
             for (const [id, p] of pending) if (p.worker === name) { p.reject(new Error(String((ev && ev.message) || 'IFC worker'))); pending.delete(id); }
             stop(name);
           };

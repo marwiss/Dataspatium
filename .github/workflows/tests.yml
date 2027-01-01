@@ -91,6 +91,10 @@ jobs:
           python -I tools/check_careful.py
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/check_controls.py
+          python -I tools/check_kept.py --test
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_kept.py
+          if ($LASTEXITCODE) { exit 1 }
           python -I tools/check_help.py
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/check_spdx.py .

@@ -606,7 +606,7 @@
       'src/ui/share/issue-review.js',
       'src/ui/share/review.js',
       'src/ui/share/georef-note.js',
-      'src/ui/share/picture-note.js', 'src/ui/share/file-note.js', 'src/ui/share/personal-note.js',
+      'src/ui/share/picture-note.js', 'src/ui/share/file-note.js', 'src/ui/share/personal-note.js', 'src/ui/share/table-losses.js',
       'src/ui/share/dxf-choices.js', 'src/ui/share/bonsai-note.js', 'src/ui/share/portal-note.js', 'src/ui/share/bip-note.js',
       'src/ui/share/mesh-choices.js',
       'src/ui/share/shape-losses.js',
@@ -654,6 +654,7 @@
       'src/data/provenance.js',
       'src/data/ifc-injection.js',
       'src/ui/kinds/dataset-picture.js',
+      'src/ui/kinds/column-facts.js',
       'src/ui/kinds/provenance-view.js',
       'src/ui/kinds/comment-block.js',
       'src/ui/kinds/insight-cards.js',
@@ -1819,9 +1820,10 @@
       'src/ui/modes/visualisera.js',
     ] },
     // The generator of Exportera's Dokument; the checks open it too.
-    { name: 'documents', needs: ['docgen'], scripts: ['src/ui/docs/document-panel.js'] },
+    { name: 'format-used', needs: [], scripts: ['src/ui/share/format-used.js'] },
+    { name: 'documents', needs: ['docgen', 'format-used'], scripts: ['src/ui/docs/document-panel.js'] },
     // Exportera opens on the data's formats alone; Diagram and Dokument load their groups when they are shown (P-3158).
-    { name: 'exportera', needs: ['share'], scripts: [
+    { name: 'exportera', needs: ['share', 'format-used'], scripts: [
       'src/ui/viz/plan-sheet-form.js',
       'src/ui/modes/exportera.js',
     ] },
@@ -1968,7 +1970,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.0-20270101-0248';
+  const BUILD = 'dataspatium-0.9.1-20270101-0741';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -27,7 +27,7 @@
       const { engine, meta } = await datasets.ensureOpen(id);
       const r = await engine.exec("select id from data where typ in ('IfcWall', 'IfcWallStandardCase', 'IfcWallElementedCase') order by id");
       const ids = r[0] ? r[0].values.map((x) => Number(x[0])) : []; if (!ids.length) return null;
-      const key = id + ':' + (meta.updatedAt || ''); const bytes = async () => ((await model.original(id)) || {}).bytes || null;
+      const key = id + ':' + (meta.updatedAt || '') + datasets.waits(id); const bytes = async () => ((await model.original(id)) || {}).bytes || null;
       const whole = []; const part = []; const locked = new Map(); const drawn = [[], []];
       // The first alone: it brings the file to the worker, which the others then find there.
       const read = [await ifcStep.shape(key, bytes, ids[0])];

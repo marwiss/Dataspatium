@@ -95,6 +95,8 @@
   /** A field by its label. @param {string} label @param {string} [where] */
   const field = (label, where) => find(label, { in: where, sel: FIELDS });
   async function fill(label, value, where) {
+    // In a narrow window a tool's fields are folded into a row (R3): a person opens it first.
+    const row = () => /** @type {any} */ (inside('[data-model-tools-fold]:not([open]) > summary').find(seen)); if (where === FORM) { await until(() => field(label, where) || row(), 8000, `the field "${label}" or its row`).catch(() => null); if (!field(label, where) && row()) await press(row()); }
     const el = await until(() => field(label, where), 8000, `the field "${label}"`).catch((err) => { throw new Error(`${err.message}; there is: ${names(FIELDS).join(' | ')}`); });
     if (el.disabled) throw new Error(`the field "${label}" is off`);
     if (el.tagName === 'SELECT') {
@@ -357,7 +359,7 @@
     });
     await p.step('innervägg', async () => {
       log('after the closed ring the line says: ' + hint());
-      if (!field(t('model.edit.thickness'), FORM)) await tool('wall');
+      if (!field(t('model.edit.thickness'), FORM) && !inside('[data-model-tools-fold]').some(seen)) await tool('wall');
       await fill(t('model.edit.thickness'), '0.1', FORM);
       await draw('the inner wall', [[6, 0], [6, 7]]);
       await key('Escape');

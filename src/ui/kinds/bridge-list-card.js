@@ -28,6 +28,8 @@
     const latest = new Map();
     /** The models whose list has been read: it is there again when the person comes back from Ändringar. @type {Set<string>} */
     const used = new Set();
+    /** The try with an IDS that is going on, by the model, and the card it was begun in: one drawn in that card's place asks anew. @type {Map<string, {card: any, of: string}>} */
+    const trying = new Map();
 
     /** @param {any} ctx shell context @param {any} ds the chosen model dataset @returns {{el: HTMLElement, state: any, run: () => Promise<void>}} */
     function create(ctx, ds) {
@@ -103,6 +105,9 @@
       const xml = async () => { const ids = await D.ensure(['ai-tools'], () => D.require('data/bsdd-ids')); return s.of === 'places' ? bridgeIds.make(ids, { schema: schema(), classes: s.classes, names: s.names }) : list.idsOf(ids, { group: s.group, schema: schema(), classes: s.classes, names: s.names }); };
       const save = () => doing('save', async () => { files.download(new Blob([await xml()], { type: 'application/xml' }), s.of === 'places' ? 'SE-Trafikverket_Brolista_IFC.ids' : 'SE-Trafikverket_Brolista.ids'); });
       const tryIds = () => doing('ids', async () => {
+        trying.set(ds.id, { card: s, of: s.of }); try { await tryNow(); } finally { const now = trying.get(ds.id); if (now && now.card === s) trying.delete(ds.id); }
+      });
+      const tryNow = async () => {
         const text = await xml(); const filledIn = s.writes ? filled().size : 0; let bytes = await list.bytesOf(ds.id);
         if (filledIn) bytes = (await places.write(bytes, { changes: list.changesOf(Array.from(filled(), ([id, facts]) => ({ id, facts }))), names: list.NAMES, title: ds.name })).bytes;
         const own = s.of === 'places'; let loose = 0;
@@ -113,7 +118,7 @@
         for (const x of out.summary.specs) if (!x.status && !failed.has(x.name)) failed.set(x.name, 0);
         s.ids = { own, loose, pass: out.summary.specifications_pass, all: out.summary.specifications, failed: Array.from(failed), with: filledIn };
         shell.log(t(own ? 'bridgelist.ids.places.done' : 'bridgelist.ids.done', { n: fmt(s.ids.pass), all: fmt(s.ids.all) }), failed.size ? 'warn' : 'ok');
-      });
+      };
       async function mark() {
         const one = shown()[s.chosen]; const rows = one ? [one] : shown();
         const made = rows.length ? await selection.setFromWhere(ds.id, `id in (${rows.map((r) => r.id).join(', ')})`, [], t('bridgelist.title')) : null;
@@ -193,7 +198,7 @@
             basic.select(t('bridgelist.class'), [{ value: '', label: t('bridgelist.class.all') }].concat(classes.map((c) => ({ value: c, label: things.classWord(c) }))), s.cls, again((v) => { s.cls = v; }), { 'data-bridgelist-class': '' }), jump), table()] : null);
         if (ready) { drawSums(); drawJump(); }
       }
-      latest.set(ds.id, took); draw(); if (used.has(ds.id)) run();
+      latest.set(ds.id, took); draw(); const asked = trying.get(ds.id); if (used.has(ds.id)) run().then(() => { if (asked && s.rows) { s.of = asked.of; tryIds(); } });
       return { el, state: s, run };
     }
     return { create, SETTING };

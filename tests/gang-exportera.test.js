@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness'); D.require('tests/harness').restores('dataspatium.document.template');
+  const { test } = D.require('tests/harness'); D.require('tests/harness').restores('dataspatium.document.template', 'dataspatium.export.formats');
   const { t } = D.require('ui/base');
   const { walk, take, waitFor, wait } = D.require('tests/gang');
   const w = walk(test, 'exportera'); const { step, end } = w; const charts = /** @type {string[]} */ ([]); const docs = /** @type {string[]} */ ([]);
@@ -49,6 +49,26 @@
     }
     g.say('it was: ' + JSON.stringify(cols) + ' ' + JSON.stringify(was)); assert.deepEqual(wrong, []); return 'ok';
   }, 400000);
+  const chosen = (/** @type {any} */ g, /** @type {string} */ label) => { const s = Array.from(g.root.querySelectorAll('.dm-center dm-select')).find((/** @type {any} */ x) => x.getAttribute('label') === label); return s ? s.value : ''; };
+  step('Formatet man valde sist står kvar för varje slag av data (E3)', async (assert, g) => {
+    localStorage.removeItem('dataspatium.export.formats'); const a = await has(g, 'a;b\n1;2\n', 'a.csv', 'Första'); const b = await has(g, 'a;b\n3;4\n', 'b.csv', 'Andra'); const m = await has(g, D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', 'Huset');
+    const at = async (/** @type {any} */ d) => { await g.show(d, 'exportera'); await waitFor(() => formats(g).length, 30000, 'the formats'); await wait(900); return chosen(g, t('export.format')); };
+    assert.equal(await at(a), 'xlsx', 'the first time'); await pick(g, 'csv'); const n = g.saved.length; await go(g); await g.file(n);
+    assert.equal(await at(m), 'model-original', 'a model has its own'); await pick(g, 'model-properties'); const k = g.saved.length; await go(g); await g.file(k, 60000);
+    assert.equal(await at(b), 'csv', 'another table'); assert.equal(await at(m), 'model-properties', 'the model again');
+    // A mode made anew reads what the browser keeps; a format that is not there gives the kind's own.
+    const used = D.require('ui/share/format-used'); assert.equal(used.get('table'), 'csv'); used.set('table', 'nothing-such'); assert.equal(await at(a), 'xlsx', 'a format that is no more'); localStorage.setItem(used.KEY, 'not json'); assert.equal(used.get('table'), ''); localStorage.removeItem(used.KEY); return 'ok';
+  }, 200000);
+  step('Det filen förlorar står först och före trycket (E4)', async (assert, g) => {
+    localStorage.removeItem('dataspatium.export.formats'); const names = Array.from({ length: 20 }, (_x, i) => 'k' + (i + 1)); const wide = await has(g, names.join(';') + '\n' + names.map((_x, i) => i).join(';') + '\n', 'bred.csv', 'Bred');
+    await g.show(wide, 'exportera'); await waitFor(() => formats(g).length, 30000, 'the formats'); await wait(900); assert.ok(!g.seen('[data-export-losses]').length, 'an Excel file has it all'); assert.ok(!/GeoJSON/.test(g.read('.dm-center p')), 'nothing about maps');
+    await pick(g, 'pdf'); const words = t('export.pdf.columns', { n: 14, all: '20' }); const line = await waitFor(() => g.seen('[data-export-left]')[0], 20000, 'what the PDF leaves out'); assert.equal(line.textContent.trim(), words); assert.ok(line.querySelector('svg'), 'with its mark');
+    const personal = g.seen('[data-export-personal]')[0]; const run = g.seen('.dm-center [data-export-run]')[0]; const before = (/** @type {any} */ x, /** @type {any} */ y) => !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING); assert.ok(before(line, personal) && before(personal, run), 'the loss, the personal data, the button');
+    const n = g.saved.length; await go(g); await g.file(n, 60000); await wait(300); assert.equal(g.seen('[data-export-said]').length, 0, 'not said again under the button');
+    const places = await has(g, 'namn;lat;lon\nUmeå;63,82;20,26\nUtan;;\nLund;55,7;13,19\n', 'platser.csv', 'Platser'); await g.show(places, 'exportera'); await waitFor(() => formats(g).some((/** @type {any} */ o) => o.value === 'kml'), 30000, 'the map formats'); await pick(g, 'kml');
+    const left = await waitFor(() => g.seen('[data-export-left]')[0], 20000, 'what the KML leaves out'); assert.equal(left.textContent.trim(), t('export.note.places', { n: 1 })); await pick(g, 'geojson'); await wait(600); assert.equal(g.seen('[data-export-left]').length, 0, 'GeoJSON has every row');
+    const io = D.require('io/export'); assert.equal(await io.withoutPlace(places.id, null), 1); const rows = (await (await D.require('data/datasets').ensureOpen(places.id)).engine.exec('select rowid, namn from data order by rowid'))[0].values; assert.equal(await io.withoutPlace(places.id, [Number(rows[0][0])]), 0, 'of the part only'); return 'ok';
+  }, 200000);
   step('En tabell med bara rubriker', async (assert, g) => { const ds = await has(g, 'a;b\n', 'tom.csv', 'Tom'); assert.equal(ds.rowCount, 0); assert.deepEqual(await every(g, ds), []); return 'ok'; }, 200000);
   step('En modell: alla format utan R och Python', async (assert, g) => { const ds = await has(g, D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', 'Kvarnen'); const wrong = await every(g, ds);
     // The house stands on no map and has no control plan: these three are refused, each saying what is missing.
@@ -113,7 +133,8 @@
   /** The template's text beside the document. */ const mall = async (/** @type {any} */ g) => { if (!g.seen('.dm-doc-editor').length) { await g.press(t('doc.edit')); await wait(300); } };
   const make = async (/** @type {any} */ g, /** @type {string} */ format) => { await g.choose(t('doc.format'), new RegExp('^' + format)); const n = g.saved.length; await g.press(t('doc.create')); await waitFor(() => g.saved.length > n || g.top(), 60000, 'the document; ' + g.read('.dm-toast')); return g.saved.length > n ? g.saved[g.saved.length - 1] : null; };
   step('Dokument: de inbyggda mallarna och de fem formaten', async (assert, g) => {
-    const ds = await has(g, ODD, 'dok.csv', 'Rummen'); await dokument(g, ds, /^Rapport om/); for (const f of ['HTML', 'Word', 'PDF', 'Markdown', 'LaTeX']) { const got = await make(g, f); g.say(`${f}: ${got ? got.name + ', ' + got.blob.size : 'asks ' + g.read()}`); assert.ok(got && got.blob.size > 200, f); }
+    localStorage.removeItem('dataspatium.export.formats'); const ds = await has(g, ODD, 'dok.csv', 'Rummen'); await dokument(g, ds, /^Rapport om/); assert.equal(chosen(g, t('doc.format')), 'docx', 'Word the first time'); for (const f of ['HTML', 'Word', 'PDF', 'Markdown', 'LaTeX']) { const got = await make(g, f); g.say(`${f}: ${got ? got.name + ', ' + got.blob.size : 'asks ' + g.read()}`); assert.ok(got && got.blob.size > 200, f); }
+    assert.equal(D.require('ui/share/format-used').get('from-template'), 'tex', 'the latest is remembered');
     const list = (await g.field(t('doc.template'))).options.map((/** @type {any} */ o) => o.label); g.say('templates: ' + list.join(' | ')); for (const x of list.slice(1)) { await dokument(g, ds, x); g.say(`${x}: ${g.read('.dm-doc-preview').slice(0, 260)}`); } return `${list.length} templates`;
   }, 400000);
   step('Dokument: ett utkast finns kvar när man har varit i ett annat läge', async (assert, g) => {
@@ -135,7 +156,7 @@
     const file = await documents.importJson(documents.exportJson(mine)); docs.push(file.id); assert.equal(file.controlplan, true, 'and from a file'); return 'ok';
   }, 200000);
   step('Dokument: ja och nej i en grupps namn', async (assert, g) => {
-    const ds = await has(g, 'ort;klar\nLund;ja\nUmeå;nej\n', 'j.csv', 'Klara'); const types = (await D.require('data/datasets').columns(ds.id)).map((/** @type {any} */ c) => c.type); g.say('types ' + types.join()); await dokument(g, ds, /^Sammanställning per/); await g.press(t('doc.batch')); await waitFor(() => g.top(), 15000, 'the dialog'); await g.choose(t('viz.batch.column'), /^klar/); const n = g.saved.length; await g.press(t('viz.batch.run'), { inside: 'dialog[open]' }); const zip = await D.require('platform/storage/zip').readZip((await g.file(n, 60000)).blob); g.say('files: ' + Object.keys(zip).join(', '));
+    const ds = await has(g, 'ort;klar\nLund;ja\nUmeå;nej\n', 'j.csv', 'Klara'); const types = (await D.require('data/datasets').columns(ds.id)).map((/** @type {any} */ c) => c.type); g.say('types ' + types.join()); await dokument(g, ds, /^Sammanställning per/); await g.choose(t('doc.format'), /^HTML/); await g.press(t('doc.batch')); await waitFor(() => g.top(), 15000, 'the dialog'); await g.choose(t('viz.batch.column'), /^klar/); const n = g.saved.length; await g.press(t('viz.batch.run'), { inside: 'dialog[open]' }); const zip = await D.require('platform/storage/zip').readZip((await g.file(n, 60000)).blob); g.say('files: ' + Object.keys(zip).join(', '));
     const page = Object.keys(zip).find((x) => x.endsWith('.html')); const words = page ? new TextDecoder().decode(zip[page]) : ''; assert.ok(/Rader för (Ja|Nej)/.test(words) && !words.includes('{{'), 'the caption of the table names the group: ' + (/Rader för[^<]*/.exec(words) || [''])[0]);
     if (types[1] === 'boolean') assert.ok(Object.keys(zip).some((x) => x.includes(t('common.yes'))), Object.keys(zip).join(', ')); return Object.keys(zip).join(', ');
   }, 120000);

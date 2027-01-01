@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/plan-sheet-form', 'ui/pane-sections', 'ui/consent-way'], (base, exporter, charts, _sheetForm, paneSections, consentWay) => {
+  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/plan-sheet-form', 'ui/pane-sections', 'ui/consent-way', 'ui/share/format-used', 'ui/share/table-losses'], (base, exporter, charts, _sheetForm, paneSections, consentWay, formatUsed, tableLosses) => {
     const { h, t, i18n, replace } = base;
 
     /** The groups of scripts of the tabs that draw or write documents. @type {Record<string, string>} */
@@ -223,15 +223,17 @@
         const all = exporter.formatsFor(ds, Object.assign({ selection: !!selected }, form.facts));
         // A dataset that is more than a table is first offered whole; the format chosen then stays while the kind is the same.
         const grouped = D.require('data/kinds').isCollection(ds);
-        // A table without places is not offered the map's formats: one line says when they come (P-2399).
+        // A table without places is not offered the map's formats: Ctrl+K says what they need (P-2399, E4).
         const without = !grouped && all.some((f) => f.places && f.unavailable); const available = without ? all.filter((f) => !(f.places && f.unavailable)) : all;
         if (grouped) available.sort((a, b) => Number(!!b.kind) - Number(!!a.kind));
-        if (form.kindFor !== ds.kind) { form.kindFor = ds.kind; form.format = all.some((f) => f.id === 'plan-xplan' && !f.unavailable) ? 'plan-xplan' : grouped ? D.require('data/kinds').of(ds).wholeFormat || '' : form.format; }
+        // The first time what the kind is best kept in, then the format its last file was made in (E3).
+        const xplan = all.some((f) => f.id === 'plan-xplan' && !f.unavailable); const slag = xplan ? 'plan-xplan' : ds.kind || 'table';
+        if (form.kindFor !== ds.kind) { form.kindFor = ds.kind; const first = xplan ? 'plan-xplan' : grouped ? D.require('data/kinds').of(ds).wholeFormat || '' : 'xlsx'; const used = formatUsed.get(slag); form.format = available.some((f) => f.id === used && !f.unavailable) ? used : first; }
         if (!available.some((f) => f.id === form.format && !f.unavailable)) form.format = (available.find((f) => !f.unavailable) || available[0]).id;
         const fmt = available.find((f) => f.id === form.format) || available[0];
         const formatSel = /** @type {any} */ (h('dm-select', { label: t('export.format') }));
-        // A dataset that is more than a table says plainly which formats carry all of it.
         const kindsMod = D.require('data/kinds');
+        // A dataset that is more than a table says plainly which formats carry all of it.
         formatSel.options = available.map((f) => ({ value: f.id, label: f.unavailable ? `${t(f.key)}: ${t(f.unavailable)}` : t(f.key), disabled: !!f.unavailable, group: t(grouped ? (f.kind ? 'export.group.whole' : 'export.group.table') : COMMON.includes(f.id) ? 'export.group.common' : 'export.group.more') }));
         formatSel.value = form.format;
         formatSel.addEventListener('change', () => { form.format = formatSel.value; form.filename = renamed(form.filename, fmt.ext, (available.find((f) => f.id === form.format) || fmt).ext); render(); });
@@ -255,7 +257,9 @@
         if (scopeSel) { scopeSel.options = [selected ? { value: 'selection', label: t('selection.option', { n: i18n.formatNumber(selected.rowids.length) }) } : null, shownNow ? { value: 'visible', label: t('export.scope.visible') } : null, { value: 'all', label: t('export.scope.all') }].filter(Boolean);
           // What was chosen stays when the format is changed, until something else is selected.
           if (form.scopeOf !== selected) { form.scopeOf = selected; form.scope = ''; }
-          scopeSel.value = form.scope && scopeSel.options.some((o) => o.value === form.scope) ? form.scope : selected ? 'selection' : 'all'; scopeSel.addEventListener('change', () => { form.scope = scopeSel.value; }); }
+          scopeSel.value = form.scope && scopeSel.options.some((o) => o.value === form.scope) ? form.scope : selected ? 'selection' : 'all'; scopeSel.addEventListener('change', () => { form.scope = scopeSel.value; left.update(); }); }
+        // What the file leaves out comes first, before it is made (E4).
+        const left = tableLosses.create(ds, fmt, () => (scopeSel && scopeSel.value === 'selection' && selected ? selected.rowids : null));
         // A detailed plan's sheet: paper, scale, status and date, with a preview (PLAN 26 f).
         const isSheet = /^plan-sheet/.test(form.format) && (ds.plan || {}).slag !== 'oversiktsplan';
         const sheetKey = ds.id + ':' + ds.updatedAt;
@@ -293,16 +297,16 @@
             const cleaned = await D.require('ui/share/personal-note').transform(ds, fmt, form.personal.choice);
             if (cleaned) exportOptions.filename = await D.require('data/share-scan').inWords(ds, cleaned, exportOptions.filename);
             const { blob, filename: name, note } = cleaned && fmt.selection ? await cleanedPart(ds, cleaned, exportOptions) : onlySelected || cleaned ? await D.require('data/share-scan').exportCopy(ds, format, Object.assign({}, cleaned, onlySelected), exportOptions) : await services.exporter.exportDataset(ds.id, format, exportOptions);
-            services.files.download(blob, name);
+            services.files.download(blob, name); if (!fmt.selection) formatUsed.set(slag, format);
             store.set({ lastExport: { at: Date.now(), datasetId: ds.id } });
             shell.log(t('export.done', { name }) + ` (${i18n.formatBytes(blob.size)})`, 'ok');
             ui.toast.show(t('export.done', { name }), { kind: 'ok' });
             if (losses && !onlySelected) losses.written().catch((err) => D.log('exportera', err));
-            form.said = { key: saidKey, note: note || '' };
+            const fresh = note && note !== left.told() ? note : ''; form.said = { key: saidKey, note: fresh };
             const line = slots && /** @type {HTMLElement|null} */ (slots.center.querySelector('[data-export-said]'));
-            if (line && line.getAttribute('data-export-said') === saidKey) { line.textContent = note || ''; line.hidden = !note; }
+            if (line && line.getAttribute('data-export-said') === saidKey) { line.textContent = fresh; line.hidden = !fresh; }
             if (note) shell.log(note, 'warn');
-            if (note && !(line && !line.hidden)) { ui.toast.show(note, { kind: 'warn', timeout: 12000 }); }
+            if (fresh && !(line && !line.hidden)) { ui.toast.show(note, { kind: 'warn', timeout: 12000 }); }
           } catch (err) {
             const message = String((err && err.message) || err);
             if (err && err.name === 'AbortError') { shell.log(message, 'info'); ui.toast.show(message, { kind: 'info' }); }
@@ -319,8 +323,9 @@
         return h('div', { class: 'dm-card dm-stack' },
           buttons, more,
           h('div', { class: 'dm-form-grid' }, often.length ? null : formatSel, scopeSel, form.format === 'csv' ? profileSel : null, filename),
-          without ? h('p', { class: 'dm-help dm-small', 'data-export-without': '', text: t('export.without.places') }) : null,
-          !fmt.kind && kindsMod.of(ds).loses ? h('p', { class: 'dm-help dm-small', 'data-loses': '', text: t(kindsMod.of(ds).loses) }) : null,
+          left.el,
+          // The steps in Rita that are not approved are not in the file (P-3182).
+          D.require('ui/share/unapproved-note').create(ctx, ds),
           fmt.selection ? h('p', { class: 'dm-help dm-small', 'data-model-part': '', text: t(selected && selected.rowids.length === 1 ? 'export.selection.hint.one' : 'export.selection.hint', { n: i18n.formatNumber(selected ? selected.rowids.length : 0) }) }) : null,
           selected && !scopeSel && !fmt.selection ? h('p', { class: 'dm-help dm-small', 'data-export-whole': '', text: t('export.scope.whole') }) : null,
           fmt.viaR ? h('p', { class: 'dm-help dm-small', text: t('export.viaR.hint') }) : null,
@@ -343,8 +348,6 @@
           fmt.kind === 'model' && /^ifc(zip)?$/.test(fmt.ext) ? D.require('ui/share/picture-note').create(ds, fmt.ext === 'ifczip') : null,
           D.require('ui/share/file-note').FORMATS.includes(form.format) ? D.require('ui/share/file-note').create(ds) : null,
           D.require('ui/share/personal-note').create(ds, fmt, form.personal),
-          // The steps in Rita that are not approved are not in the file (P-3182).
-          D.require('ui/share/unapproved-note').create(ctx, ds),
           h('div', { class: 'dm-row' }, runBtn, stopBtn), way, said);
       }
 

@@ -979,7 +979,7 @@
       const sizeCols = paths.map((p, i) => (sizeAt(p) ? i : -1)).filter((i) => i >= 0);
       const unsized = def.geometry ? chosen.filter((el) => (el.cls === 'IFCPIPESEGMENT' || el.cls === 'IFCDUCTSEGMENT') && sizeCols.some((i) => !values[i].has(el.id))) : [];
       const file = unsaid.length || unsized.length ? await model.original(modelId) : null;
-      const held = modelId + ':' + (handle.meta.updatedAt || ''); const bytesOf = async () => new Uint8Array(/** @type {any} */ (file).bytes);
+      const held = modelId + ':' + (handle.meta.updatedAt || '') + datasets.waits(modelId); const bytesOf = async () => new Uint8Array(/** @type {any} */ (file).bytes);
       const inShape = new Map(file && unsaid.length ? await D.require('data/ifc-step').barCounts(held, bytesOf, unsaid.map((el) => el.id)) : []);
       const runs = new Map(file && unsized.length ? await D.require('data/ifc-step').runShapes(held, bytesOf, unsized.map((el) => el.id)) : []);
       const solid = new Set();
