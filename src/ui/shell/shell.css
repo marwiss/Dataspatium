@@ -720,11 +720,15 @@ fieldset > .dm-check span { white-space: normal; }
 .dm-viz-spec { max-height: 360px; overflow: auto; font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); white-space: pre-wrap; }
 .dm-viz-r-output { max-height: 200px; overflow: auto; font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); }
 .dm-r-preview { display: flex; justify-content: center; }
-.dm-gallery { display: grid; gap: var(--dm-s-4); }
+.dm-gallery { display: grid; gap: var(--dm-s-4); grid-template-columns: repeat(auto-fill, minmax(min(var(--dm-chart-card-w), calc(50% - var(--dm-s-4) / 2)), 1fr)); }
+[data-gallery-card] { cursor: pointer; }
+[data-gallery-card]:hover { border-color: var(--dm-accent); }
 .dm-gallery-card { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; }
 .dm-gallery-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--dm-s-2); align-items: flex-start; min-width: 0; }
 .dm-gallery-head .dm-stack-sm { min-width: 0; flex: 1 1 8rem; }
 .dm-gallery-body { min-height: 120px; }
+/* On a phone a card is its name, its menu and its picture: the picture shows the kind, and no height is kept free under it. */
+@media (max-width: 759px) { .dm-gallery .dm-gallery-head { flex-wrap: nowrap; } .dm-gallery .dm-gallery-head .dm-stack-sm { flex: 1 1 0; } .dm-gallery .dm-gallery-head dm-badge { display: none; } .dm-gallery .dm-gallery-body { min-height: 0; } }
 .dm-gallery-thumb { display: block; width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); }
 .dm-gallery-placeholder { display: flex; align-items: center; justify-content: center; height: 160px; color: var(--dm-text-faint); }
 .dm-page-head h1 dm-input { min-width: 260px; font-size: var(--dm-text-md); font-weight: var(--dm-weight-regular); }

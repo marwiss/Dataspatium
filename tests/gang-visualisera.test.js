@@ -45,8 +45,8 @@
   step('Ett föreslaget diagram, sparat, öppnat igen och borttaget', async (assert, g) => {
     const ds = await table(g); await fresh(g, ds, /per |över tid/); g.say(`proposed: ${told(g)} | right ${size(panel(g))} | presses ${g.names('.dm-center').join(' | ')}`); assert.ok(drawn(g), 'drawn');
     await g.press(t('viz.save'), { inside: '.dm-center' }); await waitFor(() => /är sparat/.test(g.read('.dm-toast')), 15000, 'saved'); await g.press(new RegExp('^' + t('viz.gallery')), { inside: '.dm-left' }); await wait(700); g.say(`the gallery: ${g.read()} | right: ${g.read('.dm-right')}`);
-    await g.press(t('viz.gallery.live')); await settle(g, 1500); g.say('panel: ' + g.read() + ' ' + told(g)); await g.press(t('viz.gallery.live')); await g.press(t('viz.gallery.open'), { inside: '.dm-center' }); await settle(g); g.say('opened again: ' + told(g)); assert.ok(drawn(g), 'drawn again');
-    await g.press(t('viz.gallery'), { inside: '.dm-left' }).catch(() => g.press(/^Galleri/, { inside: '.dm-left' })); await wait(400); await g.press(t('common.delete'), { inside: '.dm-center' }); await wait(300); g.say('delete asks: ' + g.read()); await g.press(t('common.cancel')); return 'ok';
+    await g.press(t('viz.gallery.live')); await settle(g, 1500); g.say('panel: ' + g.read() + ' ' + told(g)); await g.press(t('viz.gallery.live')); /** @type {any} */ (g.root.querySelector('.dm-center [data-gallery-card] img, .dm-center [data-gallery-card] .dm-gallery-body')).click(); await settle(g); g.say('opened again: ' + told(g)); assert.ok(drawn(g), 'drawn again');
+    await g.press(t('viz.gallery'), { inside: '.dm-left' }).catch(() => g.press(/^Galleri/, { inside: '.dm-left' })); await wait(400); /** @type {any} */ (g.root.querySelector('.dm-center [data-gallery-more] button')).click(); await wait(300); /** @type {any} */ (document.querySelector('[data-menu-item="delete"]')).click(); await wait(300); g.say('delete asks: ' + g.read()); await g.press(t('common.cancel')); return 'ok';
   }, 180000);
 
   step('Varje diagramtyp, och valen i den', async (assert, g) => {

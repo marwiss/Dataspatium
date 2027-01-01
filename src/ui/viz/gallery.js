@@ -1,20 +1,20 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Gallery of saved charts in a view's frame: cards with thumbnails, and in the tool row a "panel" mode that renders every Vega and
- * D3 chart live in a grid (the simple dashboard); the number of columns is in the inspector.
+ * Gallery of saved charts in a view's frame: cards with thumbnails, each opened by a press, and in the tool row a "panel" mode that
+ * renders every Vega and D3 chart live in a grid (the simple dashboard); as many stand beside each other as the width has room for (V6).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/gallery', ['ui/base', 'ui/basic', 'ui/icons', 'viz/render', 'platform/text', 'ui/view-bar'], (base, basic, icons, render, text, viewBar) => {
+  D.define('ui/viz/gallery', ['ui/base', 'ui/icons', 'viz/render', 'platform/text', 'ui/view-bar'], (base, icons, render, text, viewBar) => {
     const { h, t, i18n, replace } = base;
 
     /**
      * @param {{charts: any[], onOpen: Function, onExport: Function, onDelete: Function, first?: (after?: boolean) => any, action?: () => any, chosen?: () => any, suggestions?: (ds: any) => Promise<HTMLElement[]|null>}} options first the button of an empty gallery (after: it stands after suggestions), action the head's, chosen the dataset that is chosen, suggestions the charts that fit it
      */
     function create(options) {
-      let columns = 2; let live = false;
+      let live = false;
       const handles = []; let drawn = Promise.resolve();
       const badge = h('dm-badge', { text: '' });
       const body = h('div', { class: 'dm-view-body' });
@@ -47,22 +47,27 @@
             }).catch((err) => D.log('gallery', err));
           }
         }
-        return h('article', { class: 'dm-gallery-card dm-card' },
+        // A press anywhere on the card opens the chart, by the keys its name; what is done with it more seldom is in its menu (V6).
+        const more = t('dash.item.more', { name: chart.name }); const menu = /** @type {any} */ (h('dm-menu-button', { label: more, title: more, icon: 'more-horizontal', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-gallery-more': '' }));
+        menu.items = () => [{ id: 'export', label: t('viz.export'), icon: 'file-output', onSelect: () => options.onExport(chart) }, { id: 'delete', label: t('common.delete'), icon: 'trash-2', onSelect: () => options.onDelete(chart) }];
+        let from = /** @type {number[]|null} */ (null);
+        const press = (/** @type {MouseEvent} */ ev) => {
+          // A live chart that was dragged, or a link in it, is not a press on the card.
+          const dragged = from && Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) > 5; from = null;
+          if (!dragged && !ev.defaultPrevented && !/** @type {Element} */ (ev.target).closest('dm-menu-button, a, input, select, textarea')) options.onOpen(chart);
+        };
+        return h('article', { class: 'dm-gallery-card dm-card', 'data-gallery-card': chart.id, onpointerdown: (/** @type {PointerEvent} */ ev) => { from = [ev.clientX, ev.clientY]; }, onclick: press },
           h('div', { class: 'dm-gallery-head' },
-            h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', title: chart.name, text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: [chart.datasetName, i18n.formatDateTime(chart.updatedAt)].filter(Boolean).join(' · ') })),
-            h('dm-badge', { text: t('viz.kind.badge.' + chart.kind) })),
-          picture,
-          h('div', { class: 'dm-row-wrap' },
-            basic.button({ title: t('tip.chart.open'), label: t('viz.gallery.open'), icon: 'pencil', size: 'sm', onClick: () => options.onOpen(chart) }),
-            basic.button({ title: t('tip.chart.export'), label: t('viz.export'), icon: 'file-output', size: 'sm', onClick: () => options.onExport(chart) }),
-            basic.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => options.onDelete(chart) })));
+            h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-row' }, h('button', { type: 'button', class: 'dm-link dm-truncate dm-dash-open', title: chart.name, 'data-gallery-open': '', text: chart.name })), h('span', { class: 'dm-help dm-truncate', text: [chart.datasetName, i18n.formatDateTime(chart.updatedAt)].filter(Boolean).join(' · ') })),
+            menu, h('dm-badge', { text: t('viz.kind.badge.' + chart.kind) })),
+          picture);
       }
 
       function render_() {
         destroy(); saying = ''; turn++;
         badge.textContent = String(options.charts.length); act();
         liveBtn.setAttribute('pressed', String(live));
-        if (options.charts.length) replace(body, h('div', { class: 'dm-gallery', style: { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } }, options.charts.map(card))); else empty();
+        if (options.charts.length) replace(body, h('div', { class: 'dm-gallery' }, options.charts.map(card))); else empty();
       }
       /** An empty gallery asks for a dataset only when none is chosen (P-3152). */
       const emptyText = () => { const ds = options.chosen ? options.chosen() : null; return ds ? t('viz.gallery.empty.chosen', { name: ds.name }) : t('viz.gallery.empty'); };
@@ -74,16 +79,8 @@
       }
       /** What follows the chosen dataset: the head's one main action (`options.action`), or none, and the words of an empty gallery. */
       function act() { replace(actions, options.action ? options.action() : null); const ds = options.chosen ? options.chosen() : null; if (saying && !options.charts.length && (emptyText() !== saying || (ds && ds.id) !== of)) empty(); }
-      /** The inspector's one part: how many cards stand beside each other. @returns {Array<{id: string, content: any}>} */
-      function inspector() {
-        const cols = /** @type {any} */ (h('dm-select', { label: t('viz.gallery.columns'), 'data-gallery-columns': '' }));
-        cols.options = [1, 2, 3].map((n) => ({ value: String(n), label: String(n) }));
-        cols.value = String(columns);
-        cols.addEventListener('change', () => { columns = Number(cols.value); render_(); });
-        return [{ id: 'gallery', content: cols }];
-      }
       render_();
-      return { el, render: render_, act, destroy, inspector, update(charts) { options.charts = charts; render_(); } };
+      return { el, render: render_, act, destroy, update(charts) { options.charts = charts; render_(); } };
     }
     return { create };
   });
