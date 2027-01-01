@@ -98,7 +98,7 @@
       'out = {"same": fares(right, draw(300)), "first": fares(other, right, draw(300)), "second": fares(right, other, draw(300)), "failed once": fares(None, right, draw(300)), "failed": fares(None, None), "never": fares(right, other, third, fourth)}',
       '# The iterator, which ifc5d measures with, draws by itself: what it gives is drawn by create_shape too',
       'class Iterator:',
-      '    def __init__(self, settings, file, *args, **kwargs): pass',
+      '    def __init__(self, settings, file, *args, **kwargs): self.file = type(file) # as IfcOpenShell 0.9.0 does',
       '    def get(self): return types.SimpleNamespace(id=300, geometry=types.SimpleNamespace(verts=(), faces=(), material_ids=()))',
       'fake = types.SimpleNamespace(create_shape=own, iterator=Iterator); D._draw_twice(fake); walked = fake.iterator(ifcopenshell.geom.settings(), m, 1, include=[m.by_id(300)])',
       'out["walked"] = [walked.get().geometry.verts == right.geometry.verts, isinstance(walked, Iterator), fake.create_shape.dm_odd]',

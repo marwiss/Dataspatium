@@ -155,7 +155,8 @@ def _draw_twice(geom):
 
         def __init__(self, settings, file_or_filename, *args, **kwargs):
             super().__init__(settings, file_or_filename, *args, **kwargs)
-            self.dm_from = (settings, getattr(self, "file", file_or_filename))
+            # Its own `file` is the opened file only when it was given a path: given a file, 0.9.0 keeps the class there.
+            self.dm_from = (settings, self.file if isinstance(file_or_filename, str) else file_or_filename)
 
         def get(self):
             one = super().get()
