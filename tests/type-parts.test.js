@@ -90,6 +90,32 @@
     } finally { root.remove(); D.require('viz/model-draw').clearCache(); if (id) await datasets.remove(id).catch(() => {}); }
   }, 600000);
 
+  // A preview has a file of its own, whose structures are read anew while the person goes on (P-3327): the order is forced by holding the readings.
+  // `t` Objekt's tab pressed, `s` the sign's type opened, `p` one more preview, `r` the oldest reading held let go of.
+  for (const order of ['tsr', 'str', 'tpsrr', 'tsprr', 'trpsr']) test(`types of parts in Rita: a type opened while the structures of a preview are read is what is shown then, ${order} (P-3327)`, async (assert) => {
+    await ready(['ai', 'bearbeta', 'model-new']); const datasets = D.require('data/datasets'); const marks = D.require('data/ai-marks'); const step = D.require('data/ifc-step'); const real = step.structures; let id = /** @type {string|null} */ (null);
+    const got = await real(bytesOf(text())); const idOf = (/** @type {string} */ name, /** @type {RegExp} */ cls) => Number(Object.keys(got.nodes).find((n) => got.nodes[n].n === name && cls.test(got.nodes[n].c))); const table = idOf('Bord', /Assembly$/); const sign = idOf('Skylt A', /Type$/);
+    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:min(1400px, 100vw); height:min(900px, 100vh); z-index:9000; background:white;'; document.body.appendChild(root); const { q, waitFor, press, view } = D.require('tests/pointer').hands(root, assert);
+    const held = /** @type {Array<() => void>} */ ([]); let holds = false; let asked = 0;
+    const shows = () => `bar ${(q('[data-object-bar]:not([hidden])') || {}).innerText || 'closed'}; inspector ${(q('.dm-right [data-object-used]') || { getAttribute: () => 'none' }).getAttribute('data-object-used')}; asked ${asked}, held ${held.length}`;
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root); id = (await D.require('io/import').run(new File([text()], 'typdelar.ifc'), { format: 'model' }, null, 'Typdelarna')).id; const ds = /** @type {string} */ (id);
+      await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === ds), 5000, 'in the store'); shell.store.set({ openElement: { datasetId: ds, id: table, ids: [table] } }); shell.activate('rita');
+      await waitFor(view, 60000, 'the 3D view'); press(await waitFor(() => q('[data-model-open-object]'), 30000, 'Öppna för sig')); await waitFor(() => q(`[data-object-bar]:not([hidden]) [data-object-shown="${table}"]`), 20000, 'the table by itself'); await waitFor(() => q('.dm-left [data-object-types] [data-tree-row]'), 20000, 'the types');
+      const row = () => q(`.dm-left [data-object-open-type="${sign}"]`); const hit = (/** @type {any} */ x) => (x.querySelector('[data-part="main"]') || x).click(); if (!row()) { hit(Array.from(root.querySelectorAll('.dm-left [data-object-types] [data-tree-row]')).find((x) => String(x.textContent).includes('IfcElementAssemblyType'))); await waitFor(row, 5000, 'the sign'); }
+      step.structures = async (/** @type {any} */ bytes, /** @type {any} */ o) => { asked++; if (holds) await new Promise((ok) => held.push(() => ok(null))); return real(bytes, o); };
+      holds = true; const preview = async (wanted = true) => { const n = asked; marks.propose(ds, { by: 'elements', kinds: { [table]: 'changed' }, bytes: bytesOf(text()) }); if (wanted) await waitFor(() => asked > n, 20000, 'the structures asked for'); else await wait(50); };
+      await preview(); assert.equal(held.length, 1, shows());
+      const acts = /** @type {Record<string, () => any>} */ ({ t: () => q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:object' } })), s: () => hit(row()), p: () => preview(!held.length), r: async () => { const go = held.shift(); if (go) go(); else await waitFor(() => held.length, 2000, 'a reading').then(() => { const next = held.shift(); if (next) next(); }, () => {}); } });
+      for (const a of order) { await acts[a](); await wait(50); }
+      holds = false; for (const go of held.splice(0)) go();
+      await waitFor(() => q(`.dm-right [data-object-used-place="${sign}"]`), 8000, 'Placera').catch((/** @type {any} */ err) => { throw new Error(err.message + '; ' + shows()); }); await waitFor(view, 20000, 'drawn'); await wait(800);
+      assert.ok(q(`.dm-right [data-object-used-place="${sign}"]`) && !q(`[data-object-shown="${table}"]`), 'and it stays: ' + shows());
+    } finally { holds = false; for (const go of held.splice(0)) go(); step.structures = real; if (id) marks.propose(id, null); root.remove(); D.require('viz/model-draw').clearCache(); if (id) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  }, 120000);
+
   for (const schema of ['IFC4', 'IFC4X3_ADD2']) test(`types of parts with Python, ${schema}: a road sign, a steel node in two levels and a door made into types, set out again, and undone in one step`, async (assert) => {
     if (!(await python())) return 'skipped: Python components not cached (open the page with ?python=1)';
     await ready(['engines', 'ai', 'model-new', 'bearbeta']); const w = D.require('ai/write-tools'); const p = D.require('data/object-parts'); const step = D.require('data/ifc-step'); const recipes = D.require('data/recipes');
