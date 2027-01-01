@@ -971,6 +971,8 @@
     'api.refetch.running': 'Hämtar {name} igen …',
     'api.fetched.at': 'hämtad {date}',
     'dialog.confirm.title': 'Bekräfta',
+    'dialog.unsaved': 'Stänga utan att spara?',
+    'dialog.unsaved.stay': 'Fortsätt skriva',
     'dialog.prompt.title': 'Ange värde',
     'app.started': 'Dataspatium {version} startad från {protocol}',
     'app.updated': 'En ny version av appen har installerats sedan sidan öppnades, i den här fliken, en annan eller i mappen. Ladda om sidan för att fortsätta: det du gjort finns kvar i webbläsaren.',

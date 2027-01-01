@@ -230,7 +230,7 @@
     function keepText(key, el, saved = '') {
       el.value = unsent.has(key) ? unsent.get(key) : saved;
       const note = () => { if (el.value === saved) unsent.delete(key); else unsent.set(key, el.value); };
-      el.addEventListener('input', note); el.addEventListener('change', note);
+      el.addEventListener('input', note); el.addEventListener('change', note); el._remembered = true;
       return el;
     }
     /** Added or saved: nothing is kept for these. @param {...string} keys */
