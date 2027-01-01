@@ -100,6 +100,12 @@
       ]
     },
     {
+      "reason": "Opens the browser's own window for printing, where the person chooses printer, paper and scale and presses Print; no program can answer it. The sheet itself is drawn by render_sheet.",
+      "functions": [
+        "print:drawing"
+      ]
+    },
+    {
       "reason": "The app's own step after something else (a file from another program, a merge with the server's version), never one to ask for.",
       "functions": [
         "internal:ifc_stored",

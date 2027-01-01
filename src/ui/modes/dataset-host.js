@@ -714,7 +714,7 @@
         const src = tableSource(ds);
         const linked = src !== ds.id;
         el.source = src;
-        el.editable = !linked;
+        el.editable = !linked; el.picks = !linked;
         if (linked) el.setAttribute('data-table-linked', '');
         el.deletable = !linked && (ds.kind || 'table') === 'table';
         el.addEventListener('dm-row-delete', (e) => deleteRow(ds, /** @type {any} */ (e).detail.index));

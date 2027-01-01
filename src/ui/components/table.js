@@ -48,6 +48,8 @@
         /** Set `editable = true` to allow in-place editing (double-click or Enter); emits dm-cell-commit. */
         this.editable = false;
         this.deletable = false;
+        /** Set `picks = true` where a column pressed shows something (its statistics): the heading then only chooses it, and an arrow beside it sorts. */
+        this.picks = false;
         this.activeCol = -1;
         this.editing = null;
       }
@@ -68,7 +70,7 @@
         // The browser leaves a heading that is partly in view where it is: the keyboard's stop shall be whole in sight.
         this.head.addEventListener('focusin', (e) => {
           const th = /** @type {any} */ (e.target).closest('.dm-th:not(.dm-rownum)');
-          if (th && th.matches(':focus-visible')) this.showHead(th);
+          if (th && /** @type {any} */ (e.target).matches(':focus-visible')) this.showHead(th);
         });
         this.observer = new ResizeObserver(() => this.render());
         this.observer.observe(this.scroller);
@@ -152,36 +154,48 @@
       refresh() { this.reset(); this.render(); }
 
       /** The width given, or the type's, wide enough for the title up to a limit. */
-      widthOf(col) { return col.width || Math.max(DEFAULT_WIDTH[col.type] || DEFAULT_WIDTH.text, Math.min(240, String(col.label || col.key || '').length * 7.5 + 40)); }
+      widthOf(col) { return col.width || Math.max(DEFAULT_WIDTH[col.type] || DEFAULT_WIDTH.text, Math.min(240, String(col.label || col.key || '').length * 7.5 + 24 + this.arrowRoom())); }
+      /** The place the sorting takes in a heading: the sign alone, or the arrow to press, of a finger's size where fingers press. Kept from the heads drawn last, so that cells and heads agree. */
+      arrowRoom() { return this.picks ? this.arrow || 32 : 16; }
+
 
       renderHead() {
         const cells = [];
+        this.arrow = matchMedia('(max-width: 1099px), (any-pointer: coarse)').matches ? 44 : 32;
+        // Drawn anew, the heads keep the keyboard's place.
+        const at = Array.from(this.head.querySelectorAll('button')).indexOf(/** @type {any} */ (this.ownerDocument.activeElement));
         if (this.showRowNumbers) cells.push(h('div', { class: 'dm-th dm-rownum', role: 'columnheader', style: { width: '56px', flex: '0 0 56px' }, text: '#' }));
         for (const col of this.columns) {
           const sorted = this.sort && this.sort.key === col.key ? this.sort.dir : null;
-          const th = h('button', {
-            type: 'button', class: 'dm-th', role: 'columnheader', style: { width: this.widthOf(col) + 'px', flex: `0 0 ${this.widthOf(col)}px` },
+          const name = col.label || col.key;
+          const sign = sorted ? icons.icon(sorted === 'asc' ? 'arrow-up' : 'arrow-down', 12) : null;
+          const head = {
+            class: 'dm-th', role: 'columnheader', style: { width: this.widthOf(col) + 'px', flex: `0 0 ${this.widthOf(col)}px` },
             'aria-sort': sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : null,
             // Tooltip: label, type and unit on the first line, the column description below.
-            title: [`${col.label || col.key} (${t('type.' + (col.type || 'text'))}${col.unit ? ', ' + col.unit : ''})`, col.description || ''].filter(Boolean).join('\n'),
-            onclick: (e) => this.onHeaderClick(col, e),
-          },
-            h('span', { class: 'dm-th-label', text: col.label || col.key }),
-            sorted ? icons.icon(sorted === 'asc' ? 'arrow-up' : 'arrow-down', 12) : null);
-          cells.push(th);
+            title: [`${name} (${t('type.' + (col.type || 'text'))}${col.unit ? ', ' + col.unit : ''})`, col.description || ''].filter(Boolean).join('\n'),
+            onclick: (e) => { this.emit('dm-column', { column: col }); if (!this.picks && !e.shiftKey) this.sortBy(col); }, // with Shift: only looked at
+          };
+          const label = h('span', { class: 'dm-th-label', text: name });
+          if (!this.picks) { cells.push(h('button', { type: 'button', ...head }, label, sign)); continue; }
+          const tip = t(!sorted ? 'table.sort.by' : sorted === 'asc' ? 'table.sort.turn' : 'table.sort.none', { column: name });
+          cells.push(h('div', { ...head, 'data-picks': '', 'aria-label': name }, h('button', { type: 'button', class: 'dm-th-pick' }, label),
+            this.canSort() ? h('button', { type: 'button', class: 'dm-th-sort', 'aria-label': tip, 'data-tip': tip, onclick: (e) => { e.stopPropagation(); this.sortBy(col); } }, sign || icons.icon('arrow-up-down', 12)) : null));
         }
         this.head.replaceChildren(...cells);
+        if (at >= 0) this.head.querySelectorAll('button')[at]?.focus({ preventScroll: true });
         this.body.style.height = (this.rowCount * ROW_HEIGHT) + 'px';
         const total = this.columns.reduce((s, c) => s + this.widthOf(c), 0) + (this.showRowNumbers ? 56 : 0);
         this.body.style.width = total + 'px';
         this.head.style.width = total + 'px';
       }
 
-      onHeaderClick(col, e) {
-        this.emit('dm-column', { column: col });
-        if (e.shiftKey) return; // shift-click: inspect only
+      /** Whether the rows can be sorted: a larger table the provider does not sort is not read whole for a press. */
+      canSort() { return !this.sortsItself() || this.rowCount <= OWN_SORT; }
+      /** Sort by a column: ascending, then descending, then as the rows came. */
+      sortBy(col) {
+        if (!this.canSort()) return;
         const own = this.sortsItself();
-        if (own && this.rowCount > OWN_SORT) return; // not read whole for a click
         // The row chosen stays chosen where the sorting takes it.
         const was = own ? this.sourceIndex(this.selectedIndex) : -1;
         let dir = 'asc';
