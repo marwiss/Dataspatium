@@ -1813,7 +1813,7 @@
         if (source === 'examples' || source === 'samplemodels') { if (examplesUi) examplesUi.renderRight(slots.right); return; }
         if (source === 'boundaries' || source === 'geodata') { const key = { owngeodata: 'import.form.right', geoportal: 'geoportal.right', boundaries: 'boundaries.right' }[source === 'geodata' ? (geodataUi ? geodataUi.part() : '') : source] || 'geodata.ready.right'; hintRight(t(key + '.short'), t(key)); return; }
         if (source === 'apifile') { hintRight(t('apifile.right.short'), t('apifile.right')); return; }
-        if (FAMILY_FORMS[source]) { hintRight(t('import.form.right.short'), t('import.form.right')); return; }
+        if (FAMILY_FORMS[source]) { const key = source === 'opencde' ? 'opencde.form.right' : 'import.form.right'; hintRight(t(key + '.short'), t(key)); return; }
         if (source === 'guides') { hintRight(t('guides.right')); return; }
         if (source.startsWith('api:')) { if (apiUi) apiUi.renderRight(slots.right); else inspect([]); return; }
         if (source === 'catalog') { hintRight(t('api.catalog.hint.short'), t('api.catalog.hint')); return; }

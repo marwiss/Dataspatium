@@ -5532,6 +5532,8 @@
     'api.saved.failed': 'The last update failed: {message}',
     'boundaries.right.short': 'The boundaries become a dataset with code, name and geometry.',
     'import.form.right.short': 'Fill in the form and choose Add source.',
+    'opencde.form.right': 'Enter the address of the server and choose Connect. The server appears under Added sources and opens here.',
+    'opencde.form.right.short': 'Enter the address of the server and choose Connect.',
     'geodata.ready.right.short': 'Choose Add beside a service.',
     'geoportal.right.short': 'Each entry shows what it links to.',
     'api.catalog.hint.short': 'Open APIs from agencies in the Nordic countries and the EU.',

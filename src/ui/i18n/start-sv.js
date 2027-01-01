@@ -5532,6 +5532,8 @@
     'api.saved.failed': 'Senaste uppdateringen misslyckades: {message}',
     'boundaries.right.short': 'Gränserna blir en datamängd med kod, namn och geometri.',
     'import.form.right.short': 'Fyll i formuläret och välj Lägg till källa.',
+    'opencde.form.right': 'Skriv serverns adress och välj Anslut. Servern hamnar under Tillagda källor och öppnas här.',
+    'opencde.form.right.short': 'Skriv serverns adress och välj Anslut.',
     'geodata.ready.right.short': 'Välj Lägg till vid en tjänst.',
     'geoportal.right.short': 'Varje post visar vad den länkar till.',
     'api.catalog.hint.short': 'Öppna API:er från myndigheter i Norden och EU.',
