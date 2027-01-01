@@ -71,7 +71,7 @@
         const stop = new AbortController(); const before = get();
         const job = /** @type {any} */ ({ args, before, done: false, hear: new Set(), signal: stop.signal, stop: () => stop.abort(), sum: validation.fileSum(ds.id) });
         const tell = (/** @type {any} */ x) => { job.told = x; for (const fn of job.hear) fn(x); };
-        job.value = job.sum.then(() => o.read({ tell, before, signal: stop.signal }, ...args)).then((/** @type {any} */ value) => { show(value); if (o.done) o.done(value, ...args); return value; })
+        job.value = job.sum.then(() => { stop.signal.throwIfAborted(); return o.read({ tell, before, signal: stop.signal }, ...args); }).then((/** @type {any} */ value) => { show(value); if (o.done) o.done(value, ...args); return value; })
           .catch((/** @type {any} */ err) => { if (!stop.signal.aborted) { D.log(id, err); if (o.shell) o.shell.log(wordsOf(err), 'error'); } throw err; }).finally(() => { job.done = true; });
         // Of the file it was read from; when that is not the file as it is, the list says so.
         job.kept = job.value.then(async (/** @type {any} */ value) => { if (get()) await put(ds, id, value, o, await job.sum); }, () => {}).catch((/** @type {any} */ err) => { D.log('check-memory', err); }).then(() => { if (going.get(key) === job) going.delete(key); });

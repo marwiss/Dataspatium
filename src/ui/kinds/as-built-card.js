@@ -109,7 +109,7 @@
         },
         told: (x) => { if (typeof x === 'string') progress.say(x); else progress.tell(x); },
         get: () => (st.result ? { result: st.result, notes: st.notes, diff: st.diff, granted: st.granted } : null),
-        show: (v) => { if (!v && st.busy) progress.begin(st.stop); Object.assign(st, v || { result: null, notes: [], diff: null }); },
+        show: (v) => { if (!v && st.busy) { progress.begin(st.stop); progress.say(t('asbuilt.side.built') + ': ' + t('compare.reading')); } Object.assign(st, v || { result: null, notes: [], diff: null }); },
         done: ({ result: r }) => { D.require('data/process-guide').mark(ds.id, 'asbuilt', { ok: r.changed === 0 && r.unknown === 0 ? true : r.changed ? false : null }).catch((err) => D.log('process-guide', err)); },
         found: (v) => ({ state: v.result.changed || v.result.unknown ? 'warn' : 'ok', count: v.result.changed + v.result.unknown }),
         // The answer is of the version it was compared with, while that one is still here to choose.

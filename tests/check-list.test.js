@@ -288,12 +288,12 @@
       const next = async (/** @type {number} */ n) => { await waitFor(() => reads.length === n, 5000, 'read ' + n); return reads[n - 1]; };
       const a = card(); const first = a.memo.start('all'); let job = await next(1); job.tell('half'); const b = card();
       assert.deepEqual([a.s.said, b.s.said, a.s.busy, b.s.busy], ['half', 'half', 'run', 'run']); job.tell('more'); assert.equal(b.s.said, 'more', 'and what comes after');
-      job.ok({ n: 1 }); await first; await b.memo.run(); assert.deepEqual([reads.length, job.how, a.s.result.n, b.s.result.n, done, b.s.busy], [1, 'all', 1, 1, [[{ n: 1 }, 'all']], '']);
+      const joined = b.memo.run(); job.ok({ n: 1 }); await first; await joined; assert.deepEqual([reads.length, job.how, a.s.result.n, b.s.result.n, done, b.s.busy], [1, 'all', 1, 1, [[{ n: 1 }, 'all']], '']);
       // Once more with the answer left standing, stopped from a card made meanwhile: the answer before is back in the card that began.
       const second = a.memo.start('more'); assert.equal(a.s.result.n, 1, 'left while it is read'); job = await next(2); assert.equal(job.before.n, 1); const c = card(); const told = c.memo.run(); assert.equal(c.s.result, null); c.s.stop(); await second;
       assert.deepEqual([await told, a.s.busy, a.s.result.n, a.s.stopped, a.s.error, done.length], ['stopped', '', 1, true, '', 1]);
       // An error is told in both, and the same run is asked for once more.
-      const third = a.memo.start('all'); job = await next(3); const d = card(); job.no(new Error('no')); await third; assert.equal(await d.memo.run().catch(String), 'no'); assert.ok(a.s.error === 'no' && d.s.denied.message === 'no');
+      const third = a.memo.start('all'); job = await next(3); const d = card(); const failed = d.memo.run(); job.no(new Error('no')); await third; assert.equal(await failed, 'no'); assert.ok(a.s.error === 'no' && d.s.denied.message === 'no');
       const fourth = d.s.again(); job = await next(4); assert.equal(job.how, 'all');
       // Another file meanwhile: the answer is not the new card's, and is kept as of the file before.
       const before = await validation.fileSum(ds.id); await D.require('data/model').replaceOriginal({ engine: (await datasets.ensureOpen(ds.id)).engine, datasetId: ds.id }, new TextEncoder().encode(D.require('tests/fixtures/ifc').ifcText({ walls: 3 })), 'testhus.ifc'); await datasets.save(ds.id);
