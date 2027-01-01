@@ -3179,6 +3179,8 @@
     'recipe.undo.prefix': 'Ångra: {label}',
     'recipe.err.nothing.redo': 'Inget att göra om.',
     'recipe.err.undo.file': 'Kopian från före steget finns inte kvar, så steget kan inte ångras.',
+    'recipe.way.lost.undo': 'Steget är ångrat, men det kan inte göras om.',
+    'recipe.way.lost.redo': 'Steget är gjort igen, men det kan inte ångras.',
     'op.err.same.column': 'Välj två olika kolumner: {name} kan inte vara båda koordinaterna.',
     'recipe.geo_repair.done': ' ({repaired} lagade, {removed} tömda)',
     'recipe.redo.prefix': 'Gör om: {label}',

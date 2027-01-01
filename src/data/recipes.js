@@ -266,7 +266,7 @@
       const hold = async (patch) => {
         if (options.noUndo) return;
         const label = options.undoLabel || describe(opId, params);
-        undoEntry = patch ? { patch, label } : op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
+        undoEntry = patch ? { patch, label, made: await undoKeep.madeOf(handle.engine) } : op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
         if (hidesSecret(op)) undoEntry.secret = true;
         pushUndo(id, undoEntry);
         if (!options.redo) redoStacks.delete(id);
@@ -411,17 +411,44 @@
      * @returns {Promise<any>} the entry for the way back
      */
     async function rowsBack(id, entry, action, lists) {
-      const handle = await datasets.ensureOpen(id); const w = workOf(id); const rows = await datasets.follow(handle); const back = /** @type {any} */ ({ label: entry.label });
+      const handle = await datasets.ensureOpen(id); const w = workOf(id); const made = await undoKeep.madeOf(handle.engine); if (handle.meta.kind === 'model' && entry.made !== made) return fileBack(id, handle, entry, action);
+      const rows = await datasets.follow(handle); const back = /** @type {any} */ ({ label: entry.label, made });
       // A dataset that cannot be followed (it has moved to a folder since) keeps the whole file for the way back.
       if (!rows) back.bytes = await handle.engine.export();
       try {
-        await datasets.replaceBytes(id, { patch: entry.patch, then: async () => { if (rows) { const got = await rows.changes(); if (got) back.patch = got.back; else D.log('recipes', 'the step cannot be gone over again', id); rows.done(); if (back.patch && !('source' in entry)) w.next = lists(back); } } }, { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) });
+        await datasets.replaceBytes(id, { patch: entry.patch, then: async () => { if (rows) { const got = await rows.changes(); if (got) back.patch = got.back; rows.done(); if (!got) back.bytes = await asItWas(handle); if (back.patch && !('source' in entry)) w.next = lists(back); } } }, { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) });
       } catch (err) {
         // The rows are laid all or none: a file that is another than the one the step made is left as it is.
         if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
       } finally { w.next = null; if (rows) rows.done(); }
-      if (back.patch && D.has('data/tables-later')) D.require('data/tables-later').begin(id, back.patch);
+      if (rows && D.has('data/tables-later')) D.require('data/tables-later').begin(id, back.patch || null);
+      // Said now, not at the next press.
+      if (!back.patch && !back.bytes) datasets.notify('way-lost', { id, action });
       return back;
+    }
+    /**
+     * The same when the rows may have other numbers now than when the step was made: the IFC file and all that is no table of the model get what they had, and the tables are
+     * read from the file. What takes it back is the whole dataset. @param {string} id @param {any} handle @param {any} entry @param {'undo'|'redo'} action @returns {Promise<any>}
+     */
+    async function fileBack(id, handle, entry, action) {
+      const model = await D.ensure(['model'], () => D.require('data/model')); const back = { label: entry.label, bytes: await handle.engine.export() }; const said = { action, description: D.t(`recipe.${action}.prefix`, { label: entry.label }) }; let laid = false;
+      // Nothing is saved in the middle of it.
+      handle.stepping = (handle.stepping || 0) + 1; let held = true; const done = () => { if (held) { held = false; handle.stepping -= 1; } };
+      try {
+        await datasets.replaceBytes(id, { patch: entry.patch, but: Object.keys(model.TABLE_FIELDS), then: async () => { laid = true; await model.rebuildTables(id, await model.original(id)); done(); if (D.has('data/tables-later')) D.require('data/tables-later').forget(id); } }, said);
+      } catch (err) {
+        done(); if (laid) await datasets.replaceBytes(id, back.bytes);
+        if (/DM_PATCH/.test(String(err && /** @type {any} */ (err).message))) { D.log('recipes', 'a step held as rows does not fit', err); throw Object.assign(new Error(D.t('recipe.err.undo.file')), { cause: err }); } throw err;
+      } finally { done(); }
+      return back;
+    }
+    /** The whole dataset as it was before the patch just laid, when the journal cannot tell its rows; null when that cannot be made either. @param {any} handle @returns {Promise<ArrayBuffer|null>} */
+    async function asItWas(handle) {
+      const engine = new (D.require('engines/sqlite').SqliteEngine)();
+      try {
+        const was = await handle.engine.laid(); if (!was) throw new Error('nothing was laid');
+        await engine.start(); await engine.open(await handle.engine.export()); await engine.patch(was); return await engine.export();
+      } catch (err) { D.log('recipes', 'the step cannot be gone over again', handle.meta.id, err); return null; } finally { engine.terminate(); }
     }
     /** The whole dataset as it was before a step that is held as rows, made from what stands now by taking back what came after it. @param {string} id @param {any} entry @returns {Promise<ArrayBuffer>} */
     async function wholeBefore(id, entry) {

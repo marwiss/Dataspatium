@@ -16,6 +16,11 @@
     const HARMLESS = ['meta', 'snapshot', 'comment', 'approval', 'control-plan', 'shared', 'validate', 'plan_relink'];
 
     const entriesFrom = async (handle, n) => { const r = await handle.engine.exec('select ts, action from _log order by rowid limit -1 offset ?', [Math.max(0, n - 1)]); return r[0] ? r[0].values : []; };
+    /**
+     * Which making of a model's tables its rows are numbered by (data/model rebuildTables): a step held as rows is laid back by their numbers, which are other rows' once the tables
+     * have been made anew from the file. An entry from before 0.9.1 does not say, and is taken for one of another making. @param {any} engine @returns {Promise<string>}
+     */
+    async function madeOf(engine) { const [r] = await engine.exec("select value from _meta where key = 'tablesMade'"); return r && r.values.length ? String(r.values[0][0]) : ''; }
     async function markOf(handle) {
       const r = await handle.engine.exec('select count(*) from _log'); const n = Number(r[0].values[0][0]);
       const last = n ? (await entriesFrom(handle, n))[0] : null;
@@ -56,7 +61,7 @@
     /** An entry that stands for a copy of the file. @param {any} e */
     const isWhole = (e) => !e.inverse && !e.forward && !e.meta && !e.patch;
     /** @param {any} e @returns {any} */
-    const bare = (e) => { const out = /** @type {any} */ ({ label: e.label }); for (const key of ['inverse', 'forward', 'source', 'meta', 'patch']) if (key in e) out[key] = e[key]; return out; };
+    const bare = (e) => { const out = /** @type {any} */ ({ label: e.label }); for (const key of ['inverse', 'forward', 'source', 'meta', 'patch', 'made']) if (key in e) out[key] = e[key]; return out; };
     /**
      * The same two lists, to be written in one go with the content they belong to (data/datasets withUndo). @param {string} id @param {any[]} undo @param {any[]} redo
      * @param {() => boolean} unchanged @returns {Promise<any>} null when there are none, a copy of the file is not written yet, or the content has changed: then `keep` does it
@@ -86,6 +91,6 @@
       if (!bytes) throw new Error(D.t('recipe.err.undo.file'));
       return bytes;
     }
-    return { keep, listOf, read, bytesOf, markOf, fits };
+    return { keep, listOf, read, bytesOf, markOf, fits, madeOf };
   });
 })();

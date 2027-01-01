@@ -193,6 +193,8 @@
       mendFile(rid, splices, bytes, given = false) { return this.call('mendFile', { rid, splices, bytes }, given ? [bytes.buffer] : []); }
       /** Lays a patch on the dataset, all of it or nothing. @param {any} patch @param {string[]} [but] the tables left as they are @param {string[]} [keys] the facts in _meta left as they are */
       patch(patch, but, keys) { this.epoch++; return this.call('patch', { patch, but, keys }); }
+      /** What takes the last patch laid back again, once; null without one. @returns {Promise<any|null>} */
+      laid() { return this.call('laid'); }
       /** @returns {Promise<ArrayBuffer>} the database file */
       export() { return this.call('export'); }
       /** @returns {Promise<string>} */

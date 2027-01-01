@@ -1031,6 +1031,8 @@
     'op.err.pivot.values': 'No values to create columns from.',
     'op.err.colname.empty': 'The column name must not be empty.',
     'query.err.toomany': 'At most {n} {n|other dataset|other datasets} can be used in the same query.',
+    'recipe.way.lost.undo': 'The step is undone, but it cannot be done again.',
+    'recipe.way.lost.redo': 'The step is done again, but it cannot be undone.',
     'op.err.same.column': 'Choose two different columns: {name} cannot be both coordinates.',
     'doc.builtin.rapport.name': 'Report on a dataset',
     'doc.builtin.rapport.description': 'Overview with columns, the first rows and room for charts.',

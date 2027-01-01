@@ -3159,6 +3159,8 @@
     'recipe.undo.prefix': 'Undo: {label}',
     'recipe.err.nothing.redo': 'Nothing to redo.',
     'recipe.err.undo.file': 'The copy from before the step is no longer there, so the step cannot be undone.',
+    'recipe.way.lost.undo': 'The step is undone, but it cannot be done again.',
+    'recipe.way.lost.redo': 'The step is done again, but it cannot be undone.',
     'op.err.same.column': 'Choose two different columns: {name} cannot be both coordinates.',
     'recipe.geo_repair.done': ' ({repaired} mended, {removed} emptied)',
     'recipe.redo.prefix': 'Redo: {label}',

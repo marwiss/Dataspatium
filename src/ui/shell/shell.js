@@ -1261,6 +1261,7 @@
             this.ctx.ui.toast.show(t('protected.lost', { columns: payload.columns.join(', ') }), { kind: 'warn', timeout: 15000, action: { label: t('common.undo'), onClick: () => { D.ensure(['recipes'], () => D.require('data/recipes').undo(payload.id)).catch((err) => D.require('ui/overlays').failed(this, err)); } } });
             return;
           }
+          if (type === 'way-lost') { this.ctx.ui.toast.show(t('recipe.way.lost.' + payload.action), { kind: 'warn', timeout: 15000 }); return; }
           if (type === 'dirty') { this.setStatus('unsaved'); return; }
           if (type === 'unsaved') { this.setStatus('unsaved'); const text = t('shell.save.failed', { name: payload.name, error: payload.error }); this.log(text, 'error'); this.ctx.ui.toast.show(text, { kind: 'error', timeout: 15000 }); return; }
           if (type === 'clash') { this.setStatus('unsaved'); this.sayClash(payload); return; }

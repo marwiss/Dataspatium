@@ -67,7 +67,8 @@
     }
     /** @param {string} id @param {{backs: any[], turn: number}} x */
     async function compare(id, x) {
-      const handle = await datasets.ensureOpen(id); const { engine } = handle; const { turn } = x; const at = engine.tabled; const file = await model.original(id); if (!file) { forget(id); return null; }
+      const handle = await datasets.ensureOpen(id); const { engine } = handle; while (handle.stepping && !handle.removed) await new Promise((done) => setTimeout(done, 50));
+      const { turn } = x; const at = engine.tabled; const file = await model.original(id); if (!file) { forget(id); return null; }
       const still = () => owed.get(id) === x && x.turn === turn && engine.tabled === at; const t0 = performance.now();
       const [read, mine] = await Promise.all([step.tableSums(file.bytes), engine.sums(model.TABLE_FIELDS, still, () => !!x.pressed)]);
       if (!mine || !still()) { if (owed.get(id) === x) wait(id); return null; }
@@ -76,8 +77,23 @@
       if (!where.length && !other.length) { forget(id); return { same: true, longest }; }
       if (where.length && !other.length && (own.get(id) === mark || await before(handle, x.backs) === mark)) { forget(id); own.set(id, mark); return { same: true, own: true, where, longest }; }
       if (!still()) { wait(id); return null; }
+      const alone = (own = 0) => still() && (handle.stepping || 0) === own && !engine.writing && !engine.points.length;
+      // Only what is said of the model is wrong: that is put right, and the rows stay where they stand.
+      if (!where.length) { if (!(await told(handle, read.summary, other, alone))) { if (owed.get(id) === x) wait(id); return null; } if (owed.get(id) === x && x.turn === turn) forget(id); return { same: false, where: other, longest }; }
       D.log('tables-later', 'a row was forgotten; the tables are made anew from the file', where.concat(other).join('; '));
-      await model.rebuildTables(id, file); forget(id); return { same: false, where: where.concat(other), longest };
+      // The tables of this file are not put in the place of those of another: when a step has begun meanwhile it is compared once more after it.
+      try { await model.rebuildTables(id, file, alone); } catch (err) { if (!err || /** @type {any} */ (err).code !== 'moved') throw err; if (owed.get(id) === x) wait(id); return null; }
+      if (owed.get(id) === x && x.turn === turn) forget(id); return { same: false, where: where.concat(other), longest };
+    }
+    /** The facts that differ as the file has them, saved by their row. @param {any} handle @param {any} summary @param {string[]} other what `facts` found @param {(own?: number) => boolean} alone @returns {Promise<boolean>} false when a step came between */
+    async function told(handle, summary, other, alone) {
+      const { id } = handle.meta; const rows = await datasets.follow(handle);
+      try {
+        if (!alone(rows ? 1 : 0)) return false; const now = Object.assign({}, handle.meta.model); for (const k of other.map((x) => x.replace('facts: ', ''))) { if (summary[k] === undefined) delete now[k]; else now[k] = summary[k]; }
+        D.log('tables-later', 'what is said of the model is put right', other.join('; '));
+        handle.meta.model = now; await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['model', JSON.stringify(now)]);
+      } finally { if (rows) rows.done(); }
+      datasets.scheduleSave(id, 0); return true;
     }
     /** How the tables differed from their file before the changes that are not compared. @param {any} handle @param {any[]} backs @returns {Promise<string>} */
     async function before(handle, backs) {

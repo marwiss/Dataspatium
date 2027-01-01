@@ -10,5 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'recipe.way.lost.undo': 'The step is undone, but it cannot be done again.',
+    'recipe.way.lost.redo': 'The step is done again, but it cannot be undone.',
   }));
 })();

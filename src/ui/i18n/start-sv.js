@@ -1031,6 +1031,8 @@
     'op.err.pivot.values': 'Inga värden att skapa kolumner av.',
     'op.err.colname.empty': 'Kolumnnamnet får inte vara tomt.',
     'query.err.toomany': 'Högst {n} andra datamängder kan användas i samma fråga.',
+    'recipe.way.lost.undo': 'Steget är ångrat, men det kan inte göras om.',
+    'recipe.way.lost.redo': 'Steget är gjort igen, men det kan inte ångras.',
     'op.err.same.column': 'Välj två olika kolumner: {name} kan inte vara båda koordinaterna.',
     'doc.builtin.rapport.name': 'Rapport om datamängd',
     'doc.builtin.rapport.description': 'Översikt med kolumner, de första raderna och plats för diagram.',

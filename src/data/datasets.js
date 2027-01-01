@@ -355,7 +355,8 @@
         await between(handle); const small = await writeRows(handle); if (small) return small;
         const upTo = handle.steps || 0; const undo = handle.meta.place ? null : undoOf(handle.meta.id);
         const bytes = await exported(handle); const { engine } = handle; const at = engine.exported;
-        if (handle.watching) { handle.watching = null; await engine.unwatch(); }
+        // A step that began while the file was taken out writes its rows in the journal: it is left, and what comes next is written whole too.
+        if (handle.watching && handle.stepping) handle.watching.clean = false; else if (handle.watching) { handle.watching = null; await engine.unwatch(); }
         handle.meta.byteSize = bytes.byteLength;
         const record = Object.assign(recordOf(handle), { rev: idb.stamp() });
         // A dataset that lives in a place (a folder on the computer, platform/storage/places) is written there, never into the browser.
@@ -1098,7 +1099,7 @@
     }
 
     /** Replace the dataset file wholesale (undo, version restore). */
-    /** @param {string} id @param {ArrayBuffer|{patch: any, then: () => Promise<any>}} bytes the file, or the rows that take the content back, with what is to be done before it is saved (data/recipes) @param {any} [logEntry] */
+    /** @param {string} id @param {ArrayBuffer|{patch: any, but?: string[], then: () => Promise<any>}} bytes the file, or the rows that take the content back, with what is to be done before it is saved (data/recipes) @param {any} [logEntry] */
     async function replaceBytes(id, bytes, logEntry) {
       const handle = await ensureOpen(id); const rows = bytes && 'patch' in bytes ? bytes : null;
       // The highest STEP id a model has had never falls (decision F70 d), also when an undo or a restored version brings back an
@@ -1112,7 +1113,7 @@
         for (const [name, sql] of made[0] ? made[0].values : []) { const r = await handle.engine.exec(`select * from ${q(name)}`); kept.push({ name, sql, columns: r[0] ? r[0].columns : [], rows: r[0] ? r[0].values : [] }); }
       }
       // What is kept through an undo is never touched by the rows.
-      if (rows) await handle.engine.patch(rows.patch, KEPT_TABLES.concat('_comments'), aids.map((x) => x.key)); else { handle.watching = null; await handle.engine.open((await turns.copy(/** @type {ArrayBuffer} */ (bytes))).buffer); }
+      if (rows) await handle.engine.patch(rows.patch, KEPT_TABLES.concat('_comments', rows.but || []), aids.map((x) => x.key)); else { handle.watching = null; await handle.engine.open((await turns.copy(/** @type {ArrayBuffer} */ (bytes))).buffer); }
       for (const x of kept) {
         await handle.engine.execMany([`drop table if exists ${q(x.name)}`, x.sql]);
         if (x.rows.length) await handle.engine.insertRows(x.name, x.columns, x.rows);
@@ -1835,7 +1836,7 @@
       /** What is open of a dataset, for those who work beside it. @param {string} id */ handleOf: (id) => openHandles.get(id) || null,
       /** Whether something is being done in a dataset, or waits to be saved. @param {string} id */ busy: (id) => { const h = openHandles.get(id); return !!h && (changing(id) || !!h.stepping || saveTimers.has(id)); },
       /** @param {(id: string) => Promise<any>} fn */ provedBy: (fn) => { prove = fn; }, /** @param {(id: string) => (() => Promise<any>)|null} fn */ undoBy: (fn) => { undoOf = fn; },
-      /** The whole file is written at the next save, not the rows. @param {string} id */ saveWhole: async (id) => { const h = openHandles.get(id); if (h) { h.watching = null; await h.engine.unwatch(); scheduleSave(id, 0); } },
+      /** The whole file is written at the next save, not the rows. @param {string} id */ saveWhole: async (id) => { const h = openHandles.get(id); if (!h) return; if (h.watching && h.stepping) h.watching.clean = false; else if (h.watching) { h.watching = null; await h.engine.unwatch(); } scheduleSave(id, 0); },
       contentMarker, notify, unlessRemoved, holdsText, filterSql: (/** @type {any[]} */ columns, /** @type {any} */ options) => { const w = buildWhere(columns, options); return { sql: w.sql.replace(/^ where /, ''), params: w.params }; }, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
