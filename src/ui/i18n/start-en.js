@@ -587,6 +587,7 @@
     'palette.group.modes': 'Modes',
     'palette.group.datasets': 'Datasets',
     'palette.group.actions': 'Actions',
+    'analysera.tabs.code': 'Code',
     'nb.name': 'Name of the notebook',
     'tip.api.saved.update': 'Fetches the same selection again, replaces the rows and runs the recipe',
     'tip.folder.save': 'Writes the workspace as files in the folder',

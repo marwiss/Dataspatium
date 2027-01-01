@@ -587,6 +587,7 @@
     'palette.group.modes': 'Lägen',
     'palette.group.datasets': 'Datamängder',
     'palette.group.actions': 'Åtgärder',
+    'analysera.tabs.code': 'Kod',
     'nb.name': 'Anteckningsbokens namn',
     'tip.api.saved.update': 'Hämtar samma urval igen, ersätter raderna och kör receptet',
     'tip.folder.save': 'Skriver arbetsytan som filer i mappen',

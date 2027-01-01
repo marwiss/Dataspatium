@@ -556,6 +556,7 @@
     'palette.group.modes': 'Bereiche',
     'palette.group.datasets': 'Datensätze',
     'palette.group.actions': 'Aktionen',
+    'analysera.tabs.code': 'Code',
     'nb.name': 'Name des Notizbuchs',
     'tip.api.saved.update': 'Ruft dieselbe Auswahl erneut ab, ersetzt die Zeilen und führt das Rezept aus',
     'tip.folder.save': 'Schreibt den Arbeitsbereich als Dateien in den Ordner',
