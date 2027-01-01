@@ -549,6 +549,13 @@
         await s.mode('exportera', model); await format('csv'); await shot('modellens-tabell', { before: async () => said('modellens tabell') }); D.shell.store.set({ selectedId: ds.id }); all('.dm-center dm-tabs [role="tab"]')[2].click(); await until(() => q('.dm-doc-preview table, .dm-doc-preview h1'), 'the preview', 60000); await wait(800);
         await shot('dokument', { before: async () => console.error(`E3 | dokument | ${innerWidth} | format ${sel().value}`) });
       } },
+      // The storey in plan through a narrow window and back (P-3309): its middle before, in each width and after.
+      { name: 'planen-i-nytt-fonster', widths: [390], async run() {
+        const ds = await s.house(); await s.mode('rita', ds); await until(() => q('[data-model-tools-storey]'), 'the storeys', 60000); q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } }));
+        const plan = () => { const x = q('[data-model-plan] .dm-model-plan-map'); return x && x.getClientRects().length ? x._dmStorey : null; }; await until(plan, 'the storey', 60000); await wait(1500); const v = plan().map.getView(); v.setResolution(v.getResolution() / 1.7); await wait(900);
+        const said = (what) => { const p = plan(); const w = p && p.map.getView(); console.error(`P-3309 | ${what} | ${innerWidth} | ${p ? `middle ${JSON.stringify(w.getCenter().map((x) => Number(x.toFixed(3))))} resolution ${w.getResolution().toFixed(4)} size ${JSON.stringify(p.map.getSize())}` : 'no plan'}`); };
+        said('before'); await shot('fonstret', { before: async () => { await wait(500); said('the pictures'); } }); await wait(900); said('after'); await shot('efter', { before: async () => { await wait(500); said('the pictures again'); } }); await wait(900); said('last');
+      } },
       // Exportera as it is met: the formats of each kind, the saved charts and the templates.
       { name: 'gang-exportera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('exportera', ds); await wait(1500); await shot('tabell'); const format = async (id) => { const f = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === id)); f.value = id; f.dispatchEvent(new Event('change', { bubbles: true })); await wait(900); };
