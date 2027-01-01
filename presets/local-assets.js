@@ -10,16 +10,16 @@ Dataspatium.assets.addEntries({
  "python/dataspatium.py": {
   "file": "python/dataspatium.py.js",
   "encoding": "text",
-  "size": 470486,
+  "size": 470705,
   "library": "dataspatium",
-  "fileSize": 492703
+  "fileSize": 492936
  },
  "python/ifc-model-ops/ifc_model_ops.py": {
   "file": "python/ifc-model-ops/ifc_model_ops.py.js",
   "encoding": "text",
-  "size": 4416655,
+  "size": 4420953,
   "library": "dataspatium",
-  "fileSize": 4569292
+  "fileSize": 4573746
  },
  "python/ifc-model-ops/conformance/provhuset.json": {
   "file": "python/ifc-model-ops/conformance/provhuset.json.js",

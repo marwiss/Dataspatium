@@ -1844,7 +1844,7 @@
               const text = t('viz.saved.toast', { name: c.name }); shell.log(text, 'ok'); ui.toast.show(text, { kind: 'ok', action: { label: t('map.open.visualisera'), onClick: () => { store.set({ selectedId: made.dataset.id, openChartId: made.chart.id }); shell.activate('visualisera'); } } });
             } catch (err) { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
           },
-          nameOf: async (id) => { const [r] = await namesOf([Number(id)]); return (r && r.namn) || ''; }, typeOf: (id) => (Number.isFinite(Number(id)) ? classOf(Number(id)) : ''), shapeOf: shapeRead, openingOf: async (id) => { const f = await shapeRead(id); return (f && f.opening) || null; },
+          nameOf: async (id) => { const [r] = await namesOf([Number(id)]); return (r && r.namn) || ''; }, typeOf: (id) => (Number.isFinite(Number(id)) ? classOf(Number(id)) : ''), shapeOf: shapeRead, partsOf: countParts, partsAtHand: () => partsAtHand(), openingOf: async (id) => { const f = await shapeRead(id); return (f && f.opening) || null; },
           // With its type and its material, for Rundat (ui/bearbeta/corner-round).
           parameters: async (id) => { const x = await D.ensure(['ai'], () => D.require('data/ifc-ops')).then((ops) => ops.editInfoOf(ds.id, id)); return Object.assign({ typeId: x.typed ? x.typed.id : null, material: x.material }, x.parameters); },
           chosen: chosenOne, several: chosenMany, middle: middleOf, contents: askContents, holes: askHoles, history: (/** @type {any[]} */ ids) => D.require('ui/bearbeta/log-section').askKeep(ds, ids.filter((x) => Number.isInteger(Number(x)) && !fed.isLinked(Number(x)))), approving: () => !!(ai && ai.state && ai.state.approving),
@@ -4907,6 +4907,13 @@
           if (asked && mode !== 'hidden') saidFlow(flow, mode);
         }).catch((err) => D.require('ui/overlays').failed(shell, err));
       }
+      /** How many parts slabs would become by a rule per layer, as the core makes them (data/ifc-ops). @param {any[]} ids @param {any[]} layers @returns {Promise<any>} */
+      async function countParts(ids, layers) {
+        const cs = ai && ai.state ? ai.state.changeset : null; const names = ids.map(stepName); if (!ds || names.includes(null)) return null;
+        return D.ensure(['ai'], () => D.require('data/ifc-ops')).then((ops) => ops.layerPartsOf(ds.id, names, layers, cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : []));
+      }
+      /** Python runs already, so a count starts nothing. */
+      const partsAtHand = () => { const b = D.has('data/python-bridge') ? D.require('data/python-bridge').bridge : null; return !!b && (b.state === 'ready' || b.state === 'busy'); };
       /** How an element's body is made in the file shown (data/ifc-shape), for the tools that measure on it. @param {any} id */
       async function shapeRead(id) { const src = shownFile(); return src ? D.require('data/ifc-step').shape(src.key, src.bytes, Number(id)) : null; }
       /** The model's open ports for Rör, kanal och kabelstege, read when the tool first asks. */

@@ -8338,6 +8338,8 @@ def _ifc_type_facts(cs, given):
         return _ifc_origin_facts(cs, given)
     if given.get("ask") == "solids":
         return cs.type_solids(given["id"])
+    if given.get("ask") == "parts":
+        return {"slabs": cs.layer_parts_facts(given["ids"], given["layers"])}
     if given.get("fill"):
         return cs.fill_split_facts(given["id"])
     return cs.type_update_facts(given["id"], given["type"]) if given.get("type") else cs.type_update_facts(given["id"])
@@ -8347,7 +8349,7 @@ def _ifc_type_follow_file(in_file, given_json, out_file):
     """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
     {id: the occurrence, type: a type without a form that is to get its form, or none, steps: the change set's steps before it}, which are
     carried out on a copy in memory first; with ask "origin" what move_origin would do (_ifc_origin_facts), with ask "solids" the bodies
-    a type is drawn by (type_solids). Gives the facts, or
+    a type is drawn by (type_solids), and with ask "parts" the parts that slabs (ids) would become by the rules in layers (layer_parts_facts). Gives the facts, or
     {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. With fill true id is a door or
     window type, and the facts are what dividing it into parts or drawing it as one again would do (fill_split_facts). The original IFC is read
     from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
