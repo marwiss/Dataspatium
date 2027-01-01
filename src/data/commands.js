@@ -465,7 +465,8 @@
           case 'not_null': return { sql: `${c} is not null`, params: [] };
           case 'contains': return held('contains');
           case 'starts_with': return held('startswith');
-          default: return { sql: `${c} ${f.op} ?`, params: [typeof f.value === 'boolean' ? (f.value ? 1 : 0) : f.value] };
+          // A missing value is not the one named, as in the questions of Söka (S5).
+          default: return { sql: f.op === '!=' && f.value !== null && f.value !== undefined ? `(${c} is null or ${c} != ?)` : `${c} ${f.op} ?`, params: [typeof f.value === 'boolean' ? (f.value ? 1 : 0) : f.value] };
         }
       }
       define({
@@ -483,7 +484,9 @@
           const rows = await datasets.query(d.id, { where, orderBy: a.order_by, dir: a.descending ? 'desc' : 'asc', limit, offset: Math.max(0, Number(a.offset) || 0) });
           const total = await datasets.count(d.id, { where });
           const idx = want.map((n) => names.indexOf(n));
-          return { columns: want, rows: rows.map((r) => idx.map((i) => r[i])), total, truncated: total > (Number(a.offset) || 0) + rows.length };
+          const nots = (a.filters || []).filter((/** @type {any} */ f) => f.op === '!='); const none = nots.map((/** @type {any} */ f) => `${q(f.column)} is null or ${q(f.column)} = ''`).join(' or ');
+          const empty = nots.length && where ? { empty: await datasets.count(d.id, { where: { sql: `${where.sql} and (${none})`, params: where.params } }) } : {};
+          return { columns: want, rows: rows.map((r) => idx.map((i) => r[i])), total, truncated: total > (Number(a.offset) || 0) + rows.length, ...empty };
         },
       });
       define({

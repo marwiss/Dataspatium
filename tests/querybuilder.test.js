@@ -116,4 +116,34 @@
       return 'ok';
     } finally { await datasets.remove(meta.id); }
   });
+
+  test('querybuilder: what is not a value is also what has none, in a column and in a property, and the answer says how many (S5)', async (assert) => {
+    const imp = D.require('io/import'); const made = /** @type {string[]} */ ([]); const root = document.createElement('div'); document.body.appendChild(root);
+    try {
+      const a = await imp.run(new File(['vägg;material;tjocklek\nA;Betong;200\nB;;100\nC;Trä;\nD;Betong;\nE;;\n'], 'vaggar.csv', { type: 'text/csv' }), {}, null, 'Väggar S5'); made.push(a.id);
+      const [name, material, thick] = (await datasets.columns(a.id)).map((c) => c.name); const not = (column, value) => ({ source: 0, column, cmp: '!=', value });
+      const ask = (items, more = {}) => Object.assign({ from: { datasetId: a.id }, joins: [], columns: [{ source: 0, column: name }], where: { op: 'and', items }, orderBy: [{ alias: name, dir: 'asc' }], limit: 1000 }, more);
+      const names = async (spec) => (await qb.run(spec)).values.map((r) => r[0]).join('');
+      assert.equal(await names(ask([not(material, 'Betong')])), 'BCE'); assert.equal(await qb.countEmpties(ask([not(material, 'Betong')])), 2, 'two of the three have no material');
+      assert.equal(await names(ask([not(thick, '200')])), 'BCDE', 'a column of numbers'); assert.equal(await qb.countEmpties(ask([not(thick, '200')])), 3);
+      assert.equal(await names(ask([not(material, 'Betong'), { source: 0, column: material, cmp: 'notempty' }])), 'C', 'without them, when that is asked for'); assert.equal(await qb.countEmpties(ask([{ source: 0, column: material, cmp: '=', value: 'Betong' }])), 0);
+      const own = ask([not(material, 'Betong')], { limit: 1, limitOwn: true }); assert.equal(await qb.countEmpties(own), 1, 'of the rows the person asked for');
+      assert.equal(await qb.countEmpties(ask([not(material, 'Betong')], { columns: [{ source: 0, column: name, agg: 'count' }], orderBy: [] })), 0, 'a count has no rows without a value');
+      const rows = await D.require('data/commands').run('read_rows', { dataset: a.id, columns: [name], filters: [{ column: material, op: '!=', value: 'Betong' }], order_by: name }); assert.ok(rows.ok, rows.error);
+      assert.deepEqual([rows.result.rows.map((r) => r[0]).join(''), rows.result.total, rows.result.empty], ['BCE', 3, 2], 'the command answers as Söka does');
+      const plain = await D.require('data/commands').run('read_rows', { dataset: a.id, filters: [{ column: material, op: '=', value: 'Betong' }] }); assert.deepEqual([plain.result.total, 'empty' in plain.result], [2, false]);
+      const state = { datasets: await datasets.list(), selectedId: a.id }; const ui = { button: D.require('ui/basic').button, toast: D.require('ui/overlays').toast };
+      const tab = (await D.ensure(['soka'], () => D.require('ui/soka/query'))).create({ ui, i18n: D.require('ui/i18n'), store: { get: () => state, set: (x) => Object.assign(state, x) }, shell: { log() {}, activate() {} }, services: {} });
+      root.appendChild(tab.el); await tab.setSpec(ask([not(material, 'Betong')])); await tab.run();
+      let line = null; for (let i = 0; i < 250 && !line; i++) { line = root.querySelector('[data-fraga-empties]'); if (!line) await new Promise((r) => setTimeout(r, 20)); }
+      assert.ok(line && line.textContent === D.t('fraga.empties', { n: 2 }), line ? line.textContent : 'no line');
+      // A property of a model without a value: found before as now, and counted.
+      const model = await imp.run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Hus S5'); made.push(model.id); const handle = await datasets.ensureOpen(model.id);
+      const ids = (await handle.engine.exec("select id from data where typ = 'IfcWall' order by id"))[0].values.map((r) => r[0]); assert.equal(ids.length, 2);
+      await handle.engine.exec("insert into _properties (id, uppsattning, namn, varde) values (?, 'S5', 'Klass', 'EI 30'), (?, 'S5', 'Klass', null)", ids);
+      const of = { from: { datasetId: model.id }, joins: [], columns: [{ source: 0, column: 'id' }], where: { op: 'and', items: [{ special: 'property', set: 'S5', name: 'Klass', cmp: '!=', value: 'EI 30' }] }, orderBy: [], limit: 1000 };
+      assert.deepEqual((await qb.run(of)).values.map((r) => r[0]), [ids[1]]); assert.equal(await qb.countEmpties(of), 1);
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); root.remove(); }
+    return 'ok';
+  });
 })();

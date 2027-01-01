@@ -216,8 +216,19 @@
       return copy;
     }
 
-    /** The SQL of a spec. Column references use t0 (data) and t1… (joined short names). */
-    function compile(spec, metas) {
+    /** The conditions of a question that say what a value is not. @param {any} spec @returns {any[]} */
+    function notsOf(spec) {
+      const walk = (/** @type {any} */ g) => ((g && g.items) || []).flatMap((/** @type {any} */ it) => (it.items ? walk(it) : it.cmp === '!=' && (!it.special || it.special === 'property') ? [it] : []));
+      return walk(spec && spec.where);
+    }
+    /** The name of the column that says whether a row has no value where the question says what it is not (countEmpties). */
+    const NO_VALUE = '_no_value';
+    /**
+     * The SQL of a spec. Column references use t0 (data) and t1… (joined short names). A value that is missing is not the one a
+     * condition of `!=` names, so its row is found too, in a column as in a property (S5).
+     * @param {any} spec @param {Map<string, any>} metas @param {{empties?: boolean}} [options] empties: also the column NO_VALUE
+     */
+    function compile(spec, metas, options = {}) {
       const errors = validate(spec, metas);
       if (errors.length) throw new Error(errors[0]);
       const sources = [metas.get(spec.from.datasetId)].concat((spec.joins || []).map((j) => metas.get(j.datasetId)));
@@ -261,12 +272,14 @@
           case 'startswith': return holds(`cast(${r} as text)`, v, 'startswith');
           case 'in': { const list = partsOf(v, NUMERIC.test(ty || '')); return list.length ? `${r} in (${list.map((s) => typed(s, ty)).join(', ')})` : ''; }
           case 'between': { const pair = partsOf(v, NUMERIC.test(ty || ''), true); return pair.length >= 2 ? `${r} between ${typed(pair[0], ty)} and ${typed(pair[1], ty)}` : ''; }
-          case '!=': return `${r} != ${typed(v, ty)}`;
+          case '!=': return `(${r} is null or ${r} != ${typed(v, ty)})`;
           case '>': case '>=': case '<': case '<=': return `${r} ${it.cmp} ${typed(v, ty)}`;
           default: return `${r} = ${typed(v, ty)}`;
         }
       };
       const where = spec.where ? cond(spec.where) : '';
+      const without = (/** @type {any} */ it) => (it.special ? `t0.${q('id')} in (select id from _properties where uppsattning = ${literal(String(it.set || ''))} and namn = ${literal(String(it.name || ''))} and coalesce(varde, '') = '')` : cond(Object.assign({}, it, { cmp: 'empty' })));
+      if (options.empties) selectParts.push(`(${notsOf(spec).map(without).join(' or ') || '0'}) as ${q(NO_VALUE)}`);
       const order = (spec.orderBy || []).filter((o) => aliases.includes(o.alias)).map((o) => `${q(o.alias)} ${o.dir === 'desc' ? 'desc' : 'asc'}`);
       let sql = `select ${selectParts.join(', ')}\nfrom ${fromParts.join('\n  ')}`;
       if (where) sql += `\nwhere ${where}`;
@@ -327,6 +340,15 @@
       const { sql } = compile(await prepare(whole(spec)), await metasFor(spec));
       return Number(((await query.select(spec.from.datasetId, `select count(*) from (${sql})`, { limit: 1 })).values[0] || [0])[0]);
     }
+    /**
+     * How many of the question's rows have no value where it says what the value is not. A question that sums or counts has no such
+     * rows of its own, and gives 0. @param {any} spec @returns {Promise<number>}
+     */
+    async function countEmpties(spec) {
+      if (!notsOf(spec).length || (spec.columns || []).some((/** @type {any} */ c) => c.agg)) return 0;
+      const { sql } = compile(await prepare(whole(spec)), await metasFor(spec), { empties: true });
+      return Number(((await query.select(spec.from.datasetId, `select sum(${q(NO_VALUE)}) from (${sql})`, { limit: 1 })).values[0] || [0])[0]) || 0;
+    }
     /** The result as a new dataset: every row, or as many as the person asked for. */
     async function toDataset(spec, name) {
       const metas = await metasFor(spec);
@@ -364,6 +386,6 @@
     /** An empty spec for a dataset. */
     function empty(datasetId) { return { from: { datasetId }, joins: [], columns: [], where: { op: 'and', items: [] }, orderBy: [], limit: DEFAULT_LIMIT }; }
 
-    return { count, unmatched, AGGS, CMP, CMP_KEYS, valuesFor, valueError, holds, DEFAULT_LIMIT, MAX_STEPS, ISSUE_STATES, issueRows, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
+    return { count, countEmpties, unmatched, AGGS, CMP, CMP_KEYS, valuesFor, valueError, holds, DEFAULT_LIMIT, MAX_STEPS, ISSUE_STATES, issueRows, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
   });
 })();

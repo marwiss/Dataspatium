@@ -5833,6 +5833,7 @@
     'fraga.none': 'Keine Zeilen passen zur Abfrage.',
     'fraga.missed': '{n} von {all} {n|Zeile|Zeilen} {n|hat|haben} keine Entsprechung in {name} und {n|fehlt|fehlen} in der Antwort.',
     'fraga.missed.left': '{n} von {all} {n|Zeile|Zeilen} {n|hat|haben} keine Entsprechung in {name} und {n|steht|stehen} mit leeren Werten.',
+    'fraga.empties': 'davon {n} leer',
     'fraga.missed.near': '{n} davon würden passen, wenn Leerzeichen am Rand und Großschreibung nicht zählten. In Bearbeiten mit „Aktionen“ berichtigen.',
     'soka.tabs.fraga': 'Abfrage',
     'fraga.inspector': 'Die Abfrage erstellt SQL aus den gewählten Angaben: über gemeinsame Spalten verknüpfte Datensätze, Spalten mit oder ohne Berechnung, Bedingungen in Gruppen, Sortierung und Zeilenzahl. Das erstellte SQL steht unter dem Ergebnis und kann in Analysieren geöffnet werden. Eine gespeicherte Abfrage wird zu einer Liste, die erneut ausgeführt und zu einem Datensatz werden kann.',

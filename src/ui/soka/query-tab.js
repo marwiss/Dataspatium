@@ -333,12 +333,18 @@
       }
 
       /** What the joins left out, below the number of rows, once it is counted. @type {HTMLElement|null} */
-      let missedEl = null;
+      let missedEl = null; /** @type {HTMLElement|null} */ let emptiesEl = null;
       const missedLines = (r) => (r.missed || []).map((x) => h('p', { class: 'dm-warn dm-small', 'data-fraga-missed': String(x.missed), text: [t(x.type === 'left' ? 'fraga.missed.left' : 'fraga.missed', { n: x.missed, all: i18n.formatNumber(x.rows), name: x.name }), x.near ? t('fraga.missed.near', { n: x.near }) : ''].filter(Boolean).join(' ') }));
       async function countMissed(r) {
         if (!(state.spec.joins || []).length) return;
         try { r.missed = await qb.unmatched(state.spec); } catch (err) { D.log('fraga', 'the rows without a match', err); return; }
         if (state.result === r && missedEl) replace(missedEl, ...missedLines(r));
+      }
+      /** How many of the rows have no value where the question says what it is not, below the number of rows, once counted (S5). @param {any} r */
+      const emptiesLine = (r) => (r.empties ? h('p', { class: 'dm-help dm-small', 'data-fraga-empties': String(r.empties), text: t('fraga.empties', { n: r.empties }) }) : null);
+      async function countEmpties(r) {
+        try { r.empties = await qb.countEmpties(state.spec); } catch (err) { D.log('fraga', 'the rows without a value', err); return; }
+        if (state.result === r && emptiesEl) replace(emptiesEl, emptiesLine(r));
       }
       /** How many rows there are beyond those shown, for the button that keeps them. @param {any} r */
       async function countAll(r) {
@@ -359,7 +365,7 @@
         const line = h('div', { class: 'dm-row-wrap', 'data-fraga-old': '', hidden: '' }, h('span', { class: 'dm-warn', text: t('fraga.changed') }), ui.button({ label: t('fraga.run'), title: t('tip.query.run'), icon: 'play', size: 'sm', onClick: () => run() }));
         const card = h('div', { class: 'dm-card dm-stack' },
           h('div', { class: 'dm-search-head' }, h('h3', { text: t('fraga.results') }), h('dm-badge', { kind: 'accent', text: r.truncated ? t('fraga.rows.truncated', { n: i18n.formatNumber(r.values.length) }) : t('fraga.rows', { n: i18n.formatNumber(r.values.length) }) })),
-          line, missedEl = h('div', { class: 'dm-stack-xs' }, missedLines(r)),
+          emptiesEl = h('div', null, emptiesLine(r)), line, missedEl = h('div', { class: 'dm-stack-xs' }, missedLines(r)),
           none ? h('p', { class: 'dm-help', 'data-fraga-none': '', text: t('fraga.none') }) : table,
           h('div', { class: 'dm-row-wrap' }, h('strong', { text: t('fraga.sql') }), copy),
           h('pre', { class: 'dm-fraga-sql', text: r.sql }));
@@ -383,7 +389,7 @@
         catch (err) { if (mine !== turn) return null; state.result = null; state.error = (err && err.message) || String(err); shell.log(state.error, 'error'); }
         state.running = false;
         render();
-        if (state.result) { void countMissed(state.result); void countAll(state.result); }
+        if (state.result) { void countMissed(state.result); void countEmpties(state.result); void countAll(state.result); }
         // The answer stands below the question, often out of sight.
         if (el.isConnected && el.lastElementChild) el.lastElementChild.scrollIntoView({ block: 'nearest' });
         return state.result;

@@ -5969,6 +5969,7 @@
     'fraga.none': 'No rows match the query.',
     'fraga.missed': '{n} of {all} {n|row|rows} {n|has|have} no match in {name} and {n|is|are} not in the answer.',
     'fraga.missed.left': '{n} of {all} {n|row|rows} {n|has|have} no match in {name} and {n|stands|stand} with empty values.',
+    'fraga.empties': 'of which {n} empty',
     'fraga.missed.near': '{n} of them would match if spaces at the ends and capitals did not count; mend them with Actions in Process.',
     'soka.tabs.fraga': 'Query',
     'fraga.inspector': 'Query builds an SQL query from your choices: datasets joined on shared columns, columns with or without a calculation, conditions in groups, sorting and a row count. The SQL it creates is shown below the result and can be opened in Analyse. A saved query becomes a list that can run again and become a dataset.',
