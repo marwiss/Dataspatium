@@ -292,6 +292,25 @@
       const nav = h('nav', { class: 'dm-help-nav', 'aria-label': t('help.contents') });
       const content = h('div', { class: 'dm-help-content dm-prose', tabindex: '-1' });
       const searchInput = /** @type {any} */ (h('dm-input', { type: 'search', placeholder: t('help.search.placeholder'), 'aria-label': t('help.search'), inline: true }));
+      /** On a phone the contents lie behind this row, which says where in the handbook one is (J1); wider, they stand beside the text and the row is away. */
+      const whereText = h('span', { class: 'dm-truncate' });
+      const whereBtn = h('button', { type: 'button', class: 'dm-help-where', 'aria-expanded': 'false', 'data-help-where': '', onclick: () => unfold(whereBtn.getAttribute('aria-expanded') !== 'true') }, D.require('ui/icons').icon('list', 16), whereText);
+      /** The contents in place of the text, or the text again. @param {boolean} on */
+      function unfold(on) {
+        if (on === (whereBtn.getAttribute('aria-expanded') === 'true')) return;
+        whereBtn.setAttribute('aria-expanded', String(on)); body.toggleAttribute('data-contents', on); if (!on) return;
+        renderNav(); const at = /** @type {HTMLElement|null} */ (nav.querySelector('.dm-list-item[aria-current="true"]') || nav.querySelector('.dm-list-item')); if (at) at.focus();
+      }
+      /** The document, and the chapter at the top of what is seen. */
+      function sayWhere() {
+        const doc = state.doc && bundle.byId.get(state.doc); let chapter = '';
+        if (doc) { const top = content.getBoundingClientRect().top + content.clientHeight / 4; for (const x of content.querySelectorAll('h3.dm-help-heading')) { if (x.getBoundingClientRect().top > top) break; chapter = x.textContent || ''; }
+          // The end of a document cannot be scrolled to the top: there the chapter asked for is the one meant.
+          const own = state.section && content.scrollTop + content.clientHeight >= content.scrollHeight - 2 ? content.querySelector(`h3[data-section="${CSS.escape(state.section)}"]`) : null; if (own) chapter = own.textContent || ''; }
+        const said = doc ? [doc.title, chapter].filter(Boolean).join(' › ') : t('help.contents'); if (said === whereText.textContent) return;
+        whereText.textContent = said; whereBtn.setAttribute('aria-label', doc ? t('help.contents') + ': ' + said : said);
+      }
+      let saying = 0; content.addEventListener('scroll', () => { if (!saying) saying = requestAnimationFrame(() => { saying = 0; sayWhere(); }); }, { passive: true });
       let timer = 0;
       /** What the command palette can do, collected at the first search: the few that match are offered above the hits. @type {any[]|null} */
       let actions = null; let collecting = false;
@@ -319,9 +338,9 @@
         } catch (err) { result.textContent = String((err && err.message) || err); }
         checkBtn.loading = false;
       } });
+      const body = h('div', { class: 'dm-help-body' }, whereBtn, nav, content);
       const el = h('div', { class: 'dm-help-panel' },
-        searchInput,
-        h('div', { class: 'dm-help-body' }, nav, content),
+        searchInput, body,
         h('div', { class: 'dm-help-foot dm-row-wrap' },
           h('span', { class: 'dm-help', text: t('app.version', { version: D.version }) + '. ' + t('shell.shortcuts', { last: D.require('ui/shell').shownModes().length % 10 }) }),
           checkBtn, result,
@@ -341,7 +360,7 @@
       const unfolded = new Set();
       const contents = tree.create({ label: t('help.contents'), nodes: [], simple: true, wrap: true,
         expansion: { isOpen: (id) => unfolded.has(id), setOpen: (id, on) => { if (on) unfolded.add(id); else unfolded.delete(id); } },
-        onActivate: (node) => { show(node.data.doc, node.data.section); return true; } });
+        onActivate: (node) => { const behind = whereBtn.getAttribute('aria-expanded') === 'true'; show(node.data.doc, node.data.section).then(() => { if (behind) content.focus({ preventScroll: true }); }); return true; } });
       nav.appendChild(contents.el);
       /** Show a document, scrolled to a section (a Swedish slug or one of the document's own); a query searches instead. */
       async function show(docId, section, query, back, all) {
@@ -350,13 +369,14 @@
         const doc = bundle.byId.get(docId) || bundle.byId.get(state.doc || state.before) || bundle.docs[0];
         const { doc: shown, slug: resolved } = await locate(bundle, doc.id, section);
         state.doc = doc.id; state.section = resolved; state.lang = shown.lang; state.query = ''; state.hits = []; const wasAll = state.all;
-        unfolded.add(doc.id);
+        unfolded.add(doc.id); unfold(false);
         searchInput.value = '';
         // From a hit there is a way back to the others.
         replace(content, back ? h('p', { class: 'dm-help-back' }, basic.button({ label: t('help.back', { query: back }), title: t('help.back.tip'), icon: 'chevron-left', size: 'sm', variant: 'ghost', 'data-help-back': '', onClick: () => show(null, undefined, back, undefined, wasAll) })) : null, render(bundle, shown, (d, s) => show(d, s)));
         renderNav();
         const target = resolved ? content.querySelector(`[data-section="${CSS.escape(resolved)}"]`) : null;
         if (target) target.scrollIntoView({ block: 'start' }); else content.scrollTop = 0;
+        sayWhere();
       }
       /** The best hits for a query, or all of them. @param {string} query @param {boolean} [all] */
       function runSearch(query, all = false) {
@@ -364,7 +384,7 @@
         // An emptied search goes back to the document that was read.
         if (state.doc) state.before = state.doc;
         if (!query.trim()) { show(state.before || bundle.docs[0].id); return; }
-        state.doc = null; renderNav();
+        state.doc = null; unfold(false); renderNav(); sayWhere();
         const row = (x) => h('li', null, h('button', { type: 'button', class: 'dm-help-hit', onclick: () => show(x.doc.id, x.section.slug, '', query).then(() => content.focus({ preventScroll: true })) }, h('strong', { text: x.doc.title + ' › ' + x.section.title }), h('span', { text: x.snippet })));
         const list = h('ul', { class: 'dm-help-hits' }, (state.all ? state.hits : state.hits.slice(0, BEST)).map(row));
         // The rest is put below those already read, and the focus on the first of them.
