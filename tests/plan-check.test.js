@@ -657,6 +657,10 @@
       mount.appendChild(card);
       const warned = card.querySelector('[data-plancheck-notinforce]');
       assert.ok(warned && warned.getAttribute('data-plancheck-notinforce') === 'forslag' && warned.textContent.includes(t('plancheck.proposal', { status: 'Samråd' })), 'the card warns: ' + (warned ? warned.textContent : 'none'));
+      // A house outside the plan fails, and the card says what 9 kap. 60 § PBL still allows, in the wording of today (P-367).
+      const house = await D.require('io/import').run(new File([D.require('tests/fixtures/drawing-house').ifcText({ style: true, map: [511600, 6570600] })], 'hus.ifc'), { format: 'model' }, null, 'Huset utanför'); made.push(house.id);
+      const other = D.require('ui/kinds/plan-check-card').card({ ui: D.require('ui/basic'), store: { get: () => ({ datasets: list }), set: () => {} }, shell: { activate: () => {} } }, house); mount.appendChild(other); assert.equal(await other.check.run(), '');
+      const dates = D.require('data/rule-dates'); const allowed = other.querySelector('[data-plancheck-result="fail"] [data-plancheck-deviation]'); assert.ok(allowed && allowed.textContent === t('plancheck.deviation.' + (dates.today() < '2027-03-01' ? 'sfs2025-974' : 'sfs2026-2154')) && /9 kap\. 60 §.*1 (mars|March) 2027/.test(allowed.textContent), other.textContent.slice(0, 400));
       // Hämta ur planen writes it as a proposal on the IfcSite.
       const steps = D.require('data/site-facts').stepsOf({ basis: 'forslag', plan: { namn: 'Förslaget', beteckning: 'F-1', slag: 'detaljplan', status: 'Samråd' }, limits: {} }, 'site-guid');
       assert.equal(steps[0][1].description, t('planbasis.forslag.doc') + ' (Samråd)', 'the document reference says it is a proposal');

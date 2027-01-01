@@ -151,6 +151,13 @@
     assert.equal(modelDiff.within(got, new Set([two.id])).anew.unsure, 1);
   });
 
+  test('model compare: a server\'s comparison of versions in different units counts only what moved, and a door says which wall it is in (P-1885, P-1908)', async (assert) => {
+    const { engine } = await datasets.ensureOpen(a.id); const all = Array.from((await modelDiff.elementsOf(engine)).entries()).map(([guid, e]) => ({ guid, typ: String(e.fields.typ), namn: String(e.fields.namn || '') })); const walls = all.filter((e) => e.typ === 'IfcWall'); const door = all.find((e) => e.typ === 'IfcDoor') || walls[1];
+    const at = (x, u) => [[1, 0, 0, x / u], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; const row = (e, x, y, more) => Object.assign({ guid: e.guid, type: e.typ, name: e.namn, storey: 'Plan 1', attributes: [{ path: 'ObjectPlacement', old: at(x, 1), new: at(y, 0.001) }] }, more);
+    const got = await modelDiff.fromServer(engine, { by: 'guid', unit_scale: { a: 1, b: 0.001 }, added: [], removed: [], same: 2, changed: [row(walls[0], 5, 5), row(door, 5, 4, { host: walls[0].guid, moved: { vector: [-1, 0, 0], distance: 1, turned: 0 } })] }, 'S', { server: true }, {}, 'm');
+    assert.deepEqual(got.changed.map((e) => [e.guid, e.hostName, e.fields]), [[door.guid, `IfcWall ${walls[0].namn}`.trim(), [{ name: 'placering', here: '5.000, 0.000, 0.000', there: '4.000, 0.000, 0.000', by: '1.000, 0.000, 0.000' }]]]); assert.deepEqual([got.counts.changed, got.counts.here], [1, 4], 'the one that stands where it stood is the same');
+  });
+
   test('model compare: two versions are paired by surface when the files write a shape otherwise, layers by name, and the last choice is left open (P-1938)', async (assert) => {
     const pairs = D.require('data/diff-pairs'); const at = (x) => [x, 0, 0, 1, 0, 0, 0, 0, 1];
     const of = (guid, o = {}) => Object.assign({ guid, id: Number(guid.slice(1)), typ: 'IfcCourse', name: '', tag: '', mark: guid, place: at(0) }, o);

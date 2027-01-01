@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * A plan sent to the national geodata platform (Lantmäteriet NGP) as a producer does (P-1050), after the platform's published interfaces
- * Geodatakatalog Uppladdning 1.2 and Geodatakatalog Uppdatering 1.2: the documents the plan refers to first, each of which gets the platform's
+ * Geodatakatalog Uppladdning and Geodatakatalog Uppdatering, 1.2 and 1.3 (1.3 adds only an MD5 sum in the answer about a file and an optional
+ * `collection` for a delivery, which no published document asks of a plan, so none is sent): the documents the plan refers to first, each of which gets the platform's
  * own identity, then the plan with those identities, as a delivery (`mottagning`) with one change, and last its status and the report of its validation.
  *
  * Only the verification environment is here. It is tried against a made-up server that answers as the interfaces say, never against the platform:

@@ -193,6 +193,13 @@
     return layers.join(', ');
   }, 300000);
 
+  test('opencde geo live: the vector tiles are found by the collection\'s own link and read with the source\'s sign-in (P-312)', async (assert) => {
+    assert.ok(shared.source, 'the source from the test before'); const tiles = D.require('api/ogc-tiles'); const reader = tiles.client({ via: shared.connector.id }); const base = shared.source.baseUrl.replace(/\/+$/, '');
+    const cols = (await reader.get(base + '/collections')).collections; const links = cols.map((/** @type {any} */ c) => (c.links || []).filter((/** @type {any} */ l) => l.rel === 'http://www.opengis.net/def/rel/ogc/1.0/tilesets-vector')); assert.ok(cols.length && links.every((/** @type {any[]} */ l) => l.length === 1), 'every collection links its tiles: ' + JSON.stringify(cols).slice(0, 900));
+    const found = await tiles.discover(base, reader); const one = found.sources.find((/** @type {any} */ s) => s.kind === 'vector' && /dataspatium-geo-prov/.test(s.id)); assert.ok(one && links.flat().some((/** @type {any} */ l) => new URL(l.href, base).href.split('?')[0] === one.url.split('?')[0]), 'by the link: ' + JSON.stringify(found.sources).slice(0, 900));
+    const sets = await tiles.tilesets(one, reader); const set = sets.find((/** @type {any} */ s) => s.webMercator); assert.ok(set, JSON.stringify(sets).slice(0, 900)); log(`tiles of ${one.id}: ${one.url}`); return `${found.sources.length} sources`;
+  }, 120000);
+
   test('opencde geo live: cleanup', async (assert) => {
     if (ONLY) for (const id of shared.files) await shared.cdeGeo.deleteFile(shared.connector, shared.projectId, { file_id: id, etag: (shared.etags || {})[id] }).catch((e) => log('remove file: ' + e.message));
     for (const id of shared.sources) await connectors.remove(id).catch(() => {});

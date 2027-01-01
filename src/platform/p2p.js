@@ -428,7 +428,11 @@
           }, HELLO_RETRY_MS);
         });
         dc.addEventListener('close', () => { if (this.state !== 'failed') this.setState('closed'); this.rejectWaiters(new Error(D.t('p2p.err.connection'))); });
-        dc.addEventListener('error', (e) => { this.fail(/** @type {any} */ (e).error || new Error('data channel error')); });
+        dc.addEventListener('error', (e) => {
+          // The other device closed: the browser calls that an error of the channel, and 'close' comes after it.
+          const err = /** @type {any} */ (e).error; if (this.state === 'closed' || (err && (err.sctpCauseCode === 12 || /User-Initiated Abort/i.test(err.message)))) { D.log('p2p', err); return; }
+          this.fail(err || new Error('data channel error'));
+        });
         dc.addEventListener('message', (e) => { this.onMessage(e.data).catch((err) => this.fail(err)); });
       }
       sayHello() {

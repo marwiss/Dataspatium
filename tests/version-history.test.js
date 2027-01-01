@@ -155,4 +155,23 @@
       assert.ok(!none.ok && JSON.stringify(none).includes(t('elhistory.server.none')), 'a server without a history says so: ' + JSON.stringify(none));
     } finally { connectors.list = real; Object.assign(opencde, kept); }
   });
+
+  test('version history: cde_compare_versions tells what differs between two versions as Jämför versioner does, in metres, and no person\'s name (P-1885, P-1908, P-2111)', async (assert) => {
+    const commands = await D.ensure(['ai'], () => D.require('data/commands')).catch(() => D.require('data/commands')); const opencde = await D.ensure(['cde'], () => D.require('api/families/opencde')); const connectors = D.require('api/connectors');
+    const connector = { id: 'cde-diff-test', name: 'Jämförserver', baseUrl: 'https://cde.example.test/', family: { type: 'opencde' }, endpoints: [], auth: { type: 'none' } }; const kept = /** @type {Record<string, any>} */ ({}); const real = connectors.list; const asked = /** @type {any[]} */ ([]);
+    const stub = (/** @type {string} */ k, /** @type {any} */ fn) => { kept[k] = opencde[k]; opencde[k] = fn; }; const at = (/** @type {number} */ x) => [[1, 0, 0, x], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; const row = (/** @type {string} */ guid, /** @type {string} */ type, /** @type {string} */ name, more = {}) => Object.assign({ guid, type, name, storey: 'Plan 1' }, more);
+    const json = { by: 'guid', unit_scale: { a: 1, b: 0.001 }, same: 4, added: [row('g-old', 'IfcWall', 'Vägg 3'), row('g-gone', 'IfcSlab', 'Platta')], removed: [row('g-new', 'IfcWall', 'Vägg 3'), row('g-actor', 'IfcActor', 'Petra Påhittad')], replaced: [{ old: 'g-new', new: 'g-old', why: 'place' }], dangling: [], changed: [
+      row('g-same', 'IfcWall', 'Vägg 1', { attributes: [{ path: 'ObjectPlacement', old: at(5), new: at(5000) }] }),
+      row('g-door', 'IfcDoor', 'Entré', { host: 'g-same', moved: { vector: [-1, 0, 0], distance: 1, turned: 0 }, attributes: [{ path: 'ObjectPlacement', old: at(5), new: at(4000) }, { path: 'OwnerHistory/OwningUser', old: 'Petra Påhittad', new: 'Olle Påhittad' }] })] };
+    connectors.list = async (/** @type {any[]} */ ...a) => (await real.apply(connectors, a)).concat([connector]); stub('signedIn', () => true); stub('projects', async () => [{ project_id: 'p1', name: 'Bygglov' }]); stub('filesList', async () => [{ filename: 'hus.ifc', documentId: 'd-1', model: true }]);
+    let answer = /** @type {any} */ (json); stub('versionDiff', async (/** @type {any} */ _c, /** @type {string} */ id, /** @type {number} */ x, /** @type {number} */ y) => { asked.push([id, x, y]); return answer; });
+    try {
+      const args = { source: 'Jämförserver', project: 'Bygglov', file: 'hus.ifc', a: 1, b: 2, limit: null }; const r = await commands.run('cde_compare_versions', args); assert.ok(r.ok, JSON.stringify(r)); const got = r.result;
+      assert.deepEqual(asked, [['d-1', 2, 1]], 'the later version is this side'); assert.deepEqual(got.counts, { added: 1, removed: 1, changed: 1 }); assert.deepEqual([got.added[0].guid, got.added[0].name, got.removed[0].guid], ['g-actor', null, 'g-gone']);
+      assert.deepEqual([got.changed.length, got.changed[0].guid, got.changed[0].host, got.changed[0].host_name, got.changed[0].fields], [1, 'g-door', 'g-same', null, [{ name: 'placering', then: '4.000, 0.000, 0.000', now: '5.000, 0.000, 0.000', by: '1.000, 0.000, 0.000' }]], 'one in another unit that stands where it stood is no change');
+      assert.deepEqual(got.new_guids.map((/** @type {any} */ e) => [e.guid, e.was, e.sure, e.why]), [['g-new', 'g-old', true, 'place']]); assert.ok(got.withheld === 2 && !/Påhittad/.test(JSON.stringify(got)), 'no person: ' + JSON.stringify(got));
+      const cut = (await commands.run('cde_compare_versions', Object.assign({}, args, { limit: 1 }))).result; assert.equal(cut.truncated, false, 'one of each is all there is');
+      const same = await commands.run('cde_compare_versions', Object.assign({}, args, { b: 1 })); assert.ok(!same.ok && JSON.stringify(same).includes(t('commands.err.cde.same'))); answer = null; const none = await commands.run('cde_compare_versions', args); assert.ok(!none.ok && JSON.stringify(none).includes(t('compare.server.nodiff')), JSON.stringify(none));
+    } finally { connectors.list = real; Object.assign(opencde, kept); }
+  });
 })();

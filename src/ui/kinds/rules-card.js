@@ -65,24 +65,7 @@
       /** The results with what the person has said of the buildings. */
       const judged = () => { const ask = liftless(); return ask.length ? library.restated(/** @type {any[]} */ (st.results), 'level-lift', (x) => (ask.includes(x.guid) ? liftOf(x.guid).status : null)) : st.results || []; };
       const guide = () => { const all = judged(); if (all.some((r) => !r.rule.bare)) D.require('data/process-guide').mark(ds.id, 'rules', { ok: !all.some((r) => r.status === 'fail') }).catch((err) => D.log('process-guide', err)); };
-      async function run() {
-        if (st.busy) return;
-        st.busy = true; st.error = ''; st.results = null; draw();
-        try {
-          const measures = await library.measure(ds.id);
-          st.results = library.evaluate(measures); st.geometry = String(measures.geometry_error || '');
-          st.buildings = Array.isArray(measures && measures.buildings) ? measures.buildings : [];
-          for (const b of st.buildings) {
-            // What the person has said of the building stands when the rules are tried again.
-            const own = (st.answers[b.guid] || {}).own || {};
-            st.answers[b.guid] = Object.assign({ above: b.above ?? null, below: b.below ?? null, area: b.footprint ?? null, kind: fireClass.kindOf(b.occupancy),
-              topNoStay: false, entresols: 0, occupancy: '', place: '', people: null, attic: false, walled: false, written: null, busy: false, error: '' }, own, { own });
-          }
-          guide();
-          memo.keep();
-        } catch (err) { st.error = String((err && err.message) || err); }
-        st.busy = false; draw();
-      }
+      const run = () => memo.start();
       async function show(rule) {
         const s = st.sections[rule.id] = { busy: true, error: '', got: null };
         draw();
@@ -278,8 +261,19 @@
       draw(); drawDate().catch((err) => D.log('rules-card', err));
       /** Whether a kept answer was made with the rules in effect: another country's is told of in the list, not shown. */
       const here = (results) => { const now = library.inEffect(); return results.every((r) => now.some((x) => x.id === r.rule.id && !!x.bare === !!r.rule.bare)); };
-      const memo = memory.of(el, ds, 'rules', { run, error: () => st.error, get: () => (st.results ? { results: st.results, geometry: st.geometry, buildings: st.buildings, answers: st.answers } : null),
-        found: (v) => (v.results.every((r) => r.rule.bare) ? { state: 'measured', count: v.results.reduce((n, r) => n + r.counts.measured, 0) } : Object.assign(memory.counted(judged().filter((r) => r.status === 'fail' || r.status === 'warn').length, { tried: judged().filter((r) => r.status !== 'none').length }), { unknown: judged().filter((r) => r.status === 'unknown').length }, metOf())), set: (v) => { if (!st.busy && here(v.results)) { Object.assign(st, v); draw(); } } });
+      const memo = memory.of(el, ds, 'rules', { state: st, draw,
+        read: async () => {
+          const measures = await library.measure(ds.id); const buildings = Array.isArray(measures && measures.buildings) ? measures.buildings : []; const answers = Object.assign({}, st.answers);
+          for (const b of buildings) {
+            // What the person has said of the building stands when the rules are tried again.
+            const own = (answers[b.guid] || {}).own || {};
+            answers[b.guid] = Object.assign({ above: b.above ?? null, below: b.below ?? null, area: b.footprint ?? null, kind: fireClass.kindOf(b.occupancy),
+              topNoStay: false, entresols: 0, occupancy: '', place: '', people: null, attic: false, walled: false, written: null, busy: false, error: '' }, own, { own });
+          }
+          return { results: library.evaluate(measures), geometry: String(measures.geometry_error || ''), buildings, answers };
+        },
+        show: (v) => { Object.assign(st, v || { results: null }); }, done: guide, kept: (v) => (here(v.results) ? v : null), get: () => (st.results ? { results: st.results, geometry: st.geometry, buildings: st.buildings, answers: st.answers } : null),
+        found: (v) => (v.results.every((r) => r.rule.bare) ? { state: 'measured', count: v.results.reduce((n, r) => n + r.counts.measured, 0) } : Object.assign(memory.counted(judged().filter((r) => r.status === 'fail' || r.status === 'warn').length, { tried: judged().filter((r) => r.status !== 'none').length }), { unknown: judged().filter((r) => r.status === 'unknown').length }, metOf())) });
       return el;
     }
     return { card, valueOf };

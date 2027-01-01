@@ -1595,11 +1595,11 @@
       ]
     },
     "ifc-lite": {
-      "version": "19.0.0",
+      "version": "20.0.0",
       "npm": "@ifc-lite/wasm",
       "license": "MPL-2.0",
       "homepage": "https://github.com/LTplus-AG/ifc-lite",
-      "notes": "IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 7.0 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed, with their licence texts, in THIRD_PARTY_NOTICES.txt, which lies unchanged beside the engine in vendor/ifc-lite/ (it covers the other builds in the npm package too). Source: the homepage.",
+      "notes": "IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 7.4 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed, with their licence texts, in THIRD_PARTY_NOTICES.txt, which lies unchanged beside the engine in vendor/ifc-lite/ (it covers the other builds in the npm package too). Source: the homepage.",
       "files": [
         {
           "path": "pkg-core/ifc-lite.js",
@@ -1607,21 +1607,21 @@
           "wrap": "module"
         },
         {
-          "path": "pkg-core/snippets/ifc-lite-wasm-656b65a479fb4c3a/inline0.js",
-          "as": "src/snippets/ifc-lite-wasm-656b65a479fb4c3a/inline0.js",
+          "path": "pkg-core/snippets/ifc-lite-wasm-6ceeb10e1c6132bf/inline0.js",
+          "as": "src/snippets/ifc-lite-wasm-6ceeb10e1c6132bf/inline0.js",
           "wrap": "module"
         },
         {
           "path": "pkg-core/ifc-lite_bg.wasm",
           "as": "ifc-lite_bg.wasm",
           "wrap": "gzip",
-          "sha256": "23af39d62494ab99bae8fe9a6c79771a79b3ce1f6bb27cb2d1eb26b79eb10ccb"
+          "sha256": "59c100d113c0adbea602b6a57103bed529254540dc5a34ff717d88fd1d85929d"
         },
         {
           "path": "THIRD_PARTY_NOTICES.txt",
           "as": "THIRD_PARTY_NOTICES.txt",
           "wrap": false,
-          "sha256": "645a9b37978cf3340d189545736bb746bb23d6680711dcd24746eaa7c5f3a31f"
+          "sha256": "2c460037afa04cfbdeab2a6fcf043b20b57789f4b0d3cddf8dcec8ee76d56da1"
         }
       ],
       "classic": [
@@ -1629,7 +1629,7 @@
           "entry": "src/ifc-lite.js",
           "as": "ifc-lite.js",
           "global": "IfcLiteWasm",
-          "from": "@ifc-lite/wasm 19.0.0 (pkg-core/ifc-lite.js and its snippet)"
+          "from": "@ifc-lite/wasm 20.0.0 (pkg-core/ifc-lite.js and its snippet)"
         }
       ]
     },
@@ -1682,20 +1682,20 @@
       ]
     },
     "ifc-lite-validate": {
-      "version": "0.2.0",
+      "version": "0.3.0",
       "npm": "@ifc-lite/validate",
       "license": "MPL-2.0",
       "homepage": "https://github.com/LTplus-AG/ifc-lite",
       "notes": "IFClite's validation of IFC files against the EXPRESS schemas of IFC2X3, IFC4 and IFC 4.3 (every WHERE, UNIQUE, INVERSE and global rule compiled to JavaScript by IFClite), and the schema tables it carries: every entity with its supertype, its attributes in order and its inverse attributes. data/ifc-step uses validateStepText for the schema check without Python, and the tables (loadSchema(release).meta) for the IFC graph in the browser. The package and its one dependency at run time, @ifc-lite/encoding (the STEP string decoding), ship as ES modules, so tools/wrap_assets.py makes the package's root, with what it imports, one classic script for a classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. The zod schemas for authoring are not imported by the root and are left out. Both packages come from npm, checked against the integrity pinned here. Source: the homepage.",
       "files": [
         {
-          "tarball": "@ifc-lite/validate@0.2.0",
-          "integrity": "sha512-ixR08Uu0nuFJq38WgT594zlitWweGr2q16mnYcavn3JYoSwmNKSSx5NmziZMBey/BEKeyAvo46TmZ1sJqS4ECg==",
+          "tarball": "@ifc-lite/validate@0.3.0",
+          "integrity": "sha512-+Sd7cvyL5Ngq3optqCbsWp0fYgKtdAUR0OfIxQfwrIzaj7uX3QxfnO7/0wFoB5P+mwyTRs1rdABGJJQgSus4yQ==",
           "wrap": "module"
         },
         {
-          "tarball": "@ifc-lite/encoding@2.6.0",
-          "integrity": "sha512-oqlCvrhc9mmsTQ9HMyysLPN8OjGExkF11uGJ5x0ZnWyEjIbACJaBBVVk/+qoHxUQScnQ2QqLWIPws79a4eI2OA==",
+          "tarball": "@ifc-lite/encoding@2.6.1",
+          "integrity": "sha512-SnPvoCyUBtoitTHkcoUgml6BBiZBj4YezOOWS0yJ1hsn3fhRoOs2CwUG983idKkBAZPVE0Jf03el2qOESSuS8A==",
           "wrap": "module"
         }
       ],
@@ -1705,7 +1705,7 @@
           "packages": "node_modules",
           "as": "validate.js",
           "global": "IfcLiteValidate",
-          "from": "@ifc-lite/validate 0.2.0 (dist/index.js and the modules it imports) and @ifc-lite/encoding 2.6.0"
+          "from": "@ifc-lite/validate 0.3.0 (dist/index.js and the modules it imports) and @ifc-lite/encoding 2.6.1"
         }
       ]
     },

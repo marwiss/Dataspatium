@@ -287,11 +287,14 @@
             tableSel.value = chart.vega.table || '';
             tableSel.addEventListener('change', () => { chart.vega.table = tableSel.value || null; chart.vega.state = null; chart.vega.customSpec = null; dirty = true; openChart(chart, true).catch((err) => D.require('ui/overlays').failed(shell, err)); });
           }
-          const head = viewBar.head({ icon: kindIcon(chart.kind), title: chart.name || t('viz.name'), badges: [t('viz.kind.badge.' + chart.kind)], fit: true, actions: [saveBtn] });
+          // The drawings of a model are printed where they are shown (X2); in the 3D view the button is away.
+          const printBtn = chart.kind === 'model' && !hiddenKind ? ui.button({ label: t('drawing.print'), icon: 'file-text', size: 'sm', title: t('drawing.print.tip'), 'data-drawing-print': '', onClick: () => printDrawing(printBtn) }) : null;
+          if (printBtn) printBtn.hidden = true;
+          const head = viewBar.head({ icon: kindIcon(chart.kind), title: chart.name || t('viz.name'), badges: [t('viz.kind.badge.' + chart.kind)], fit: true, actions: [printBtn, saveBtn] });
           nameInput.addEventListener('input', () => { chart.name = nameInput.value; dirty = true; /** @type {HTMLElement} */ (head.querySelector('.dm-view-title .dm-truncate')).textContent = chart.name || t('viz.name'); });
           const settingsTool = viewBar.tool({ label: t('viz.settings'), icon: 'settings', title: t('viz.settings.tool.hint'), 'data-chart-tool': 'settings', onClick: showSettings });
           const tools = [
-            hiddenKind ? null : viewBar.tool({ label: t('viz.export'), icon: 'file-output', title: t('viz.export.tool.hint'), 'data-chart-tool': 'export', onClick: () => exportDialog.exportChart(chart, { rExport: rpanel ? rpanel.exportBlob : undefined }) }),
+            hiddenKind ? null : viewBar.tool({ label: t('viz.export'), icon: 'file-output', title: t('viz.export.tool.hint'), 'data-chart-tool': 'export', onClick: () => exportDialog.exportChart(chart, { rExport: rpanel ? rpanel.exportBlob : undefined, onAll: chart.kind === 'model' ? () => { store.set({ openExport: { datasetId: chart.model.datasetId || chart.datasetId, format: 'model-drawings' } }); shell.activate('exportera'); } : undefined }) }),
             hiddenKind ? null : viewBar.tool({ label: t('viz.batch'), icon: 'layers', title: t('viz.batch.tool.hint'), 'data-chart-tool': 'batch', onClick: () => exportDialog.batchChart(chart, { rExport: rpanel ? rpanel.exportBlob : undefined }) }),
             viewBar.tool({ label: t('api.export'), icon: 'braces', title: t('viz.config.tool.hint'), fold: true, 'data-chart-tool': 'config', onClick: () => files.download(new Blob([charts.exportJson(chart)], { type: 'application/json' }), files.safeName(chart.name || 'diagram', 'viz.json')) }),
             chart.id ? viewBar.tool({ label: t('common.delete'), icon: 'trash-2', title: t('viz.delete.tool.hint'), fold: true, 'data-chart-tool': 'delete', onClick: () => removeChart(chart) }) : null,
@@ -325,7 +328,7 @@
           } else if (chart.kind === 'pictures') {
             controlsEl = picturesControls(columns);
           } else if (chart.kind === 'model') {
-            rpanel = modelChartPanel.create({ chart, onChange: (def) => { chart.model = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight(), ctx: { store, shell } });
+            rpanel = modelChartPanel.create({ chart, onChange: (def) => { chart.model = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight(), onShown: (drawing) => { if (printBtn) printBtn.hidden = !drawing; }, ctx: { store, shell } });
             controlsEl = null;
           } else if (chart.kind === 'graph') {
             rpanel = graphChartPanel.create({ chart, onChange: (def) => { chart.graph = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight() });
@@ -338,6 +341,13 @@
           settingsEl = isPanel(chart.kind) ? rpanel.side || null : h('div', { class: 'dm-viz-side' }, controlsEl);
           if (settingsEl) settingsEl.remove();
           show(isPanel(chart.kind) ? rpanel.el : h('div', { class: 'dm-viz-layout' }, h('div', { class: 'dm-viz-main' }, previewEl, infoEl)));
+        }
+        /** The drawing shown, on the printer (ui/viz/print-sheets). @param {any} btn */
+        async function printDrawing(btn) {
+          const def = chart && chart.model; if (!def || btn.loading) return;
+          btn.loading = true;
+          try { const sheets = await D.ensure(['kontrollera'], () => D.require('viz/model-sheets')); D.require('ui/viz/print-sheets').print(await sheets.pagesOf(def.datasetId || chart.datasetId, { only: def.drawing })); }
+          catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 10000 }); } finally { btn.loading = false; }
         }
         /** The inspector shown with the chart's settings unfolded and in view, from the view bar. */
         function showSettings() {

@@ -167,6 +167,17 @@
   </Contents>
 </Capabilities>`;
 
+  test('tiles: a service whose landing page ends with a slash is read with a sign-in, which follows no redirect (P-312)', async (assert) => {
+    const at = 'https://cde.example/geo/1.0/projects/p-1'; const asked = /** @type {string[]} */ ([]); const rel = 'http://www.opengis.net/def/rel/ogc/1.0/tilesets-vector';
+    const reader = (/** @type {Error|null} */ other) => ({ get: async (/** @type {string} */ url) => {
+      asked.push(url.slice(at.length)); if (other) throw other; if (url === at) throw new TypeError('Failed to fetch');
+      return url === at + '/' ? { title: 'Projektet', links: [{ rel: 'data', href: at + '/collections' }] } : { collections: [{ id: 'd.punkter', title: 'Punkter', links: [{ rel, href: at + '/collections/d.punkter/tiles' }] }] };
+    } });
+    const got = await ogc.discover(at + '/', reader(null)); assert.deepEqual(asked, ['', '/', '/collections']); assert.deepEqual(got.sources.map((/** @type {any} */ s) => [s.kind, s.id, s.url]), [['vector', 'd.punkter', at + '/collections/d.punkter/tiles']]);
+    asked.length = 0; await assert.throws(() => ogc.discover(at, reader(new Error('403'))), /403/); assert.deepEqual(asked, [''], 'an answer is an answer');
+    return 'ok';
+  });
+
   test('tiles: a WMTS is read from its capabilities after one consent, its layers and tile matrix sets become the same templates (REST and KVP), and another grid says why not', async (assert) => {
     const asked = [];
     D.net.virtual('tests/geo/wmts/', (url) => { asked.push(url); return Promise.resolve(/request=getcapabilities/i.test(url) ? { kind: 'text', data: WMTS_CAPS } : { kind: 'text', data: 'nej', status: 404 }); });

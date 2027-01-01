@@ -504,7 +504,7 @@
         assert.ok(!Array.from(left.querySelectorAll('dm-button')).some((b) => !b.closest('[data-added]')), 'no separate add button: the only buttons in the column take an added source out');
         const mark = (name) => { const it = items.find((i) => i.textContent.includes(name)); return it ? (it.querySelector('svg') || {}).innerHTML : null; };
         assert.ok(mark('Geotjänst') !== mark('SCB') || !mark('SCB'), 'a geodata source has its own mark');
-        assert.ok(left.textContent.includes(t('geodata.add.hint')), 'each way to add says what it is for');
+        assert.ok(left.textContent.includes(t('geodata.ready.sub')), 'each way to add says what it is for');
         /** @type {HTMLElement} */ (left.querySelector('[data-source="geodata"]')).click();
         await waitFor(() => root.querySelector('.dm-center [data-source-form="geodata"]'), 5000, 'the geodata form in the workspace');
         assert.ok(!document.querySelector('dialog[open]'), 'not a dialog');

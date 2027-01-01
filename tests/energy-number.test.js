@@ -43,6 +43,31 @@
     return 'ok';
   });
 
+  test('energy number: what BFS 2026:14–17 change, each from its day (P-368)', async (assert) => {
+    const e = await mod('analysis/energy-number'); const parts = (...list) => list.map(([category, area]) => ({ category, area }));
+    const on = (day, owned, table = 1) => e.tableOn({ table, owned }, day);
+    assert.deepEqual([on('2027-12-31', true), on('2028-01-01', true), on('2028-01-01', false), on('2029-12-31', false), on('2030-01-01', false), on('2030-01-01', true), on('2031-01-01', true, 3), on('2031-01-01', true, 7)], [1, 2, 1, 1, 2, 2, 3, 7], 'tabell 2: public bodies first, then every new building');
+    const limits = (day) => ['office', 'retail', 'other', 'multi'].map((c) => r2(e.limitOf(7, c, 1000, 1, day)));
+    assert.deepEqual([limits('2027-01-01'), limits('2030-01-01'), limits('2032-12-31'), limits('2033-01-01')], [[204, 217, 239, 144], [204, 217, 239, 144], [204, 217, 239, 144], [167, 176, 187, 127]], 'tabell 7, lower from 2033');
+    const standing = (list, o = {}) => e.evaluate(Object.assign({ parts: parts(...list), table: 7, day: '2030-06-01', fgeo: 1, energy: { heat: 250000, fossil: 1000 }, power: 90, typical: true }, o));
+    const got = standing([['office', 900], ['multi', 100]]); assert.deepEqual([r2(got.etal), r2(got.limit), got.verdict, got.powerVerdict, got.powerLimit], [176.8, 198, 'within', 'none', null], 'weighted, no ban on fossil fuel and nothing of the power');
+    assert.deepEqual([standing([['office', 900], ['multi', 100]], { day: '2033-01-01' }).verdict, standing([['office', 400], ['multi', 600]]).verdict, standing([['office', 500], ['multi', 500]]).verdict !== 'homes'], ['over', 'homes', true], 'over from 2033, and no dwelling house');
+    const sun = (day, list, table, owned = false) => { const x = e.solarOf({ parts: parts(...list), table, owned }, day); return x ? [x.state, x.area, x.limit, x.act || ''].join(' ').trim() : ''; }; const some = [['office', 1600]];
+    assert.deepEqual([sun('2027-12-31', [['office', 2100]], 7, true), sun('2028-01-01', [['office', 2100]], 7, true), sun('2028-12-31', some, 7, true), sun('2029-01-01', some, 7, true), sun('2029-01-01', some, 7)], ['', 'owned 2100 2000 BFS 2026:14', '', 'owned 1600 1500 BFS 2026:15', ''], 'a standing building owned by a public body');
+    assert.deepEqual([sun('2027-12-31', some, 3), sun('2028-01-01', some, 3), sun('2028-06-01', some, 3, true), sun('2028-01-01', [['office', 1600], ['multi', 1700]], 3)], ['', 'altered 1600 1500', 'altered 1600 1500', ''], 'a larger alteration');
+    assert.deepEqual([sun('2029-12-31', [['multi', 1000], ['retail', 900]], 2), sun('2030-01-01', [['multi', 1000], ['retail', 900]], 2), sun('2030-01-01', [['retail', 900]], 2)], ['', 'cooled 1900 1500', ''], 'dwellings with comfort cooling count from 2030');
+    // The tool goes by the day of the case, and says so.
+    const dates = D.require('data/rule-dates'); const ds = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kontorshuset');
+    try {
+      await D.ensure(['analysera']); const said = async (day, given) => { await dates.setDay(ds.id, day); const out = await D.require('ui/analysis/energy-panel').create({ given: Object.assign({ atemp: '1000', category: 'office', municipality: 'Stockholm', energy: { heat: '90000' }, typical: true }, given), refresh() {}, redraw() {} }).compute(ds); return { note: out.note, source: out.rows.map((r) => r[3]).find((x) => /bilaga 2 tabell/.test(x)) }; };
+      let x = await said('2029-12-31', {}); assert.ok(x.source === 'bilaga 2 tabell 1' && !x.note.includes(t('energy.n.zero.all')) && !x.note.includes(t('energy.n.zero.owned')), x.note);
+      x = await said('2028-02-01', { owned: true }); assert.ok(x.source === 'bilaga 2 tabell 2' && x.note.includes(t('energy.n.zero.owned')), x.note);
+      x = await said('2030-02-01', {}); assert.ok(x.source === 'bilaga 2 tabell 2' && x.note.includes(t('energy.n.zero.all')), x.note);
+      for (const [day, key] of [['2027-02-01', 'coming'], ['2030-02-01', 'now'], ['2033-02-01', 'last']]) { x = await said(day, { table: 7 }); assert.ok(x.source === 'bilaga 2 tabell 7' && x.note.includes(t('energy.n.standing.' + key)) && !x.note.includes('energy.n.'), x.note); }
+    } finally { await dates.setDay(ds.id, ''); await D.require('data/datasets').remove(ds.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('energy number: nothing is judged while an input is missing (P-387)', async (assert) => {
     const e = await mod('analysis/energy-number');
     const base = { parts: [{ category: 'house', area: 150 }], table: 1, fgeo: 1, energy: { el: 100 }, power: 1, typical: true };

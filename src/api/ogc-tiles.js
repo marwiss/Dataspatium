@@ -207,7 +207,8 @@
       if (!/^(https?|dataspatium-asset):\/\//i.test(landing)) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
       let home;
       // An address that answers with something other than JSON may be a WMTS whose address does not say so: its capabilities are tried.
-      try { home = await reader.get(landing); } catch (err) { if (err && err.message === t('map.tiles.err.json') && reader.getText) return wmtsDiscover(input, reader); throw err; }
+      // A service whose landing page ends with a slash leads on to it, and a reading with a sign-in follows no redirect: it is then asked at that address.
+      try { home = await reader.get(landing).catch((/** @type {any} */ err) => { if (err instanceof TypeError) return reader.get(landing + '/'); throw err; }); } catch (err) { if (err && err.message === t('map.tiles.err.json') && reader.getText) return wmtsDiscover(input, reader); throw err; }
       const title = String((home && home.title) || hostOf(landing));
       const sources = tileLinks(home, landing).map((l) => ({ key: `${l.kind}:`, id: '', title, kind: l.kind, url: l.url }));
       const dataLink = linksOf(home).find((l) => relIs(l, 'data') && l.href);

@@ -17,6 +17,15 @@
     const TAB_GROUP = { charts: 'chart-file', documents: 'documents' };
     /** The formats most people ask for, first in the list of a table (P-2399). */
     const COMMON = ['xlsx', 'csv', 'pdf'];
+    /** What is exported most, in order, per kind of dataset: its file, its sheets and its amounts first (X3, F868 a). The first FEW that can be written are buttons. */
+    const OFTEN = { model: ['model-original', 'model-drawings', 'model-quantities-xlsx', 'model-pdf', 'model-svg'], plan: ['plan-xplan', 'plan-sheet', 'plan-detaljplan', 'plan-oversiktsplan', 'plan-delivery', 'geojson'], document: ['document-originals', 'document-text'], images: ['images-zip', 'images-sheet'] };
+    const FEW = 4;
+    /** The formats shown as buttons; none when the list is hardly longer. @param {string} kind @param {string} whole the kind's own file @param {any[]} available @returns {any[]} */
+    function oftenOf(kind, whole, available) {
+      const open = available.filter((f) => !f.unavailable); if (open.length <= FEW + 1) return [];
+      const ids = Array.from(new Set([...(/** @type {any} */ (OFTEN)[kind] || []), whole, ...COMMON, 'json']));
+      return ids.map((id) => open.find((f) => f.id === id)).filter(Boolean).slice(0, FEW);
+    }
     /** Endings that are a file's, beside those of the formats. */
     const ENDINGS = ['tsv', 'htm', 'html', 'tiff', 'jpg', 'jpeg', 'png', 'md', 'jsonld', 'ttl', 'r', 'py', 'sql', 'bcf', 'bcfzip', 'ifczip', 'gltf', 'obj', 'db', 'sqlite3', 'geojsonl', 'ndjson', 'jsonl', 'log', 'dat'];
     /** The name as typed, with the format's extension when it has none, so that the file opens in its program; "Plan.nord" has none. @param {string} name @param {string} ext */
@@ -223,10 +232,17 @@
         if (!available.some((f) => f.id === form.format && !f.unavailable)) form.format = (available.find((f) => !f.unavailable) || available[0]).id;
         const fmt = available.find((f) => f.id === form.format) || available[0];
         const formatSel = /** @type {any} */ (h('dm-select', { label: t('export.format') }));
+        const kindsMod = D.require('data/kinds');
         // A dataset that is more than a table says plainly which formats carry all of it.
         formatSel.options = available.map((f) => ({ value: f.id, label: f.unavailable ? `${t(f.key)}: ${t(f.unavailable)}` : t(f.key), disabled: !!f.unavailable, group: t(grouped ? (f.kind ? 'export.group.whole' : 'export.group.table') : COMMON.includes(f.id) ? 'export.group.common' : 'export.group.more') }));
         formatSel.value = form.format;
         formatSel.addEventListener('change', () => { form.format = formatSel.value; form.filename = renamed(form.filename, fmt.ext, (available.find((f) => f.id === form.format) || fmt).ext); render(); });
+        // The most used as buttons; every format stays in the list, under Fler alternativ, which is open when the one chosen is not among the buttons.
+        const often = oftenOf(ds.kind || 'table', grouped ? kindsMod.of(ds).wholeFormat || '' : '', available); const among = often.some((f) => f.id === form.format);
+        const buttons = often.length ? h('div', { class: 'dm-stack-sm' }, h('span', { class: 'dm-label', text: t('export.format') }), h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('export.format') }, often.map((f) => ui.button({ label: t(f.key), title: t('export.often.tip', { format: t(f.key) }), size: 'sm', pressed: String(f.id === form.format), 'data-format': f.id,
+          onClick: () => { form.format = f.id; form.filename = renamed(form.filename, fmt.ext, f.ext); render(); const again = slots && slots.center.querySelector(`[data-format="${f.id}"] button`); if (again) /** @type {HTMLElement} */ (again).focus({ preventScroll: true }); } })))) : null;
+        const more = often.length ? h('dm-collapsible', { heading: t('common.more'), closed: among && !form.moreOpen ? '' : null, 'data-format-more': '' }, h('div', { class: 'dm-form-grid' }, formatSel)) : null;
+        if (more) more.addEventListener('dm-toggle', (/** @type {any} */ e) => { if (e.target === more) form.moreOpen = e.detail.open && among; });
         const profileSel = /** @type {any} */ (h('dm-select', { label: t('export.profile') }));
         profileSel.options = [{ value: 'excel-sv', label: t('export.csv.excel') }, { value: 'standard', label: t('export.csv.standard') }];
         profileSel.value = form.profile;
@@ -305,7 +321,8 @@
         const runBtn = ui.button({ title: t('tip.export.run'), label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', 'data-export-run': saidKey, onClick: run });
         const mine = form.job && form.job.key === saidKey ? form.job : null; runBtn.loading = !!mine; stopBtn.hidden = !(mine && mine.work);
         return h('div', { class: 'dm-card dm-stack' },
-          h('div', { class: 'dm-form-grid' }, formatSel, scopeSel, form.format === 'csv' ? profileSel : null, filename),
+          buttons, more,
+          h('div', { class: 'dm-form-grid' }, often.length ? null : formatSel, scopeSel, form.format === 'csv' ? profileSel : null, filename),
           left.el,
           // The steps in Rita that are not approved are not in the file (P-3182).
           D.require('ui/share/unapproved-note').create(ctx, ds),

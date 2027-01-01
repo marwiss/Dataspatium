@@ -48,7 +48,9 @@
       assert.ok(hit && hit.closest('[role="tab"]') === tab, `the tab ${tab.textContent} seen, not covered (${hit && hit.tagName} at ${innerWidth} px)`);
     }
     // The one main action a head may have (B-150): the way to Rita, in 3D and 2D while that mode is on trial.
-    const besides = Array.from(head.querySelectorAll('dm-button, dm-menu-button, dm-select, dm-input')).filter((x) => !x.closest('.dm-unseen'));
+    const besides = Array.from(head.querySelectorAll('dm-button, dm-menu-button, dm-select, dm-input')).filter((x) => !x.closest('.dm-unseen') && !x.closest('[data-model-drawings-head]'));
+    // Ritningar stands beside the tabs (X2), inside the head and seen.
+    const ways = head.querySelector('.dm-view-tabs-wrap > [data-model-drawings-head]'); if (ways) { const r = ways.getBoundingClientRect(); assert.ok(r.width > 40 && r.right <= hr.right + 0.5, `Ritningar inside the head at ${innerWidth} px: ${r.left}-${r.right} of ${hr.left}-${hr.right}`); }
     assert.ok(besides.length <= 1 && besides.every((x) => x.hasAttribute('data-model-draw')), 'no menus or fields in the head, and no button but Rita: ' + besides.map((x) => x.outerHTML.slice(0, 80)).join(', '));
     const nameEl = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title .dm-truncate'));
     const badge = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title dm-badge'));
@@ -144,11 +146,13 @@
       assert.equal(menu.querySelector('[data-menu-item="compare"]').getAttribute('aria-checked'), 'true', 'Jämför versioner open');
       /** @type {HTMLElement} */ (menu.querySelector('[data-menu-item="compare"]')).click();
       await waitFor(() => root.querySelector('[data-model-compare-toggle]').getAttribute('pressed') === 'false', 3000, 'Jämför versioner closed');
-      // Data: Kalkylark's own items in its place, between separators.
+      // Data: three headings, and Kalkylark one choice with a menu of its own (X3).
       menu = await openGroup(root, 'data');
       assert.ok(!ids(menu).includes('ai'), 'Fråga AI is the inspector\'s (B-150)');
-      for (const x of ['place', 'phases', 'underlays', 'classify', 'selection', 'model-sheet-export', 'model-sheet-export-csv', 'model-sheet-import', 'chart']) assert.ok(ids(menu).includes(x), 'Data has ' + x + ': ' + ids(menu).join(', '));
-      assert.ok(menu.querySelectorAll('.dm-menu-sep').length >= 2, 'Kalkylark between separators');
+      for (const x of ['place', 'phases', 'underlays', 'classify', 'selection', 'sheet', 'chart']) assert.ok(ids(menu).includes(x), 'Data has ' + x + ': ' + ids(menu).join(', '));
+      assert.deepEqual(Array.from(menu.querySelectorAll('.dm-menu-heading'), (x) => x.textContent), ['plan', 'describe', 'join'].map((x) => t('model.group.data.' + x)), 'the three headings');
+      /** @type {HTMLElement} */ (menu.querySelector('[data-menu-item="sheet"]')).click(); menu = /** @type {HTMLElement} */ (await waitFor(() => { const m = /** @type {any} */ (document.querySelector('.dm-menu')); return m && m.querySelector('[data-menu-item="model-sheet-export"]') && m; }, 3000, 'the sheets\' own menu'));
+      for (const x of ['model-sheet-export', 'model-sheet-export-csv', 'model-sheet-export-ods', 'model-sheet-import']) assert.ok(ids(menu).includes(x), 'Kalkylark has ' + x);
       closeMenu();
       // Färg efter: by class, by status, and none, each with its legend in the inspector.
       const color = /** @type {any} */ (root.querySelector('[data-model-color]'));
@@ -237,6 +241,9 @@
       // At 1400 px with both panels the title keeps its row with the tabs (the view keeps its height); narrower it has a row of its own.
       if (innerWidth >= 1400) assert.ok(Math.abs(title.top + title.height / 2 - (tabs.top + tabs.height / 2)) < 4, 'one row at ' + innerWidth);
       assert.ok(title.width >= 100, 'the title keeps some room: ' + Math.round(title.width));
+      // In Bearbeta too, with two views more, Ritningar beside them and Rita at the end.
+      shell.activate('bearbeta'); const draw = await waitFor(() => root.querySelector('[data-model-head] [data-model-draw]'), 30000, 'Rita in the head'); await wait(300); const whole = root.querySelector('[data-model-head]'); checkTabs(assert, whole, name);
+      const r = draw.getBoundingClientRect(); const row = whole.querySelector('.dm-view-title').getBoundingClientRect(); if (innerWidth >= 1400) assert.ok(Math.abs(r.top + r.height / 2 - (row.top + row.height / 2)) < 4, `Rita on the row of the name: ${r.top} and ${row.top}, the head ${whole.getBoundingClientRect().height} px`);
       return 'ok';
     } finally {
       root.remove();

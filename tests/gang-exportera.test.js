@@ -16,8 +16,8 @@
   const ENGINES = new Set(['parquet', 'sav', 'dta', 'rds', 'model-glb-elements', 'model-obj', 'model-drawings-bonsai', 'model-bip', 'model-trafikverket', 'model-ifcxml', 'model-ifcjson', 'model-view-reference', 'model-view-transfer']);
   /** Taken in and seen in the list. @param {any} g */
   async function has(g, /** @type {string|Uint8Array} */ bytes, /** @type {string} */ file, /** @type {string} */ title, /** @type {any} */ options = {}) { const d = await take(bytes, file, options, title); w.at.made.push(d.id); await waitFor(() => g.shell.store.get().datasets.some((/** @type {any} */ x) => x.id === d.id), 10000, title); return d; }
-  const formats = (/** @type {any} */ g) => { const s = g.seen('.dm-center dm-select').find((/** @type {any} */ x) => x.getAttribute('label') === t('export.format')); return s ? s.options : []; };
-  const pick = async (/** @type {any} */ g, /** @type {string} */ id) => { const s = await waitFor(() => g.seen('.dm-center dm-select').find((/** @type {any} */ x) => x.getAttribute('label') === t('export.format')), 15000, 'the list of formats'); await g.choose(t('export.format'), s.options.find((/** @type {any} */ o) => o.value === id).label); await wait(150); };
+  const formats = (/** @type {any} */ g) => { const s = Array.from(g.root.querySelectorAll('.dm-center dm-select')).find((/** @type {any} */ x) => x.getAttribute('label') === t('export.format')); return s ? s.options : []; };
+  const pick = async (/** @type {any} */ g, /** @type {string} */ id) => { for (const x of /** @type {any} */ (document.querySelectorAll('[data-format-more]'))) x.open = true; const s = await waitFor(() => g.seen('.dm-center dm-select').find((/** @type {any} */ x) => x.getAttribute('label') === t('export.format')), 15000, 'the list of formats'); await g.choose(t('export.format'), s.options.find((/** @type {any} */ o) => o.value === id).label); await wait(150); };
   const go = (/** @type {any} */ g) => g.press(t('export.run'), { inside: '.dm-center' });
   const messages = (/** @type {any} */ g) => g.seen('.dm-toast').map((/** @type {any} */ x) => x.textContent.replace(/\s+/g, ' ').trim());
   const tab = async (/** @type {any} */ g, /** @type {string} */ name) => { await g.press(name, { inside: '.dm-center' }); await wait(500); };
@@ -49,7 +49,7 @@
     }
     g.say('it was: ' + JSON.stringify(cols) + ' ' + JSON.stringify(was)); assert.deepEqual(wrong, []); return 'ok';
   }, 400000);
-  const chosen = (/** @type {any} */ g, /** @type {string} */ label) => { const s = g.seen('.dm-center dm-select').find((/** @type {any} */ x) => x.getAttribute('label') === label); return s ? s.value : ''; };
+  const chosen = (/** @type {any} */ g, /** @type {string} */ label) => { const s = Array.from(g.root.querySelectorAll('.dm-center dm-select')).find((/** @type {any} */ x) => x.getAttribute('label') === label); return s ? s.value : ''; };
   step('Formatet man valde sist står kvar för varje slag av data (E3)', async (assert, g) => {
     localStorage.removeItem('dataspatium.export.formats'); const a = await has(g, 'a;b\n1;2\n', 'a.csv', 'Första'); const b = await has(g, 'a;b\n3;4\n', 'b.csv', 'Andra'); const m = await has(g, D.require('tests/fixtures/drawing-house').ifcText({}), 'hus.ifc', 'Huset');
     const at = async (/** @type {any} */ d) => { await g.show(d, 'exportera'); await waitFor(() => formats(g).length, 30000, 'the formats'); await wait(900); return chosen(g, t('export.format')); };

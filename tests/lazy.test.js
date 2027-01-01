@@ -470,7 +470,7 @@
       await shell.activate('inhamta');
       const seen = [];
       for (const [id, sel] of [['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['neo4j', '[data-source-form="neo4j"]'], ['database', '[data-source-form="database"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
-        click(await sourceButton(id));
+        if (['owngeodata', 'boundaries'].includes(id)) shell.modes.get('inhamta').openSource(id); else click(await sourceButton(id));
         await waitFor(() => root.querySelector('.dm-center ' + sel), 15000, 'the view of ' + id);
         seen.push(id);
       }

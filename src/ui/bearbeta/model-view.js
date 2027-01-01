@@ -91,6 +91,8 @@
         onNarrow();
       };
       if (narrowQuery) narrowQuery.addEventListener('change', onWidth);
+      /** On a phone the tool's fields are one row until they are asked for (R3). */
+      const toolFold = D.require('ui/bearbeta/tool-fold').create({ changed: onNarrow });
       document.addEventListener('keydown', onAll); document.addEventListener('keydown', onClip);
       // Light or dark chosen while a storey shows in plan: drawn again in the new colours; while a drawing's parts are asked for, or found and not yet added, or an underlay is measured or straightened, the plan as it stands takes them, since the points would be lost (P-3091).
       const offTheme = D.require('ui/theme').onChange(() => {
@@ -700,7 +702,7 @@
         structureSide = null; structureView = null; structureDrawn = null; watchFold(null);
         clearTimeout(searchTimer); clearTimeout(meterTimer); clearTimeout(draftFrame.timer); meterEl = null;
         if (headFit) { headFit.disconnect(); headFit = null; }
-        document.removeEventListener('keydown', onAll); document.removeEventListener('keydown', onClip); if (narrowQuery) narrowQuery.removeEventListener('change', onWidth); if (shutEye) { shutEye.disconnect(); shutEye = null; }
+        document.removeEventListener('keydown', onAll); document.removeEventListener('keydown', onClip); if (narrowQuery) narrowQuery.removeEventListener('change', onWidth); toolFold.destroy(); if (shutEye) { shutEye.disconnect(); shutEye = null; }
         offTheme(); lineStrip.destroy();
         if (handle) { handle.destroy(); handle = null; } letSpare();
         if (plan) { plan.destroy(); plan = null; }
@@ -1002,28 +1004,33 @@
             D.require('data/country').shows('view:control-point') ? ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', 'data-menu-id': 'control-point', onClick: () => newControlPoint().catch(fail) }) : null,
             ui.button({ label: t('model.open.kontrollera'), icon: 'list-checks', title: t('model.open.kontrollera.tip'), 'data-model-open-kontrollera': '', 'data-menu-id': 'kontrollera', onClick: () => { store.set({ selectedId: ds.id }); shell.activate('kontrollera'); } })] },
           { id: 'data', icon: 'database', label: t('model.group.data'), tip: t('model.group.data.tip'), buttons: [
-            isDxf() ? null : toggle({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', 'data-menu-id': 'place', onClick: togglePlacing }, () => !!placing),
+            // Under three headings, what is planned, what describes and what joins; the sheets are one choice (X3, F868 a).
+            h('span', { 'data-menu-heading': t('model.group.data.plan') }),
             isDxf() || isMesh() ? null : toggle({ label: t('model.phases.button'), icon: 'list-ordered', title: t('model.phases.button.hint'), 'data-model-phases-toggle': '', 'data-menu-id': 'phases', onClick: togglePhases }, () => !!phasesPanel),
             isDxf() || isMesh() ? null : toggle({ label: t('schedule4d.title'), icon: 'chart-bar-big', title: t('schedule4d.button.hint'), 'data-model-schedule4d-toggle': '', 'data-menu-id': 'schedule4d', onClick: () => toggleStrip('schedule4d') }, () => !!strip && strip.kind === 'schedule4d'),
             isDxf() || isMesh() ? null : toggle({ label: t('costs5d.title'), icon: 'list', title: t('costs5d.button.hint'), 'data-model-costs5d-toggle': '', 'data-menu-id': 'costs5d', onClick: () => toggleStrip('costs5d') }, () => !!strip && strip.kind === 'costs5d'),
             isDxf() || isMesh() ? null : toggle({ label: t('logbook.diary'), icon: 'book-open', title: t('logbook.diary.button.hint'), 'data-model-logbook-toggle': '', 'data-menu-id': 'logbook', onClick: () => toggleStrip('logbook') }, () => !!strip && strip.kind === 'logbook'),
-            isDxf() || isMesh() ? null : toggle({ label: t('basis.title'), icon: 'settings', title: t('basis.button.hint'), 'data-model-basis-toggle': '', 'data-menu-id': 'basis', onClick: toggleBasis }, () => !!basisPanel),
-            isDxf() ? null : ui.button({ label: t('model.plan.underlays'), icon: 'image', title: t('model.head.underlays.tip'), 'data-model-underlays': '', 'data-menu-id': 'underlays', onClick: openUnderlays }),
-            isDxf() || isMesh() ? null : ui.button({ label: t('photomodel.title'), icon: 'images', title: t('photomodel.tip'), 'data-model-photos': '', 'data-menu-id': 'photos', onClick: () => D.require('ui/bearbeta/photo-model').open(ctx, ds, partsHost).catch(fail) }),
-            isDxf() ? null : ui.button({ label: t('model.links'), icon: 'link', title: t('model.links.tip'), 'data-model-links': '', 'data-menu-id': 'links', onClick: () => openLinks().catch(fail) }),
-            // Ny modell av ritningen (P-605): a building model with this drawing under its first storey.
-            isDxf() ? ui.button({ label: t('dxf.model.make'), icon: 'box', title: t('dxf.model.make.tip'), 'data-dxf-model': '', 'data-menu-id': 'dxf-model', onClick: () => D.require('ui/bearbeta/drawing-model').make(ctx, ds.id) }) : null,
             isDxf() ? null : ui.button({ label: t('setout.title'), icon: 'map-pin', title: t('setout.tip'), 'data-model-set-out': '', 'data-menu-id': 'set-out', onClick: () => setOut().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }),
+            h('span', { 'data-menu-heading': t('model.group.data.describe') }),
+            classify, useBtn,
+            isDxf() || isMesh() ? null : toggle({ label: t('basis.title'), icon: 'settings', title: t('basis.button.hint'), 'data-model-basis-toggle': '', 'data-menu-id': 'basis', onClick: toggleBasis }, () => !!basisPanel),
             isDxf() ? null : ui.button({ label: t('labels.title'), icon: 'qr-code', title: t('labels.tip'), 'data-model-labels': '', 'data-menu-id': 'labels', onClick: () => elementLabels().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }),
-            // Ny IFC-modell av nätet (P-494): its parts as elements with approved classes.
-            D.require('data/mesh-ifc').can(ds) ? ui.button({ label: t('meshifc.title'), icon: 'box', title: t('meshifc.tip'), 'data-mesh-ifc': '', 'data-menu-id': 'mesh-ifc', onClick: () => D.require('ui/bearbeta/mesh-ifc').open(ctx, ds) }) : null,
-            classify, useBtn, isDxf() ? null : sheetMenu(),
-            ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), 'data-menu-id': 'chart', onClick: saveChart }),
-            // Sparat på den egna servern, och det senaste från den gemensamma modellen (P-2301, P-2302).
-            isDxf() || isMesh() ? null : D.require('ui/bearbeta/own-save').button(ctx, ds), isDxf() || isMesh() ? null : D.require('ui/bearbeta/own-save').latestButton(ctx, ds),
             // Status på bygget (P-270): the marked elements' status at the model's server, read and set there.
             isDxf() || !(ds.source && ds.source.cde) ? null : ui.button({ label: t('elstatus.title'), icon: 'circle-check', title: t('elstatus.tip'), 'data-model-element-status': '', 'data-menu-id': 'element-status', onClick: D.require('ui/sign-in').onPress(ds.source.cde.connectorId, () => D.require('ui/bearbeta/element-status').open(ctx, ds, s.picked.length ? s.picked.map(Number) : s.selected ? [Number(s.selected)] : []).catch(fail)) }),
+            ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), 'data-menu-id': 'chart', onClick: saveChart }),
             options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', 'data-menu-id': 'actions', onClick: () => options.onActions() }) : null,
+            h('span', { 'data-menu-heading': t('model.group.data.join') }),
+            isDxf() ? null : toggle({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', 'data-menu-id': 'place', onClick: togglePlacing }, () => !!placing),
+            isDxf() ? null : ui.button({ label: t('model.links'), icon: 'link', title: t('model.links.tip'), 'data-model-links': '', 'data-menu-id': 'links', onClick: () => openLinks().catch(fail) }),
+            isDxf() ? null : ui.button({ label: t('model.plan.underlays'), icon: 'image', title: t('model.head.underlays.tip'), 'data-model-underlays': '', 'data-menu-id': 'underlays', onClick: openUnderlays }),
+            isDxf() || isMesh() ? null : ui.button({ label: t('photomodel.title'), icon: 'images', title: t('photomodel.tip'), 'data-model-photos': '', 'data-menu-id': 'photos', onClick: () => D.require('ui/bearbeta/photo-model').open(ctx, ds, partsHost).catch(fail) }),
+            // Ny modell av ritningen (P-605): a building model with this drawing under its first storey.
+            isDxf() ? ui.button({ label: t('dxf.model.make'), icon: 'box', title: t('dxf.model.make.tip'), 'data-dxf-model': '', 'data-menu-id': 'dxf-model', onClick: () => D.require('ui/bearbeta/drawing-model').make(ctx, ds.id) }) : null,
+            // Ny IFC-modell av nätet (P-494): its parts as elements with approved classes.
+            D.require('data/mesh-ifc').can(ds) ? ui.button({ label: t('meshifc.title'), icon: 'box', title: t('meshifc.tip'), 'data-mesh-ifc': '', 'data-menu-id': 'mesh-ifc', onClick: () => D.require('ui/bearbeta/mesh-ifc').open(ctx, ds) }) : null,
+            // Sparat på den egna servern, och det senaste från den gemensamma modellen (P-2301, P-2302).
+            isDxf() || isMesh() ? null : D.require('ui/bearbeta/own-save').button(ctx, ds), isDxf() || isMesh() ? null : D.require('ui/bearbeta/own-save').latestButton(ctx, ds),
+            isDxf() ? null : sheetMenu(),
             options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), 'data-menu-id': 'table', onClick: options.onTable })] },
         ].filter(Boolean).map((g) => {
           const all = g.buttons.filter(Boolean); const away = (b) => looksOnly && DRAWN_ITEMS.includes(b.getAttribute('data-menu-id'));
@@ -1031,7 +1038,7 @@
         });
         const groupEls = head.groups.flatMap((g) => {
           const btn = /** @type {any} */ (h('dm-menu-button', { label: g.label, icon: g.icon, 'icon-only': true, size: 'sm', variant: 'ghost', title: g.tip, 'data-model-group': g.id }));
-          btn.items = () => menuMod.itemsOf(g.buttons);
+          btn.items = () => menuMod.itemsOf(g.buttons, { anchor: btn });
           // The group's buttons stay in the page, out of sight: their hooks, states and handlers are the menu's.
           return [btn, h('div', { hidden: true, 'data-model-group-items': g.id }, ...g.buttons)];
         });
@@ -1770,6 +1777,7 @@
           onTitle: (head) => {
             const old = dockEl && head ? dockEl.querySelector('[data-model-tools-heading]') : null;
             if (old) old.replaceWith(dockHeading(head));
+            toolFold.sync();
             const sum = toolSection && head ? toolSection.querySelector('summary') : null;
             if (!sum) return;
             toolSection.setAttribute('heading', head.text);
@@ -2790,14 +2798,11 @@
         const tabs = /** @type {any} */ (slots && slots.center.querySelector('[data-view-tabs]'));
         const want = 'model:' + shownPart();
         if (tabs && tabs.active !== want && Array.isArray(tabs.tabs) && tabs.tabs.some((x) => x.id === want)) tabs.active = want;
-        // One main action: in Bearbeta the way to Rita, where the form is changed (options.onDraw, P-1064); else Ritningar in 2D (P-868),
-        // the way from a storey in plan to its drawing. It stands there from the moment 2D is asked for, also while the 3D view is still
-        // drawn: come later it moved the tabs in a narrow head, and a finger on its way to 2D opened the drawings instead. In 3D its room
-        // is kept, unseen, for the same reason (G218).
-        const main = options.onDraw ? (s.view === 'step' || s.view === 'graph' ? '' : 'draw') : s.plan || s.view === '2d' || s.view === 'both' ? 'drawings' : isDxf() || isMesh() ? '' : 'room';
+        // One main action: in Bearbeta the way to Rita, where the form is changed (options.onDraw, P-1064). Ritningar stands beside the tabs (X2, `beside`).
+        const main = options.onDraw && s.view !== 'step' && s.view !== 'graph' ? 'draw' : '';
         if (!head.main || (head.main.getAttribute('data-main') || '') === main) return;
-        head.main.setAttribute('data-main', main); head.main.classList.toggle('dm-unseen', main === 'room');
-        replace(head.main, main === 'draw' ? ui.button({ label: t('rita.open'), icon: 'pen-tool', size: 'sm', variant: 'primary', title: t('rita.open.tip'), 'data-model-draw': '', onClick: () => options.onDraw() }) : main ? ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', title: t('model.drawings.tip'), 'data-model-drawings-head': '', onClick: () => openDrawings() }) : null);
+        head.main.setAttribute('data-main', main);
+        replace(head.main, main ? ui.button({ label: t('rita.open'), icon: 'pen-tool', size: 'sm', variant: 'primary', title: t('rita.open.tip'), 'data-model-draw': '', onClick: () => options.onDraw() }) : null);
       }
       /** The model's drawings in Visualisera (viz/model-sheets): the storey's own when one is shown in plan, else the first. */
       async function openDrawings() {
@@ -5313,7 +5318,8 @@
         toolSection = toolOn && !docked ? inspector.tool({ heading: head ? head.text : t('model.edit.options'), tip: head ? head.tip : '',
           headAttrs: { 'data-model-tools-heading': head ? head.tool : '' }, attrs: { 'data-model-tools-panel': '' } }, modelTools.el) : null;
         if (toolSection) top.push(toolSection);
-        if (dockEl) { if (docked) replace(dockEl, dockHeading(head), modelTools.el); else if (dockEl.firstChild) replace(dockEl); dockEl.hidden = !docked; }
+        if (!docked) toolFold.off();
+        if (dockEl) { if (docked && head && toolFold.on() && modelTools.draws()) replace(dockEl, toolFold.show(dockHeading(head), head.tool, modelTools.el)); else if (docked) replace(dockEl, dockHeading(head), modelTools.el); else if (dockEl.firstChild) replace(dockEl); dockEl.hidden = !docked; }
         changesIn = changesShown() && !looking();
         syncWaiting(); syncStrip();
         // Ändringar, what it is and that Python previews it the heading's tip (B-151, B-154).
@@ -6395,7 +6401,7 @@
        * The menu says which elements go out: the marked ones, else all that the filter shows.
        */
       function sheetMenu() {
-        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.sheet'), icon: 'file-spreadsheet', title: t('model.sheet.tip'), 'data-model-sheet': '' }));
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.sheet'), icon: 'file-spreadsheet', title: t('model.sheet.tip'), 'data-model-sheet': '', 'data-menu-one': 'sheet' }));
         const fail = (err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); };
         btn.items = () => {
           const hint = s.picked.length ? t('model.sheet.marked', { n: i18n.formatNumber(s.picked.length) }) : t('model.sheet.shown');
@@ -6549,7 +6555,7 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, stepBack, keep, begun, mark, showOther, files: () => fedFiles.slice(), selectSimilar, sheetFile, readSheet, openSheetImport, commands, setView, part: shownPart, markStructure, leftPanel, state: s, get handle() { return handle; }, get step() { return step; }, get graph() { return graph; }, get strip() { return strip; } };
+      return { render, destroy, stepBack, keep, begun, mark, showOther, files: () => fedFiles.slice(), selectSimilar, sheetFile, readSheet, openSheetImport, commands, openDrawings, setView, part: shownPart, markStructure, leftPanel, state: s, get handle() { return handle; }, get step() { return step; }, get graph() { return graph; }, get strip() { return strip; } };
     }
     /**
      * The parts of a model's view that Bearbeta and Rita show as tabs (B-144, F586 a): 3D and 2D (a storey in plan, the storey chosen in
@@ -6567,6 +6573,15 @@
         ...(ds.model && ds.model.geometry === 'server' ? [] : [{ id: 'object', label: t('object.tab'), icon: 'shapes', hint: t('object.tab.hint'), draw: true }]),
         { id: 'step', label: t('model.tab.step'), icon: 'code', hint: t('model.tab.step.hint') },
         { id: 'graph', label: t('model.tab.graph'), icon: 'share-2', hint: t('model.tab.graph.hint') }];
+    }
+    /**
+     * Ritningar beside the tabs 3D and 2D (X2, F868 a): the one way in to the model's drawings, where they are printed and exported. A button and
+     * no tab, since it leads to Visualisera and an arrow between the tabs must not. @param {any} ctx @param {any} ds @param {() => any} view the view as it is when pressed
+     */
+    function beside(ctx, ds, view) {
+      if (!subViews(ds)) return null;
+      const open = () => { const v = view(); if (v && v.openDrawings) return v.openDrawings(); ctx.store.set({ selectedId: ds.id, openModelDrawings: { datasetId: ds.id } }); return ctx.shell.activate('visualisera'); };
+      return ctx.ui.button({ label: t('model.drawings'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('model.drawings.tip'), 'data-model-drawings-head': '', onClick: open });
     }
     /** The name of the mode a command of the palette leads to: the tools draw, the head looks. @param {'draw'|'look'} purpose */
     const modeOf = (purpose) => t('mode.' + D.require('data/open-in').modeFor(purpose));
@@ -6587,6 +6602,6 @@
       ['data', 'schedule4d', 'schedule4d.title', 'schedule4d.button.hint', 'chart-bar-big'], ['data', 'costs5d', 'costs5d.title', 'costs5d.button.hint', 'list'], ['data', 'logbook', 'logbook.diary', 'logbook.diary.button.hint', 'book-open'], ['data', 'labels', 'labels.title', 'labels.tip', 'qr-code']];
     /** The commands of HEAD, for a mode without the view (`commands` above gives all of them with it). @param {string} off why they cannot be used now, '' when they can @returns {any[]} */
     const paletteHead = (off) => HEAD.map(([group, id, key, tip, icon]) => { const g = t('model.group.' + group); return { id: `model-head:${group}:${id}`, label: t('model.head.palette', { group: g, action: t(key) }), lead: t('model.head.palette', { group: g, action: '' }), hint: t(tip), off, group: modeOf(DRAWN_ITEMS.includes(id) ? 'draw' : 'look'), icon, keywords: [g], draws: DRAWN_ITEMS.includes(id) }; });
-    return { create, subViews, paletteTools, paletteHead };
+    return { create, subViews, beside, paletteTools, paletteHead };
   });
 })();
