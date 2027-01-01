@@ -83,7 +83,7 @@
           s.policy = await providers.policy();
           const last = await idb.getSetting(LAST_SETTING, '');
           if (!list.some((p) => p.id === s.providerId)) s.providerId = list.some((p) => p.id === last) ? last : (list[0] ? list[0].id : '');
-          s.providers = list;
+          s.providers = list; s.loaded = true;
           await keys.refresh();
         }
         /** A question from the AI in the build mode, shown in the panel until the person answers or closes it. */
@@ -235,15 +235,17 @@
           q.addEventListener('keydown', (ev) => { const k = /** @type {KeyboardEvent} */ (ev); if (k.key === 'Enter' && (k.ctrlKey || k.metaKey)) { ev.preventDefault(); askNow(); } });
           stepsEl = h('div');
           const p = provider();
+          // As in the model's panel: without an AI the choice of one, and the field only where something is written in it (C1).
+          const none = !!s.loaded && !s.providers.length; const empty = none && !s.question.trim();
           replace(el,
-            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: say('title.' + s.mode) }), basic.button({ label: t('ai.providers.manage'), icon: 'settings', size: 'sm', title: t('ai.providers.manage.hint'), 'data-ai-providers': '', onClick: () => aiPanel.manage(ctx).then(() => load().then(render)) })),
+            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: say('title.' + s.mode) }), none ? null : basic.button({ label: t('ai.providers.manage'), icon: 'settings', size: 'sm', title: t('ai.providers.manage.hint'), 'data-ai-providers': '', onClick: () => aiPanel.manage(ctx).then(() => load().then(render)) })),
             // A question from the AI comes first, marked, while the run waits for the answer (B-83).
             s.questionBox ? aiRun.questionBox(s.questionBox.q, s.questionBox.resolve) : null,
-            h('p', { class: 'dm-help dm-xs', text: say('hint.' + s.mode) }),
-            s.providers.length ? h('div', { class: 'dm-row-wrap' }, sel, model, pol, mode) : h('p', { class: 'dm-help', 'data-ai-none': '', text: t('ai.providers.none') }),
+            empty ? null : h('p', { class: 'dm-help dm-xs', text: say('hint.' + s.mode) }),
+            s.providers.length ? h('div', { class: 'dm-row-wrap' }, sel, model, pol, mode) : none ? aiProviders.choose(() => load().then(render)) : null,
             aiProviders.keyNotice(p, keys.state, () => keys.refresh().then(render)),
-            q,
-            h('div', { class: 'dm-row-wrap' },
+            empty ? null : q,
+            empty ? null : h('div', { class: 'dm-row-wrap' },
               run.button({ label: s.mode === 'build' ? say('build.run') : t(changing() ? 'ai.propose' : 'ai.ask'), icon: 'cpu', variant: 'primary', size: 'sm', loading: s.busy, disabled: !s.providers.length, title: t('ai.run.hint'), 'data-ai-ask': '', onClick: askNow, focusQuestion: () => aiRun.reveal(el) }),
               s.busy ? basic.button({ label: t('common.cancel'), size: 'sm', title: t('ai.run.cancel.hint'), 'data-ai-cancel': '', onClick: cancel }) : null,
               s.areas.length && !s.busy && options.pick ? basic.button({ label: say('mark', { n: s.areas.length }), icon: 'list-checks', size: 'sm', title: say('mark.hint'), 'data-plan-ai-mark': '', onClick: mark }) : null),

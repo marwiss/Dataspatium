@@ -389,7 +389,7 @@
     return out;
   }
 
-  D.define('analysis/rule-geometry', ['data/datasets', 'data/model', 'analysis/schedule', 'engines/ifc', 'platform/worker-parts', 'analysis/stair-headroom', 'data/ifc-places', 'analysis/building-model', 'data/wall-parts'], (datasets, model, schedule, ifc, workerParts, headroom, places, shared, wallParts) => {
+  D.define('analysis/rule-geometry', ['data/datasets', 'data/model', 'analysis/schedule', 'engines/ifc-said', 'platform/worker-parts', 'analysis/stair-headroom', 'data/ifc-places', 'analysis/building-model', 'data/wall-parts'], (datasets, model, schedule, ifc, workerParts, headroom, places, shared, wallParts) => {
     const { ROOMS } = shared;
     const { dataspatiumStairHeadroom } = headroom;
     const OVER = ['IFCBEAM', 'IFCBEAMSTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE', 'IFCDUCTSEGMENT', 'IFCDUCTFITTING', 'IFCPIPESEGMENT', 'IFCCABLECARRIERSEGMENT', 'IFCFLOWSEGMENT', 'IFCLIGHTFIXTURE', 'IFCSIGN'];

@@ -786,21 +786,22 @@
       }
 
       /**
+       * The button of a card whose check is read in Python, and what is said when it could not be: the same in the four cards below. What
+       * they show is one state each, which ui/kinds/check-memory keeps over a card made anew while the model is read.
+       * @param {any} state @param {string} id @param {string} icon @param {string} label @param {string} title
+       */
+      const runButton = (state, id, icon, label, title) => ui.button({ label, icon, size: 'sm', loading: state.busy, title, [`data-${id}-run`]: '', onClick: state.run });
+      const runError = (/** @type {any} */ state, /** @type {string} */ id) => (state.error ? [h('p', { class: 'dm-error dm-small', [`data-${id}-error`]: '', text: state.error }), consentWay.button(state.denied, state.run)] : null);
+
+      /**
        * The card Topologi (decision F46 a): per storey with walls the rooms they enclose, closed or open, the open wall ends and the
        * external walls per compass direction, read by the wheel (data/ifc-ops.topologyOf). The button is the person's action, so
        * it may start Python, as the preview of Ändra med AI does.
        */
       function topologyCard(ds) {
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'topology' });
-        const state = { busy: false, error: '', denied: /** @type {any} */ (null), storeys: /** @type {any[]|null} */ (null) };
         const names = t('kontrollera.topology.facings').split(',');
         const num = (v) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: 2 });
-        async function run() {
-          if (state.busy) return;
-          state.busy = true; state.error = ''; state.storeys = null; draw();
-          try { state.storeys = await D.require('data/ifc-ops').topologyOf(ds.id); memo.keep(); } catch (err) { state.error = String((err && err.message) || err); state.denied = err; }
-          state.busy = false; draw();
-        }
         function storey(s) {
           const counts = new Map();
           for (const w of s.external || []) counts.set(w.facing, (counts.get(w.facing) || 0) + 1);
@@ -816,19 +817,18 @@
             h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: String(s.storey || '') }), h('dm-badge', { text: t(s.closed ? 'kontrollera.topology.closed' : 'kontrollera.topology.open'), kind: s.closed ? 'ok' : 'warn' })),
             kv);
         }
-        function draw() {
-          const shown = (state.storeys || []).filter((s) => s && (s.walls || s.unread));
+        function draw(state) {
+          const shown = (state.value || []).filter((s) => s && (s.walls || s.unread));
           replace(el,
             h('h3', { text: t('kontrollera.topology') }),
             h('p', { class: 'dm-help', text: t('kontrollera.topology.help') }),
-            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('kontrollera.topology.run'), icon: 'scan-line', size: 'sm', loading: state.busy, title: t('kontrollera.topology.run.hint'), 'data-topology-run': '', onClick: run })),
-            state.error ? h('p', { class: 'dm-error dm-small', 'data-topology-error': '', text: state.error }) : null, state.error ? consentWay.button(state.denied, run) : null,
-            state.storeys && !shown.length ? h('p', { class: 'dm-help dm-small', 'data-topology-none': '', text: t('kontrollera.topology.none') }) : null,
+            h('div', { class: 'dm-row-wrap' }, runButton(state, 'topology', 'scan-line', t('kontrollera.topology.run'), t('kontrollera.topology.run.hint'))),
+            runError(state, 'topology'),
+            state.value && !shown.length ? h('p', { class: 'dm-help dm-small', 'data-topology-none': '', text: t('kontrollera.topology.none') }) : null,
             shown.map(storey),
             shown.length ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.topology.north.' + (['map', 'true_north'].includes(shown[0].north) ? shown[0].north : 'model')) }) : null);
         }
-        draw();
-        const memo = memory.of(el, ds, 'topology', { run, get: () => state.storeys, error: () => state.error, found: (r) => memory.counted(r.filter((x) => x && (x.walls || x.unread) && !x.closed).length, { tried: r.filter((x) => x && x.walls).length, left: r.reduce((n, x) => n + (Number((x || {}).unread) || 0), 0) }), set: (r) => { if (!state.busy) { state.storeys = r; draw(); } } });
+        memory.reading(el, ds, 'topology', { read: () => D.require('data/ifc-ops').topologyOf(ds.id), draw, found: (r) => memory.counted(r.filter((x) => x && (x.walls || x.unread) && !x.closed).length, { tried: r.filter((x) => x && x.walls).length, left: r.reduce((n, x) => n + (Number((x || {}).unread) || 0), 0) }) });
         return el;
       }
 
@@ -853,42 +853,34 @@
        */
       function classCard(ds) {
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'classes' });
-        const state = { busy: false, error: '', denied: /** @type {any} */ (null), report: /** @type {any} */ (null) };
         const SHOWN = 5;
-        async function run() {
-          if (state.busy) return;
-          state.busy = true; state.error = ''; state.report = null; draw();
-          try { state.report = await D.require('data/ifc-ops').classReportOf(ds.id); memo.keep(); } catch (err) { state.error = String((err && err.message) || err); state.denied = err; }
-          state.busy = false; draw();
-        }
         /** One example as a line: id, class, name and what the check found. */
         function line(x) {
           const found = x.type ? `${x.predefined_type} / ${x.type.ifc_class} ${x.type.predefined_type}` : (x.type_classes || []).length ? '→ ' + x.type_classes.join(', ') : x.object_type || '';
           return ['#' + x.id, x.ifc_class, x.name || '', found].filter(Boolean).join(' · ');
         }
-        function check(key) {
-          const c = (state.report && state.report[key]) || { count: 0, examples: [] };
+        function check(key, report) {
+          const c = report[key] || { count: 0, examples: [] };
           const n = Number(c.count) || 0;
           const byClass = c.by_class ? Object.entries(c.by_class).map(([k, v]) => `${k} ${i18n.formatNumber(v)}`).join(' · ') : '';
           return h('div', { class: 'dm-stack-xs', 'data-classes-check': key, 'data-classes-count': String(n) },
-            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t('kontrollera.classes.' + key) }), h('dm-badge', state.report.elements === 0 && !n ? { text: t('modelquality.state.empty') } : { text: n ? i18n.formatNumber(n) : t('kontrollera.findings.none'), kind: n ? 'warn' : 'ok' })),
+            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t('kontrollera.classes.' + key) }), h('dm-badge', report.elements === 0 && !n ? { text: t('modelquality.state.empty') } : { text: n ? i18n.formatNumber(n) : t('kontrollera.findings.none'), kind: n ? 'warn' : 'ok' })),
             h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.' + key + '.help') + (c.rule ? ` (${c.rule})` : '') }),
             n && byClass ? h('p', { class: 'dm-small', text: byClass }) : null,
             n ? h('ul', { class: 'dm-stack-xs' }, (c.examples || []).slice(0, SHOWN).map((x) => h('li', { class: 'dm-small', 'data-classes-example': String(x.id), text: line(x) }))) : null,
             n > SHOWN ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.more', { n: i18n.formatNumber(n - SHOWN) }) }) : null);
         }
-        function draw() {
-          const r = state.report;
+        function draw(state) {
+          const r = state.value;
           replace(el,
             h('h3', { text: t('kontrollera.classes') }),
             h('p', { class: 'dm-help', text: t('kontrollera.classes.help') }),
-            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('kontrollera.classes.run'), icon: 'tags', size: 'sm', loading: state.busy, title: t('kontrollera.classes.run.hint'), 'data-classes-run': '', onClick: run })),
-            state.error ? h('p', { class: 'dm-error dm-small', 'data-classes-error': '', text: state.error }) : null, state.error ? consentWay.button(state.denied, run) : null,
+            h('div', { class: 'dm-row-wrap' }, runButton(state, 'classes', 'tags', t('kontrollera.classes.run'), t('kontrollera.classes.run.hint'))),
+            runError(state, 'classes'),
             r ? h('p', { class: 'dm-help dm-small', 'data-classes-summary': '', text: t('kontrollera.classes.summary', { n: i18n.formatNumber(Number(r.elements) || 0), schema: String(r.schema || '') }) }) : null,
-            r ? CLASS_CHECKS.map(check) : null);
+            r ? CLASS_CHECKS.map((key) => check(key, r)) : null);
         }
-        draw();
-        const memo = memory.of(el, ds, 'classes', { run, get: () => state.report, error: () => state.error, found: (r) => memory.counted(CLASS_CHECKS.filter((k) => Number((r[k] || {}).count)).length, r.elements === undefined ? {} : { tried: Number(r.elements) || 0 }), set: (r) => { if (!state.busy) { state.report = r; draw(); } } });
+        memory.reading(el, ds, 'classes', { read: () => D.require('data/ifc-ops').classReportOf(ds.id), draw, found: (r) => memory.counted(CLASS_CHECKS.filter((k) => Number((r[k] || {}).count)).length, r.elements === undefined ? {} : { tried: Number(r.elements) || 0 }) });
         return el;
       }
 
@@ -909,16 +901,9 @@
        */
       function nativeCard(ds) {
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'native' });
-        const state = { busy: false, error: '', denied: /** @type {any} */ (null), report: /** @type {any} */ (null) };
         const SHOWN = 5;
-        async function run() {
-          if (state.busy) return;
-          state.busy = true; state.error = ''; state.report = null; draw();
-          try { state.report = await D.require('data/ifc-ops').nativeReportOf(ds.id); memo.keep(); } catch (err) { state.error = String((err && err.message) || err); state.denied = err; }
-          state.busy = false; draw();
-        }
-        function check(key) {
-          const c = (state.report && state.report[key]) || { count: 0, examples: [] };
+        function check(key, report) {
+          const c = report[key] || { count: 0, examples: [] };
           const n = Number(c.count) || 0;
           const line = (x) => ['#' + x.id, x.ifc_class, x.name || '', x.found || '', x.native ? '→ ' + x.native : ''].filter(Boolean).join(' · ');
           return h('div', { class: 'dm-stack-xs', 'data-native-check': key, 'data-native-count': String(n) },
@@ -935,23 +920,22 @@
         function write(steps) {
           D.require('data/open-in').open({ store, shell }, ds.id, { openModelAi: { datasetId: ds.id, mode: 'change', steps } });
         }
-        function draw() {
-          const r = state.report;
+        function draw(state) {
+          const r = state.value;
           const steps = r && Array.isArray(r.steps) ? r.steps : [];
           const discard = r && Array.isArray(r.discard) ? r.discard : [];
           const personal = r && r.people ? (Number(r.people.personal) || 0) + (Number(r.people.addresses) || 0) + (Number(r.people.header) || 0) : 0;
           replace(el,
             h('h3', { text: t('kontrollera.native') }),
             h('p', { class: 'dm-help', text: t('kontrollera.native.help') }),
-            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('kontrollera.native.run'), icon: 'sparkles', size: 'sm', loading: state.busy, title: t('kontrollera.native.run.hint'), 'data-native-run': '', onClick: run }),
+            h('div', { class: 'dm-row-wrap' }, runButton(state, 'native', 'sparkles', t('kontrollera.native.run'), t('kontrollera.native.run.hint')),
               steps.length ? ui.button({ label: t('kontrollera.native.write', { n: i18n.formatNumber(steps.length) }), icon: 'save', size: 'sm', title: t('kontrollera.native.write.hint'), 'data-native-write': String(steps.length), onClick: () => write(steps) }) : null,
               discard.length ? ui.button({ label: t('kontrollera.native.discard'), icon: 'trash-2', size: 'sm', title: t('kontrollera.native.discard.hint'), 'data-native-discard': String(discard.length), onClick: () => write(discard) }) : null,
               personal ? ui.button({ label: t('kontrollera.native.anonymise'), icon: 'eye-off', size: 'sm', title: t('kontrollera.native.anonymise.hint'), 'data-native-anonymise': String(personal), onClick: () => write([{ tool: 'tidy_owner_history', args: { anonymise: true, confirm: true } }]) }) : null),
-            state.error ? h('p', { class: 'dm-error dm-small', 'data-native-error': '', text: state.error }) : null, state.error ? consentWay.button(state.denied, run) : null,
-            r ? NATIVE_CHECKS.map(check) : null);
+            runError(state, 'native'),
+            r ? NATIVE_CHECKS.map((key) => check(key, r)) : null);
         }
-        draw();
-        const memo = memory.of(el, ds, 'native', { run, get: () => state.report, error: () => state.error, found: (r) => memory.counted(NATIVE_CHECKS.filter((k) => Number((r[k] || {}).count)).length), set: (r) => { if (!state.busy) { state.report = r; draw(); } } });
+        memory.reading(el, ds, 'native', { read: () => D.require('data/ifc-ops').nativeReportOf(ds.id), draw, found: (r) => memory.counted(NATIVE_CHECKS.filter((k) => Number((r[k] || {}).count)).length) });
         return el;
       }
 
@@ -962,16 +946,9 @@
        */
       function basicsCard(ds) {
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'basics' });
-        const state = { busy: false, error: '', denied: /** @type {any} */ (null), report: /** @type {any} */ (null) };
         const SHOWN = 5;
-        async function run() {
-          if (state.busy) return;
-          state.busy = true; state.error = ''; state.report = null; draw();
-          try { state.report = await D.require('data/ifc-ops').basicsOf(ds.id); memo.keep(); } catch (err) { state.error = String((err && err.message) || err); state.denied = err; }
-          state.busy = false; draw();
-        }
-        function check(key) {
-          const c = ((state.report && state.report.checks) || []).find((x) => x && x.key === key) || { status: 'ok', facts: {}, faults: [] };
+        function check(key, report) {
+          const c = (report.checks || []).find((x) => x && x.key === key) || { status: 'ok', facts: {}, faults: [] };
           // No room is nothing to try, not a requirement met.
           const status = key === 'rooms' && (c.facts || {}).spaces === 0 ? 'none' : BASICS_BADGE[c.status] ? c.status : 'ok';
           const facts = Object.entries(c.facts || {}).filter(([, v]) => v !== '' && v !== null && v !== undefined);
@@ -986,18 +963,17 @@
               h('ul', { class: 'dm-stack-xs' }, (f.examples || []).slice(0, SHOWN).map((x) => h('li', { class: 'dm-small', text: String(x) }))),
               Number(f.count) > SHOWN ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.more', { n: i18n.formatNumber(Number(f.count) - SHOWN) }) }) : null)));
         }
-        function draw() {
-          const r = state.report;
+        function draw(state) {
+          const r = state.value;
           replace(el,
             h('h3', { text: t('kontrollera.basics') }),
             h('p', { class: 'dm-help', text: t('kontrollera.basics.help') }),
-            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('kontrollera.basics.run'), icon: 'square-check', size: 'sm', loading: state.busy, title: t('kontrollera.basics.run.hint'), 'data-basics-run': '', onClick: run })),
-            state.error ? h('p', { class: 'dm-error dm-small', 'data-basics-error': '', text: state.error }) : null, state.error ? consentWay.button(state.denied, run) : null,
+            h('div', { class: 'dm-row-wrap' }, runButton(state, 'basics', 'square-check', t('kontrollera.basics.run'), t('kontrollera.basics.run.hint'))),
+            runError(state, 'basics'),
             r ? h('p', { class: 'dm-help dm-small', 'data-basics-summary': '', text: t('kontrollera.basics.summary', { schema: String(r.schema || '') }) }) : null,
-            r ? BASICS_CHECKS.map(check) : null);
+            r ? BASICS_CHECKS.map((key) => check(key, r)) : null);
         }
-        draw();
-        const memo = memory.of(el, ds, 'basics', { run, get: () => state.report, error: () => state.error, found: (r) => memory.counted(((r.checks || []).filter((c) => c && c.status !== 'ok')).length, { left: (r.checks || []).filter((c) => c && c.key === 'rooms' && c.status === 'ok' && (c.facts || {}).spaces === 0).length }), set: (r) => { if (!state.busy) { state.report = r; draw(); } } });
+        memory.reading(el, ds, 'basics', { read: () => D.require('data/ifc-ops').basicsOf(ds.id), draw, found: (r) => memory.counted(((r.checks || []).filter((c) => c && c.status !== 'ok')).length, { left: (r.checks || []).filter((c) => c && c.key === 'rooms' && c.status === 'ok' && (c.facts || {}).spaces === 0).length }) });
         return el;
       }
 

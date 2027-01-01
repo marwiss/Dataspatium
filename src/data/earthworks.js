@@ -18,9 +18,8 @@
     const AREAS = 500; const POINTS = 20000; const SIDE = 768;
     const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
     function pacer() { let since = performance.now(); return async () => { if (performance.now() - since > 25) { await breathe(); since = performance.now(); } }; }
-    const inRing = (p, ring) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i]; const b = ring[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) is = !is; } return is; };
     /** Whether a place lies in an area: in one of its polygons and in none of that polygon's holes. */
-    const within = (p, area) => area.polygons.some((rings) => rings.reduce((is, ring) => (inRing(p, ring) ? !is : is), false));
+    const within = (p, area) => area.polygons.some((rings) => geo.inRings(p, rings));
     const boxOf = (areas) => { let w = Infinity; let s = Infinity; let e = -Infinity; let n = -Infinity; for (const a of areas) for (const r of a.polygons) for (const p of r[0]) { w = Math.min(w, p[0]); e = Math.max(e, p[0]); s = Math.min(s, p[1]); n = Math.max(n, p[1]); } return [w, s, e, n]; };
 
     /** Whether a dataset may have areas to cut: a layer or a table with geometries, or a building model. @param {any} ds */

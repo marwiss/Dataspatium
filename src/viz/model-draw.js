@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'platform/digest', 'viz/model-handed', 'viz/sight'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, digest, modelHanded, sights) => {
+  D.define('viz/model-draw', ['data/datasets', 'data/model', 'engines/ifc', 'viz/theme', 'viz/export', 'viz/model-rays', 'viz/model-looks', 'viz/model-walk', 'viz/model-sun', 'viz/model-explode', 'viz/model-sides', 'viz/model-flow', 'viz/model-shells', 'viz/terrain-color', 'viz/sun-path', 'viz/model-faces', 'viz/model-splats', 'viz/model-xr', 'data/model-surfaces', 'platform/turns', 'viz/model-upload', 'data/left-open', 'viz/model-joined', 'viz/model-handed', 'viz/sight', 'engines/ifc-said', 'data/model-sum'], (datasets, model, ifc, theme, vizExport, rays, modelLooks, modelWalk, modelSun, modelExplode, modelSides, modelFlow, modelShells, terrainColor, sunPaths, modelFaces, modelSplats, modelXr, surfaces, turns, modelUpload, leftOpen, modelJoined, modelHanded, sights, { failed, nameOf }, modelSum) => {
     const THREE_MODULE = '/three@0.187.0/es2022/three.mjs';
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
@@ -42,7 +42,7 @@
       // A glTF drawn on its own (a type's picture from the server, SA-362), meshed every time and never kept.
       if (options.gltf) return D.ensure(['families'], () => D.require('engines/gltf')).then((g) => g.meshes(options.gltf)).then(indexed);
       const quick = options.quick ? await quickly(datasetId, options) : null; if (quick) return quick;
-      if (options.bytes) return surfaces.meshed(options.bytes, datasetId || null, (b) => ifc.meshes(b, { onProgress: options.onProgress, signal: options.signal, leave: options.left ? options.left.ids : null })).then((m) => { ifc.release(); return indexed(m); });
+      if (options.bytes) return surfaces.meshed(options.bytes, datasetId || null, (b) => ifc.meshes(b, { engine: chosenOf(datasetId), onProgress: options.onProgress, signal: options.signal, leave: options.left ? options.left.ids : null }).catch((err) => failed(err, [b], chosenOf(datasetId)))).then((m) => { ifc.release(); return indexed(m); });
       const meta = await datasets.get(datasetId);
       if (!meta) throw new Error(D.t('err.dataset.gone'));
       // The IFC engine (with IFClite's detail) is part of the key, so that a model is drawn again when another is chosen (F561 a).
@@ -56,7 +56,7 @@
       const thorough = file && geometryOf(datasetId) === 'ifcopenshell';
       const stop = new AbortController();
       const meshes = file
-        ? (thorough ? openShellMeshes(file.bytes, options, datasetId) : surfaces.meshed(file.bytes, datasetId, (b) => ifc.meshes(b, { onProgress: options.onProgress, signal: stop.signal, leave: options.left ? options.left.ids : null })).then((m) => { ifc.release(); return indexed(m); }))
+        ? (thorough ? openShellMeshes(file.bytes, options, datasetId).catch((err) => failed(err, [file.bytes], 'ifcopenshell')) : surfaces.meshed(file.bytes, datasetId, (b) => ifc.meshes(b, { engine: chosenOf(datasetId), onProgress: options.onProgress, signal: stop.signal, leave: options.left ? options.left.ids : null }).catch((err) => failed(err, [b], chosenOf(datasetId)))).then((m) => { ifc.release(); return indexed(m); }))
         : D.ensure(['cde'], () => D.require('engines/gltf').meshes(server.bytes, { onProgress: options.onProgress })).then(indexed);
       cache = { key, meshes, stop, asking: 0, state };
       meshes.catch(() => { if (cache && cache.meshes === meshes) cache = null; });
@@ -84,7 +84,9 @@
           if (!meta || !some.length || cache && cache.key === keyOf(id, meta.updatedAt, engine, options.left) && cache.state === state) { approved = null; return null; }
           let is = some.find((x) => /** @type {Quick} */ (x).state === state) || null; approved = null;
           if (!is) {
-            const file = await model.original(id); const sum = file ? await digest.sha256Hex(file.bytes) : null; if (!sum || await datasets.version(id) !== state) return null;
+            // Of a file that was just approved the sum is known, and it is not read for it.
+            const db = (await datasets.ensureOpen(id)).engine; const at = db.filed; const of = await model.fileOf(db).catch(() => null); let sum = of && await modelSum.known(db, at, of.size);
+            if (!sum) { const file = await model.original(id); sum = file ? await modelSum.of(db, file.bytes, at) : null; } if (!sum || await datasets.version(id) !== state) return null;
             for (const x of some) if (await /** @type {Quick} */ (x).sum === sum) is = x;
           }
           if (!is) return null;
@@ -127,13 +129,16 @@
     }
     /**
      * Which program makes a model's triangles (IB-02): the IFC engine (engines/ifc), or IfcOpenShell in Python for what the engine
-     * misses (`failed` in its meshes). Kept for the session only, since Python starts only on the person's own action.
+     * misses (`failed` in its meshes). Kept for the session only, since Python starts only on the person's own action. One IFC engine
+     * by name is the person's choice for a model that the engine set for the app could not draw (P-3280), and holds as long.
      */
     const geometryChoice = new Map();
-    /** @param {string} datasetId @returns {'engine'|'ifcopenshell'} */
+    /** @param {string} datasetId @returns {'engine'|'ifcopenshell'|'ifclite'|'web-ifc'} */
     function geometryOf(datasetId) { return geometryChoice.get(datasetId) || 'engine'; }
-    /** @param {string} datasetId @param {'engine'|'ifcopenshell'} which */
-    function setGeometry(datasetId, which) { if (which === 'ifcopenshell') geometryChoice.set(datasetId, which); else geometryChoice.delete(datasetId); }
+    /** @param {string} datasetId @param {'engine'|'ifcopenshell'|'ifclite'|'web-ifc'} which */
+    function setGeometry(datasetId, which) { if (which === 'ifcopenshell' || ifc.ENGINES.includes(which)) geometryChoice.set(datasetId, which); else geometryChoice.delete(datasetId); }
+    /** The IFC engine chosen for this model alone, for a call to engines/ifc; undefined for the app's. @param {string|null|undefined} id */
+    const chosenOf = (id) => { const which = id ? geometryOf(id) : 'engine'; return ifc.ENGINES.includes(which) ? which : undefined; };
     /**
      * IfcOpenShell's triangles (the wheel's `_ifc_meshes`: the header's length, the header, the vertices in float64 and the indices in
      * uint32, element by element) without the elements a part of the model leaves out (G347). @param {Uint8Array} bin @param {number[]|null} ids
@@ -2908,6 +2913,6 @@
       return `<img src="${url}" alt="${escapeHtml(chart.name || '')}" width="${width}" height="${height}" style="max-width:100%;height:auto">${legend}`;
     }
 
-    return { ensureThree, meshesOf, indexed, federate, FEDERATION_SLOT, geometryOf, setGeometry, leftOut, clearCache, keeps, render, toBlob, htmlFor, pictures, picture, drawingSvg, toIfc, fromIfc, fromIfcDir, boundsOf, turnedTo, toModel, VIEWS, VIEW_ORDER, boxPlanes, boxOfPlanes };
+    return { ensureThree, meshesOf, indexed, federate, FEDERATION_SLOT, geometryOf, setGeometry, nameOf, leftOut, clearCache, keeps, render, toBlob, htmlFor, pictures, picture, drawingSvg, toIfc, fromIfc, fromIfcDir, boundsOf, turnedTo, toModel, VIEWS, VIEW_ORDER, boxPlanes, boxOfPlanes };
   });
 })();

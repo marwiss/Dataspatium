@@ -165,6 +165,7 @@
     'raster-map.test.js': 2.5,
     'map-overlays.test.js': 7.9,
     'geodata.test.js': 4.2,
+    'point-in-ring.test.js': 0.1,
     'gml.test.js': 0.3,
     'cityjson.test.js': 0.2,
     'building-shell.test.js': 2.6,

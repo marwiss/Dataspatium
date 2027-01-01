@@ -62,8 +62,6 @@
     async function forget(host) { await secrets.forget(idOf(host)); }
     /** Whether the host's login is kept encrypted. @param {string} host */
     async function isPersisted(host) { return secrets.isPersisted(idOf(host)); }
-    /** The hosts with a login kept encrypted, whether unlocked or not. @returns {Promise<string[]>} */
-    async function persistedHosts() { return (await secrets.persistedIds()).filter((id) => id.startsWith(PREFIX)).map((id) => id.slice(PREFIX.length)); }
 
     /** @type {Set<(host: string, status: number) => void>} */
     const listeners = new Set();
@@ -135,6 +133,6 @@
         }).catch(() => img.dispatchEvent(new Event('error')));
       };
     }
-    return { PREFIX, SCHEMES, hostOf, safe, get, set, persist, forget, isPersisted, persistedHosts, headerFor, fetchWith, fetchVia, loader, onRefused, refused };
+    return { PREFIX, SCHEMES, hostOf, safe, get, set, persist, forget, isPersisted, headerFor, fetchWith, fetchVia, loader, onRefused, refused };
   });
 })();

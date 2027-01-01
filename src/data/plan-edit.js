@@ -43,7 +43,6 @@
     const MAX_BOOKMARK = 40;
     /** The section type Ställningstagande in Boverket's ÖP catalogue. */
     const STATEMENT = 'Ställningstagande';
-    const STATEMENT_UUID = '56d85084-b9d9-43c4-8243-1fbd3b6d3205';
     /** The text document's name when the plan has none yet. */
     const DEFAULT_DOCUMENT = 'planbeskrivning.docx';
     /** The columns of an area that its attributes may change. */
@@ -1360,7 +1359,7 @@
     }
 
     return {
-      SECTIONS, LINKS, BOOKMARK_NAME, STATEMENT, STATEMENT_UUID, DEFAULT_DOCUMENT, AREA_FIELDS, NEW_AREA_FACTS, DP_FIELDS, EDITED,
+      SECTIONS, LINKS, BOOKMARK_NAME, STATEMENT, DEFAULT_DOCUMENT, AREA_FIELDS, NEW_AREA_FACTS, DP_FIELDS, EDITED,
       variablesOf, variableLabel, shownTemplate, valueError, provisionFields, heightFields, valuesIn, provisionRow, addProvision, addUse, removeUse, setLinks,
       validBookmark, bookmarkName, newId, cleanLine, cleanText, bodyOf, composeText, spansHeading, isStatement, checkGeometry, layerFamily, familyOf, tableFor,
       askFirst, setFacts, editSection, addSection, deleteSection, link, unlink, takeLinks, takeHeadings, refreshAreaDocs, addArea, editArea, setGeometry, deleteArea, deleteAreas, undo, redo, catalogue,

@@ -42,7 +42,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/cooling', ['data/datasets', 'data/model', 'engines/ifc', 'analysis/areas', 'analysis/energy', 'analysis/energy-number', 'analysis/building-model', 'analysis/heat-storage', 'analysis/sun-skin', 'analysis/schedule', 'data/model-basis', 'data/step-pick', 'data/sun'],
+  D.define('analysis/cooling', ['data/datasets', 'data/model', 'engines/ifc-said', 'analysis/areas', 'analysis/energy', 'analysis/energy-number', 'analysis/building-model', 'analysis/heat-storage', 'analysis/sun-skin', 'analysis/schedule', 'data/model-basis', 'data/step-pick', 'data/sun'],
     (datasets, model, ifc, areas, energy, number, shared, storage, sunSkin, schedule, basis, stepPick, sunAt) => {
     const { num } = number; const { AIR, WINDOWS, SOLIDS, rowsOf } = shared;
     /** What the person may say; '' is not told. */

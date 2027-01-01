@@ -123,11 +123,11 @@
         }
         if (tab === 'documents') {
           // Loaded already, so it is made at once (waits above).
-          D.ensure(['documents'], () => { if (!docPanel) docPanel = D.require('ui/docs/document-panel').create(ctx); });
+          D.ensure(['documents'], () => { if (!docPanel) docPanel = D.require('ui/docs/document-panel').create(ctx, { onEdit: () => inspectDocument() }); });
           if (wanted) { const id = wanted; wanted = null; docPanel.choose(id); }
           replace(slots.center, head, tabs(), D.require('ui/share/unapproved-note').create(ctx, ds, undefined, { answer: true }), docPanel.el);
           docPanel.render();
-          inspect(docPanel.helpSections());
+          inspectDocument();
           return;
         }
         if (!ds) {
@@ -137,9 +137,18 @@
           return;
         }
         replace(slots.center, head, tabs(), dataForm(ds));
+        inspect([{ id: 'facts', content: factsOf(ds) }]);
+      }
+      /** The dataset's rows, columns and size. @param {any} ds */
+      function factsOf(ds) {
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [{ label: t('datasets.rows'), value: i18n.formatNumber(ds.rowCount || 0) }, { label: t('datasets.columns'), value: String(ds.columnCount || 0) }, { label: t('common.size'), value: i18n.formatBytes(ds.byteSize || 0) }];
-        inspect([{ id: 'facts', content: kv }]);
+        return kv;
+      }
+      /** Beside a document: how a template is written while it is open (E1), else the dataset's facts. */
+      function inspectDocument() {
+        if (!slots || !docPanel) return; const help = docPanel.helpSections(); const st = store.get(); const ds = st.datasets.find((/** @type {any} */ d) => d.id === st.selectedId);
+        inspect(help.length ? help : [ds ? { id: 'facts', content: factsOf(ds) } : { id: 'hint', content: paneSections.hint(t('mode.exportera.desc')) }]);
       }
 
       /** Saved charts with export and batch actions. */

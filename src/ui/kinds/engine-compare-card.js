@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/engine-compare-card', ['ui/base', 'engines/ifc', 'data/model', 'ui/kinds/check-memory', 'ui/consent-way'], (base, ifc, model, memory, consentWay) => {
+  D.define('ui/kinds/engine-compare-card', ['ui/base', 'engines/ifc-said', 'data/model', 'ui/kinds/check-memory', 'ui/consent-way'], (base, ifc, model, memory, consentWay) => {
     const { h, t, i18n, replace } = base;
     /** Elements named per list. */
     const SHOWN = 10;

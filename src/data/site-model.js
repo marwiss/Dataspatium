@@ -48,7 +48,7 @@
       for (let i = 0; i < pts.length; i++) { const p = pts[i]; const q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
       return Math.abs(a) / 2;
     }
-    /** Whether a point lies inside a ring (even-odd). @param {number} x @param {number} y @param {number[][]} ring */
+    /** Whether a point lies inside a ring (even-odd). As data/geo's inRing, without a point made for each call: a grid asks it for every cell. @param {number} x @param {number} y @param {number[][]} ring */
     function inRing(x, y, ring) {
       let inside = false;
       for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

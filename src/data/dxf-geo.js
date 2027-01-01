@@ -26,7 +26,7 @@
       }).filter((p) => p.points.length > 1);
     }
     const areaOf = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return a / 2; };
-    const inside = (p, r) => { let hit = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) hit = !hit; return hit; };
+    const inside = geo.inRing;
     /** A ring as GeoJSON has it: its first point again at the end, turned as asked. */
     const ringOf = (r, left) => { const q = (areaOf(r) > 0) === left ? r.slice() : r.slice().reverse(); return q.concat([q[0]]); };
     /** The most loops of one hatch whose nesting is sorted out; more than so become areas each. */

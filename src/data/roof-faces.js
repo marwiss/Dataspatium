@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/roof-faces', ['data/arc-outline'], (arcs) => {
+  D.define('data/roof-faces', ['data/arc-outline', 'data/geo'], (arcs, geo) => {
     /** A roof's thickness when the step leaves it to a type (metres), and the core's steepest pitch in degrees. */
     const ROOF = 0.25; const STEEPEST = 75;
     const TIERED = ['gambrel', 'mansard'];
@@ -176,8 +176,7 @@
       const c = long[0] / l; const s = long[1] / l; const turn = (p) => [c * p[0] + s * p[1], c * p[1] - s * p[0]]; const ring = outline.map(turn); const near = (a, b) => Math.abs(a - b) < 1e-4;
       if (!ring.every((p, i) => { const q = ring[(i + 1) % n]; return near(p[0], q[0]) || near(p[1], q[1]); })) return null;
       const lines = (k) => ring.map((p) => p[k]).sort((a, b) => a - b).filter((v, i, all) => !i || !near(v, all[i - 1])); const xs = lines(0); const ys = lines(1);
-      const holds = (p) => { let on = false; for (let i = 0, j = n - 1; i < n; j = i++) { const [a, b] = [ring[i], ring[j]]; if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
-      const inside = xs.slice(1).map((x, i) => ys.slice(1).map((y, k) => holds([(x + xs[i]) / 2, (y + ys[k]) / 2])));
+      const inside = xs.slice(1).map((x, i) => ys.slice(1).map((y, k) => geo.inRing([(x + xs[i]) / 2, (y + ys[k]) / 2], ring)));
       const full = (i, j, k, m) => { for (let a = i; a < j; a++) for (let b = k; b < m; b++) if (!inside[a] || !inside[a][b]) return false; return true; };
       /** Whether the outline runs along a line at v between two places as a gable: true, false, or null for a part of it. */
       const gabled = (axis, v, from, to) => {

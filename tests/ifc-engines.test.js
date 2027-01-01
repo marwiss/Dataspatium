@@ -113,6 +113,59 @@
     return 'ok';
   }, 90000);
 
+  test('ifc engines: a model the engine cannot draw is told in the app\'s words with the other engine a press away, and nothing changes by itself (P-3280)', async (assert) => {
+    const datasets = D.require('data/datasets'); const draw = D.require('viz/model-draw'); const { t } = D.require('ui/i18n'); const made = []; const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
+    const until = async (fn, ms, label) => { const t0 = performance.now(); for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await new Promise((r) => setTimeout(r, 40)); } };
+    const real = engine.meshes; const warn = console.warn; const own = await engine.engine(); const other = own === 'ifclite' ? 'web-ifc' : 'ifclite'; const setting = await idb.getSetting('ifc.engine', null); const asked = /** @type {any[]} */ ([]); const written = /** @type {string[]} */ ([]);
+    const box = () => /** @type {any} */ (root.querySelector('[data-model-failed]')); const press = (/** @type {string} */ sel) => box().querySelector(sel + ' button').click(); const gone = async () => { await until(() => !box(), 5000, 'the drawing to begin again'); };
+    try {
+      const ds = await D.require('io/import').run(new File([fixtures.ifcText({ walls: 2, name: 'svar.ifc' })], 'svar.ifc'), { format: 'model' }, null, 'Svårt hus'); made.push(ds.id);
+      console.warn = (...x) => { written.push(x.map(String).join(' ')); };
+      let said = 'RuntimeError: unreachable'; engine.meshes = async (_bytes, o) => { asked.push(o.engine); throw new Error(said); };
+      history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root);
+      await until(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); shell.activate('bearbeta');
+      await until(box, 30000, 'what is said'); const words = box().textContent;
+      assert.ok(words.includes(t('model.err.draw', { engine: draw.nameOf(own) })) && words.includes(t('model.err.draw.other', { engine: draw.nameOf(other) })) && !/unreachable|RuntimeError/.test(root.textContent), words);
+      assert.ok(written.some((x) => x.includes('unreachable')), 'what the engine said is in the console'); assert.ok(asked.length && asked.every((x) => x === undefined), 'the app has not changed engine by itself'); assert.ok(box().querySelector('[data-model-part-open]'));
+      // Out of memory: said with the size, and the other engine is promised nothing.
+      said = 'out of memory'; press('[data-model-again]'); await gone(); await until(box, 30000, 'that the memory is out');
+      assert.ok(box().textContent.includes(t('model.err.memory', { size: D.require('ui/i18n').formatBytes(new TextEncoder().encode(fixtures.ifcText({ walls: 2, name: 'svar.ifc' })).length) })) && box().textContent.includes(t('model.err.draw.other.full', { engine: draw.nameOf(other) })) && !/out of memory/.test(root.textContent), box().textContent);
+      // The other one fails too: neither is offered again, but the person may try once more.
+      asked.length = 0; press('[data-model-other-engine]'); await gone(); await until(box, 30000, 'that the other failed too'); assert.ok(asked.length && asked.every((x) => x === other), 'the other engine: ' + asked);
+      assert.ok(!box().querySelector('[data-model-other-engine]') && box().querySelector('[data-model-again]'), 'no engine that has failed is offered');
+      engine.meshes = (bytes, o) => { asked.push(o.engine); return real(bytes, o); }; press('[data-model-again]');
+      await until(() => root.querySelector('[data-model-frame] .dm-model-host canvas'), 30000, 'the model drawn'); assert.equal(asked[asked.length - 1], other); assert.ok(!box()); assert.equal(await idb.getSetting('ifc.engine', null), setting, 'the app\'s own choice stands');
+      // web-ifc turns bodies along an alignment the wrong way: it is not offered for such a file.
+      const file = new File([fixtures.ifcText({ walls: 1 }).replace(/ENDSEC;(\s*END-ISO)/, '#99999=IFCSECTIONEDSOLIDHORIZONTAL($,(),());\nENDSEC;$1')], 'linje.ifc'); const line = await D.require('io/import').run(file, { format: 'model' }, null, 'Linjen'); made.push(line.id);
+      engine.meshes = async () => { throw new Error('unreachable'); }; const err = await draw.meshesOf(line.id).then(() => null, (e) => e); assert.deepEqual([err.engine, err.other], ['ifclite', null]);
+      if (shell.destroy) shell.destroy();
+    } finally {
+      engine.meshes = real; console.warn = warn; root.remove(); for (const id of made) { draw.setGeometry(id, 'engine'); await datasets.remove(id).catch(() => {}); } draw.clearCache();
+    }
+    return 'ok';
+  }, 120000);
+
+  test('ifc engines: every check, measure and export that reads shapes says what went wrong in the 3D view\'s words (P-3284)', async (assert) => {
+    const { t, formatBytes } = D.require('ui/i18n'); const real = /** @type {any} */ ({}); const warn = console.warn; const made = []; const own = await engine.engine(); const name = own === 'ifclite' ? 'IFClite' : own;
+    const NAMES = ['meshes', 'spaces', 'bodies', 'shapes', 'measures', 'clash', 'remedy', 'duplicates']; const bytes = encode(fixtures.ifcText({ walls: 2 })); let raw = 'RuntimeError: unreachable';
+    const words = async (/** @type {() => any} */ work) => { try { await work(); } catch (err) { return String((err && err.message) || err); } return 'nothing was said'; };
+    try {
+      const ds = await D.require('io/import').run(new File([bytes], 'krock.ifc'), { format: 'model' }, null, 'Krockhuset'); made.push(ds.id); console.warn = () => {};
+      for (const k of NAMES) { real[k] = engine[k]; engine[k] = async () => { throw new Error(raw); }; }
+      // As they are met: the clash check, the comparison of the engines' own words, and the measures.
+      const side = { datasetId: ds.id }; const clash = () => D.require('analysis/clash').run({ a: side, b: side, mode: 'intersection', tolerance: 0.002 });
+      assert.equal(await words(clash), t('model.err.draw', { engine: name }), 'the clash check');
+      raw = 'out of memory'; assert.equal(await words(clash), t('model.err.memory', { size: formatBytes(bytes.length) }), 'and with the memory out');
+      // And every call there is, whoever makes it.
+      const said = D.require('engines/ifc-said'); const one = [{ bytes }]; raw = 'RuntimeError: unreachable';
+      const calls = { meshes: [bytes, { engine: 'web-ifc' }], spaces: [bytes], bodies: [bytes, ['IFCWALL']], shapes: [bytes, bytes, []], measures: [bytes, bytes, [], []], clash: [one, {}], remedy: [one, {}, {}], duplicates: [one, {}] };
+      assert.deepEqual(Object.keys(calls), NAMES); for (const k of NAMES) assert.equal(await words(() => said[k](...calls[k])), t('model.err.draw', { engine: k === 'meshes' ? 'web-ifc' : name }), k);
+      const stop = new DOMException('stopped', 'AbortError'); engine.bodies = async () => { throw stop; }; assert.equal(await said.bodies(bytes, []).catch((/** @type {any} */ e) => e), stop, 'a stop is a stop');
+    } finally { console.warn = warn; for (const k of Object.keys(real)) engine[k] = real[k]; for (const id of made) await D.require('data/datasets').remove(id); }
+    return 'ok';
+  }, 60000);
+
   test('ifc engines: web-ifc and IFClite agree on elements, boxes, areas, volumes, rooms and clashes', async (assert) => {
     const notes = [];
     // The wall type with a RepresentationMap (the first wall's body): IFClite meshes it, but a type is no element of the model.

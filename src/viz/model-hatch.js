@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-hatch', [], () => {
+  D.define('viz/model-hatch', ['data/geo'], (geo) => {
     /**
      * The hatching of what is cut by its material's name (Swedish, English and a few other languages' words): its lines' angles and
      * the tile they repeat in on the paper (mm), or solid. Insulation comes first, since "stenull" is no stone and "träfiberisolering"
@@ -63,14 +63,7 @@
 
     const areaOf = (ring) => { let s = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i]; const b = ring[(i + 1) % ring.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
     /** Whether a point lies in a ring (even-odd). */
-    function inRing(p, ring) {
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const a = ring[i]; const b = ring[j];
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-      }
-      return inside;
-    }
+    const { inRing } = geo;
     /**
      * Rings wound by how deep they lie in one another, an outer counter-clockwise and a hole in it clockwise, so that a nonzero fill
      * leaves the hole open while two bodies that overlap are one. A ring counts as inside another only when every corner is.

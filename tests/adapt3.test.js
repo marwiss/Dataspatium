@@ -381,7 +381,7 @@
     assert.ok(line.textContent.includes(t('datasets.picture.line', { value: 'tal', period: 'ar' })), 'and says what it shows');
     const house = track(await importer.run(fixtures.ifcFile({ walls: 3 }), { format: 'model' }, null, 'Bildhus'));
     const bars = await picture.draw(house);
-    assert.ok(bars.textContent.includes('IfcWall'), bars.textContent);
+    const walls = bars.querySelector('[data-tip="IfcWall"]'); assert.ok(walls && /^(Vägg|Wall|Wand)/.test(walls.textContent) && !/Ifc[A-Z]/.test(bars.textContent), 'the words, with IFC\'s name in the tip: ' + bars.textContent);
     const drawing = track(await importer.run(fixtures.dxfFile(), { format: 'model' }, null, 'Bildritning'));
     const img = /** @type {any} */ (await picture.draw(drawing));
     assert.equal(img.tagName.toLowerCase(), 'img', 'a drawing cannot run anything');

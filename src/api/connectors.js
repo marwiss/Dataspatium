@@ -113,8 +113,6 @@
       addedChosen = true;
       notify();
     }
-    /** Whether a connector belongs among the added sources: every connector of the user's own, and the presets the user has added. */
-    async function isAdded(connector) { return !connector.preset || (await loadAdded()).has(connector.id); }
 
     /** Order of the country filter and of the source list. */
     function countryRank(connector) {
@@ -325,6 +323,6 @@
       for (const fn of Array.from(fetchedListeners)) { try { await fn(id, table); } catch (err) { console.error('[connectors] listener failed', err); } }
     }
 
-    return { list, get, importJson, save, remove, exportJson, describeAuth, termsOf, termsText, localize, loadPresets, subscribe, added, setAdded, isAdded, hiddenBy, hidden, onFetched, fetched, isDatabase, deployedNoted, noteDeployed, DATABASE_FAMILIES, DEFAULT_ADDED, DEFAULT_ADDED_BY, defaultAdded, PRESET_PREFIX, COUNTRIES };
+    return { list, get, importJson, save, remove, exportJson, describeAuth, termsOf, termsText, localize, loadPresets, subscribe, added, setAdded, hiddenBy, hidden, onFetched, fetched, isDatabase, deployedNoted, noteDeployed, DATABASE_FAMILIES, DEFAULT_ADDED, DEFAULT_ADDED_BY, defaultAdded, PRESET_PREFIX, COUNTRIES };
   });
 })();

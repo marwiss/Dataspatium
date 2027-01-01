@@ -27,7 +27,6 @@
     /** The most walls and rooms of a storey that are taken along. */
     const MOST = 600;
     const wrong = (key, params, code = 'measures') => Object.assign(new Error(D.t('ifcxgraph.measures.err.' + key, params)), { code, why: key });
-    const isWall = (m) => m.type === 'IfcWall'; const isSpace = (m) => m.type === 'IfcSpace';
     /** @returns {Promise<any>} what writes and draws IFC, loaded with the first use */
     const parts = async () => {
       await D.ensure(['model', 'step', 'forms', 'export']);
@@ -282,6 +281,6 @@
     }
     /** Whether a part has measures at all, without looking further. @param {string} id @param {string} path */
     const has = async (id, path) => (await store.held(id, { paths: [path], names: [KEY] })).some((r) => r.kind === 'value');
-    return { KEY, sumOf, measuresOf, write, namesIn, sameShape, gather, fileOf, read, stepOf, stepsOf, change, has, isWall, isSpace };
+    return { KEY, sumOf, measuresOf, write, namesIn, sameShape, gather, fileOf, read, stepOf, stepsOf, change, has };
   });
 })();

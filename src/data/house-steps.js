@@ -19,7 +19,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/house-steps', [], () => {
+  D.define('data/house-steps', ['data/geo'], (geo) => {
     const SHAPES = ['rect', 'l']; const ROOFS = ['gable', 'hip', 'shed', 'flat'];
     /** The corner an L leaves out. */
     const CORNERS = ['ne', 'nw', 'sw', 'se'];
@@ -52,9 +52,8 @@
     /** Whether an outline reaches in over another ring, by more than a centimetre: houses may stand wall to wall (P-1246). @param {number[][]} outline a house's @param {number[][]} ring */
     function overlaps(outline, ring) {
       const mine = inset(outline, 0.01); const n = ring.length; const side = (/** @type {number[]} */ a, /** @type {number[]} */ b, /** @type {number[]} */ p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-      const within = (/** @type {number[]} */ p, /** @type {number[][]} */ r) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
       if (n < 3) return false;
-      return mine.some((p) => within(p, ring)) || ring.some((p) => within(p, mine)) || mine.some((a, i) => { const b = mine[(i + 1) % mine.length]; return ring.some((c, k) => { const d = ring[(k + 1) % n]; return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0; }); });
+      return mine.some((p) => geo.inRing(p, ring)) || ring.some((p) => geo.inRing(p, mine)) || mine.some((a, i) => { const b = mine[(i + 1) % mine.length]; return ring.some((c, k) => { const d = ring[(k + 1) % n]; return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0; }); });
     }
 
     /** What does not go together in a house, or null. @param {any} o @returns {{key: string, values?: any}|null} */

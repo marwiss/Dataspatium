@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/devices', [], () => {
+  D.define('data/devices', ['data/geo'], (geo) => {
     const RAD = Math.PI / 180;
     /**
      * What can be placed: the class and its kind, on a wall or in a ceiling, its size (width along the wall, depth out from it, height;
@@ -61,14 +61,7 @@
     }
 
     /** Whether a point lies in a ring. @param {number[]} p @param {number[][]} ring */
-    function inside(p, ring) {
-      let is = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [a, b] = [ring[i], ring[j]];
-        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) is = !is;
-      }
-      return is;
-    }
+    const inside = geo.inRing;
     /**
      * The nearest side of a wall that a point can be put on, within `reach` metres; a stretch that another wall covers, and an end or a
      * side shorter than the element, are passed over. @param {Array<{id: any, name?: string, ring: number[][]}>} walls @param {number[]} q @param {{width?: number, reach?: number, only?: any}} [options]

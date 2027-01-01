@@ -2670,7 +2670,6 @@
           if (given(a.slope)) op.slope = slopeOf(a.slope, outline);
           const falls = forms.falls(a.falls);
           if (falls && op.slope) throw new Error('give slope or falls, not both');
-          if (falls && typed && falls.underside !== 'parallel') throw new Error('a slab with falls and a level underside is not equally thick, so it takes no type: give underside parallel, or type null');
           if (falls) op.falls = falls;
           const top = number(a, 'top'); if (top) op.top = top;
           // A part of a whole (catalogue 1.45.0): a roof's slab, a stair's or a ramp's landing, on the step only when given.

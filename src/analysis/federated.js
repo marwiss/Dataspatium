@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/federated', ['data/datasets', 'data/model', 'analysis/clash', 'engines/ifc', 'data/bcf-xml', 'data/ifc-step'], (datasets, model, clash, ifc, bcfXml, ifcStep) => {
+  D.define('analysis/federated', ['data/datasets', 'data/model', 'analysis/clash', 'engines/ifc-said', 'data/bcf-xml', 'data/ifc-step'], (datasets, model, clash, ifc, bcfXml, ifcStep) => {
     const KINDS = ['schema', 'georef', 'extent', 'grid', 'guid', 'element', 'storey'];
     /** How far apart (metres) the extents of two models' placements may lie before they are taken for misplaced. */
     const EXTENT = 50;

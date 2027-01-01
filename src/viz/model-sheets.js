@@ -36,7 +36,7 @@
   const D = globalThis.Dataspatium;
   D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/drawing-view', 'data/interior-views', 'data/hidden-lines', 'data/model-drawings', 'data/model', 'data/geo', 'data/georef', 'analysis/schedule', 'engines/ifc', 'viz/model-draw', 'viz/plan-sheet', 'viz/theme', 'ui/i18n', 'viz/svg-dxf', 'viz/schedule-sheet', 'viz/model-hatch', 'viz/model-sheet-parts', 'viz/model-dxf', 'viz/sheet-cells', 'viz/model-axo', 'viz/model-ground', 'viz/room-colours', 'viz/sheet-notes', 'viz/sheet-grid', 'viz/sheet-far', 'viz/plan-marks', 'viz/sheet-marks', 'data/devices', 'viz/sheet-tags', 'viz/sheet-signs', 'viz/sheet-links', 'data/title-block', 'viz/sheet-room', 'viz/sheet-holes', 'viz/mesh-bounds', 'viz/sheet-services', 'viz/sheet-numbers', 'platform/turns', 'viz/sheet-wholes', 'viz/sheet-apart'], (modelPlans, plansMod, elevations, views, interiors, hiddenLines, drawingsMod, model, geo, georef, schedule, ifc, draw, planSheet, theme, i18n, svgDxf, scheduleSheet, hatch, parts, modelDxf, cells, axo, groundMod, roomColours, sheetNotes, sheetGrid, sheetFar, marks, sheetMarks, devices, sheetTags, sheetSigns, sheetLinks, titleBlock, roomFor, sheetHoles, bounds, sheetServices, sheetNumbers, turns, sheetWholes, sheetApart) => {
     const t = (k, p) => i18n.t(k, p);
-    const { SCALES, MARGIN } = parts; const { HATCHES } = hatch;
+    const { SCALES, MARGIN } = parts;
     /** The wall's line on the paper (mm): what is cut is drawn heavy, as building drawings do. */
     const LINE_CUT = 0.5;
     const LINE_ROOM = 0.13;
@@ -1983,7 +1983,7 @@
       return D.require('platform/turns').blob(await D.require('platform/turns').bytes([got.text]), 'image/vnd.dxf');
     }
 
-    return { SCALES, MARGIN, HATCHES, LIST_COLUMNS, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, ringsOf, chainsOf, clearNames, styleOf, rankOf, shows, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, interiorsOf, listOf, partViewsOf, keptViewsOf, placeOf, svgOfBuilt, pagesOf, pdfOf, svgOf, dxfOf,
+    return { SCALES, MARGIN, LIST_COLUMNS, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, ringsOf, chainsOf, clearNames, styleOf, rankOf, shows, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, interiorsOf, listOf, partViewsOf, keptViewsOf, placeOf, svgOfBuilt, pagesOf, pdfOf, svgOf, dxfOf,
       planIfcOf, sectionIfcOf, elevationIfcOf, materialStyleOf, ifcStepsOf, fromModel };
   });
 })();

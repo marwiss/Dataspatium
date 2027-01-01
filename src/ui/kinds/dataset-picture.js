@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/dataset-picture', ['ui/base', 'data/datasets', 'data/kinds', 'data/facets', 'viz/leaflet', 'ui/kinds/sketches', 'data/dataset-files', 'data/types'], (base, datasets, kinds, facets, leaflet, sketches, dsFiles, types) => {
+  D.define('ui/kinds/dataset-picture', ['ui/base', 'data/datasets', 'data/kinds', 'data/facets', 'viz/leaflet', 'ui/kinds/sketches', 'data/dataset-files', 'data/types', 'ui/thing-words'], (base, datasets, kinds, facets, leaflet, sketches, dsFiles, types, words) => {
     const { h, t, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const MAP_ROWS = 1500;
@@ -69,7 +69,7 @@
         return text ? sketches.imageOfSvg(D.require('viz/contrast').onSurface(text), t('datasets.picture.drawing')) : null;
       }
       const rows = valuesOf(await handle.engine.exec('select typ, count(*) as n from data where typ is not null group by typ order by n desc limit 8'));
-      return rows.length ? sketches.bars(rows.map((r) => ({ name: String(r[0]), count: Number(r[1]) }))) : null;
+      return rows.length ? sketches.bars(rows.map((r) => { const word = words.classWord(String(r[0])); return { name: word.charAt(0).toLocaleUpperCase() + word.slice(1), tip: String(r[0]), count: Number(r[1]) }; })) : null;
     }
     /** A raster at a small size: the thumbnail of its first file, read from the dataset's own file. */
     async function raster(ds, handle) {
@@ -103,16 +103,17 @@
     }
     /**
      * The place for the picture, which removes itself when there is nothing to show.
-     * @param {any} ds @returns {HTMLElement|null} null for a kind without one
+     * @param {any} ds @param {(el: HTMLElement) => HTMLElement} [within] puts it in a section of its own, which goes with it
+     * @returns {HTMLElement|null} null for a kind without one
      */
-    function create(ds) {
+    function create(ds, within) {
       if (kinds.of(ds).picture === 'none') return null;
-      const holder = h('div', { class: 'dm-ds-picture' });
-      const show = () => draw(ds).then((el) => { if (el) replace(holder, el); else holder.remove(); }).catch((err) => { D.log('picture', err); holder.remove(); });
+      const holder = h('div', { class: within ? null : 'dm-ds-picture' }); const el = within ? within(holder) : holder;
+      const show = () => draw(ds).then((shown) => { if (shown) replace(holder, shown); else el.remove(); }).catch((err) => { D.log('picture', err); el.remove(); });
       show();
       // A drawing is an image with its colours made readable on the theme's surface, so it is made anew when the theme turns.
       if (kinds.isDxf(ds)) { const off = D.require('ui/theme').onChange(() => { if (holder.isConnected) show(); else off(); }); }
-      return holder;
+      return el;
     }
 
     return { create, draw };

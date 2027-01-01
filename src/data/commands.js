@@ -1429,7 +1429,7 @@
       function codeAnswer(res) {
         const entries = (res && res.entries) || [];
         const error = entries.find((e) => e.kind === 'error');
-        if (error) throw new Error(String(error.text || '').slice(0, MAX_TEXT));
+        if (error) throw new Error(D.require('data/code-commands').why(entries, String(error.text || '').slice(0, MAX_TEXT)));
         const text = entries.filter((e) => e.kind === 'stdout' || e.kind === 'stderr' || e.kind === 'text').map((e) => e.text).join('');
         return {
           output: text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text, cut: text.length > MAX_TEXT,

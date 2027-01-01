@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/room-checks', ['data/datasets', 'analysis/schedule', 'analysis/model-health', 'ui/i18n', 'data/model', 'engines/ifc', 'analysis/areas'], (datasets, schedule, health, i18n, model, ifc, areas) => {
+  D.define('analysis/room-checks', ['data/datasets', 'analysis/schedule', 'analysis/model-health', 'ui/i18n', 'data/model', 'engines/ifc-said', 'analysis/areas'], (datasets, schedule, health, i18n, model, ifc, areas) => {
     const CHECKS = [
       { id: 'R01', severity: 'major' }, { id: 'R02', severity: 'major' }, { id: 'R03', severity: 'major' },
       { id: 'R04', severity: 'minor' }, { id: 'R05', severity: 'major' }, { id: 'R06', severity: 'major' },

@@ -15,13 +15,13 @@ In *Analysieren* zählt *Text* Wörter und Schlüsselwörter und zeigt, wo sie s
 
 1. Wählen Sie einen Datensatz, gehen Sie zu *Exportieren* und öffnen Sie *Dokumente*.
 2. Wählen Sie eine Vorlage, zum Beispiel einen Bericht oder ein Codebuch.
-3. Ändern Sie den Text. Das Ergebnis erscheint beim Schreiben daneben.
+3. Um den Text zu ändern, wählen Sie *Vorlage ändern*. Das Ergebnis erscheint beim Schreiben daneben.
 4. Wählen Sie ein Format, zum Beispiel Word oder PDF, und klicken Sie auf *Dokument erstellen*.
 
 Die Vorlage ist gewöhnlicher Text, in dem Werte zwischen geschweiften Klammern stehen, zum Beispiel `{{antal_rader}}`. Die Hilfe neben der Vorlage
 zeigt, was es gibt. Gespeicherte Diagramme lassen sich einfügen.
 
-Mit *Serie je Gruppe* erhält jede Gemeinde, jedes Jahr oder jedes Gebäude ein eigenes Dokument.
+Mit *Eine Datei je Gruppe* erhält jede Gemeinde, jedes Jahr oder jedes Gebäude ein eigenes Dokument.
 
 ## Gut zu wissen
 

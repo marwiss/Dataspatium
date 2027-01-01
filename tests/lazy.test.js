@@ -67,6 +67,7 @@
     const created = [];
     /** @type {any} */ let shell = null;
     /** @type {HTMLElement|null} */ let root = null;
+    /** @type {(() => void)|null} */ let folds = null;
     /** @type {string} */ let apiId = '';
     /** Whether the cards had loaded before Hantera drew its first dataset page. */
     let cardsEarly = false;
@@ -81,6 +82,8 @@
       assert.ok(!start.includes('src/api/runner.js') && !start.some((p) => p.startsWith('src/api/families/')), 'no runner, no family at start');
       assert.ok(!D.has('api/runner') && !D.has('api/families/opencde') && !loaded(), 'not loaded');
       D.require('ui/components');
+      // The steps in pages of their own press every fold of Inhämta's sources, and the browser may keep one shut: here they stand as at first.
+      folds = D.require('ui/tree').asAtFirst();
       root = document.createElement('div');
       root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
       document.body.appendChild(root);
@@ -516,6 +519,7 @@
     }, 60000);
 
     test('lazy: cleanup', async () => {
+      if (folds) folds();
       for (const dlg of document.querySelectorAll('dialog')) dlg.remove();
       await D.require('data/watches').setWatched(apiId, false);
       for (const id of created) await datasets.remove(id, { quiet: true }).catch(() => {});
