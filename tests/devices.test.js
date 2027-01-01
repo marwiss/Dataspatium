@@ -156,6 +156,22 @@
     } finally { await handoff.clear('received'); }
   }, 60000);
 
+  test('dela: Enheter begins with Anslut and Skicka, says by name what goes, and keeps the device itself folded last (D3)', async (assert) => {
+    const mine = []; for (const name of ['Orterna', 'Träden', 'Vägarna', 'Husen']) mine.push(await D.require('io/import').run(new File(['a;b\n1;2'], name + '.csv', { type: 'text/csv' }), {}, null, name));
+    const had = await p2p.peers(); assert.equal(had.length, 0, 'no device is paired here');
+    try { await inDela(async ({ shell, root, open }) => {
+      await waitFor(() => mine.every((m) => shell.store.get().datasets.some((d) => d.id === m.id)), 5000, 'the datasets'); shell.store.set({ selectedId: mine[0].id }); await open('devices');
+      const at = (sel) => /** @type {any} */ (root.querySelector('.dm-center ' + sel)); const button = (key) => Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.getAttribute('label') === t(key)); const going = () => at('[data-devices-going]');
+      const heads = Array.from(at('.dm-devices-identity').closest('.dm-card').parentElement.querySelectorAll('h3, [role="heading"]')).map((x) => x.textContent); assert.deepEqual(heads, ['1. ' + t('devices.connect.title'), '2. ' + t('devices.send.title'), t('devices.this.title'), t('devices.local.title'), t('devices.peers.title')]);
+      assert.ok(['this', 'local', 'peers'].every((id) => !at(`[data-devices-fold="${id}"]`).open) && !at('.dm-devices-identity').getClientRects().length, 'folded');
+      assert.equal(going().textContent, 'Orterna'); shell.store.set({ selectedIds: mine.slice(0, 2).map((m) => m.id) }); await waitFor(() => going().textContent === 'Orterna, Träden', 3000, 'the two checked');
+      shell.store.set({ selectedIds: mine.map((m) => m.id) }); await waitFor(() => going().textContent === t('devices.going.more', { names: 'Orterna, Träden, Vägarna', n: 1 }), 3000, 'three named, the rest counted');
+      const what = Array.from(root.querySelectorAll('.dm-center dm-select')).find((x) => x.getAttribute('label') === t('devices.send.what')); /** @type {any} */ (what).value = 'files'; what.dispatchEvent(new Event('change', { bubbles: true })); assert.ok(going().hidden, 'files are chosen when sent');
+      button('devices.havecode').querySelector('button').click(); await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-input')).some((x) => x.getAttribute('label') === t('devices.paste.label')), 3000, 'the field of the code');
+      button('devices.showQr').querySelector('button').click(); await waitFor(() => root.querySelector('.dm-center .dm-devices-qr svg'), 8000, 'the QR code with one press'); shell.store.set({ selectedIds: [] });
+    }); } finally { for (const m of mine) await D.require('data/datasets').remove(m.id).catch(() => {}); }
+  }, 60000);
+
   test('dela: a name, a server and an address typed and not saved are there after another tab', async (assert) => {
     const named = (await p2p.identity()).name;
     try { await inDela(async ({ root, open }) => {
@@ -166,7 +182,7 @@
       await open('devices');
       assert.deepEqual([(await field('devices.name')).value, (await field('devices.stun')).value], ['Kontoret', 'stun:x.invalid:1'], 'the device\'s own');
       await open('receive'); assert.equal((await field('dela.receive.url')).value, 'https://paket.invalid/a.zip', 'the address');
-      for (const [tab, key] of [['devices', 'devices.name'], ['receive', 'dela.receive.url']]) { await open(tab); const f = await field(key); const at = (el) => el.getBoundingClientRect().bottom; const b = f.parentElement.querySelector('dm-button button'); if (Math.abs(b.getBoundingClientRect().left - f.getBoundingClientRect().right) < 40) assert.ok(Math.abs(at(b) - at(f.querySelector('input'))) <= 2, `${key}: the button stands at the field (${at(b)}, ${at(f.querySelector('input'))})`); }
+      for (const [tab, key] of [['devices', 'devices.name'], ['receive', 'dela.receive.url']]) { await open(tab); const f = await field(key); const fold = f.closest('details'); if (fold) { fold.open = true; await wait(60); assert.ok(f.getClientRects().length, 'the folded field is seen when opened'); } const at = (el) => el.getBoundingClientRect().bottom; const b = f.parentElement.querySelector('dm-button button'); if (Math.abs(b.getBoundingClientRect().left - f.getBoundingClientRect().right) < 40) assert.ok(Math.abs(at(b) - at(f.querySelector('input'))) <= 2, `${key}: the button stands at the field (${at(b)}, ${at(f.querySelector('input'))})`); }
       // Saved: what is saved is shown from then on.
       await open('devices'); const f = await field('devices.name'); /** @type {HTMLElement} */ (f.parentElement.querySelector('dm-button button')).click();
       await waitFor(async () => (await p2p.identity()).name === 'Kontoret', 5000, 'the name saved'); await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).some((x) => x.textContent.includes(t('devices.name.saved', { name: 'Kontoret' }))), 5000, 'the app says so'); await wait(60);
