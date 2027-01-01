@@ -132,7 +132,7 @@
         colSelect.value = s.column;
         colSelect.addEventListener('change', () => { s.column = colSelect.value; s.all = { any: false, hit: false, miss: false }; updateDefaultName(); renderActionFields(); schedule(0); });
 
-        patternInput = /** @type {any} */ (h('dm-input', { label: t('regex.pattern'), mono: true, placeholder: t('regex.pattern.placeholder'), help: t('regex.pattern.help') }));
+        patternInput = /** @type {any} */ (h('dm-input', { label: t('regex.pattern'), mono: true, placeholder: t('regex.pattern.placeholder'), title: t('regex.pattern.help') }));
         patternInput.value = s.pattern;
         patternInput.addEventListener('input', () => { s.pattern = patternInput.value; schedule(); });
 
@@ -207,7 +207,7 @@
         if (s.action === 'split') fields.push(input('parts', t('regex.parts'), { type: 'number', min: '2', max: '20' }), input('name', t('regex.prefix')));
         if (s.action === 'flag' || s.action === 'count') fields.push(input('name', t('regex.name')));
         if (s.action === 'rule') fields.push(h('p', { class: 'dm-help', text: t('regex.rule.help') }));
-        replace(actionFieldsEl, ...fields);
+        replace(actionFieldsEl, ...fields); actionFieldsEl.hidden = !fields.length;
       }
 
       /** The names the new columns get when none are typed. */
@@ -263,12 +263,13 @@
           const replaced = s.action === 'replace' ? await regex.run({ op: 'replace', pattern: fullPattern(), flags: flags(), values: texts, replacement: s.replacement }) : null;
           if (my !== seq) return;
           const share = st.filled ? i18n.formatNumber(Math.round((st.matching / st.filled) * 1000) / 10) + ' %' : '–';
-          summaryEl.className = 'dm-help';
+          // How many they are stands over each list: the sentence is for a screen reader, and seen when it says more.
+          summaryEl.className = st.sampled || !compiled.unicode ? 'dm-help' : 'dm-visually-hidden';
           summaryEl.textContent = t('regex.summary', { matching: i18n.formatNumber(st.matching), filled: i18n.formatNumber(st.filled), share })
             + (st.sampled ? ' ' + t('regex.summary.sampled', { n: i18n.formatNumber(COUNT_DISTINCT), distinct: i18n.formatNumber(st.distinct) }) : '')
             + (compiled.unicode ? '' : ' ' + t('regex.summary.nounicode'));
           const at = st.hit.length; const part = (/** @type {any[]} */ list, /** @type {boolean} */ hit) => list && (hit ? list.slice(0, at) : list.slice(at));
-          show([true, false].map((hit) => ({ id: hit ? 'hit' : 'miss', title: t(hit ? 'regex.hits' : 'regex.misses', { n: i18n.formatNumber(hit ? st.matching : st.counted - st.matching) }), values: part(values, hit), matches: part(matches, hit), replaced: part(replaced, hit) })), matches);
+          show([true, false].map((hit) => ({ id: hit ? 'hit' : 'miss', title: t(hit ? 'regex.hits' : 'regex.misses', { n: i18n.formatNumber(hit ? st.matching : st.counted - st.matching), share: hit ? share : '' }), values: part(values, hit), matches: part(matches, hit), replaced: part(replaced, hit) })), matches);
         } catch (err) {
           if (my !== seq) return;
           summaryEl.className = err instanceof regex.RegexTimeout ? 'dm-warn dm-small' : 'dm-error dm-small';

@@ -3948,7 +3948,7 @@
     'regex.lib.surplus_space': 'Surplus spaces',
     'regex.lib.hashtag': 'Hashtags',
     'regex.examples': 'Examples of values',
-    'regex.hits': 'Matches: {n}',
+    'regex.hits': 'Matches: {n} ({share})',
     'regex.misses': 'Does not match: {n}',
     'regex.all': 'Show all',
     'regex.all.tip': 'Shows up to {n} different values in the list.',

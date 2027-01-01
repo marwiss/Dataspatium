@@ -271,7 +271,7 @@
       await waitFor(() => rows('any') === 5, 10000, 'five examples before there is a pattern'); all('any'); assert.equal(rows('any'), 64, 'and all of them'); all('any'); assert.equal(rows('any'), 5);
       const more = () => /** @type {any} */ (host.querySelector('[data-regex-more]')); assert.ok(!more().open && more().querySelectorAll('dm-switch').length === 3, 'the switches are under Fler alternativ');
       const field = /** @type {any} */ (host.querySelector('dm-input')); field.value = '[1-9]$'; field.dispatchEvent(new Event('input', { bubbles: true }));
-      await waitFor(() => rows('hit') === 5 && rows('miss') === 5, 10000, 'five of each'); assert.ok(group('hit').textContent.startsWith(t('regex.hits', { n: '58' })) && group('miss').textContent.startsWith(t('regex.misses', { n: '6' })), group('hit').textContent.slice(0, 40));
+      await waitFor(() => rows('hit') === 5 && rows('miss') === 5, 10000, 'five of each'); assert.ok(group('hit').textContent.startsWith(t('regex.hits', { n: '58', share: D.require('ui/i18n').formatNumber(90.6) + ' %' })) && group('miss').textContent.startsWith(t('regex.misses', { n: '6' })), group('hit').textContent.slice(0, 40));
       assert.ok(group('hit').querySelectorAll('mark').length === 5 && !group('miss').querySelector('mark')); all('miss'); assert.deepEqual([rows('hit'), rows('miss')], [5, 6], 'only the list asked for is whole');
       panel.setPattern('rum', { caseInsensitive: true }); assert.ok(more().open, 'a switch that is on is seen'); await waitFor(() => rows('hit') === 5 && rows('miss') === 0, 10000, 'all match');
     } finally { panel.destroy(); host.remove(); }

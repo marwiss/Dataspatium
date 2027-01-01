@@ -3850,7 +3850,7 @@
     'regex.lib.surplus_space': 'Überzählige Leerzeichen',
     'regex.lib.hashtag': 'Hashtags',
     'regex.examples': 'Beispiele für Werte',
-    'regex.hits': 'Treffer: {n}',
+    'regex.hits': 'Treffer: {n} ({share})',
     'regex.misses': 'Kein Treffer: {n}',
     'regex.all': 'Alle anzeigen',
     'regex.all.tip': 'Zeigt bis zu {n} verschiedene Werte in der Liste.',

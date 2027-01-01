@@ -3970,7 +3970,7 @@
     'regex.lib.surplus_space': 'Överflödiga blanksteg',
     'regex.lib.hashtag': 'Hashtaggar',
     'regex.examples': 'Exempel på värden',
-    'regex.hits': 'Träffar: {n}',
+    'regex.hits': 'Träffar: {n} ({share})',
     'regex.misses': 'Träffar inte: {n}',
     'regex.all': 'Visa alla',
     'regex.all.tip': 'Visar upp till {n} olika värden i listan.',
