@@ -15383,7 +15383,6 @@
     'export.group.table': 'Bara tabellen',
     'export.group.common': 'Vanligast',
     'export.group.more': 'Fler format',
-    'export.without.places': 'Kartornas format, som GeoJSON, kommer med när tabellen har koordinater.',
     'export.pdf.count': '{n} rader',
     'export.pdf.count.one': '1 rad',
     'export.pdf.rows': 'PDF-filen har de första {n} av {all} rader.',

@@ -15361,7 +15361,6 @@
     'export.group.table': 'Only the table',
     'export.group.common': 'Most used',
     'export.group.more': 'More formats',
-    'export.without.places': 'The map formats, such as GeoJSON, are offered when the table has coordinates.',
     'export.pdf.count': '{n} rows',
     'export.pdf.count.one': '1 row',
     'export.pdf.rows': 'The PDF file has the first {n} of {all} rows.',

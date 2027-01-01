@@ -283,6 +283,15 @@
       const coords = leaflet.coordinateColumns(cols);
       return coords && await leaflet.drawable(id) ? { lon: coords.lon, lat: coords.lat } : null;
     }
+    /** How many rows have no place at all, so that a file of places can say what it leaves out before it is made. @param {string} id @param {number[]|null} [only] the rows of a part @returns {Promise<number>} */
+    async function withoutPlace(id, only) {
+      const source = await geometrySource(id); if (!source) return 0;
+      const q = (/** @type {string} */ name) => '"' + name.replace(/"/g, '""') + '"'; const number = (/** @type {string} */ name) => `typeof(${q(name)}) in ('integer', 'real')`;
+      const bare = source.column ? `${q(source.column)} is null or trim(${q(source.column)}) = ''` : `not (${number(source.lon)} and ${number(source.lat)})`;
+      const { engine } = await datasets.ensureOpen(id); const ask = async (/** @type {string} */ what) => { const r = await engine.exec(`select ${what} from data where ${bare}`); return r[0] ? r[0].values : []; };
+      if (!only) return Number((await ask('count(*)'))[0][0]);
+      const part = new Set(only.map(Number)); return (await ask('rowid')).filter((r) => part.has(Number(r[0]))).length;
+    }
     /** A model dataset: the original file, its long tables as CSV, or a DXF drawing as SVG. */
     async function toModel(id, format, options = {}) {
       // A model's files are read by data/model, the group 'model' (src/boot.js).
@@ -640,6 +649,6 @@
       const format = [byFormat, byExt, profile.wholeFormat, facts.geometry ? 'geojson' : '', 'csv'].find(has) || (list[0] ? list[0].id : '');
       return { what: 'dataset', format };
     }
-    return { FORMATS, nameOf, formatsFor, takesSelection, sendFormats, originalFormat, ownChoice, geometrySource, toModel, toGraph, toCsv, csvOf, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset, tableBlob, csvSafe, creditNote };
+    return { FORMATS, nameOf, formatsFor, takesSelection, sendFormats, originalFormat, ownChoice, geometrySource, withoutPlace, toModel, toGraph, toCsv, csvOf, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset, tableBlob, csvSafe, creditNote };
   });
 })();
