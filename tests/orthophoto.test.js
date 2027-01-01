@@ -217,6 +217,8 @@
     const iceland = await footprint('Tomt Egilsstaðir', -14.4035, 65.2653);
     const norway = await footprint('Tomt Oslo', 10.7522, 59.9139);
     const made = [];
+    // The form of a new building stands where there is an AI to send it to (C1).
+    const providers = D.require('ai/providers'); const ai = await providers.save({ id: 'orthophoto-mock', kind: 'anthropic', name: 'Mock site', baseUrl: 'dataspatium-asset://tests/orthophoto', model: 'claude-test' });
     const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log() {} } }, { datasetId: model.id, mode: 'build', tileFactory: (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; } });
     document.body.appendChild(panel.el);
     try {
@@ -250,7 +252,7 @@
         assert.deepEqual(/** @type {any} */ (panel.el.querySelector('[data-site-map-basemap]')).options.map((o) => o.value), ['none', 'osm'], 'no orthophoto in Oslo');
         assert.ok(panel.el.querySelector('[data-site-map-note]').textContent.includes(t('map.site.ortho.none')), 'the note');
       });
-    } finally { panel.destroy(); panel.el.remove(); }
+    } finally { panel.destroy(); panel.el.remove(); await providers.remove(ai.id).catch(() => {}); }
     return 'ok';
   }, 30000);
 

@@ -120,6 +120,8 @@
     if (typeof document === 'undefined') return 'ok';
     const id = world.id;
     await planEdit.applyChanges(id, world.steps, {});
+    // The panel's words stand where there is an AI to send to (C1).
+    const providers = D.require('ai/providers'); const ai = await providers.save({ id: 'dp-ai-mock', kind: 'anthropic', name: 'Mock plan', baseUrl: 'dataspatium-asset://tests/dp-ai', model: 'claude-test' });
     const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:-10000px; top:0; width:1000px; height:800px; display:flex;';
     const center = document.createElement('div'); center.style.cssText = 'width:680px; height:700px; display:flex; flex-direction:column;';
@@ -152,6 +154,7 @@
       assert.ok(right.querySelector('dm-collapsible'), 'the inspector stands');
     } finally {
       if (view) view.destroy();
+      await providers.remove(ai.id).catch(() => {});
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
       host.remove(); root.remove();
     }
