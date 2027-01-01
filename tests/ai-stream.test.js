@@ -537,6 +537,31 @@
     return 'ok';
   }, 30000);
 
+  test('ai form: the service, the key and the model in front, the rest folded but for a service of one\'s own; Spara tries the key, and a second press saves all the same (C2)', async (assert) => {
+    await setup(); const aiProviders = D.require('ui/bearbeta/ai-providers'); const real = providers.testKey; const tries = /** @type {any[]} */ ([]); let answer = /** @type {any} */ ({ ok: false, message: 'Fel nyckel' });
+    /** @type {any} */ (providers).testKey = async (/** @type {any} */ p, /** @type {any} */ o) => { tries.push([p.baseUrl, (o && o.key) || '']); return answer; };
+    const form = async () => /** @type {any} */ (await waitFor(() => { const k = document.querySelector('dialog[open] [data-ai-form-key]'); return k && k.closest('dialog'); }, 3000, 'the form'));
+    const save = (/** @type {any} */ dlg) => dlg.querySelector('.dm-dialog-actions dm-button[variant="primary"] button').click(); const state = (/** @type {any} */ dlg) => dlg.querySelector('[data-ai-key-state]').getAttribute('data-ai-key-state');
+    const pick = (/** @type {any} */ dlg, /** @type {string} */ v) => { const sel = dlg.querySelector('dm-select'); sel.value = v; sel.dispatchEvent(new Event('change')); }; const made = /** @type {string[]} */ ([]);
+    try {
+      let editing = aiProviders.edit(null); let dlg = await form(); const more = () => dlg.querySelector('[data-ai-form-more]'); const front = () => Array.from(dlg.querySelectorAll('.dm-dialog-body dm-select, .dm-dialog-body dm-input, .dm-dialog-body dm-switch')).filter((/** @type {any} */ x) => !x.hidden && !x.closest('details')).map((/** @type {any} */ x) => x.getAttribute('label'));
+      assert.deepEqual(front(), [t('ai.preset'), t('ai.key'), t('ai.model')]); assert.equal(dlg.querySelector('dm-select').value, 'anthropic', 'a service, not one\'s own'); assert.deepEqual([more().open, state(dlg)], [false, 'missing']);
+      pick(dlg, 'ollama'); assert.deepEqual([more().open, state(dlg)], [true, 'local'], 'Ollama needs no key, and the button that fetches its models is in sight');
+      pick(dlg, ''); assert.ok(more().open, 'what one\'s own service needs is in sight'); const address = more().querySelector(`[label="${t('ai.baseUrl')}"]`); address.value = 'https://egen.exempel.invalid/v1'; address.dispatchEvent(new Event('input')); assert.equal(state(dlg), 'missing');
+      // A key that is refused keeps the form; the same once more is saved, another one is tried.
+      const key = dlg.querySelector('[data-ai-form-key]'); key.value = 'sk-fel-1'; key.dispatchEvent(new Event('input')); assert.ok(dlg.querySelector('[data-ai-key-state]').parentElement.hidden, 'a key that is written is not said to be missing'); save(dlg); await waitFor(() => dlg.querySelector('[data-ai-form-status="error"]'), 3000, 'why not'); assert.ok(dlg.open && dlg.querySelector('[data-ai-form-status]').textContent.includes(t('ai.key.test.again')), 'the form stands'); assert.equal(key.value, 'sk-fel-1', 'with what was written');
+      key.value = 'sk-fel-2'; save(dlg); await waitFor(() => tries.length === 2, 3000, 'another key is tried'); await new Promise((r) => setTimeout(r, 50)); assert.ok(dlg.open); save(dlg); let saved = await editing; made.push(saved.id);
+      assert.deepEqual(tries, [['https://egen.exempel.invalid/v1', 'sk-fel-1'], ['https://egen.exempel.invalid/v1', 'sk-fel-2']]); assert.equal(await providers.keyState(saved), 'session');
+      editing = aiProviders.edit(saved); dlg = await form(); assert.ok(more().open, 'its own address is in sight also later'); dlg.close(); await editing;
+      // One that is taken is saved with one press, and said; without a key nothing is sent.
+      answer = { ok: true, message: 'Nyckeln går' }; tries.length = 0; editing = aiProviders.edit(null); dlg = await form(); dlg.querySelector('[data-ai-form-key]').value = 'sk-ratt'; save(dlg); saved = await editing; made.push(saved.id);
+      assert.equal(tries.length, 1); assert.ok(Array.from(document.querySelectorAll('.dm-toast')).some((el) => el.textContent.includes('Nyckeln går')), 'the toast says that it works');
+      tries.length = 0; editing = aiProviders.edit(null); dlg = await form(); save(dlg); saved = await editing; made.push(saved.id); assert.equal(tries.length, 0, 'no key, no call'); assert.equal(await providers.keyState(saved), 'missing');
+      editing = aiProviders.edit(null, 'ollama'); dlg = await form(); assert.equal(state(dlg), 'local'); save(dlg); saved = await editing; made.push(saved.id); assert.deepEqual(tries, [['http://127.0.0.1:11434/v1', '']], 'the computer\'s own service is asked whether it answers');
+    } finally { /** @type {any} */ (providers).testKey = real; for (const d of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (d).close(); for (const id of made) await providers.remove(id).catch(() => {}); for (const el of Array.from(document.querySelectorAll('.dm-toast'))) el.remove(); }
+    return 'ok';
+  }, 30000);
+
   test('ai keys: where each key is (session, stored and unlocked, stored and locked, missing), stored encrypted from the form and unlocked again', async (assert) => {
     await setup();
     const aiProviders = D.require('ui/bearbeta/ai-providers');
@@ -563,13 +588,13 @@
     /** @type {any} */ (dlg.querySelector('[data-ai-form-key]')).value = 'sk-ant-dialog-5678';
     const keep = /** @type {any} */ (dlg.querySelector('[data-ai-form-keep]'));
     keep.value = 'saved'; keep.dispatchEvent(new Event('change'));
-    /** @type {HTMLElement} */ (dlg.querySelector('[data-ai-test-key] button')).click();
-    await waitFor(() => dlg.querySelector('[data-ai-form-status="ok"]'), 5000, 'the key tried');
     /** @type {HTMLElement} */ (dlg.querySelector('[data-ai-fetch-models] button')).click();
     await waitFor(() => model.options.some((o) => o.value === 'claude-zeta-test'), 5000, 'the list fetched into the form');
     /** @type {any} */ (dlg.querySelector('[data-ai-form-most]')).value = '90';
+    world.keyHits = 0;
     /** @type {HTMLElement} */ (dlg.querySelector('.dm-dialog-actions dm-button[variant="primary"] button')).click();
     const pass = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-passphrase]'), 3000, 'the passphrase'));
+    assert.equal(world.keyHits, 1, 'Spara tries the key once, before it is stored');
     pass.value = 'lösenfras-ai-prov';
     assert.equal(!!pass.closest('dialog').querySelector('[data-passphrase-again]'), await secrets.isNew(), 'written twice only while no key is stored');
     const twice = /** @type {any} */ (pass.closest('dialog').querySelector('[data-passphrase-again]')); if (twice) twice.value = 'lösenfras-ai-prov';

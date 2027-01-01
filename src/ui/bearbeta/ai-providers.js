@@ -5,7 +5,7 @@
  * where each key is, and a provider's form (B-83). The model is chosen from the kind's own list, the server's list fetched on the
  * person's press (Hämta modellistan) or written in (Annan modell …). The key is written, never shown: it is kept for this session
  * or stored encrypted with the passphrase (api/secrets), the form says which of session, stored and unlocked, stored and locked
- * (with Lås upp) or missing, and Pröva nyckeln makes the cheapest real call and says OK or what to do. Every call to the provider
+ * (with Lås upp) or missing, and Spara tries it first with the cheapest real call and says OK or what to do. Every call to the provider
  * waits for the person's press and the consent for its host. The panels' notice of a missing or locked key and their choice of
  * model come from here too, and each provider's row opens the assistant's question suite (ui/bearbeta/ai-suite).
  */
@@ -134,19 +134,24 @@
     }
 
     /**
-     * One provider's form: a preset to start from, then kind, name, address, model and key. The key is never shown again; the form
-     * says where it is kept and can try it. @param {any} existing @param {string} [from] the preset a new one starts from @returns {Promise<any>} the saved provider, or null
+     * One provider's form: the service, its key and its model; the API, the name, the address and how the key is kept stand under
+     * Fler alternativ, open for a service of one's own (C2). The key is never shown again; the form says where it is kept, and Spara
+     * tries it: when the service does not take it the form stays, and a second Spara with nothing changed saves all the same.
+     * @param {any} existing @param {string} [from] the preset a new one starts from @returns {Promise<any>} the saved provider, or null
      */
     async function edit(existing, from = '') {
-      const start = providers.PRESETS.find((p) => p.id === from);
+      const start = existing ? undefined : providers.PRESETS.find((p) => p.id === (from || 'anthropic'));
       const values = Object.assign({ kind: 'anthropic', name: '', baseUrl: providers.KINDS.anthropic.baseUrl, model: providers.KINDS.anthropic.model, models: undefined }, start ? { kind: start.kind, name: t(start.nameKey), baseUrl: start.baseUrl, model: start.model } : {}, existing || {});
-      let error = '';
+      let error = ''; let chosen = start ? start.id : ''; let tried = '';
       let keep = existing && (await providers.keyState(existing)) === 'saved' ? 'saved' : 'session';
       for (;;) {
         const state = existing ? await providers.keyState(existing) : 'missing';
+        // A service on the person's own computer needs no key, also before it is saved and when the address is written.
+        const stateNow = () => (state !== 'missing' && state !== 'local' ? state : providers.isLocal(baseUrl.value) ? 'local' : 'missing');
+        const badge = h('span', null); const showState = () => { const now = stateNow(); badge.replaceChildren(keyBadge(now)); badge.hidden = now === 'missing' && !!key.value; };
         const preset = /** @type {any} */ (h('dm-select', { label: t('ai.preset') }));
-        preset.options = [{ value: '', label: t('ai.preset.own') }].concat(providers.PRESETS.map((p) => ({ value: p.id, label: t(p.nameKey) })));
-        preset.value = start ? start.id : '';
+        preset.options = providers.PRESETS.map((p) => ({ value: p.id, label: t(p.nameKey) })).concat([{ value: '', label: t('ai.preset.own') }]);
+        preset.value = chosen;
         const kind = /** @type {any} */ (h('dm-select', { label: t('ai.kind') }));
         kind.options = Object.keys(providers.KINDS).map((k) => ({ value: k, label: t(providers.KINDS[k].labelKey) }));
         kind.value = values.kind;
@@ -177,12 +182,13 @@
         model.addEventListener('change', () => { own.hidden = model.value !== OTHER; if (!own.hidden) own.focus(); showImages(); });
         own.addEventListener('input', showImages);
         kind.addEventListener('change', () => { fillModels(providers.KINDS[kind.value] ? providers.KINDS[kind.value].model : ''); showImages(); });
-        preset.addEventListener('change', () => { const p = providers.PRESETS.find((x) => x.id === preset.value); if (!p) return; kind.value = p.kind; name.value = t(p.nameKey); baseUrl.value = p.baseUrl; values.models = undefined; fillModels(p.model); showImages(); });
+        baseUrl.addEventListener('input', showState);
+        preset.addEventListener('change', () => { chosen = preset.value; say(''); const p = providers.PRESETS.find((x) => x.id === chosen); if (!p) { more.open = true; if (providers.PRESETS.some((x) => t(x.nameKey) === name.value)) name.value = ''; return; } kind.value = p.kind; name.value = t(p.nameKey); baseUrl.value = p.baseUrl; if (providers.isLocal(p.baseUrl)) more.open = true; values.models = undefined; fillModels(p.model); showImages(); showState(); });
         // The most tools of a call (B-329): empty is the provider's own limit, 128 for OpenAI and none for the others.
         const most = /** @type {any} */ (h('dm-input', { label: t('ai.tools.most'), type: 'number', min: '1', step: '1', value: values.maxTools ? String(values.maxTools) : '', help: t('ai.tools.most.help'), 'data-ai-form-most': '' }));
         const status = h('p', { class: 'dm-help dm-xs', 'data-ai-form-status': '', role: 'status', 'aria-live': 'polite' });
         const say = (text, kindOf) => { status.textContent = text; status.className = kindOf === 'error' ? 'dm-error dm-small' : kindOf === 'ok' ? 'dm-small' : 'dm-help dm-xs'; status.setAttribute('data-ai-form-status', kindOf || ''); };
-        const key = /** @type {any} */ (h('dm-input', { label: t('ai.key'), type: 'password', autocomplete: 'off', help: t('ai.key.hint'), placeholder: state === 'session' || state === 'saved' ? t('ai.key.kept') : '', 'data-ai-form-key': '' }));
+        const key = /** @type {any} */ (h('dm-input', { label: t('ai.key'), type: 'password', autocomplete: 'off', help: t(existing ? 'ai.key.hint' : 'ai.key.hint.new'), placeholder: state === 'session' || state === 'saved' ? t('ai.key.kept') : '', 'data-ai-form-key': '' }));
         const keepSel = basic.select(t('ai.key.keep'), KEEPS.map((k) => ({ value: k, label: t('ai.key.keep.' + k) })), keep, (v) => { keep = KEEPS.includes(v) ? v : 'session'; }, { title: t('ai.key.keep.hint'), 'data-ai-form-keep': '' });
         const fetchModels = basic.button({ label: t('ai.model.fetch'), icon: 'refresh-cw', size: 'sm', title: t('ai.model.fetch.hint'), 'data-ai-fetch-models': '', onClick: async () => {
           const wanted = chosenModel();
@@ -198,24 +204,34 @@
           } catch (err) { say(errText(err), 'error'); }
           fetchModels.removeAttribute('loading');
         } });
-        const test = basic.button({ label: t('ai.key.test'), icon: 'key-round', size: 'sm', title: t('ai.key.test.hint'), 'data-ai-test-key': '', onClick: async () => {
-          test.setAttribute('loading', ''); say(t('ai.key.testing'));
-          try { const r = await providers.testKey(form(), { key: String(key.value || '') }); say(r.message, r.ok ? 'ok' : 'error'); } catch (err) { say(errText(err), 'error'); }
-          test.removeAttribute('loading');
-        } });
+        /** What could not be tried, or was refused, the last time Spara was pressed: pressed again with the same, it is saved. */
+        let refused = '';
+        /** Spara's own try of the key (B-83), when there is one or the service is on this computer. @returns {Promise<boolean>} whether to save */
+        const tries = async () => {
+          tried = ''; const p = form(); const typed = String(key.value || ''); const mark = JSON.stringify([p, typed]);
+          if (mark === refused || (!typed && !providers.isLocal(p.baseUrl) && !(existing && providers.hasKey(existing.id)))) return true;
+          say(t('ai.key.testing'));
+          const r = await providers.testKey(p, { key: typed }).catch((err) => ({ ok: false, message: errText(err) }));
+          if (r.ok) { tried = typed || !providers.isLocal(p.baseUrl) ? r.message : t('ai.test.ok.local', { host: providers.hostOf(p.baseUrl) }); return true; }
+          refused = mark; say(r.message + ' ' + t('ai.key.test.again'), 'error'); return false;
+        };
         const again = (fn) => async () => { if (await fn()) done('again'); };
         let done = () => {};
         const keyRow = h('div', { class: 'dm-row-wrap' },
-          test,
           state === 'locked' ? basic.button({ label: t('api.key.unlock'), icon: 'lock', size: 'sm', title: t('ai.key.unlock.hint'), 'data-ai-unlock': '', onClick: again(unlock) }) : null,
           existing && state !== 'missing' && state !== 'local' ? basic.button({ label: t('api.key.forget'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('ai.key.forget.hint'), 'data-ai-forget-key': '', onClick: again(async () => { await providers.forgetKey(existing.id); return true; }) }) : null);
+        // A service that is none of those to choose is the person's own, and what it needs is in sight; so is a field that was wrong, and
+        // the button that fetches the models of one's own computer: the model chosen beforehand may not be there.
+        const ownService = existing ? !providers.PRESETS.some((p) => p.kind === values.kind && p.baseUrl === values.baseUrl) : !chosen;
+        const more = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', 'data-ai-form-more': '', open: ownService || providers.isLocal(baseUrl.value) || !!values.maxTools || !!error }, h('summary', { text: t('common.more') }),
+          h('div', { class: 'dm-stack-sm' }, kind, name, baseUrl, keepSel, h('div', null, fetchModels), images, most)));
+        key.addEventListener('input', showState); showState();
         const body = (finish) => {
           done = finish;
-          return h('div', { class: 'dm-stack-sm' }, existing ? null : preset, kind, name, baseUrl,
-            h('div', { class: 'dm-row-wrap dm-ai-model-row' }, model, fetchModels), own, images,
-            h('div', { class: 'dm-row-end' }, key, keyBadge(state)), keepSel, keyRow, status, h('details', { class: 'dm-more', open: !!values.maxTools }, h('summary', { text: t('common.more') }), most), error ? h('p', { class: 'dm-error', 'data-ai-form-error': '', text: error }) : null);
+          return h('div', { class: 'dm-stack-sm' }, existing ? null : preset, h('div', { class: 'dm-row-end' }, key, badge), keyRow.childElementCount ? keyRow : null,
+            model, own, status, more, error ? h('p', { class: 'dm-error', 'data-ai-form-error': '', text: error }) : null);
         };
-        const ok = await overlays.dialog.open({ title: existing ? t('ai.providers.edit') : t('ai.providers.add'), help: 'ai#nyckeln', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }] });
+        const ok = await overlays.dialog.open({ title: existing ? t('ai.providers.edit') : t('ai.providers.add'), help: 'ai#nyckeln', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true, check: tries }] });
         Object.assign(values, { kind: kind.value, name: name.value, baseUrl: baseUrl.value, model: chosenModel(), maxTools: Number(most.value) > 0 ? Math.floor(Number(most.value)) || undefined : undefined });
         if (ok === 'again') { error = ''; continue; }
         if (ok !== true) return null;
@@ -224,7 +240,7 @@
         // Saved from here on: a wrong passphrase comes back to the same provider, never to a new one.
         values.id = saved.id; existing = saved;
         try {
-          const message = await keepKey(saved, String(key.value || ''), keep);
+          const message = [tried, await keepKey(saved, String(key.value || ''), keep)].filter(Boolean).join(' ');
           if (message) overlays.toast.show(message, { kind: 'ok', timeout: 7000 });
           return saved;
         } catch (err) { error = errText(err); }
