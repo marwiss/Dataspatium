@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/rules', ['data/datasets', 'data/profile', 'analysis/regex', 'engines/sqlite'], (datasets, profile, regex, sqlite) => {
+  D.define('data/rules', ['data/datasets', 'data/profile', 'analysis/regex', 'engines/sqlite', 'data/column-names'], (datasets, profile, regex, sqlite, colNames) => {
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const TYPES = ['notnull', 'unique', 'range', 'inset', 'not_in', 'regex', 'format', 'length', 'whitespace', 'parsable', 'identifier', 'compare', 'reference', 'completeness', 'outliers', 'sql'];
     /** Ready-made patterns for the format rule (JavaScript regular expressions, as in the regex rule). */
@@ -127,33 +127,41 @@
       }
     }
 
-    /** Human-readable rule text in the UI language (dialogs, logs and reports). */
-    function describe(rule) {
+    /**
+     * Human-readable rule text in the UI language (dialogs, logs and reports). `read` says a column by the heading people see (`readerOf`, K5);
+     * without it the name code uses stands. @param {any} rule @param {(name: string) => string} [read]
+     */
+    function describe(rule, read = (name) => name) {
       // A short list is written out, for a number of values says little.
       const listed = () => { const v = splitValues(rule.values); return v.length <= 4 ? { n: v.length, values: v.join('; ') } : { n: v.length, values: v.slice(0, 3).join('; ') + ' …' }; };
-      const cols = (rule.columns && rule.columns.length ? rule.columns : [rule.column]).join(' + ');
+      const cols = (rule.columns && rule.columns.length ? rule.columns : [rule.column]).map((c) => read(c)).join(' + ');
       const none = (v) => v === undefined || v === null || v === ''; const bound = (v) => (none(v) ? '…' : v);
       switch (rule.type) {
-        case 'notnull': return D.t('rules.describe.notnull', { column: rule.column });
+        case 'notnull': return D.t('rules.describe.notnull', { column: read(rule.column) });
         case 'unique': return D.t('rules.describe.unique', { cols });
-        case 'range': if (none(rule.min) !== none(rule.max)) return D.t(none(rule.max) ? 'rules.describe.least' : 'rules.describe.most', { column: rule.column, value: none(rule.max) ? rule.min : rule.max });
-          return D.t('rules.describe.range', { column: rule.column, min: bound(rule.min), max: bound(rule.max) });
-        case 'inset': return D.t('rules.describe.inset', Object.assign({ column: rule.column }, listed()));
-        case 'regex': return D.t('rules.describe.regex', { column: rule.column, pattern: rule.pattern });
-        case 'length': return D.t('rules.describe.length', { column: rule.column, min: bound(rule.min), max: bound(rule.max) });
+        case 'range': if (none(rule.min) !== none(rule.max)) return D.t(none(rule.max) ? 'rules.describe.least' : 'rules.describe.most', { column: read(rule.column), value: none(rule.max) ? rule.min : rule.max });
+          return D.t('rules.describe.range', { column: read(rule.column), min: bound(rule.min), max: bound(rule.max) });
+        case 'inset': return D.t('rules.describe.inset', Object.assign({ column: read(rule.column) }, listed()));
+        case 'regex': return D.t('rules.describe.regex', { column: read(rule.column), pattern: rule.pattern });
+        case 'length': return D.t('rules.describe.length', { column: read(rule.column), min: bound(rule.min), max: bound(rule.max) });
         case 'sql': return D.t('rules.describe.sql', { expression: rule.expression });
-        case 'not_in': return D.t('rules.describe.not_in', Object.assign({ column: rule.column }, listed()));
-        case 'format': return D.t('rules.describe.format', { column: rule.column, format: D.t('rules.format.' + (rule.format || 'email')) });
-        case 'whitespace': return D.t('rules.describe.whitespace', { column: rule.column });
-        case 'parsable': return D.t('rules.describe.parsable', { column: rule.column, target: D.t('type.' + (rule.target || 'number')) });
-        case 'identifier': return D.t('rules.describe.identifier', { column: rule.column, kind: D.t('rules.id.' + (rule.kind || 'se_pnr')) });
-        case 'compare': return D.t('rules.describe.compare', { column: rule.column, op: (OPERATORS[rule.operator] || '<=').replace('<=', '≤').replace('>=', '≥').replace('!=', '≠'), column2: rule.column2 });
-        case 'reference': return D.t('rules.describe.reference', { column: rule.column, dataset: rule.datasetName || '', refColumn: rule.refColumn });
-        case 'completeness': return D.t('rules.describe.completeness', { column: rule.column, share: Number(rule.minShare) || 0 });
-        case 'outliers': return D.t(rule.method === 'iqr' ? 'rules.describe.outliers.iqr' : 'rules.describe.outliers.sd', { column: rule.column, factor: Number(rule.factor) || (rule.method === 'iqr' ? 1.5 : 3) });
+        case 'not_in': return D.t('rules.describe.not_in', Object.assign({ column: read(rule.column) }, listed()));
+        case 'format': return D.t('rules.describe.format', { column: read(rule.column), format: D.t('rules.format.' + (rule.format || 'email')) });
+        case 'whitespace': return D.t('rules.describe.whitespace', { column: read(rule.column) });
+        case 'parsable': return D.t('rules.describe.parsable', { column: read(rule.column), target: D.t('type.' + (rule.target || 'number')) });
+        case 'identifier': return D.t('rules.describe.identifier', { column: read(rule.column), kind: D.t('rules.id.' + (rule.kind || 'se_pnr')) });
+        case 'compare': return D.t('rules.describe.compare', { column: read(rule.column), op: (OPERATORS[rule.operator] || '<=').replace('<=', '≤').replace('>=', '≥').replace('!=', '≠'), column2: read(rule.column2) });
+        case 'reference': return D.t('rules.describe.reference', { column: read(rule.column), dataset: rule.datasetName || '', refColumn: rule.refColumn });
+        case 'completeness': return D.t('rules.describe.completeness', { column: read(rule.column), share: Number(rule.minShare) || 0 });
+        case 'outliers': return D.t(rule.method === 'iqr' ? 'rules.describe.outliers.iqr' : 'rules.describe.outliers.sd', { column: read(rule.column), factor: Number(rule.factor) || (rule.method === 'iqr' ? 1.5 : 3) });
         default: return String(rule.type);
       }
     }
+
+    /** What the columns of a rule are called in SQL, R and Python, as the tip of its words, where that is another name than the one read (K5). @param {any} rule @param {(name: string) => string} read @returns {string|null} */
+    const codeNames = (rule, read) => { const other = Array.from(new Set([...(rule.columns || []), rule.column, rule.column2])).filter((c) => c && read(c) !== c); return other.length ? D.t('colname.code', { name: other.join(', ') }) : null; };
+    /** The columns of an open dataset by their headings. @param {any} handle */
+    const readerOf = (handle) => colNames.readerOf(handle.columns, handle.meta);
 
     /** How long a condition in SQL may take over a copy of the dataset, in milliseconds. */
     const LIMITS = { sql: 10000 };
@@ -257,15 +265,15 @@
       }
       const summary = { rules: all.length, passed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, ran: new Date().toISOString() };
       // `quiet`: the rules are looked at beside another check (Kontrollera), which is no run to note in the history. The note is no change of the data: it goes along with the next save.
-      if (all.length && !options.quiet) await datasets.appendLog(handle, 'validate', { summary, results: results.map((r) => ({ rule: r.rule.id, text: describe(r.rule), failures: r.failures, ok: r.ok })) }, true);
-      return { results, summary, total };
+      if (all.length && !options.quiet) await datasets.appendLog(handle, 'validate', { summary, results: results.map((r) => ({ rule: r.rule.id, text: describe(r.rule, readerOf(handle)), failures: r.failures, ok: r.ok })) }, true);
+      return { results, summary, total, read: readerOf(handle) };
     }
 
     /** New dataset with the rows that break a rule. */
     async function failingRows(id, rule, name) {
       const handle = await datasets.ensureOpen(id);
       const v = violation(rule, handle.columns, await prepare(rule, handle));
-      return datasets.createFromQuery(id, `select * from data where ${v.sql}`, { params: v.params, name: name || D.t('rules.failing.name', { name: handle.meta.name, rule: describe(rule) }), description: D.t('rules.failing.description', { name: handle.meta.name, rule: describe(rule) }), source: { kind: 'derived', op: 'rules', parent: id, rule: describe(rule) } });
+      return datasets.createFromQuery(id, `select * from data where ${v.sql}`, { params: v.params, name: name || D.t('rules.failing.name', { name: handle.meta.name, rule: describe(rule, readerOf(handle)) }), description: D.t('rules.failing.description', { name: handle.meta.name, rule: describe(rule, readerOf(handle)) }), source: { kind: 'derived', op: 'rules', parent: id, rule: describe(rule) } });
     }
 
     /** Column names that hint at an identity number, and the kind a name points to when it is specific. */
@@ -331,15 +339,15 @@
     function toMarkdown(result, meta) {
       const esc = D.require('platform/text').markdownLine; const name = esc(meta && meta.name ? meta.name : D.t('datasets.default.name'));
       const lines = [D.t('rules.report.title', { name }), '', D.t('rules.report.summary', { total: result.total, rules: result.summary.rules, passed: result.summary.passed, failed: result.summary.failed, ran: result.summary.ran.slice(0, 16).replace('T', ' ') }), '', D.t('rules.report.header'), '|---|---|---|---|'];
-      for (const r of result.results) lines.push(`| ${esc(describe(r.rule))} | ${r.error ? esc(D.t('rules.report.error', { error: r.error })) : r.ok ? 'OK' : D.t('rules.broken')} | ${r.failures === null ? '' : r.failures} | ${r.failures ? (100 * r.share).toFixed(1) + ' %' : ''} |`);
+      for (const r of result.results) lines.push(`| ${esc(describe(r.rule, result.read))} | ${r.error ? esc(D.t('rules.report.error', { error: r.error })) : r.ok ? 'OK' : D.t('rules.broken')} | ${r.failures === null ? '' : r.failures} | ${r.failures ? (100 * r.share).toFixed(1) + ' %' : ''} |`);
       for (const r of result.results) {
         if (!r.sample || !r.sample.length) continue;
-        lines.push('', D.t('rules.report.sample', { rule: esc(describe(r.rule)) }), '', `| ${r.sampleColumns.map(esc).join(' | ')} |`, `|${r.sampleColumns.map(() => '---').join('|')}|`);
+        lines.push('', D.t('rules.report.sample', { rule: esc(describe(r.rule, result.read)) }), '', `| ${r.sampleColumns.map((c) => esc(result.read ? result.read(c) : c)).join(' | ')} |`, `|${r.sampleColumns.map(() => '---').join('|')}|`);
         for (const row of r.sample) lines.push(`| ${row.map(esc).join(' | ')} |`);
       }
       return lines.join('\n') + '\n';
     }
 
-    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, toMarkdown, violation, prepare, limits: LIMITS };
+    return { splitValues, TYPES, FORMATS, ID_KINDS, ID_NAME, likelyIdKind, OPERATORS, list, save, add, remove, run, suggest, failingRows, describe, codeNames, toMarkdown, violation, prepare, limits: LIMITS };
   });
 })();

@@ -11,7 +11,7 @@
     (base, overlays, basic, opDialog, ops, recipes, derive, profileMod, datasets, files, rulesMod, tier, kinds, colNames, findWords, collapsible) => {
       const { h, t, i18n, replace } = base;
       /** A column as it is read (P-1337); `kind` is that of its dataset. @param {{kind?: string}} ctx @param {any} c */
-      const nameOf = (ctx, c) => colNames.labelOf(c, { kind: ctx.kind });
+      const nameOf = (ctx, c) => colNames.readerOf(ctx.columns || [c], { kind: ctx.kind })(c.name);
       const GROUPS = [
         { id: 'column', ops: ['rename_column', 'set_type', 'set_label', 'set_value_labels', 'drop_columns', 'reorder_columns', 'duplicate_column', 'clean_names'] },
         { id: 'values', ops: ['replace_text', 'trim', 'change_case', 'fix_encoding', 'replace_value', 'recode_values', 'apply_value_labels', 'fill_missing', 'round_numbers', 'pad_text', 'clean_chars', 'pseudonymize'] },
@@ -274,7 +274,7 @@
           draw();
           return wrap;
         }
-        const whole = await opDialog.wholeNote(ctx);
+        const whole = await opDialog.wholeNote(ctx); const read = colNames.readerOf(ctx.columns, { kind: ctx.kind }); const codeNames = (/** @type {any} */ r) => rulesMod.codeNames(r, read);
         const render = () => {
           replace(body,
             whole,
@@ -298,7 +298,7 @@
               h('tbody', null, rules.map((r) => {
                 const res = lastRun && lastRun.results.find((x) => x.rule.id === r.id);
                 return h('tr', null,
-                  h('td', null, h('strong', { text: rulesMod.describe(r) }), h('div', { class: 'dm-help', text: t('rules.type.' + r.type) })),
+                  h('td', null, h('strong', { text: rulesMod.describe(r, read), title: codeNames(r) }), h('div', { class: 'dm-help', text: t('rules.type.' + r.type) })),
                   h('td', null, res ? (res.error ? h('span', { class: 'dm-error dm-small', text: res.error }) : h('span', { class: res.ok ? 'dm-ok dm-small' : 'dm-warn dm-small', text: res.ok ? t('rules.ok') : t('rules.broken') })) : h('span', { class: 'dm-faint dm-small', text: t('rules.notrun') })),
                   h('td', { class: 'dm-num', text: res && res.failures !== null ? i18n.formatNumber(res.failures) + (res.failures ? ` (${i18n.formatNumber(res.share * 100, { maximumFractionDigits: 1 })} %)` : '') : '' }),
                   h('td', null, h('div', { class: 'dm-row' },

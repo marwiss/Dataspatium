@@ -92,7 +92,7 @@
         const names = new Set(fields.map((f) => f.name).concat(fieldForm.systemColumns(base).map((c) => c.name)));
         const compiled = []; const left = [];
         for (const rule of await rules.list(id)) {
-          const text = rules.describe(rule);
+          const text = rules.describe(rule, D.require('data/column-names').readerOf(handle.columns, handle.meta));
           const columns = ruleColumns(rule);
           if (ON_COMPUTER.has(rule.type) || columns.some((c) => !names.has(c))) { left.push(text); continue; }
           const field = fields.find((f) => f.name === rule.column);

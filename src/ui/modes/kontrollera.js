@@ -329,7 +329,7 @@
        */
       function ownRulesCard(ds) {
         const rules = D.require('data/rules');
-        const own = result.own || [];
+        const own = result.own || []; const read = D.require('data/column-names').readerOf(result.columns, ds); const words = (/** @type {any} */ rule) => rules.describe(rule, read);
         const broken = own.filter((x) => !x.ok); const unread = broken.filter((x) => x.error).length; const failed = broken.length - unread;
         const where = async (rule) => { const handle = await services.datasets.ensureOpen(ds.id); return rules.violation(rule, handle.columns, await rules.prepare(rule, handle)); };
         const open = async () => {
@@ -350,8 +350,8 @@
             ui.button({ label: t('bearbeta.rules'), icon: 'circle-alert', size: 'sm', title: t('bearbeta.rules.hint'), 'data-kontrollera-own-open': '', onClick: open })),
           own.length ? null : h('p', { class: 'dm-help dm-small', text: t('kontrollera.own.none') }),
           broken.length ? h('ul', { class: 'dm-stack-sm' }, broken.map((x) => h('li', { class: 'dm-small dm-row-wrap' },
-            h('span', { class: 'dm-grow', text: x.error ? `${rules.describe(x.rule)}: ${x.error}` : t('kontrollera.own.line', { rule: rules.describe(x.rule), n: i18n.formatNumber(x.failures) }) }),
-            x.error ? null : showButton(ds, 'rule', x.failures, rules.describe(x.rule), () => where(x.rule)),
+            h('span', { class: 'dm-grow', title: rules.codeNames(x.rule, read), text: x.error ? `${words(x.rule)}: ${x.error}` : t('kontrollera.own.line', { rule: words(x.rule), n: i18n.formatNumber(x.failures) }) }),
+            x.error ? null : showButton(ds, 'rule', x.failures, words(x.rule), () => where(x.rule)),
             x.error ? null : ui.button({ label: t('rules.failing.rows'), icon: 'plus', size: 'sm', title: t('kontrollera.own.rows.tip'), 'data-kontrollera-own-rows': '', onClick: () => failing(x.rule) })))) : null);
       }
 
@@ -413,7 +413,7 @@
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = col ? [
           { label: t('kontrollera.rule'), value: t('kontrollera.rule.empty') },
-          { label: t('kontrollera.col.column'), value: col.name },
+          { label: t('kontrollera.col.column'), value: D.require('data/column-names').readerOf(r.columns, ds)(col.name) },
           { label: t('kontrollera.col.type'), value: typeLabel(col.type) },
           { label: t('kontrollera.col.empty'), value: i18n.formatNumber(col.empty) },
           { label: t('kontrollera.share'), value: share(col.empty) },
@@ -425,7 +425,7 @@
           { label: t('kontrollera.share'), value: share(r.duplicates) },
         ];
         // What the rule means, and how another column's finding is chosen, is the tip of the facts (B-151).
-        kv.setAttribute('title', [t(col ? 'kontrollera.rule.empty.help' : 'kontrollera.rule.duplicates.help'), col && col.variants.length ? t('kontrollera.rule.variants.help') : '', col ? '' : t('kontrollera.select')].filter(Boolean).join(' '));
+        kv.setAttribute('title', [col && col.label !== col.name ? t('colname.code', { name: col.name }) + '.' : '', t(col ? 'kontrollera.rule.empty.help' : 'kontrollera.rule.duplicates.help'), col && col.variants.length ? t('kontrollera.rule.variants.help') : '', col ? '' : t('kontrollera.select')].filter(Boolean).join(' '));
         const show = (attr, n, label, where, params = []) => showButton(ds, attr, n, label, async () => ({ sql: where, params }));
         const spelled = col ? col.variants.flatMap((v) => v.values) : [];
         lone('finding', h('div', { class: 'dm-stack-sm', 'data-kontrollera-finding': col ? col.name : '', 'data-item': `${currentId}|${col ? col.name : ''}`, ...(ownWrites ? { 'data-card-writes': ownWrites } : {}) },

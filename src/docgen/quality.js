@@ -33,8 +33,8 @@
       out.push(`### ${t('quality.missing')}`, '', gaps.length ? table([t('common.name'), t('quality.missing.n'), t('quality.missing.share')], gaps.map((c) => [c.name, n(c.nulls), p.rows ? i18n.formatNumber(c.nulls / p.rows, { style: 'percent', maximumFractionDigits: 1 }) : ''])) : t('quality.missing.none'), '');
       if (p.duplicates) out.push(t('quality.duplicates', { n: n(p.duplicates) }), '');
       const rules = D.require('data/rules');
-      const results = (await rules.run(id).catch(() => ({ results: [] }))).results;
-      if (results.length) out.push(`### ${t('quality.rules')}`, '', table([t('quality.rule'), t('quality.rule.failing')], results.map((r) => [rules.describe(r.rule), r.error ? t('rules.report.error', { error: r.error }) : n(r.failures)])), '');
+      const ran = await rules.run(id).catch(() => ({ results: [], read: undefined })); const results = ran.results;
+      if (results.length) out.push(`### ${t('quality.rules')}`, '', table([t('quality.rule'), t('quality.rule.failing')], results.map((r) => [rules.describe(r.rule, ran.read), r.error ? t('rules.report.error', { error: r.error }) : n(r.failures)])), '');
       const notes = (await D.require('data/comments').list(id)).filter((c) => !c.resolved);
       if (notes.length) out.push(`### ${t('comments.title')}`, '', notes.map((c) => `- ${lit(c.text)}`).join('\n'), '');
       out.push(`## ${t('quality.timeliness')}`, '', `${t('common.created')}: ${i18n.formatDateTime(meta.createdAt)}. ${t('common.updated')}: ${i18n.formatDateTime(meta.updatedAt)}.`, '');
