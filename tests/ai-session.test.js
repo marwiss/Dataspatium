@@ -11,9 +11,10 @@
   test('ai-session: the person\'s R gets the packages its code names while another R runs, and each knows its own worker', async (assert) => {
     const { RBridge } = await D.ensure(['engines'], () => D.require('data/r-bridge')); const [one, two] = [new RBridge(), new RBridge()];
     try {
-      await Promise.all([one.start(), two.start()]); const workers = [one, two].map((b) => b.engine.worker());
-      assert.ok(workers[0] && workers[1] && workers[0] !== workers[1], 'a worker each');
+      await Promise.all([one.start(), two.start()]);
       for (const b of [one, two]) { const out = await b.run('library(glue)\ncat(glue("{1 + 1}"))'); assert.equal(said(out), '2', JSON.stringify(out.entries)); }
+      const workers = [one, two].map((b) => b.engine.worker());
+      assert.ok(workers[0] && workers[1] && workers[0] !== workers[1], 'a worker each');
       await two.engine.close(); assert.equal(one.engine.worker(), workers[0]); assert.equal(said(await one.run('library(R6)\ncat("finns")')), 'finns');
     } finally { for (const b of [one, two]) if (b.engine) await b.engine.close(); }
   }, 180000);
