@@ -249,12 +249,14 @@
     return 'ok';
   }, 120000);
 
+  /** The cards that read a model, with what shows their answer. */
+  const CARDS = /** @type {Array<[string, string, string]>} */ ([['health', 'health-card', '[data-health-counts]'], ['defects', 'defects-card', '[data-defects-counts]'], ['designations', 'designations-card', '[data-designations-findings]'],
+    ['naming', 'naming-card', '[data-naming-count]:not([data-naming-count=""])'], ['bsdd', 'bsdd-card', '[data-bsdd-result]'], ['georef', 'georef-card', '[data-georef-file]'], ['rules', 'rules-card', '[data-rules-summary]'], ['permit', 'permit-card', '[data-permit-ready]'],
+    ['plan-check', 'plan-check-card', '[data-plancheck-result]'], ['norway-check', 'norway-check-card', '[data-norway-measures]'], ['germany-check', 'germany-check-card', '[data-germany-measures]'], ['void-provisions', 'void-provision-card', '[data-voidprov-summary]'],
+    ['federated', 'federated-card', '[data-federated-result]'], ['as-built', 'as-built-card', '[data-asbuilt-changed]'], ['engine-compare', 'engine-compare-card', '[data-engine-compare-table]']]);
+
   test('check list: every card that reads a model goes on in the card made anew while it reads, and gives it its answer, once', async (assert) => {
     await D.ensure(['kontrollera', 'draw', 'ai-tools', 'engines', 'recipes', 'model-new']); const validation = D.require('data/ifc-validation'); const naming = D.require('data/naming'); const rules = await naming.list(); const sumOf = validation.fileSum; const errors = []; const failed = [];
-    const CARDS = /** @type {Array<[string, string, string]>} */ ([['health', 'health-card', '[data-health-counts]'], ['defects', 'defects-card', '[data-defects-counts]'], ['designations', 'designations-card', '[data-designations-findings]'],
-      ['naming', 'naming-card', '[data-naming-count]:not([data-naming-count=""])'], ['bsdd', 'bsdd-card', '[data-bsdd-result]'], ['georef', 'georef-card', '[data-georef-file]'], ['rules', 'rules-card', '[data-rules-summary]'], ['permit', 'permit-card', '[data-permit-ready]'],
-      ['plan-check', 'plan-check-card', '[data-plancheck-result]'], ['norway-check', 'norway-check-card', '[data-norway-measures]'], ['germany-check', 'germany-check-card', '[data-germany-measures]'], ['void-provisions', 'void-provision-card', '[data-voidprov-summary]'],
-      ['federated', 'federated-card', '[data-federated-result]'], ['as-built', 'as-built-card', '[data-asbuilt-changed]'], ['engine-compare', 'engine-compare-card', '[data-engine-compare-table]']]);
     try {
       await naming.save([{ cls: 'IfcWall', attribute: 'namn', form: 'V-*', unique: '' }]);
       const placed = async (/** @type {string} */ name) => { const ds = await D.require('io/import').run(new File([D.require('tests/fixtures/drawing-house').ifcText({ style: true, map: [511600, 6570600] })], name + '.ifc'), { format: 'model' }, null, name); made.push(ds.id); return ds; };
@@ -279,6 +281,29 @@
     } finally { validation.fileSum = sumOf; await naming.save(rules); await clean(); }
     return 'ok';
   }, 240000);
+
+  test('check list: a press on any card while the answer before is being kept is a run of its own, and those of plans show no answer of other plans and models', async (assert) => {
+    await D.ensure(['kontrollera', 'draw', 'ai-tools', 'engines', 'recipes', 'model-new']); const validation = D.require('data/ifc-validation'); const naming = D.require('data/naming'); const rules = await naming.list(); const keepAnswer = validation.keepAnswer; const failed = []; const shown = [];
+    try {
+      await naming.save([{ cls: 'IfcWall', attribute: 'namn', form: 'V-*', unique: '' }]);
+      const placed = async (/** @type {string} */ name) => { const ds = await D.require('io/import').run(new File([D.require('tests/fixtures/drawing-house').ifcText({ style: true, map: [511600, 6570600] })], name + '.ifc'), { format: 'model' }, null, name); made.push(ds.id); return ds; };
+      const { id } = await placed('Sparade huset'); const other = await placed('Huset intill'); const both = [await datasets.get(id), await datasets.get(other.id)]; let list = both;
+      const ctx = { ui: D.require('ui/basic'), store: { get: () => ({ datasets: list }), set() {}, subscribe: () => () => {} }, shell: { log() {}, activate() {} } };
+      for (const [check, file, sign] of CARDS) {
+        const module = D.require('ui/kinds/' + file); const cards = /** @type {any[]} */ ([]); const card = () => { const x = (module.card || module.create)(ctx, both[0]); const el = x.el || x; document.body.appendChild(el); cards.push(el); return el; };
+        let go = () => {}; let kept = 0; const off = validation.subscribe((/** @type {string} */ of, /** @type {string} */ what) => { if (of === id && what === check) kept++; });
+        try {
+          list = both; const was = card(); await was.check.ready; let held = false; validation.keepAnswer = async (/** @type {any[]} */ ...args) => { held = true; await new Promise((ok) => { go = () => ok(undefined); }); return keepAnswer(...args); };
+          const first = was.check.run(); await waitFor(() => held, 30000, check + ': being kept'); validation.keepAnswer = keepAnswer; const anew = card(); const press = anew.check.start(); go(); await first; await press;
+          assert.deepEqual([kept, !!anew.querySelector(sign)], [2, true], check + ': a run of its own');
+          if (!['plan-check', 'norway-check', 'germany-check'].includes(check)) continue;
+          list = [both[0]]; const alone = card(); await alone.check.ready; assert.ok(!alone.querySelector(sign), check + ': not shown when another model is gone'); list = both; const again = card(); await again.check.ready; assert.ok(again.querySelector(sign), check + ': shown for the workspace it is of'); shown.push(check);
+        } catch (err) { failed.push(String((err && err.message) || err)); } finally { validation.keepAnswer = keepAnswer; go(); off(); cards.forEach((el) => el.remove()); }
+      }
+      assert.equal(failed.join('\n'), ''); assert.equal(shown.length, 3);
+    } finally { validation.keepAnswer = keepAnswer; await naming.save(rules); await clean(); }
+    return 'ok';
+  }, 300000);
 
   test('check list: an answer of another workspace is not shown, and a press while it is being kept is a run of its own', async (assert) => {
     await D.ensure(['kontrollera']); const memory = D.require('ui/kinds/check-memory'); const validation = D.require('data/ifc-validation'); const keepAnswer = validation.keepAnswer; let letGo = () => {};
