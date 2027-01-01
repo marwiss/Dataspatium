@@ -198,7 +198,7 @@
       }
       draw();
       // Without a plan the use of the plot, the heights and the building area are not tried: the list says so and gives no clean bill.
-      const memo = memory.of(el, ds, 'germany-check', { state: st, draw,
+      const memo = memory.of(el, ds, 'germany-check', { state: st, draw, basis: () => memory.workspace(ds, ctx.store.get().datasets),
         read: async (/** @type {any} */ { before }, fetch = false) => Object.assign(await run(ds.id, Object.assign({ fetch, near: before && before.near && before.version === ds.updatedAt ? before.near : null, list: ctx.store.get().datasets || [] }, facts)), { version: ds.updatedAt }),
         done: (/** @type {any} */ r) => {
           const fails = r.findings.filter((/** @type {any} */ f) => f.status === 'fail');

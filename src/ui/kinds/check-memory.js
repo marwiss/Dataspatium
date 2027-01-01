@@ -21,8 +21,8 @@
     const going = new Map();
     const wordsOf = (/** @type {any} */ err) => String((err && err.message) || err);
     /** An answer kept, as the result of the file with that sum; '' for the file as it is. */
-    async function put(ds, id, value, o, sum) {
-      const all = await validation.record(ds.id, id, Object.assign({}, o.found(value), sum ? { sum } : {}));
+    async function put(ds, id, value, o, sum, basis) {
+      const all = await validation.record(ds.id, id, Object.assign({}, o.found(value), sum ? { sum } : {}, o.basis ? { basis } : {}));
       const at = String((validation.latestOf(all, id) || {}).at || '');
       live.delete(name(ds, id)); live.set(name(ds, id), { at, value });
       if (live.size > MOST) live.delete(live.keys().next().value);
@@ -33,13 +33,13 @@
      * @param {HTMLElement} el the card @param {any} ds the model @param {string} id the check
      * @param {{state: any, draw: () => void, read: (job: {tell: (x: any) => void, before: any, signal: AbortSignal}, ...args: any[]) => any, found: (value: any) => any,
      *   field?: string, get?: () => any, show?: (value: any) => void, kept?: (value: any) => any, done?: (value: any, ...args: any[]) => void, told?: (x: any) => void,
-     *   busy?: string|((...args: any[]) => string), stays?: (...args: any[]) => boolean, stopped?: string, shell?: any, store?: (value: any) => any}} o
+     *   basis?: () => string, busy?: string|((...args: any[]) => string), stays?: (...args: any[]) => boolean, stopped?: string, shell?: any, store?: (value: any) => any}} o
      *   `state` gets `busy`, `error` (`denied` the error itself), `stopped`, `stop` while it runs, `again` the same run once more, and the answer
      *   in `field` ('result'), unless `get` and `show` (null: none) keep it elsewhere; `read` makes the answer of what `start` was given:
      *   `tell` says how far it has come (`told`, also to a card made meanwhile), `before` is the answer that stood; `done` is what is to
      *   happen once for an answer; `kept` gives a kept answer, or another card's, as this card shows it, null when it does not fit; `found`
      *   what is kept as the result ({state: 'ok'|'warn', count} or the check's own fields); `store` the answer without what only this visit
-     *   needs; `busy` the word for a card that does more than this; `stays` says that the answer before is left while it runs; `stopped`
+     *   needs; `basis` what else than the file the answer is of (`workspace`): an answer or a run of another is neither shown nor followed; `busy` the word for a card that does more than this; `stays` says that the answer before is left while it runs; `stopped`
      *   what a stopped run is called in the list; `shell` where an error is logged
      * @returns {{id: string, start: (...args: any[]) => Promise<void>, run: () => Promise<string>, keep: () => Promise<void>, ready: Promise<void>, look: () => Promise<void>}} `start` for the card's buttons; `run`
      *   resolves with the error, '' when it went well, once the answer is kept; `keep` is called by the card when the person has changed
@@ -48,6 +48,7 @@
     function of(el, ds, id, o) {
       const key = name(ds, id); const { state: s, draw } = o; const field = o.field || 'result'; const idle = typeof s.busy === 'string' ? '' : false;
       const get = o.get || (() => s[field]); const show = o.show || ((/** @type {any} */ value) => { s[field] = value; }); const fit = o.kept || ((/** @type {any} */ value) => value);
+      const basisNow = () => (o.basis ? o.basis() : '');
       const free = () => !s.busy && !get() && !s.error && !s.stopped;
       /** The run this card follows. */ let mine = /** @type {Promise<void>|null} */ (null);
       async function keep() {
@@ -55,11 +56,12 @@
         if (value === null || value === undefined) return;
         // A card that a newer one has replaced, since the model changed: its answer is of the version before (`sum`), not of the file as it is.
         const now = el.isConnected ? null : await D.require('data/datasets').get(ds.id).catch(() => null);
-        await put(ds, id, value, o, now && ds.updatedAt && now.updatedAt !== ds.updatedAt ? 'before' : '');
+        await put(ds, id, value, o, now && ds.updatedAt && now.updatedAt !== ds.updatedAt ? 'before' : '', basisNow());
       }
       const look = async () => {
         const r = validation.latestOf(await validation.results(ds.id), id);
         if (!r || get()) return;
+        if (o.basis && typeof r.basis === 'string' && r.basis !== basisNow()) return;
         if (validation.isOld(r, r.sum ? await validation.fileSum(ds.id) : '', ds.updatedAt)) return;
         const here = live.get(key);
         const value = here && here.at === r.at ? here.value : await validation.answerOf(ds.id, id, r.at);
@@ -68,13 +70,14 @@
         if (shown && free()) { show(shown); draw(); }
       };
       function begin(/** @type {any[]} */ args) {
-        const stop = new AbortController(); const before = get();
-        const job = /** @type {any} */ ({ args, before, done: false, hear: new Set(), signal: stop.signal, stop: () => stop.abort(), sum: validation.fileSum(ds.id) });
+        const stop = new AbortController(); const before = get(); const last = going.get(key);
+        const job = /** @type {any} */ ({ args, before, basis: basisNow(), done: false, hear: new Set(), signal: stop.signal, stop: () => stop.abort(), sum: validation.fileSum(ds.id) });
         const tell = (/** @type {any} */ x) => { job.told = x; for (const fn of job.hear) fn(x); };
         job.value = job.sum.then(() => { stop.signal.throwIfAborted(); return o.read({ tell, before, signal: stop.signal }, ...args); }).then((/** @type {any} */ value) => { show(value); if (o.done) o.done(value, ...args); return value; })
           .catch((/** @type {any} */ err) => { if (!stop.signal.aborted) { D.log(id, err); if (o.shell) o.shell.log(wordsOf(err), 'error'); } throw err; }).finally(() => { job.done = true; });
         // Of the file it was read from; when that is not the file as it is, the list says so.
-        job.kept = job.value.then(async (/** @type {any} */ value) => { if (get()) await put(ds, id, value, o, await job.sum); }, () => {}).catch((/** @type {any} */ err) => { D.log('check-memory', err); }).then(() => { if (going.get(key) === job) going.delete(key); });
+        // One begun after it, of another workspace or while this one was being kept, is kept after it or instead of it.
+        job.kept = job.value.then(async (/** @type {any} */ value) => { if (last) await last.kept; if (get() && going.get(key) === job) await put(ds, id, value, o, await job.sum, job.basis); }, () => {}).catch((/** @type {any} */ err) => { D.log('check-memory', err); }).then(() => { if (going.get(key) === job) going.delete(key); });
         going.set(key, job); return job;
       }
       async function follow(/** @type {any} */ job, own = false) {
@@ -96,14 +99,16 @@
       function start(...args) {
         if (mine) return mine;
         if (s.busy) return Promise.resolve();
-        const job = going.get(key); const own = !job || job.done;
+        const job = going.get(key); const own = !job || job.done || job.basis !== basisNow();
         mine = follow(own ? begin(args) : job, own); return mine;
       }
-      const seen = () => look().catch((err) => { D.log('check-memory', err); }); const ready = seen();
+      const seen = () => look().catch((err) => { D.log('check-memory', err); }); const job = going.get(key);
+      // A run that is done and only being kept is not followed: its answer is looked for when it is kept, and a press meanwhile is a run of its own.
+      const ready = job && job.done ? job.kept.then(seen) : seen();
       /** What is being kept: a run is done when its answer is. */ let keeping = /** @type {Promise<any>} */ (Promise.resolve());
       const memo = { id, ready, look: seen, start, keep: () => { const own = keep().catch((err) => { D.log('check-memory', err); }); keeping = Promise.all([keeping, own]); return own; }, run: async () => { await start(); await keeping; return s.error || (s.stopped && o.stopped) || ''; } };
       /** @type {any} */ (el).check = memo;
-      const job = going.get(key); if (job) mine = follow(job);
+      if (job && !job.done && job.basis === basisNow()) mine = follow(job);
       return memo;
     }
     /**
@@ -119,6 +124,8 @@
      * @param {{tried?: number, left?: number}} [o] how much could be tried, and how much of what was asked for could not
      */
     const counted = (count, o = {}) => ({ state: count ? 'warn' : o.tried === 0 ? 'empty' : 'ok', count, ...(o.tried === undefined ? {} : { tried: o.tried }), ...(o.left ? { left: o.left } : {}) });
-    return { of, reading, counted };
+    /** What of the workspace a check against plans and the houses beside is of: which plans and other models there are. @param {any} ds the model @param {any[]} [list] the workspace's datasets */
+    const workspace = (ds, list = []) => list.filter((d) => (d.kind === 'plan' || d.kind === 'model') && !d.trashed && d.id !== ds.id).map((d) => d.id).sort().join();
+    return { of, reading, counted, workspace };
   });
 })();
