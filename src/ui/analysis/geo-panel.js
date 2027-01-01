@@ -68,7 +68,7 @@
       function center() {
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('map', 20), t('geo.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = toolList.pick();
+        const tabs = toolList.pick('geo');
         const tools = shownTools();
         // A tool the tier hides (the first open, or after the tier was lowered) gives way to the first it shows.
         if (!tools.includes(s.tool)) { s.tool = tools[0] || 'points'; last = null; }

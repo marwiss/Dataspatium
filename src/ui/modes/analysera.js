@@ -143,13 +143,15 @@
       function markTool() {
         if (!slots || areaOf(tab) !== 'tools') return;
         if (toolsView) toolsView.refresh();
-        const el = pickEl(); const on = el && el.tabs.find((/** @type {any} */ x) => x.id === el.active); const head = slots.center.querySelector('.dm-page-head h1');
+        const el = pickEl(); if (el) el.beside(labelOf(tab), toolGroups().flatMap((g) => g.tools.filter((x) => x.at !== tab).map((x) => Object.assign({ group: g.label }, x))));
+        const on = el && el.tabs.find((/** @type {any} */ x) => x.id === el.active); const head = slots.center.querySelector('.dm-page-head h1');
         const word = on && head ? Array.from(head.childNodes).find((n) => n.nodeType === 3 && String(n.nodeValue).trim()) : null; if (word) word.nodeValue = on.label;
       }
 
       /** The workspace that is listened to for a tool chosen. @type {any} */ let toolEvents = null;
       function activate(s) {
-        slots = s; if (toolEvents !== s.center) { toolEvents = s.center; s.center.addEventListener('dm-change', (/** @type {any} */ e) => { if (slots && e.target === pickEl()) { toolsList().used(tab + ':' + e.detail.id); markTool(); } }); }
+        slots = s; if (toolEvents !== s.center) { toolEvents = s.center; s.center.addEventListener('dm-change', (/** @type {any} */ e) => { if (slots && e.target === pickEl()) { toolsList().used(tab + ':' + e.detail.id); markTool(); } });
+          s.center.addEventListener('dm-tool', (/** @type {any} */ e) => { if (slots) goTool(e.detail.at, e.detail.tool); }); }
         // Opens in the dataset's own tool, so R does not start for someone who came to read a document.
         const opening = selectedDataset();
         // With nothing chosen the forms open rather than a console of code (P-2394).
@@ -403,7 +405,7 @@
         if (!slots) return;
         const tabs = /** @type {any} */ (h('dm-tabs', { 'data-areas': '' }));
         tabs.tabs = areas(); tabs.active = areaOf(tab); tabsEl = tabs;
-        tabs.addEventListener('dm-change', (e) => changeTab(tabIn(/** @type {any} */ (e).detail.id)));
+        tabs.addEventListener('dm-change', (e) => { const id = tabIn(/** @type {any} */ (e).detail.id); changeTab(id, id !== 'r' || lang === 'r'); });
         codeEl = areaOf(tab) === 'code' ? /** @type {any} */ (h('dm-tabs', { 'data-code-tabs': '' })) : null;
         if (codeEl) { codeEl.tabs = codeTabs(); codeEl.active = tab; codeEl.addEventListener('dm-change', (e) => changeTab(/** @type {any} */ (e).detail.id)); if (lang !== tab) { lang = tab; services.idb.setSetting('analysera.lang', lang).catch(() => {}); } }
         if (tab !== 'notebook' && nbView) { notebook = nbView.notebook; nbView.destroy(); nbView = null; }
@@ -414,10 +416,11 @@
       }
       /** What is typed in the tab that is left is kept. */
       function leaveTab() { if (areaOf(tab) === 'tools') wasGeo = tab === 'geo'; const v = st[tab]; if (v && v.editor) v.draft = v.editor.value; if (nbView) notebook = nbView.notebook; }
-      function changeTab(/** @type {string} */ id) {
+      /** Kod opened for the first time shows R without starting it: who came for SQL has no use for it, and Run starts it. @param {string} id @param {boolean} [start] */
+      function changeTab(id, start = true) {
         leaveTab(); tab = id; userChose = true;
         renderCenter(); renderLeft(); renderRight();
-        if (AUTOSTART[tab]) startEngine(tab);
+        if (start && AUTOSTART[tab]) startEngine(tab);
       }
       /** The dataset chosen offers other tabs and tools. */
       function refreshTabs() { if (tabsEl) tabsEl.tabs = areas(); if (codeEl) codeEl.tabs = codeTabs(); markTool(); }

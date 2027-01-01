@@ -756,7 +756,7 @@
       /** @type {any} */ (root.querySelector('[data-ifc-graph-open]')).click();
       await waitFor(() => shell.store.get().selectedId !== modelDs.id, 3000, 'the graph selected');
       // The model's tool has nothing to do for a graph: the graph's own takes over, though the tab was asked for.
-      const active = () => { const el = root.querySelector('main dm-tabs, dm-tabs'); return el ? /** @type {any} */ (el).active : ''; };
+      const active = () => D.require('tests/open-check').at(root);
       await waitFor(() => active() === 'graph', 8000, 'the graph tools').catch(() => { throw new Error('the tab shown is ' + active()); });
     } finally {
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();

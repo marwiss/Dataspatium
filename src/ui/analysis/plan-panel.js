@@ -29,7 +29,7 @@
       function center() {
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('layers', 20), t('plan.tool.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = toolList.pick();
+        const tabs = toolList.pick('plan');
         const list = toolsFor(selected());
         if (!list.includes(s.tool)) s.tool = 'summary';
         tabs.tabs = list.map((id) => ({ id, label: t('plan.tool.' + id) }));

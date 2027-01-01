@@ -310,9 +310,9 @@
       shell.activate('analysera');
       await waitFor(() => root.querySelector('.dm-center dm-tabs [role="tab"]'), 3000, 'tabs');
       await wait(300);
-      assert.ok(!Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).some((b) => b.textContent.trim() === t('analysera.tabs.geo')), 'no Geo tab');
+      const geo = () => D.require('tests/open-check').offers(root).some((/** @type {string} */ x) => x.startsWith('geo:')); assert.ok(!geo(), 'no Geo');
       shell.store.set({ selectedId: degrees.id });
-      await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).some((b) => b.textContent.trim() === t('analysera.tabs.geo')), 3000, 'the Geo tab for real coordinates');
+      await waitFor(geo, 3000, 'Geo for real coordinates');
     });
     return 'ok';
   }, 45000);
@@ -710,27 +710,26 @@
     const plain = await make('Fliktabell2', [['a', 'integer']], [[1], [2]]);
     const bridge = D.require('data/r-bridge').bridge;
     await withApp(async (shell, root) => {
-      const active = () => { const el = root.querySelector('.dm-center dm-tabs').querySelector('[role="tab"][aria-selected="true"]'); return el ? el.textContent.trim() : ''; };
+      const way = D.require('tests/open-check'); const active = () => way.at(root);
       await waitFor(() => [doc, place, plain].every((m) => shell.store.get().datasets.some((d) => d.id === m.id)), 3000, 'datasets');
       const stateBefore = bridge.state;
       shell.store.set({ selectedId: doc.id });
       shell.activate('analysera');
-      await waitFor(() => active() === t('analysera.tabs.text'), 5000, 'the text tool');
+      await waitFor(() => active() === 'text', 5000, 'the text tool');
       shell.store.set({ selectedId: place.id });
-      await waitFor(() => active() === t('analysera.tabs.geo'), 5000, 'the geo tool');
+      await waitFor(() => active() === 'geo', 5000, 'the geo tool');
       shell.store.set({ selectedId: plain.id });
-      await waitFor(() => active() === t('analysera.tabs.stats'), 5000, 'statistics');
+      await waitFor(() => active() === 'stats', 5000, 'statistics');
       assert.equal(bridge.state, stateBefore, 'R was left alone');
       // The fixed order stays.
       const names = Array.from(root.querySelector('.dm-center dm-tabs').querySelectorAll('[role="tab"]')).map((b) => b.textContent.trim());
-      assert.equal(names[0], t('analysera.tabs.r'));
-      assert.equal(names[names.length - 1], t('analysera.tabs.notebook'));
+      assert.deepEqual(names, ['tools', 'code', 'notebook'].map((id) => t('analysera.tabs.' + id)));
       // The user's choice stays too.
-      Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('analysera.tabs.sql')).click();
-      await waitFor(() => active() === t('analysera.tabs.sql'), 2000, 'SQL');
+      await way.analysis(root, 'sql');
+      await waitFor(() => active() === 'sql', 2000, 'SQL');
       shell.store.set({ selectedId: doc.id });
       await wait(400);
-      assert.equal(active(), t('analysera.tabs.sql'), 'not moved after the user has chosen');
+      assert.equal(active(), 'sql', 'not moved after the user has chosen');
     });
     return 'ok';
   }, 45000);

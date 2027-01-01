@@ -119,9 +119,9 @@
     test(`narrow: ${mode} with the ${kind} in English, dark and by the keyboard (P-1126)`, async (assert) => {
       await start(); await open(mode, V.ids[kind]); const { root, shell } = V.p; const faults = /** @type {Set<string>} */ (new Set()); const shellEl = root.querySelector('.dm-shell');
       const tabs = () => { const el = root.querySelector('.dm-center dm-tabs'); return el ? /** @type {any[]} */ (Array.from(el.querySelectorAll('[role="tab"]'))).filter(seen) : []; };
-      const names = tabs().map((x) => squash(x.textContent)); const small = innerWidth < 1100;
+      const way = mode === 'analysera' ? D.require('tests/open-check').tabs(root) : null; const names = way ? way.map((x) => x.name) : tabs().map((x) => squash(x.textContent)); const small = innerWidth < 1100;
       for (const name of names.length ? names : ['']) {
-        const tab = tabs().find((x) => squash(x.textContent) === name); if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); await wait(200); }
+        const tab = way ? null : tabs().find((x) => squash(x.textContent) === name); if (way) { await /** @type {any} */ (way.find((x) => x.name === name)).go(); await wait(200); } if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); await wait(200); }
         if (shell.store.get().mode !== mode) { await open(mode, V.ids[kind]); continue; }
         if (small && shellEl.getAttribute('data-right') === 'sheet') shellEl.setAttribute('data-right', 'closed');
         await check(name || mode, faults);

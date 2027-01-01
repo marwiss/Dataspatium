@@ -233,7 +233,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === series.id), 3000, 'dataset');
       shell.store.set({ selectedId: series.id });
       shell.activate('analysera');
-      /** @type {HTMLElement} */ (await waitFor(() => tabButton(root, t('analysera.tabs.stats')), 5000, 'the tab')).click();
+      await D.require('tests/open-check').analysis(root, 'stats');
       await waitFor(() => Array.from(root.querySelectorAll('dm-select')).some((s) => s.getAttribute('label') === t('stats.field.period')), 5000, 'the trend');
       assert.ok(Array.from(root.querySelectorAll('dm-select')).find((s) => s.getAttribute('label') === t('stats.field.period')).value === 'ar', 'the period is found');
       shell.store.set({ selectedId: plain.id });
@@ -280,8 +280,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === album.id), 3000, 'dataset');
       shell.store.set({ selectedId: album.id });
       shell.activate('analysera');
-      /** @type {HTMLElement} */ (await waitFor(() => tabButton(root, t('analysera.tabs.geo')), 5000, 'the Geo tab for pictures')).click();
-      /** @type {HTMLElement} */ (await waitFor(() => tabButton(root, t('geo.tool.points')), 5000, 'the tool')).click();
+            await D.require('tests/open-check').analysis(root, 'geo', 'points');
       const areas = /** @type {any} */ (await waitFor(() => Array.from(root.querySelectorAll('dm-select')).find((s) => s.getAttribute('label') === t('geo.points.areas')), 15000, 'the areas'));
       assert.ok(areas.options.some((o) => o.value === 'boundary:kommuner'), 'municipalities to count against');
       assert.ok(areas.options.some((o) => o.value === plan.id), 'and the plan');
@@ -301,7 +300,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === net.id), 3000, 'dataset');
       shell.store.set({ selectedId: net.id });
       shell.activate('analysera');
-      /** @type {HTMLElement} */ (await waitFor(() => tabButton(root, t('analysera.tabs.sql')), 5000, 'the tab')).click();
+      await D.require('tests/open-check').analysis(root, 'sql');
       const side = await waitFor(() => Array.from(root.querySelectorAll('.dm-right .dm-list-item')).find((b) => b.textContent.includes('_edges')), 5000, 'the side table');
       assert.ok(side.textContent.includes('kalla'), 'with its columns');
       const editor = /** @type {any} */ (root.querySelector('dm-code'));

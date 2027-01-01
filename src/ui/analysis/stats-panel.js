@@ -43,7 +43,7 @@
 
       function center() {
         const ds = selected(); const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('chart-column', 20), t('stats.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
-        const tabs = toolList.pick();
+        const tabs = toolList.pick('stats');
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('stats.tool.' + id) }));
         tabs.active = s.tool;
         tabsEl = tabs;

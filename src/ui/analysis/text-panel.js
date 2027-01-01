@@ -64,7 +64,7 @@
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('text-search', 20), t('text.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
         if (!usable(selected())) return { head, body: [h('dm-empty-state', { icon: 'file-text', heading: t('text.no.dataset'), text: t('text.intro') })] };
-        const tabs = toolList.pick();
+        const tabs = toolList.pick('text');
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('text.tool.' + id) }));
         tabs.active = s.tool;
         tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; renderFields(); schedule(0); if (options.rerenderRight) options.rerenderRight(); });

@@ -18,13 +18,20 @@
     /** A list shorter than this is seen whole: nothing is repeated on top of it. */
     const SHORT = 6;
 
-    /** @param {Record<string, any>} [attrs] @returns {any} an element with `tabs` ({id, label, group?}[]), `active` and the event `dm-change` */
-    function pick(attrs = {}) {
-      let tabs = /** @type {any[]} */ ([]); let active = '';
-      const el = basic.select(t('model.tool.pick'), [], '', (/** @type {string} */ v) => { active = v; el.dispatchEvent(new CustomEvent('dm-change', { detail: { id: v }, bubbles: true })); },
-        Object.assign({ class: 'dm-tool-pick', inline: '', 'data-tool-pick': '' }, attrs));
+    /**
+     * @param {string} at the tab the panel is @param {Record<string, any>} [attrs]
+     * @returns {any} an element with `tabs` ({id, label, group?}[]), `active` and the event `dm-change`; `beside(name, tools)` adds the dataset's other tools, and one of them chosen is `dm-tool` with its `at` and `tool`
+     */
+    function pick(at, attrs = {}) {
+      let tabs = /** @type {any[]} */ ([]); let active = ''; let own = ''; let others = /** @type {any[]} */ ([]);
+      const el = basic.select(t('model.tool.pick'), [], '', (/** @type {string} */ v) => {
+        const other = others.find((x) => x.id === v); if (other) { el.value = active; el.dispatchEvent(new CustomEvent('dm-tool', { detail: other, bubbles: true })); return; }
+        active = v; el.dispatchEvent(new CustomEvent('dm-change', { detail: { id: v }, bubbles: true }));
+      }, Object.assign({ class: 'dm-tool-pick', inline: '', 'data-tool-pick': at }, attrs));
+      const fill = () => { el.options = tabs.map((x) => ({ value: x.id, label: x.label, group: x.group || (others.length ? own : undefined) })).concat(others.map((x) => ({ value: x.id, label: x.label, group: x.group }))); if (active) el.value = active; };
+      el.beside = (/** @type {string} */ name, /** @type {any[]} */ tools) => { if (own === name && others.map((x) => x.id).join() === tools.map((x) => x.id).join()) return; own = name; others = tools; fill(); };
       Object.defineProperties(el, {
-        tabs: { get: () => tabs, set: (v) => { tabs = v; el.options = v.map((/** @type {any} */ x) => ({ value: x.id, label: x.label, group: x.group })); if (active) el.value = active; } },
+        tabs: { get: () => tabs, set: (v) => { tabs = v; fill(); } },
         active: { get: () => active, set: (v) => { active = v; el.value = v; } },
       });
       return el;

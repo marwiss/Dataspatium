@@ -122,7 +122,7 @@
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(checks ? 'list-checks' : 'ruler', 20), checks && ds ? ds.name : t('model.tool.title'), ' ', !checks && ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null),
           options.back ? h('div', { class: 'dm-toolbar' }, ui.button({ label: t('kontrollera.checks.back'), icon: 'chevron-left', variant: 'ghost', title: t('kontrollera.checks.back.hint'), 'data-model-checks-back': '', onClick: options.back })) : null);
-        const tabs = checks ? /** @type {any} */ (h('dm-tabs', { 'data-model-analysis-tools': '' })) : D.require('ui/analysis/tool-list').pick({ 'data-model-analysis-tools': '' });
+        const tabs = checks ? /** @type {any} */ (h('dm-tabs', { 'data-model-analysis-tools': '' })) : D.require('ui/analysis/tool-list').pick('model', { 'data-model-tool-pick': '' });
         const list = toolsFor(selected());
         const asked = store.get().openModelTool; let answer = false;
         if (asked) {

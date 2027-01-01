@@ -49,7 +49,7 @@
         const ds = selected();
         const head = h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('images', 20), t('images.title'), ' ', ds ? h('dm-badge', { kind: 'accent', text: ds.name }) : null));
         if (!usable(selected())) return { head, body: [h('dm-empty-state', { icon: 'image', heading: t('images.no.dataset'), text: t('images.intro') })] };
-        const tabs = toolList.pick();
+        const tabs = toolList.pick('images');
         tabs.tabs = TOOLS.map((id) => ({ id, label: t('images.tool.' + id) }));
         tabs.active = s.tool;
         tabs.addEventListener('dm-change', (e) => { s.tool = /** @type {any} */ (e).detail.id; renderFields(); schedule(0); if (options.rerenderRight) options.rerenderRight(); });
