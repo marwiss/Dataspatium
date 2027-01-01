@@ -513,6 +513,9 @@
     await checked(who.officer, same, 1);
     const twin = await waitFor(async () => { try { return await opencde.serverClash(who.inspection_manager, pid, Object.assign({}, body, { b: Object.assign({}, body.b, { document_id: same }) }), { timeoutMs: 240000 }); } catch (err) { if (err && err.status === 404) return null; throw err; } }, 240000, 'the second check');
     log(`the same walls in the same place: ${twin.state}, count ${twin.count}, sets ${twin.set_a} and ${twin.set_b}`);
+    // Two walls that are one and the same are told as twins and not as a clash (P-1370).
+    const twins = D.require('analysis/clash').fromServer(twin, [{ datasetId: 'a', documentId: a, versionIndex: 1 }, { datasetId: 'b', documentId: same, versionIndex: 1 }]).clashes.filter((/** @type {any} */ c) => c.a.guid === c.b.guid);
+    assert.ok(twins.length >= 6 && twins.every((/** @type {any} */ c) => c.kind === 'twin'), 'each wall and itself: ' + short(twins.map((/** @type {any} */ c) => c.kind)) + short(twin, 900)); assert.ok(clashes.every((/** @type {any} */ c) => !c.twin), 'and none of those that only meet');
     const topics = await opencde.serverClashTopics(who.inspection_manager, pid, report.id, [0, 1]);
     assert.equal(topics.length, 2, short(topics));
     const guid = topics[0].guid || topics[0].topic_guid;
@@ -706,7 +709,7 @@
     const make = (name, title, extra) => opencde.createContainer(who[name], pid, Object.assign({ title: title + ' ' + RUN, path: '/Team' }, extra), null);
     assert.equal(teamOf((await make('developer', 'Ett team')).container), vvs, 'the only team is given by the server');
     const several = await refused(make('inspection_manager', 'Två team'));
-    assert.ok(several.status === 400 && (several.field === 'team_id' || /several/.test(several.message)), 'in two teams the server asks: ' + said(several));
+    assert.ok(several.status === 400 && several.field === 'team_id', 'in two teams the server asks: ' + said(several));
     const foreign = await refused(make('inspection_manager', 'Främmande', { team_id: vvs }));
     assert.equal(foreign.status, 403, said(foreign));
     const none = await refused(make('inspector', 'Inget team'));
@@ -802,6 +805,7 @@
       const err = await refused(opencde.proposeChanges(editor, pid, { title: 'Vägras ' + RUN, changeSet, ops: [group, op], changesetId: crypto.randomUUID(), madeBy: ['hand', 'hand'] }));
       log(`${what}: ${said(err)}, field ${err.field}`);
       assert.ok((err.status === 400 || err.status === 422) && /\bstep 2\b|\bops\.1\./.test(String(err.detail || err.message)), what + ' names the second step: ' + said(err));
+      assert.ok(/^ops\b/.test(String(err.field)), 'by its field (P-556): ' + err.field);
       assert.ok(!/'define_type'/.test(err.message), 'without the list of every operation: ' + said(err));
     }
     return 'step 2';
@@ -1780,6 +1784,74 @@
       const mine = spoken.filter((x) => x.includes('/bcf/2.1/')); assert.ok(['/files', '/related_topics', '/snippet'].every((x) => mine.some((y) => y.startsWith('PUT') && y.endsWith(x))), short(mine, 2000)); return `${mine.length} calls`;
     } finally { http.request = real; shut(); if (ds) await datasets.remove(ds.id).catch(() => null); }
   }, 420000);
+
+  /** The fixture's house in metres instead of millimetres: every length a tenth of a hundredth of what it was, with the same STEP ids. @param {string} text */
+  const inMetres = (text) => { const m = (/** @type {string} */ v) => String(Number(v) / 1000).replace(/^(-?\d+)$/, '$1.'); const nums = (/** @type {string} */ list) => list.split(',').map(m).join(',');
+    const out = text.replace('IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)', 'IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)').replace(/IFCCARTESIANPOINT\(\(([^)]*)\)\)/g, (_m, l) => `IFCCARTESIANPOINT((${nums(l)}))`).replace(/(IFCRECTANGLEPROFILEDEF\([^;]*?,)([\d.]+,[\d.]+)\)/g, (_m, a, l) => `${a}${nums(l)})`)
+      .replace(/(IFCEXTRUDEDAREASOLID\([^;]*?,)([\d.]+)\)/g, (_m, a, l) => `${a}${m(l)})`).replace(/(IFCMATERIALLAYER\(#\d+,)([\d.]+)/g, (_m, a, l) => a + m(l)).replace(/(IFCBUILDINGSTOREY\([^;]*?\.ELEMENT\.,)([\d.]+)\)/g, (_m, a, l) => `${a}${m(l)})`).replace(/(IFCDOOR\([^;]*?'D\d+',)([\d.]+),([\d.]+)/g, (_m, a, x, y) => `${a}${m(x)},${m(y)}`);
+    if (out === text || /\.MILLI\.,\.METRE\./.test(out)) throw new Error('the house is not in metres'); return out; };
+
+  test('opencde tasks live: two versions in different units are compared in metres, a moved wall and a door with its wall, and a wall under a new GlobalId is one wall (P-1885, P-1908, P-2111)', async (assert) => {
+    const plain = house({ walls: 3 }); const ref = (/** @type {RegExp} */ re) => (re.exec(plain) || [])[1];
+    // The door stands in an opening of the wall that is moved.
+    const [owner, holed, leaf, place] = [ref(/#(\d+)=\s*IFCOWNERHISTORY/), ref(/#(\d+)=\s*IFCWALL\([^;]*'V12',/), ref(/#(\d+)=\s*IFCDOOR\(/), ref(/#\d+=\s*IFCDOOR\('[^']{22}',#\d+,'[^']*',\$,\$,#(\d+)/)]; assert.ok(owner && holed && leaf && place, 'a wall and a door');
+    const mm = plain.replace(/ENDSEC;\s*END-ISO/, () => `#91001=IFCOPENINGELEMENT('1ProvOppning0000000001',#${owner},'Hal',$,$,#${place},$,$,.OPENING.);\n#91002=IFCRELVOIDSELEMENT('1ProvVoidRel0000000001',#${owner},$,$,#${holed},#91001);\n#91003=IFCRELFILLSELEMENT('1ProvFillRel0000000001',#${owner},$,$,#91001,#${leaf});\nENDSEC;\nEND-ISO`); const metres = inMetres(mm); const turned = metres.replace('IFCCARTESIANPOINT((5.,0.,0.))', 'IFCCARTESIANPOINT((5.,0.25,0.))'); assert.ok(turned !== metres, 'a wall to move');
+    const door = /IFCDOOR\('([^']{22})',(#\d+|\$),'([^']*)'/.exec(turned); assert.ok(door, 'a door'); const two = turned.replace(door[0], door[0].replace(`'${door[3]}'`, "'Entre'"));
+    const wall = (/IFCWALL\('([0-9A-Za-z_$]{22})'[^;]*'V11',/.exec(two) || [])[1]; const anew = '3NyttIdProv00000000001'; const three = two.split(wall).join(anew);
+    const doc = String((await put('officer', 'Två enheter ' + RUN, ifcFile(mm))).container.document_id); await checked(who.officer, doc, 1);
+    await send('officer', doc, two, 1, 'I meter, en vägg flyttad'); await send('officer', doc, three, 2, 'En vägg skriven på nytt');
+    const compared = (/** @type {number} */ a, /** @type {number} */ b) => opencde.whenReady(() => opencde.versionDiff(who.officer, doc, a, b), { mostSeconds: 180 }); const json = await compared(2, 1); log('the units and what moved: ' + short([json.by, json.unit_scale, json.changed.map((/** @type {any} */ e) => [e.type, e.name, e.moved, e.host, e.attributes.map((/** @type {any} */ x) => x.path)])], 2500));
+    assert.deepEqual([json.unit_scale.a, json.unit_scale.b], [1, 0.001], 'metres against millimetres');
+    const ds = await fetched('officer', doc); try {
+      const diff = D.require('data/model-diff'); const { engine } = await datasets.ensureOpen(ds.id); const unit = ((ds.model && ds.model.units) || {}).LENGTHUNIT;
+      const got = await diff.fromServer(engine, json, 'v1', {}, {}, unit); const moves = got.changed.filter((/** @type {any} */ e) => e.fields.some((/** @type {any} */ f) => f.name === 'placering'));
+      assert.ok(moves.length >= 1 && moves.every((/** @type {any} */ e) => e.fields.find((/** @type {any} */ f) => f.name === 'placering').by === '0.000, 0.250, 0.000'), 'only what moved, and 0.25 m: ' + short(moves, 1500));
+      assert.ok(moves.length < json.changed.filter((/** @type {any} */ e) => e.attributes.some((/** @type {any} */ x) => x.path === 'ObjectPlacement')).length, 'the numbers of every placement differ, and that is no move');
+      const entre = got.changed.find((/** @type {any} */ e) => e.guid === door[1]); assert.ok(entre && /^IfcWall/.test(String(entre.hostName)) && entre.host, 'the door says which wall it is in: ' + short(entre));
+      const last = await diff.fromServer(engine, await compared(3, 2), 'v2', {}, {}, unit);
+      assert.deepEqual(last.renewed.map((/** @type {any} */ e) => [e.guid, e.guidThere, e.sure, e.why]), [[anew, wall, true, 'place']], 'one wall with a new GlobalId'); assert.deepEqual([last.counts.onlyHere, last.counts.onlyThere], [0, 0], short(last.counts));
+      return `${moves.length} moved of ${json.changed.length}`;
+    } finally { await datasets.remove(ds.id).catch(() => null); }
+  }, 420000);
+
+  test('opencde tasks live: a proposal is rejected with a reason and a comment from the list of proposals, taken back by the one who made it, and neither approved nor rejected after that (P-2437)', async (assert) => {
+    const pid = shared.project; const text = house(); const guid = (/IFCWALL\('([0-9A-Za-z_$]{22})'[^;]*'V11',/.exec(text) || [])[1]; const doc = String((await put('officer', 'Avslag ' + RUN, ifcFile(text))).container.document_id); await checked(who.officer, doc, 1);
+    const caps = await opencde.capabilities(who.officer, { force: true }); assert.deepEqual(opencde.rejecting(caps), { reasons: ['wrong_solution', 'incomplete', 'conflicts', 'out_of_scope', 'other'], most: 2000 });
+    const propose = async (/** @type {string} */ name, /** @type {string} */ to) => { const changeSet = { base: { document_id: doc, version_index: 1 }, provenance: { user: 'Dataspatium', ai_model: null, tool_call: null, created_at: new Date().toISOString() }, changes: [{ guid, attribute: 'Tag', op: 'set', old: 'V11', new: to }] };
+      const p = await opencde.proposeChanges(who[name], pid, { title: to + ' ' + RUN, changeSet, changesetId: crypto.randomUUID() }); const trial = await opencde.proposalTrial(who[name], p.proposalUrl, { pollMs: 1000 }); assert.equal(trial.state, 'clean', short(trial, 900)); return { guid: String(p.topic.guid), p, trial }; };
+    const first = await propose('inspection_manager', 'V11-X'); const own = await propose('officer', 'V11-Y'); const ds = await fetched('officer', doc); let list = /** @type {any} */ (null);
+    try {
+      const no = await refused(opencde.rejectProposal(who.inspector, pid, first.guid, { proposalId: opencde.trialId(first.trial), reason: 'other' })); assert.equal(no.status, 403, 'not for one who does not decide: ' + said(no));
+      const wrong = await refused(opencde.rejectProposal(who.officer, pid, first.guid, { proposalId: 'another-trial', reason: 'other' })); assert.deepEqual([wrong.status, wrong.field], [409, 'proposal_id'], said(wrong));
+      list = await proposalsOf(ds.id, first.guid); const at = (/** @type {string} */ id) => list.card.el.querySelector(`[data-proposal="${id}"]`); /** @type {any} */ (at(first.guid).querySelector('[data-proposal-reject] button')).click();
+      const box = await waitFor(() => document.querySelector('dialog[open] [data-proposal-reject-dialog]'), 30000, 'the question why: ' + list.card.el.textContent.slice(0, 600)); /** @type {any} */ (box.querySelector('[data-reject-reason]')).value = 'incomplete'; /** @type {any} */ (box.querySelector('[data-reject-comment]')).value = 'Saknar brandklass på väggen';
+      const dlg = /** @type {any} */ (box.closest('dialog')); Array.from(dlg.querySelectorAll('.dm-dialog-actions dm-button')).pop().querySelector('button').click();
+      await waitFor(() => at(first.guid) && at(first.guid).getAttribute('data-proposal-state') === 'rejected', 60000, 'rejected in the list: ' + list.card.state.error); const told = at(first.guid).textContent; log('the rejected one: ' + told.slice(0, 500));
+      assert.ok(['officer', t('proposals.reason.incomplete'), 'Saknar brandklass på väggen', t('proposals.state.rejected')].every((x) => told.includes(x)) && !at(first.guid).querySelector('[data-proposal-approve], [data-proposal-reject]'), 'who, why and in which words: ' + told.slice(0, 900));
+      const comments = await opencde.comments(who.inspection_manager, pid, first.guid); assert.ok(comments.some((/** @type {any} */ c) => /Saknar brandklass/.test(c.comment)), 'in the issue: ' + short(comments));
+      for (const go of [() => opencde.rejectProposal(who.officer, pid, first.guid, { proposalId: opencde.trialId(first.trial), reason: 'other' }), () => opencde.approveProposal(who.officer, first.p.approveUrl, opencde.trialId(first.trial))]) { const err = await refused(go()); assert.deepEqual([err.status, err.reason], [409, 'already_rejected'], said(err)); }
+      const taken = await list.card.reject(list.card.state.rows.find((/** @type {any} */ r) => String(r.topic_guid) === own.guid), { said: { reason: 'wrong_solution' } }); assert.deepEqual([taken && taken.state, taken && taken.rejected_by], ['rejected', 'officer'], 'the person\'s own: ' + list.card.state.error);
+      assert.equal(Number(await latestVersion(doc)), 1, 'no version came of either'); return 'two rejected';
+    } finally { if (list) list.close(); await datasets.remove(ds.id).catch(() => null); }
+  }, 420000);
+
+  test('opencde tasks live: two clients whose programs write other file names are merged, and the latest version\'s name holds, in the app as on the server (P-1981)', async (assert) => {
+    const text = house({ walls: 4 }); const nameOf = (/** @type {string} */ x) => (/FILE_NAME\s*\(\s*'([^']*)'/.exec(x) || [])[1]; const named = (/** @type {string} */ x, /** @type {string} */ to) => x.replace(/(FILE_NAME\s*\(\s*)'[^']*'/, `$1'${to}'`);
+    const doc = String((await put('officer', 'Filnamn ' + RUN, ifcFile(text))).container.document_id); await checked(who.officer, doc, 1); const a = named(tagged(text, 'V11', 'V11-A'), 'hus-a.ifc'); const b = named(tagged(text, 'V12', 'V12-B'), 'hus-b.ifc');
+    await send('officer', doc, a, 1, 'A'); const bytes = (/** @type {string} */ x) => new TextEncoder().encode(x); const own = await D.require('data/ifc-merge').merge(bytes(text), bytes(b), bytes(a)); assert.ok(own.ok, short(own.conflicts, 600));
+    const v = await send('inspection_manager', doc, b, 1, 'B'); assert.ok(Number(v.version_index) === 3 && v.merged, 'no clash over the name: ' + short(v, 900)); const after = await textOf(who.officer, doc, 3); assert.ok(after.includes("'V11-A'") && after.includes("'V12-B'"), 'both changes');
+    log('the name after the merge: ' + [nameOf(after), nameOf(new TextDecoder().decode(own.bytes))].join(' | ')); assert.deepEqual([nameOf(after), nameOf(new TextDecoder().decode(own.bytes))], ['hus-a.ifc', 'hus-a.ifc'], 'the latest version\'s name'); return 'hus-a.ifc';
+  }, 300000);
+
+  test('opencde tasks live: a manager puts a document in the trash and takes it back, an editor may not, and a published one stays (P-2712)', async (assert) => {
+    const pid = shared.project; const title = 'Kastas ' + RUN; const doc = String((await put('inspection_manager', title, new File(['rum,yta\nA,12\n'], 'kastas.csv', { type: 'text/csv' }))).container.document_id); const etag = async () => (await opencde.container(who.officer, pid, doc)).etag;
+    const no = await refused(opencde.trashContainer(who.inspection_manager, pid, doc, { etag: await etag() })); assert.equal(no.status, 403, 'an editor: ' + said(no)); const stale = await refused(opencde.trashContainer(who.officer, pid, doc, { etag: '"gammal"' })); assert.equal(stale.status, 412, 'not as it was read: ' + said(stale));
+    await opencde.trashContainer(who.officer, pid, doc, { etag: await etag(), reason: 'Fel fil' }); const there = (await opencde.trashOf(who.officer, pid)).find((x) => x.document_id === doc); log('in the trash: ' + short(there)); assert.ok(there && there.title === title && there.reason === 'Fel fil' && there.trashed_by === 'officer', short(there));
+    assert.ok(!(await opencde.filesList(who.officer, pid)).some((f) => f.documentId === doc), 'gone from the project\'s files'); await opencde.restoreContainer(who.officer, pid, doc);
+    assert.ok(!(await opencde.trashOf(who.officer, pid)).some((x) => x.document_id === doc) && (await opencde.filesList(who.officer, pid)).some((f) => f.documentId === doc), 'back again');
+    const opts = shared.status ? { status: shared.status } : {}; await opencde.transitionContainer(who.inspection_manager, pid, doc, 'shared', opts); await opencde.transitionContainer(who.officer, pid, doc, 'published', opts);
+    const kept = await refused(opencde.trashContainer(who.officer, pid, doc, { etag: await etag() })); assert.deepEqual([kept.status, kept.reason], [409, 'published'], said(kept)); return 'there and back';
+  }, 180000);
 
   always('opencde tasks live: every change set and patch sent has the form of the server\'s own two JSON Schemas, read without a token (P-2517)', async (assert) => {
     const caps = await opencde.capabilities(who.officer); const ext = caps.extensions.ifc_changes; const at = (/** @type {string} */ u) => (/^https?:/.test(u) ? u : BASE + u);

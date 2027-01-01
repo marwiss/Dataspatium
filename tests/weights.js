@@ -739,6 +739,7 @@
     'opencde-again-live.test.js': 0.0,
     'opencde-patch-live.test.js': 0.0,
     'opencde-history-live.test.js': 0.0,
+    'opencde-signin-live.test.js': 0.0,
     'opencde-handover-live.test.js': 0.0,
     'opencde-lock-live.test.js': 0.0,
     'opencde-tasks-live.test.js': 0.0,

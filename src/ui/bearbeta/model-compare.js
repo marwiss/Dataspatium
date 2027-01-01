@@ -590,7 +590,7 @@
             sv.changes.length > SHOW ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(sv.changes.length - SHOW) }) }) : null) : null);
       }
       const value = (v) => (v === null || v === undefined || v === '' ? '–' : String(v));
-      const line = (e) => `${e.typ}${e.namn ? ' ' + e.namn : ''}${e.vaning || e.within ? ' · ' + (e.vaning || e.within) : ''}${e.id ? ` (#${e.id})` : ''}${e.unsure ? ' · ' + t('compare.anew.mark') : ''}`;
+      const line = (e) => `${e.typ}${e.namn ? ' ' + e.namn : ''}${e.vaning || e.within ? ' · ' + (e.vaning || e.within) : ''}${e.host ? t('compare.host', { host: e.hostName || e.host }) : ''}${e.id ? ` (#${e.id})` : ''}${e.unsure ? ' · ' + t('compare.anew.mark') : ''}`;
       /** STEP ids in brief: the first SHOW_IDS, and how many more the server counted. */
       const idList = (list, count) => {
         const shown = list.slice(0, SHOW_IDS);

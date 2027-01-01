@@ -16,7 +16,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/share/change-proposal', ['ui/base', 'ui/basic', 'ui/overlays', 'api/connectors', 'api/families/opencde', 'ui/thing-words', 'ui/sign-in'], (base, basic, overlays, connectors, opencde, thingWords, signIn) => {
     const { h, t, i18n } = base;
-    const TRIAL_STATES = ['queued', 'running', 'clean', 'issues', 'failed'];
+    const TRIAL_STATES = ['queued', 'running', 'clean', 'issues', 'failed', 'rejected'];
     /** The words a project's topic type for a change proposal goes by, in the app's languages. */
     const PROPOSAL_TYPE = /change|proposal|ändring|förslag|endring|forslag|ændring|muutos|ehdotus|breyting|tillaga/i;
 
@@ -67,9 +67,16 @@
      */
     function trialOf(report, file) {
       const r = report || {}; const source = D.require('data/ifc-validation').sourcesOf(report);
-      return { state: TRIAL_STATES.includes(r.state) ? r.state : 'failed', kind: r.kind === 'file' || file ? 'file' : 'change_set', commit: typeof r.commit === 'string' ? r.commit : null, id: opencde.trialId(report), quick: quickOf(report), applied: Number(r.applied) || 0, count: Number(r.change_count) || 0, issues: Number(r.issue_count) || 0, errors: Number(r.error_count) || 0, error: r.error || '', list: (Array.isArray(r.issues) ? r.issues : []).map((/** @type {any} */ f) => (source(f) ? Object.assign({}, f, { said_by: source(f) }) : f)),
+      return { state: TRIAL_STATES.includes(r.state) ? r.state : 'failed', kind: r.kind === 'file' || file ? 'file' : 'change_set', commit: typeof r.commit === 'string' ? r.commit : null, id: opencde.trialId(report), rejected: rejectedText(report), quick: quickOf(report), applied: Number(r.applied) || 0, count: Number(r.change_count) || 0, issues: Number(r.issue_count) || 0, errors: Number(r.error_count) || 0, error: r.error || '', list: (Array.isArray(r.issues) ? r.issues : []).map((/** @type {any} */ f) => (source(f) ? Object.assign({}, f, { said_by: source(f) }) : f)),
         // Dataregium 3.0.0: the teams whose part the change set touches; one team's part is approved by its responsible.
         teams: Array.isArray(r.teams) ? r.teams.map((/** @type {any} */ x) => ({ id: String(x.team_id || ''), name: String(x.name || x.team_id || '') })) : [], teamsError: String(r.teams_error || '') };
+    }
+    /** Who said no to a proposal, when, why and in which words; '' for one that is not rejected (P-2437). @param {any} report */
+    function rejectedText(report) {
+      const r = report || {}; if (r.state !== 'rejected') return '';
+      const key = 'proposals.reason.' + String(r.reason || ''); const why = i18n.has(key) ? t(key) : String(r.reason || '–');
+      const said = t('proposals.rejected.by', { who: String(r.rejected_by || '–'), when: r.rejected_at ? i18n.formatDateTime(r.rejected_at) : '–', why });
+      return r.comment ? `${said} ${t('proposals.rejected.comment', { comment: String(r.comment) })}` : said;
     }
     /** How many findings of the quick word are shown, and its reasons for saying nothing that have words here. */
     const QUICK_SHOWN = 10; const QUICK_WHY = ['form', 'twice', 'schema', 'guid', 'dangling', 'many', 'unread'];
@@ -106,6 +113,7 @@
 
     /** The server's trial in words; a whole file has nothing applied, so its trial tells only the findings. @param {any} trial */
     const trialText = (trial) => {
+      if (trial.state === 'rejected') return trial.rejected;
       const state = trial.state === 'running' ? 'queued' : trial.state;
       const key = trial.kind === 'file' && (state === 'clean' || state === 'issues') ? 'ai.change.trial.file.' + state : 'ai.change.trial.' + state;
       return t(key, { applied: i18n.formatNumber(trial.applied || 0), n: i18n.formatNumber(trial.count || 0), issues: i18n.formatNumber(trial.issues || 0), errors: i18n.formatNumber(trial.errors || 0), error: trial.error || '' });
@@ -346,7 +354,7 @@
         const tr = p.trial;
         return [
           h('p', { class: 'dm-small', 'data-ai-proposed': p.guid, 'data-ai-proposed-kind': p.kind || 'change_set', text: p.kind === 'file' ? t('ai.change.proposed.file', { title: p.title, file: p.fileName || '' }) : t('ai.change.proposed', { title: p.title }) }),
-          tr ? h('p', { class: tr.state === 'issues' || tr.state === 'failed' ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-trial': tr.state, text: trialText(tr) }) : null,
+          tr ? h('p', { class: tr.state === 'issues' || tr.state === 'failed' || tr.state === 'rejected' ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-trial': tr.state, text: trialText(tr) }) : null,
           quickView(tr),
           tr && (tr.teams || []).length && !(tr.teams.length === 1 && p.approvers && p.approvers.own) ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams': String(tr.teams.length), text: t(tr.teams.length === 1 ? 'ai.change.trial.team' : 'ai.change.trial.teams', { names: i18n.listOf(tr.teams.map((x) => x.name)) }) }) : null,
           tr && tr.teamsError ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams-error': '', text: t('ai.change.trial.teams.error', { error: tr.teamsError }) }) : null,
@@ -500,6 +508,6 @@
     const ownOf = (known) => (known && known.own ? known : { role: 'manager', team: '', username: '', own: true });
     /** @param {{role: string, team: string, username: string, own?: boolean, none?: boolean}|null} a approversOf's, a manager when null */
     const whoText = (a) => (a && a.own ? t('ai.change.approve.server.own' + (a.none ? '.none' : a.role === 'team_responsible' ? (a.username ? '.team.user' : '.team') : ''), { team: a.team, user: a.username }) : a && a.role === 'team_responsible' ? t(a.username ? 'ai.change.approve.server.team.user' : 'ai.change.approve.server.team', { team: a.team, user: a.username }) : t('ai.change.approve.server.who'));
-    return { approversOf, whoText, isOwn, ownOf, create, withoutNames, askWords, refusedWords, trialOf, quickOf, issueLine, trialText, conflictValue, wholeConflict, decideConflicts, reasonOf, twinsOf };
+    return { rejectedText, approversOf, whoText, isOwn, ownOf, create, withoutNames, askWords, refusedWords, trialOf, quickOf, issueLine, trialText, conflictValue, wholeConflict, decideConflicts, reasonOf, twinsOf };
   });
 })();

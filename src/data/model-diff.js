@@ -380,16 +380,21 @@
      * The attributes of an element in the server's diff as fields in words. A placement is told as this app's own comparison tells it
      * (P-1884): where the element lies, x, y and z in metres, and how it is turned; one that differs by less than that keeps every decimal.
      * @param {any} attributes [{path, old, new}] @param {string} [unit] the file's length unit, which the server's numbers are in
+     * @param {{scale?: {a?: any, b?: any}|null, moved?: any, back?: boolean}} [more] scale: how many metres each side's unit is, as the server says it, since two
+     *   versions may be in different units (P-1908); moved: how the element went from `old` to `new` in metres (P-1885), and with `back` from `new` to `old`
      * @returns {Array<{name: string, here: any, there: any, by?: string}>}
      */
-    function serverFields(attributes, unit) {
-      const metre = METRES[String(unit || 'm')] || 1;
+    function serverFields(attributes, unit, more = {}) {
+      const own = METRES[String(unit || 'm')] || 1; const scale = more.scale || {}; const known = Number(scale.a) > 0 && Number(scale.b) > 0;
+      const way = more.moved && Array.isArray(more.moved.vector) && more.moved.vector.length === 3 && more.moved.vector.every((/** @type {any} */ v) => Number.isFinite(v)) ? more.moved.vector.map((/** @type {number} */ v) => (more.back ? v : -v) || 0) : null;
       return (Array.isArray(attributes) ? attributes : []).flatMap((x) => {
         const name = String(x.path || '');
-        const here = name === 'ObjectPlacement' ? placeOf(x.old, metre) : null; const there = name === 'ObjectPlacement' ? placeOf(x.new, metre) : null;
+        const here = name === 'ObjectPlacement' ? placeOf(x.old, known ? Number(scale.a) : own) : null; const there = name === 'ObjectPlacement' ? placeOf(x.new, known ? Number(scale.b) : own) : null;
+        // It stands where it stood: the numbers differ with the files' units alone.
+        if (here && there && known && !more.moved && Number(scale.a) !== Number(scale.b)) return [];
         if (here && there) {
           const fields = fieldsOf({ guid: '', fields: {}, place: here }, { guid: '', fields: {}, place: there });
-          for (const f of fields) if (f.name === 'placering') f.by = metres([0, 1, 2].map((q) => here[q] - there[q]));
+          for (const f of fields) if (f.name === 'placering') f.by = metres(way || [0, 1, 2].map((q) => here[q] - there[q]));
           if (fields.length) return fields;
         }
         const said = (v, place) => (place ? place.slice(0, 3).map((n) => String(Math.round(n * 1e6) / 1e6)).join(', ') : serverValue(v));
@@ -435,8 +440,12 @@
         const there = stepIdsOf(e.step_ids); const removed = stepIdsOf(e.step_ids_removed);
         return { stepIds: there, stepIdsCount: Math.max(there.length, Number(e.step_ids_count) || 0), stepIdsRemoved: removed, stepIdsRemovedCount: Math.max(removed.length, Number(e.step_ids_removed_count) || 0) };
       };
-      const of = (e) => { const own = a.get(String(e.guid)); return Object.assign({ guid: String(e.guid), id: own ? own.id : 0, typ: String(e.type || ''), namn: String(e.name || ''), vaning: String(e.storey || '') }, steps(e)); };
-      let removed = Array.isArray(json.removed) ? json.removed : []; let added = Array.isArray(json.added) ? json.added : []; const changedIn = Array.isArray(json.changed) ? json.changed : [];
+      const of = (e) => { const own = a.get(String(e.guid)); return Object.assign({ guid: String(e.guid), id: own ? own.id : 0, typ: String(e.type || ''), namn: String(e.name || ''), vaning: String(e.storey || '') }, e.host ? { host: String(e.host), hostName: hostName(String(e.host)) } : {}, steps(e)); };
+      // An opening, a door or a window says which element it is in (P-1885), by that one's name here.
+      const hostName = (guid) => { const x = a.get(guid); return x ? [x.fields.typ, x.fields.namn].filter(Boolean).map(String).join(' ') : guid; };
+      let removed = Array.isArray(json.removed) ? json.removed : []; let added = Array.isArray(json.added) ? json.added : []; const told = (e) => serverFields(e.attributes, unit, { scale: json.unit_scale, moved: e.moved }); const all = Array.isArray(json.changed) ? json.changed : [];
+      // What differs only by the numbers of another unit has not changed.
+      const changedIn = all.filter((e) => !Array.isArray(e.attributes) || !e.attributes.length || stepIdsOf(e.step_ids).length || stepIdsOf(e.step_ids_removed).length || told(e).length);
       const mine = new Map(removed.map((e) => [String(e.guid), e])); const pairs = [];
       for (const o of added) { const e = mine.get(String(moves[String(o.guid)])); if (e && !mine.has(String(o.guid))) { pairs.push([e, o]); mine.delete(String(e.guid)); } }
       const now = new Map(added.map((e) => [String(e.guid), e])); const known = new Set(pairs.flat()); const said = /** @type {any[]} */ ([]);
@@ -454,11 +463,11 @@
       const renewed = again.map((e) => ({ guid: e.guid, id: e.id, typ: e.typ, namn: e.namn, vaning: e.vaning, idThere: 0, guidThere: e.guidThere, sure: e.sure, why: e.why, differs: e.fields.length > 0 })).sort((x, y) => Number(x.sure) - Number(y.sure));
       const moved = twins.concat(again).filter((e) => e.fields.length); const renamed = twins.filter((e) => !e.fields.length);
       const changed = moved.concat(changedIn.slice(0, MAX_LIST).map((e) => {
-        const fields = serverFields(e.attributes, unit);
+        const fields = told(e);
         return Object.assign(of(e), { idThere: 0, fields: fields.slice(0, MAX_FIELDS), moreFields: Math.max(0, fields.length - MAX_FIELDS) });
       })).slice(0, MAX_LIST);
       const tally = words.tally(); for (const e of changed) tally.add(e.fields);
-      const equal = (Number(json.same) || 0) + renamed.length + again.filter((e) => !e.fields.length).length; const nChanged = changedIn.length + moved.length;
+      const equal = (Number(json.same) || 0) + (all.length - changedIn.length) + renamed.length + again.filter((e) => !e.fields.length).length; const nChanged = changedIn.length + moved.length;
       return { onlyHere: removed.slice(0, MAX_LIST).map(of), onlyThere: added.slice(0, MAX_LIST).map(of), changed, renamed, common: tally.common(), shapes: null, server: true, renewed: renewed.slice(0, MAX_LIST),
         anew: { sure: renewed.filter((e) => e.sure).length, unsure: renewed.filter((e) => !e.sure).length, unmeasured: Number(json.undrawn) || 0 }, only: 0,
         counts: { here: removed.length + nChanged + equal, there: added.length + nChanged + equal, onlyHere: removed.length, onlyThere: added.length, changed: nChanged },
