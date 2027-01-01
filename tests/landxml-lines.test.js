@@ -135,6 +135,16 @@
     } finally { for (const id of made) await D.require('data/datasets').remove(id); }
   }, 60000);
 
+  test('landxml lines: a model whose change waits to be saved is exported with the line it has now', async (assert) => {
+    const { lx } = await kits(); await D.ensure(['model'], () => null); const datasets = D.require('data/datasets'); const { exportDataset } = D.require('io/export');
+    const ds = await D.require('io/import').run(new File([onMap()], 'vagen.ifc'), { format: 'model' }, null, 'LandXML nyss ändrad'); await datasets.saveNow(ds.id); const names = async () => lx.parse(await (await exportDataset(ds.id, 'model-landxml')).blob.text()).lines.map((/** @type {any} */ x) => x.name);
+    try {
+      assert.deepEqual(await names(), ['Infart']); const { engine } = await datasets.ensureOpen(ds.id); const now = onMap().replace("'Infart'", "'Utfart'"); assert.ok(now !== onMap(), 'the line has its name in the file');
+      await D.require('data/model').replaceOriginal({ engine, datasetId: ds.id }, new TextEncoder().encode(now), 'vagen.ifc'); await datasets.scheduleSave(ds.id, 60000);
+      assert.deepEqual(await names(), ['Utfart'], 'not saved yet'); await datasets.saveNow(ds.id); assert.deepEqual(await names(), ['Utfart'], 'and saved'); return 'alike';
+    } finally { await datasets.remove(ds.id).catch(() => {}); }
+  }, 60000);
+
   test('landxml lines: the steps give a model without a place the file\'s, make the line and its stations, and take another system by the map', async (assert) => {
     const { lx, road, al } = await kits(); await D.ensure(['ai', 'bearbeta', 'model'], () => null); const form = D.require('ui/bearbeta/landxml-form'); const w = D.require('ai/write-tools'); const geo = D.require('data/geo');
     const got = lx.parse(road.text()); assert.deepEqual(form.waysOf(got, null), ['new', 'asis']);

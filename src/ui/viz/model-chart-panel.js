@@ -107,7 +107,7 @@
       /** What belongs to each storey and stands on another (P-1308), read once for the model. @type {{key: string, by: Promise<Map<string, number[]>>}|null} */ let beyond = null;
       function furtherNow() {
         const has = !model.isDxf(meta) && meta && meta.model && meta.model.geometry !== 'server' && (meta.model.types || []).some((x) => /^IfcRelReferencedInSpatialStructure$/i.test(String(x.name))); if (!has) return Promise.resolve(new Map());
-        const key = `${meta.id}:${meta.updatedAt || ''}`;
+        const key = `${meta.id}:${meta.updatedAt || ''}${D.require('data/datasets').waits(meta.id)}`;
         if (!beyond || beyond.key !== key) beyond = { key, by: model.original(meta.id).then((f) => (f ? structure.readFurther(f.bytes) : new Map())).catch((err) => { options.log(String((err && err.message) || err), 'error'); return new Map(); }) };
         return beyond.by;
       }

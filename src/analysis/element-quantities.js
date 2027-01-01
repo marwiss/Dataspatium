@@ -223,7 +223,7 @@
     async function some(id, ids, options = {}) {
       if (!ids.length) return new Map();
       const handle = options.from || await datasets.ensureOpen(id);
-      const key = options.from ? '' : [id, handle.meta.updatedAt || '', options.gross ? 'gross' : 'net'].join('|');
+      const key = options.from ? '' : [id, (handle.meta.updatedAt || '') + datasets.waits(id), options.gross ? 'gross' : 'net'].join('|');
       const have = kept.get(key) || new Map(); const want = ids.map(Number).filter((x) => !have.has(x));
       if (want.length) {
         const file = options.from ? options.from : await D.require('data/model').original(id);

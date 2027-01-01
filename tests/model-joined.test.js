@@ -71,6 +71,18 @@
     } finally { ifc.meshes = real; draw.clearCache(); await datasets.remove(meta.id).catch(() => {}); }
   }, 120000);
 
+  test('a change that waits to be saved: what measures the model has the file as it is, and the meshes kept stay when only the table altered', async (assert) => {
+    await D.ensure(['model', 'draw', 'import']); const draw = D.require('viz/model-draw'); const datasets = D.require('data/datasets');
+    const text = D.require('tests/fixtures/wall-grid').ifcText({ walls: 12, storeys: 2 }); const meta = await D.require('io/import').run(new File([text], 'hus.ifc'), { format: 'model' }, null, 'Hus'); await datasets.saveNow(meta.id);
+    try {
+      const quantities = D.require('analysis/element-quantities'); const was = await draw.meshesOf(meta.id); const { engine } = await datasets.ensureOpen(meta.id); const { after, ids } = changed(text); const volume = async () => (await quantities.some(meta.id, [ids[0]])).get(ids[0]).volume; const low = await volume();
+      await engine.run('update data set id = id where id = (select min(id) from data)'); await datasets.scheduleSave(meta.id, 60000); assert.equal(await draw.meshesOf(meta.id), was, 'the table altered, the file did not');
+      await D.require('data/model').replaceOriginal({ engine, datasetId: meta.id }, bytesOf(after), 'hus.ifc'); await datasets.scheduleSave(meta.id, 60000);
+      const now = await draw.meshesOf(meta.id); assert.deepEqual(drawn(now), drawn(await draw.meshesOf(meta.id, { bytes: bytesOf(after) })), 'the changed file'); assert.equal(await draw.meshesOf(meta.id), now, 'meshed once');
+      assert.ok(Math.abs(await volume() / low - 3.6 / 2.8) < 0.01, 'an element measured alone is the one in the changed file'); await datasets.saveNow(meta.id); assert.ok(Math.abs(await volume() / low - 3.6 / 2.8) < 0.01, 'and when it is saved'); return 'alike';
+    } finally { draw.clearCache(); await datasets.remove(meta.id).catch(() => {}); }
+  }, 120000);
+
   test('a change drawn by its parts: the view does not sum the file of an approval again, and one that came in another way is summed and drawn whole (P-3179)', async (assert) => {
     await D.ensure(['draw', 'import', 'engines']); const draw = D.require('viz/model-draw'); const datasets = D.require('data/datasets'); const ops = D.require('data/ifc-ops'); const digest = D.require('platform/digest'); const { bridge } = D.require('data/python-bridge');
     if (!(await D.require('engines/ifc').engineKey()).startsWith('ifclite')) return 'skipped: another engine draws the whole file';

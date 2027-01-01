@@ -112,7 +112,7 @@
     /** What the app keeps beside the datasets, which stays when a dataset goes: the assistant's memory is a notebook, a map of two datasets a chart. */
     async function begin() {
       if (V.p) return;
-      V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.browser = new Map(Object.entries(localStorage)); const earlier = V.kept = await D.require('tests/harness').kept();
+      V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.sources = await sources(); V.browser = new Map(Object.entries(localStorage)); const earlier = V.kept = await D.require('tests/harness').kept();
       // It shows in the lists the walk looks at: a fault that names one of these is an earlier test's, which did not take it away.
       if (earlier.length) say('LEFT by an earlier test: ' + earlier.map((x) => `${x.k} "${x.name}"`).join(', '));
       V.folders = Array.from(D.require('ui/dataset-list').folders.list());
@@ -277,6 +277,11 @@
       say(`${kind}, ${mode}${o.only ? ', ' + o.only : ''} pressed: ${Array.from(done).map((x) => x.split('|').slice(1).join(' ')).join(' | ')}`);
       return { faults, pressed };
     }
+    /** The sources the person has: those of their own and the presets that were added. */
+    async function sources() {
+      const connectors = D.require('api/connectors');
+      return { own: new Set((await connectors.list()).filter((/** @type {any} */ c) => !c.preset).map((/** @type {any} */ c) => c.id)), added: await connectors.added() };
+    }
     async function end() {
       if (!V.p) return 'ok';
       for (const d of dialogs()) d.close();
@@ -285,6 +290,10 @@
       V.undo = [];
       await V.p.leave(); D.require('viz/model-draw').clearCache(); await datasets.flushSaves();
       for (const d of await datasets.list('all')) if (!V.before.has(d.id)) await datasets.remove(d.id).catch(() => {});
+      // The sources the walk added, each with a press on a ready-made service: the files after this one have their own list.
+      const now = await sources(); const connectors = D.require('api/connectors');
+      for (const id of now.own) if (!V.sources.own.has(id)) await connectors.remove(id);
+      for (const id of now.added) if (!V.sources.added.has(id)) await connectors.setAdded(id, false);
       // The folders the walk made with Ny mapp: they hold nothing, so they do not go with the datasets.
       const made = D.require('ui/dataset-list').folders; made.swap(made.list(), V.folders);
       await D.require('tests/harness').takeAway(V.kept);

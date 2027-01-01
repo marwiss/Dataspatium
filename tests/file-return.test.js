@@ -133,7 +133,7 @@
     const opencde = D.require('api/families/opencde'); const box = document.createElement('div'); document.body.appendChild(box);
     try {
       const f = D.require('ui/api/family-dialog').form({}, { family: 'opencde', values: { baseUrl: BASE } }); box.appendChild(f.el);
-      const go = await until(() => Array.from(box.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === t('families.add')), 'the button'); go.click();
+      const go = await until(() => box.querySelector('[data-cde-connect] button'), 'the button'); go.click();
       const connector = await f.done; assert.equal(connector.auth.fileReturn, PAGE); assert.deepEqual(registered(w), [[MANUAL, PAGE]]);
       const going = opencde.login(connector); const win = w.opened[0]; await until(() => win.url, 'the sign-in page'); const q = new URL(win.url).searchParams;
       assert.deepEqual([q.get('redirect_uri'), q.get('client_id')], [PAGE, 'made-up-client']); say(win, hello()); win.port.postMessage(callback(back(`code=made-up-code&state=${q.get('state')}`))); await going;

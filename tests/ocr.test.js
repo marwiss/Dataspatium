@@ -297,8 +297,7 @@
     try {
       await withApp(async (shell, root) => {
         shell.activate('inhamta');
-        const source = await waitFor(() => Array.from(root.querySelectorAll('.dm-list button, .dm-list [role="button"], .dm-list-item')).find((x) => x.textContent.includes(t('import.sources.paste'))), 5000, 'the source');
-        source.click();
+        await waitFor(() => root.querySelector('.dm-center dm-dropzone'), 5000, 'the source'); shell.modes.get('inhamta').openSource('paste');
         const button = await waitFor(() => buttonIn(root, t('import.paste.picture')), 5000, 'the button');
         const box = Array.from(root.querySelectorAll('dm-input')).find((x) => x.getAttribute('label') === t('import.paste.label'));
         button.click();

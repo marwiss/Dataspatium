@@ -936,6 +936,12 @@
       const record = await idb.getDataset(id);
       return record ? String(record.updatedAt || '') : '';
     }
+    /**
+     * What goes after `updatedAt` in the name of what is kept of a dataset's files: nothing when they are as they were saved, and a number of its
+     * own while a change of them waits to be saved, which a model approved a moment ago does for a second or two. A change of the tables alone is none.
+     * @param {string} id @returns {string}
+     */
+    function waits(id) { const open = openHandles.get(id); return open && open.engine.altered > open.engine.stored ? '~' + open.engine.filed : ''; }
     /** A marker of an open dataset's content: unlike version(), a save of the same content leaves it unchanged. */
     function contentMarker(id) {
       const open = openHandles.get(id);
@@ -1836,7 +1842,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, letGo, useOf, borrow, isOpen, subscribe, onRead, watched, took: seen, tieHandle, tieTo, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, letGo, useOf, borrow, isOpen, subscribe, onRead, watched, took: seen, tieHandle, tieTo, lookAgain, waits, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

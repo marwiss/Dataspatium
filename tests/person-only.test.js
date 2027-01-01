@@ -46,6 +46,23 @@
     return 'ok';
   });
 
+  test('person only: an approval made a moment ago, that waits to be saved, is not changed by an AI either', async (assert) => {
+    await ready();
+    const said = D.require('ai/person-only').SAID; const person = D.require('ai/person-only'); const stepWriter = D.require('ai/step-writer'); const commands = D.require('data/commands'); const text = base(); const on = Number((/#(\d+)=IFCWALL\('[^']*',#\d+,'Vägg 1\.1'/.exec(text) || [])[1]);
+    const own = await D.require('io/import').run(new File([text], 'nyss.ifc'), { format: 'model' }, null, 'Nyss godkänd'); await datasets.saveNow(own.id);
+    try {
+      const steps = [[99301, { Status: 'Draft' }], ['0ApprovalWall100000002', { Name: 'x' }], [99302, { Description: 'x' }]].map(([id, attributes]) => ({ tool: 'set_entity_attributes', args: { id, attributes } }));
+      assert.equal(await person.check(own.id, steps), null, 'the model is looked in, and has none');
+      const { engine } = await datasets.ensureOpen(own.id); const now = text.replace('ENDSEC;\nEND-ISO-10303-21;', ["#99301=IFCAPPROVAL('KO-2','Prov',$,$,'Not approved',$,$,$,$);", `#99302=IFCRELASSOCIATESAPPROVAL('0ApprovalWall100000002',$,$,$,(#${on}),#99301);`, 'ENDSEC;', 'END-ISO-10303-21;'].join('\n'));
+      await D.require('data/model').replaceOriginal({ engine, datasetId: own.id }, new TextEncoder().encode(now), 'nyss.ifc'); await datasets.scheduleSave(own.id, 60000);
+      for (const s of steps) assert.equal(await person.check(own.id, [s]), said, 'not saved yet: ' + s.args.id);
+      const cs = D.require('ai/write-tools').create(own.id); assert.equal((await stepWriter.call(cs, 'set_entity_attributes', steps[0].args)).error, said, 'in the AI panel'); assert.equal(cs.ops.length, 0);
+      let asks = 0; const out = await commands.run('change_model', { dataset: own.id, steps: [Object.assign({ tool: 'set_entity_attributes' }, steps[0].args)] }, { ai: true, approve: async () => { asks++; return true; } });
+      assert.ok(!out.ok && out.error === t('commands.err.person') && asks === 0, 'nor by a command, and nobody is asked: ' + JSON.stringify(out));
+      await datasets.saveNow(own.id); assert.equal(await person.check(own.id, steps.slice(0, 1)), said, 'nor when it is saved'); return steps.length + ' steps';
+    } finally { await datasets.remove(own.id).catch(() => {}); }
+  });
+
   test('person only: a command an AI asks for approves nothing, whichever way, and nobody is asked', async (assert) => {
     await ready();
     const commands = D.require('data/commands'); const flows = D.require('data/flows'); const said = t('commands.err.person');

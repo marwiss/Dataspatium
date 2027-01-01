@@ -96,7 +96,7 @@
     await D.ensure(['sources']); const dialog = D.require('ui/api/family-dialog'); const ids = /** @type {string[]} */ ([]); const wrong = /** @type {string[]} */ ([]);
     const check = (/** @type {any} */ ok, /** @type {string} */ what) => { if (!ok) wrong.push(what); };
     const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:-10000px; width:360px;'; document.body.appendChild(host);
-    const press = (/** @type {any} */ form) => /** @type {any} */ (Array.from(form.el.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === t('families.add'))).click();
+    const press = (/** @type {any} */ form) => /** @type {any} */ (form.el.querySelector('[data-cde-connect]') || Array.from(form.el.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === t('families.add'))).click();
     let view = /** @type {any} */ (null);
     try {
       await asking(async (w) => {

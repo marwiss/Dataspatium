@@ -145,7 +145,7 @@
      * @returns {Promise<{pairs: Array<[number, string]>, without: number[]}>}
      */
     async function systemsOf(id) {
-      const meta = await datasets.get(id); const key = id + ':' + ((meta && meta.updatedAt) || '');
+      const meta = await datasets.get(id); const key = id + ':' + ((meta && meta.updatedAt) || '') + datasets.waits(id);
       if (!systemsRead.has(key)) { if (systemsRead.size > 7) systemsRead.clear(); const got = readSystems(id, meta); systemsRead.set(key, got); got.catch(() => systemsRead.delete(key)); }
       return systemsRead.get(key);
     }

@@ -242,7 +242,7 @@
      */
     async function whole(meta) {
       if (!isCutShort(meta)) return meta;
-      const key = meta.id + ':' + (meta.updatedAt || '');
+      const key = meta.id + ':' + (meta.updatedAt || '') + datasets.waits(meta.id);
       if (!readAgain.has(key)) {
         if (readAgain.size > 7) readAgain.clear();
         readAgain.set(key, original(meta.id).then(async (file) => (file && file.bytes ? (await step.summary(file.bytes)).groups : null)));

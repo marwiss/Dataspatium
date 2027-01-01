@@ -387,7 +387,7 @@
       }
       drawCard();
       // The answer holds the ground and the place as functions, so it is shown again during the visit; afterwards what it found is told.
-      const memo = memory.of(el, ds, 'plan-check', { state: st, draw: drawCard,
+      const memo = memory.of(el, ds, 'plan-check', { state: st, draw: drawCard, basis: () => memory.workspace(ds, store.get().datasets),
         read: async () => { const { planId, complement } = st; return { result: await run(ds.id, planId, store.get().datasets || [], { complement }), planId, complement }; },
         show: (v) => { Object.assign(st, v || { result: null, saved: '', sheetSaved: '' }); if (v) sources.place(v.result.building.ring); },
         done: ({ result: r, planId }) => {

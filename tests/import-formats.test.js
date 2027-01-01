@@ -81,12 +81,12 @@
       const shown = listed(list).formats;
       assert.ok(['IFC', 'IFCZIP', 'DXF'].every((n) => shown[0].includes(n)), 'the building models: ' + shown[0]);
       assert.ok(['GeoJSON', 'KML', 'GPX', 'GeoPackage', 'GeoTIFF'].every((n) => shown[2].includes(n)), 'geodata and maps: ' + shown[2]);
-      // Välj mapp is there for the keyboard, under Fler alternativ only.
+      // Välj en mapp stands on the page, beside the linked file; the box for a text is under Fler alternativ (I1).
       const more = /** @type {HTMLDetailsElement} */ (root.querySelector('.dm-center details.dm-more[data-import-more]'));
       assert.ok(more && more.querySelector('summary').textContent === t('common.more'), 'Fler alternativ');
       const folders = Array.from(root.querySelectorAll('.dm-center dm-button')).filter((b) => b.textContent.trim() === t('import.folder'));
       assert.equal(folders.length, 1, 'one Välj mapp');
-      assert.ok(more.contains(folders[0]), 'under Fler alternativ');
+      assert.ok(!more.contains(folders[0]) && more.contains(root.querySelector('.dm-center dm-input[type="textarea"]')), 'a folder in sight, the box for a text folded');
       assert.ok(!more.open, 'folded until it is opened');
     });
     return 'ok';
@@ -124,10 +124,49 @@
     return 'ok';
   }, 30000);
 
+  test('import formats: what is pasted on the page is taken in as if it were dropped there, and an address waits for Hämta (I1)', async (assert) => {
+    await withApp(async (shell, root) => {
+      shell.activate('inhamta'); const zone = () => root.querySelector('.dm-center dm-dropzone');
+      await waitFor(zone, 5000, 'the page');
+      const paste = (text, files = [], at = zone()) => { const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text, files, items: [] } }); at.dispatchEvent(e); return e.defaultPrevented; };
+      const again = async () => { shell.modes.get('inhamta').openSource('file'); await waitFor(zone, 5000, 'the page again'); };
+      // An address stands in its field and nothing is fetched.
+      assert.ok(paste(' https://exempel.invalid/tal.csv\n'), 'taken');
+      const field = /** @type {any} */ (root.querySelector('.dm-center dm-input[type="url"]')); assert.equal(field.value, 'https://exempel.invalid/tal.csv'); assert.ok(field.contains(document.activeElement), 'Enter fetches it'); assert.ok(zone(), 'nothing has begun');
+      // In a field the paste is the field's own.
+      assert.ok(!paste('a;b', [], field.querySelector('input')), 'left to the field'); assert.ok(zone());
+      // A table from a spreadsheet, which has a picture of itself beside its text.
+      const picture = new File([new Uint8Array(4)], 'image.png', { type: 'image/png' });
+      paste('kommun\tantal\nLund\t3\nUmeå\t4\n', [picture]);
+      await waitFor(() => root.querySelector('.dm-center [data-paste-recognised]'), 8000, 'the table'); assert.ok(root.querySelector('.dm-center').textContent.includes('Umeå'));
+      // Back: the text is in the box, to correct.
+      click(await waitFor(() => button(root, t('common.back')), 3000, 'Tillbaka')); await waitFor(zone, 3000, 'the page');
+      const box = /** @type {any} */ (root.querySelector('.dm-center dm-input[type="textarea"]')); assert.ok(box.value.includes('Lund\t3') && box.closest('details').open, 'the text to correct');
+      // A copied file, whose name some systems put beside it.
+      await again(); paste('folk.csv', [new File(['ort;folk\nKiruna;9\n'], 'folk.csv', { type: 'text/csv' })]);
+      await waitFor(() => root.querySelector('.dm-center').textContent.includes('Kiruna'), 8000, 'the file'); assert.ok(!root.querySelector('.dm-center [data-paste-recognised]'), 'as a file');
+      // The link to either part opens the page at it.
+      await again(); await shell.openRoute({ mode: 'inhamta', object: 'paste' }); await waitFor(() => document.activeElement && document.activeElement.closest('[data-open-part="paste"]'), 3000, 'the box');
+      await shell.openRoute({ mode: 'inhamta', object: 'url' }); await waitFor(() => document.activeElement && document.activeElement.closest('[data-open-part="url"]'), 3000, 'the address');
+      assert.ok(!root.querySelector('.dm-center [data-import-more]').open, 'an empty box is folded again');
+      // A finger has a button for the clipboard; a browser that does not hand it out gets the box.
+      const media = globalThis.matchMedia; const board = Object.getOwnPropertyDescriptor(navigator, 'clipboard'); let held = async () => 'vik;djup\nRåstasjön;3\n';
+      try {
+        globalThis.matchMedia = /** @type {any} */ ((q) => (/any-pointer: coarse/.test(q) ? { matches: true, addEventListener() {}, removeEventListener() {} } : media.call(globalThis, q)));
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: () => held() } });
+        const here = async () => { await again(); click(await waitFor(() => root.querySelector('.dm-center [data-paste-here]'), 3000, 'Klistra in')); };
+        await here(); await waitFor(() => root.querySelector('.dm-center [data-paste-recognised]') && root.querySelector('.dm-center').textContent.includes('Råstasjön'), 8000, 'the text of the clipboard');
+        held = async () => { throw new Error('no'); }; await here(); await waitFor(() => document.activeElement && document.activeElement.closest('[data-open-part="paste"]'), 3000, 'the box to paste in');
+      } finally { globalThis.matchMedia = media; if (board) Object.defineProperty(navigator, 'clipboard', board); else delete (/** @type {any} */ (navigator)).clipboard; }
+      assert.equal(shell.modes.get('inhamta').sourceTree.el.querySelectorAll('[data-source="paste"], [data-source="url"]').length, 0, 'no rows of their own');
+    });
+    return 'ok';
+  }, 40000);
+
   test('import formats: Klistra in names what it recognises by group, and a pasted text goes on as the format it is', async (assert) => {
     await withApp(async (shell, root) => {
       shell.activate('inhamta');
-      click(await waitFor(() => root.querySelector('.dm-left [data-source="paste"]'), 5000, 'Klistra in'));
+      await waitFor(() => root.querySelector('.dm-center dm-dropzone'), 5000, 'the page'); shell.modes.get('inhamta').openSource('paste');
       const list = await waitFor(() => root.querySelector('.dm-center [data-paste-formats]'), 5000, 'the list');
       const groups = formats.grouped((f) => !!f.text && D.require('data/country').shows('format:' + f.id));
       assert.deepEqual(listed(list), expected(groups), 'the formats a text is recognised as, by group');
