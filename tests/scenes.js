@@ -598,7 +598,7 @@
         await s.draw(ds, [wall]); await storey(); await shot('vagg-vald');
       } },
       // A tool's fields on a phone: how much of the window the plan has and how far the fields are scrolled, folded to a row and opened (R3).
-      { name: 'falten-pa-telefon', async run() {
+      { name: 'falten-pa-telefon', widths: [390], async run() {
         await s.draw(await s.house()); await storey();
         const said = (what) => { const dock = q('[data-model-tools-dock]:not([hidden])'); const plan = q('.dm-model-plan:not([hidden])'); const tall = (e) => (e ? Math.round((100 * e.getBoundingClientRect().height) / innerHeight) : 0);
           console.error(`T1 | falten ${what} | ${innerWidth} | plan ${tall(plan)} % | fields ${tall(dock)} % | windows ${dock ? (dock.scrollHeight / dock.clientHeight).toFixed(2) : '-'}`); };

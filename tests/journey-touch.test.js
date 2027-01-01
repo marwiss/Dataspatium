@@ -346,6 +346,7 @@
       const low = under4(); dock.scrollTop = dock.scrollHeight; await wait(100); assert.deepEqual(under4().map(nameOf), [], 'scrolled to its foot, the card shows its last fields whole over the hint'); const top4 = dock.getBoundingClientRect().top;
       assert.deepEqual(low.filter((el) => el.getBoundingClientRect().top < top4 - 1).map(nameOf), [], 'and those the hint lay over are not scrolled past'); dock.scrollTop = 0; await wait(100);
       const mark = inside('.dm-model-tool-dock button').find((el) => nameOf(el) === 'Lägg efter det markerade'); await reach(mark); const more = inside('.dm-model-tool-dock [data-model-tools-more] > summary')[0]; const open = more.parentElement.open; await press(more); assert.equal(more.parentElement.open, !open, 'Fler alternativ answers'); await press(more); await wait(200);
+      if (fold4) { await press(inside('[data-model-tools-fold] > summary')[0]); await wait(300); }
       await at([1, 3]); assert.equal(plan().clientHeight, high, 'the plan as high at the last corner as at the second: a longer hint takes nothing from it'); await at([1, 1]);
       await until(() => steps() === before + 1, 5000, 'the slab as a step');
       await rowTool(t('model.edit.undo')); await until(() => steps() === before, 5000, 'and taken back when nothing is being drawn');
@@ -426,6 +427,8 @@
     const refusal = () => { const el = j.root.querySelector('[data-model-tools-error], [data-changes-error]'); return el && seen(el) ? squash(el.textContent) : ''; };
     const field = (label, where) => screen().flatMap((r) => (where ? Array.from(r.querySelectorAll(where)) : [r])).flatMap((r) => Array.from(r.querySelectorAll('input, select, textarea'))).filter(seen).find((el) => nameOf(el) === label) || null;
     const fill = async (label, value, where) => {
+      // On a phone a tool's fields are one row until they are asked for (R3).
+      const fold = inside('[data-model-tools-fold]')[0]; if (fold && !fold.open && !field(label, where)) { await press(fold.querySelector('summary')); await wait(300); }
       const el = /** @type {any} */ (await until(() => field(label, where), 8000, `the field "${label}"`)); const m = await reach(el); await tap(m.x, m.y);
       if (document.activeElement !== el) throw new Error(`a tap on "${label}" does not put the cursor there`);
       el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
