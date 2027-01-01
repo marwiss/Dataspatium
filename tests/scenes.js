@@ -578,6 +578,12 @@
         await open(); await shot('tabell-listan'); D.shell.store.set({ selectedId: model.id }); await wait(2500); said('a model'); await open(); await shot('modell-listan');
         D.shell.store.set({ selectedId: ds.id }); await wait(1500); await set('.dm-doc-head dm-select', 'builtin-materialpass'); await wait(1200); await shot('materialpass');
       } },
+      // A column's finding in Kontrollera before and after it is made a rule of (K2): the presses, the words and the scrolling.
+      { name: 'k2-regel', widths: [390], async run() {
+        const ds = await s.table(); await s.mode('kontrollera', ds); await until(() => q('.dm-center [data-kontrollera-rules] .dm-tr'), 'the columns', 20000); const rows = all('.dm-center [data-kontrollera-rules] .dm-tr'); const row = rows.find((r) => Number(r.querySelectorAll('[role="gridcell"]')[2].textContent) > 0) || rows[0]; row.click(); await wait(600);
+        const said = (what) => { const r = q('.dm-right'); console.error(`K2 | ${what} | ${innerWidth} | words ${r.innerText.split(/\s+/).filter(Boolean).length} | windows ${(r.scrollHeight / Math.max(1, r.clientHeight)).toFixed(2)} | ${q('[data-kontrollera-own]').textContent.trim().slice(0, 120)}`); }; D.shell.showInspector && D.shell.showInspector(); await wait(500); said('before'); await shot('fyndet');
+        if (q('[data-kontrollera-require]')) { press('[data-kontrollera-require]'); await wait(1500); said('after'); await shot('regeln'); }
+      } },
       // The formats of a model that does not stand on the map and has no control plan (E6): what the list says, and what a press gives.
       { name: 'e6-kraver', widths: [390], async run() {
         const model = await s.drawn({ style: true }); await s.mode('exportera', model); await wait(2500); const sel = () => all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson'));
