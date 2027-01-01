@@ -99,7 +99,7 @@
       const usage = { input: 0, output: 0 };
       const steps = [];
       let plan = null; let answer = ''; let stopped = 'answered';
-      const lang = language();
+      const lang = language(); const over = D.require('data/ai-engines').task(); // its code's variables last the whole task, and no longer
       try {
         for (let turn = 0; turn < budget.turns; turn++) {
           if (signal.aborted) { stopped = 'cancelled'; break; }
@@ -144,7 +144,7 @@
       } catch (err) {
         if (signal.aborted) stopped = 'cancelled';
         else throw err;
-      }
+      } finally { void over(); }
       if (!answer && stopped !== 'answered') answer = D.t('ai.answer.' + (stopped === 'cancelled' ? 'cancelled' : 'budget'));
       // What was said with a model on this computer about data that no other may read is not told to another one later.
       const local = await aiPolicy.keepsHere(input.provider); if (local) for (const m of messages.slice(begun)) m.local = true;

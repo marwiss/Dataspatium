@@ -207,7 +207,7 @@
           async run(p, ctx) {
             const script = need(p.scriptId && (await idb.getScript(p.scriptId)), t('flows.err.script'));
             if (script.language !== 'r' && script.language !== 'python') throw new Error(t('flows.err.script'));
-            const bridge = await D.ensure(['engines'], () => D.require(script.language === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge);
+            const bridge = await D.require('data/ai-engines').of(script.language, !!ctx.ai);
             const res = await bridge.run(script.code, Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)));
             const failed = res.entries.find((e) => e.kind === 'error');
             if (failed) throw new Error(D.require('data/code-commands').why(res.entries, failed.text));
@@ -473,6 +473,7 @@
         running = { flow: working, index: 0, controller };
         const result = { flowId: working.id, name: working.name, ok: true, aborted: false, startedAt: new Date().toISOString(), endedAt: '', steps: [], files: [] };
         const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai || !!working.ai, approve: options.asks || working.asks ? asking(options) : null, every: options.asks === true || !!working.asks };
+        const over = frame.ai ? D.require('data/ai-engines').task() : null;
         notify('start', current());
         try {
           await runSteps(working.steps, frame, '');
@@ -481,6 +482,7 @@
           else if (halt && halt.halt === 'stop') result.stopped = halt.message;
           else if (!(halt && halt.halt === 'error')) { result.ok = false; logLine(frame, { type: 'flow', path: '', ok: false, ms: 0, message: String((halt && halt.message) || halt) }); }
         } finally {
+          if (over) void over();
           result.endedAt = new Date().toISOString();
           running = null;
         }

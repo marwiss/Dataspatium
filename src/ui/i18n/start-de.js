@@ -2527,6 +2527,7 @@
     'linked.err.unsupported': 'Verknüpfte Dateien brauchen Chrome oder Edge.',
     'linked.err.nohandle': 'Die Verknüpfung mit der Datei gibt es in diesem Browser nicht mehr. Die Datei erneut importieren und verknüpfen.',
     'linked.err.denied': 'Der Browser durfte die Datei nicht lesen.',
+    'shell.engine.ai': '{language} der KI',
     'shell.engine.python': 'Python',
     'code.editor.python': 'Python-Code',
     'snippet.group.py': 'Mit pandas gruppieren',

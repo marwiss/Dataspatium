@@ -1429,10 +1429,10 @@
 
       // ---------------------------------------------------------------------------- code
       /** What a run of R or Python gave, as data: text, the error, new datasets and the number of plots. */
-      function codeAnswer(res) {
+      async function codeAnswer(res) {
         const entries = (res && res.entries) || [];
         const error = entries.find((e) => e.kind === 'error');
-        if (error) throw new Error(D.require('data/code-commands').why(entries, String(error.text || '').slice(0, MAX_TEXT)));
+        if (error) throw new Error(await D.ensure(['engines'], () => D.require('data/code-commands').why(entries, String(error.text || '').slice(0, MAX_TEXT))));
         const text = entries.filter((e) => e.kind === 'stdout' || e.kind === 'stderr' || e.kind === 'text').map((e) => e.text).join('');
         return {
           output: text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text, cut: text.length > MAX_TEXT,
@@ -1442,16 +1442,16 @@
       }
       define({
         name: 'run_r',
-        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/r-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
+        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('r', !!ctx.ai)).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
       });
       define({
         name: 'start_python',
         // Its yes is the person's already, so what remains is the start.
-        async run(_a, ctx = {}) { await python.ready(Object.assign({}, ctx, { trusted: true }), ''); return { running: true, version: String(D.require('data/python-bridge').bridge.version || '') }; },
+        async run(_a, ctx = {}) { await python.ready(Object.assign({}, ctx, { trusted: true }), ''); return { running: true, version: await D.ensure(['engines'], () => String(D.require('data/python-bridge').bridge.version || '')) }; },
       });
       define({
         name: 'run_python',
-        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
+        async run(a, ctx = {}) { return codeAnswer(await (await D.require('data/ai-engines').of('python', !!ctx.ai)).run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)))); },
       });
 
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).

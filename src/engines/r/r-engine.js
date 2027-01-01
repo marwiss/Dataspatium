@@ -75,6 +75,7 @@
         /** @type {Promise<REngine>|null} */ this.ready = null;
         this.startupMs = 0;
         /** Its worker's tag, by which this R finds its own beside another's (P-3206). */ this.tag = 'r' + (++count);
+        /** Fulfilled when the session is closed: what waits for webR then gets no answer. @type {Promise<void>} */ this.gone = new Promise((resolve) => { this.leave = resolve; });
         /** Whether running code can be interrupted (a cross-origin isolated page with the SharedArrayBuffer channel). */
         this.interruptible = false;
         /** @type {Set<string>} package tgz assets already delivered to the worker */
@@ -257,7 +258,7 @@
       /** Stop the worker; a new start() boots a fresh R session. */
       async close() {
         if (this.webR) { try { await this.webR.close(); } catch (_err) { /* ignore */ } }
-        this.webR = null; this.ready = null;
+        this.webR = null; this.ready = null; this.leave(); this.gone = new Promise((resolve) => { this.leave = resolve; });
       }
     }
     return { REngine, screen, ownAsset, refused: () => refused.slice() };

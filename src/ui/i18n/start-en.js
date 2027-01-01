@@ -2610,6 +2610,7 @@
     'linked.err.unsupported': 'Linked files need Chrome or Edge.',
     'linked.err.nohandle': 'The link to the file no longer exists in this browser. Import the file again and link it.',
     'linked.err.denied': 'The browser was not allowed to read the file.',
+    'shell.engine.ai': 'The AI\'s {language}',
     'shell.engine.python': 'Python',
     'code.editor.python': 'Python code',
     'snippet.group.py': 'Group with pandas',

@@ -404,7 +404,7 @@
        * @returns {Promise<{entries: any[], ms: number}>}
        */
       async run(code, options = {}) {
-        await this.take(options);
+        await this.take(options); const engine = this.engine;
         this.userCode = true;
         this.attend(options);
         const t0 = performance.now();
@@ -438,6 +438,7 @@
           this.streams = [];
           entries.push({ kind: 'error', text: this.interrupted ? D.t('python.interrupted') : cleanError(err) });
         } finally { if (calls) await calls.end(); if (this.calls === calls) this.calls = null; }
+        if (this.engine !== engine) return { entries, ms: performance.now() - t0 }; // closed while the code ran: it left nothing
         if (installed.length) entries.splice(1, 0, { kind: 'packages', names: installed });
         try {
           for (const f of await this.collectPlots()) {
@@ -1354,13 +1355,14 @@
         return true;
       }
 
-      /** Stop and start a fresh session. */
-      async restart() {
+      /** Stop the session: the code that runs is ended, and the memory is let go. */
+      async close() {
         if (this.engine) { try { await this.engine.close(); } catch (_err) { /* ignore */ } }
         this.forget(); this.engine = null; this.error = null; this.streams = [];
         this.setState('idle');
-        return this.start();
       }
+      /** Stop and start a fresh session. */
+      async restart() { await this.close(); return this.start(); }
       /** What only the session that has ended had. */
       forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.unused = false; this.aiRan = false; this.modelsOpen = false; this.made = null; this.mirrored.clear(); this.origin.clear(); this.mplReady = false; this.asideSettled = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }

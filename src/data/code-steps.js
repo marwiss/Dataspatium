@@ -10,14 +10,11 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/code-steps', ['data/operations', 'data/types', 'engines/sqlite'], (ops, types, sqlite) => {
+  D.define('data/code-steps', ['data/operations', 'data/types', 'engines/sqlite', 'data/ai-engines'], (ops, types, sqlite, aiEngines) => {
     const PREVIEW_ROWS = 200;
     const SAMPLE_ROWS = 5;
     const CHUNK = 20000;
     const LABEL = { python: 'Python', r: 'R' };
-
-    /** The bridge of R or Python, the group 'engines' (src/boot.js), loaded by the first code step. @param {string} lang */
-    function bridgeFor(lang) { return D.ensure(['engines'], () => D.require(lang === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge); }
 
     /** Column records of a step result (the same `_columns` table that dm_write() writes). */
     async function resultColumns(engine) {
@@ -36,7 +33,7 @@
      */
     async function runCode(lang, ctx, code, options = {}) {
       const bytes = await ctx.engine.export();
-      const res = await (await bridgeFor(lang)).runStep(String(code), bytes, { limit: options.limit, name: options.name, ask: ctx.ask, ai: !!ctx.ai });
+      const res = await (await aiEngines.of(lang, !!ctx.ai)).runStep(String(code), bytes, { limit: options.limit, name: options.name, ask: ctx.ask, ai: !!ctx.ai });
       const tmp = new sqlite.SqliteEngine();
       await tmp.start();
       await tmp.open(res.bytes);

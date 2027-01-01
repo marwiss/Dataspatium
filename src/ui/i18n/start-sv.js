@@ -2610,6 +2610,7 @@
     'linked.err.unsupported': 'Länkade filer kräver Chrome eller Edge.',
     'linked.err.nohandle': 'Länken till filen finns inte längre i den här webbläsaren. Importera filen igen och länka den.',
     'linked.err.denied': 'Webbläsaren fick inte läsa filen.',
+    'shell.engine.ai': 'AI:ns {language}',
     'shell.engine.python': 'Python',
     'code.editor.python': 'Python-kod',
     'snippet.group.py': 'Gruppera med pandas',
