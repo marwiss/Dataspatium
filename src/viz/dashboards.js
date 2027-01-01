@@ -180,7 +180,7 @@
           // A drawing in the page is cleaned as one a PDF is made from: its texts are data, and a kept chart may hold anything (P-1132).
           // One that cannot be shown as it is set says why in its place, and the others are there.
           else {
-            const drawn = await render.toBlob(chart, 'svg', { width: options.width || 900, extraFilters: options.extraFilters, look: 'screen', credit: false }).catch((err) => { if (render.isNotice(err)) return err.message; throw err; });
+            const drawn = await render.toBlob(chart, 'svg', { width: options.width || 900, extraFilters: options.extraFilters, look: 'screen', credit: false, ai: options.ai, who: options.who }).catch((err) => { if (render.isNotice(err)) return err.message; throw err; });
             body = typeof drawn === 'string' ? `<p>${esc(drawn)}</p>` : svgClean.inline(await drawn.text());
           }
         } catch (err) { const words = await goneFrom(chart); if (!words) throw err; body = `<p>${esc(words)}</p>`; } // the others follow (P-3324)

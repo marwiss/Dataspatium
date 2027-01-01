@@ -52,6 +52,7 @@
         ctx = Object.assign(got.context, { _clean: clean }); body = words.body; cleaned = got.changed + words.changed;
       }
       if (options.ask === false) ctx._ask = false;
+      if (options.ai) { ctx._ai = true; ctx._who = options.who; } // whose Python or R its charts are drawn in (viz/code-charts)
       const documents = D.require('docgen/documents'); const kept = doc.id ? await documents.get(doc.id) : null;
       if (doc.received || (kept && kept.received)) { ctx._ownId = datasetId; ctx._others = (/** @type {string[]} */ names) => mayRead(kept || doc, names, options); }
       const rendered = await template.renderTemplate(body, ctx);
@@ -147,7 +148,7 @@
     /**
      * One document per value of a column, packed in a ZIP with a manifest. `problems`: what the documents could not show.
      * @param {any} doc @param {string} datasetId
-     * @param {{groupColumn: string, format: string, pattern?: string, limit?: number, signal?: AbortSignal, onProgress?: Function, ask?: boolean, reviewed?: any}} options
+     * @param {{groupColumn: string, format: string, pattern?: string, limit?: number, signal?: AbortSignal, onProgress?: Function, ask?: boolean, ai?: boolean, who?: string, reviewed?: any}} options
      */
     async function batch(doc, datasetId, options) {
       const all = await vizData.distinctValues(datasetId, options.groupColumn, 1e6);
@@ -171,7 +172,7 @@
         if (options.signal && options.signal.aborted) throw Object.assign(new Error('Avbrutet.'), { kind: 'aborted' });
         try {
           const name = free(String(options.pattern || '{dokument}-{grupp}').replace('{dokument}', () => docName).replace('{grupp}', () => String(shown[at])));
-          const result = await generate(doc, datasetId, fmt.id, { group: { column: options.groupColumn, value }, filename: name, ask: options.ask, reviewed: options.reviewed });
+          const result = await generate(doc, datasetId, fmt.id, { group: { column: options.groupColumn, value }, filename: name, ask: options.ask, ai: options.ai, who: options.who, reviewed: options.reviewed });
           cleaned += result.cleaned;
           for (const p of result.problems) if (!result.cleaned || p !== cleanedWords(doc, result.cleaned)) problems.add(p);
           const bytes = new Uint8Array(await result.blob.arrayBuffer());

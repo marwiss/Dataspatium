@@ -173,7 +173,7 @@
       const draw = spec.own === 'map' ? D.require('viz/leaflet').toBlob : render.toBlob;
       try {
         // A document's pages are white in the dark theme too.
-        const blob = await D.require('viz/theme').onPaper(() => draw(chart, 'png', { width, height: spec.opts.hojd || undefined, scale: 2, extraFilters: ctx._filters.length ? ctx._filters : undefined, ask: ctx._ask }));
+        const blob = await D.require('viz/theme').onPaper(() => draw(chart, 'png', { width, height: spec.opts.hojd || undefined, scale: 2, extraFilters: ctx._filters.length ? ctx._filters : undefined, ask: ctx._ask, ai: ctx._ai, who: ctx._who }));
         const png = await blob.arrayBuffer();
         const size = pngSize(png);
         return { png, width: Math.round(size.width / 2) || width, height: Math.round(size.height / 2) || Math.round(width * 0.56), caption: chart.name };

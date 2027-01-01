@@ -15,7 +15,7 @@
   /** Runs with a world of its own, that is gone afterwards. @param {(world: any) => Promise<any>} fn */
   async function within(fn) {
     await engines(); const world = await connect(); const sizes = D.require('data/model-size'); const { roomBeside } = sizes; sizes.roomBeside = () => true; // whatever the browser says of its memory
-    try { return await fn(world); } finally { sizes.roomBeside = roomBeside; await world.end(); }
+    try { return await fn(world); } finally { sizes.roomBeside = roomBeside; await D.require('data/ai-engines').end(); await world.end(); }
   }
   const trend = (/** @type {any} */ d, n = 0) => outside('run_analysis', { dataset: d.name, analysis: 'analysis.trend', arguments: JSON.stringify({ period: 'år', value: 'antal' }) }, n, FREE);
   /** An engine that has not started, as when the page has just been opened. @param {any} bridge */
@@ -25,9 +25,10 @@
   }
   const r = () => D.require('data/r-bridge').bridge; const python = () => D.require('data/python-bridge').bridge;
   /** What lies in R's file system, asked beside the code that is followed. */
-  const lies = () => r().engine.evalRString('paste(sort(list.files("/data", "sqlite$")), collapse = " ")'); const index = () => r().engine.evalRString('paste(readLines("/data/index.tsv", encoding = "UTF-8"), collapse = "\\n")');
+  const lies = (bridge = r()) => bridge.engine.evalRString('paste(sort(list.files("/data", "sqlite$")), collapse = " ")'); const index = () => r().engine.evalRString('paste(readLines("/data/index.tsv", encoding = "UTF-8"), collapse = "\\n")');
   const chart = async (/** @type {any} */ d, /** @type {string} */ name, /** @type {'r'|'python'} */ kind, /** @type {string} */ code) => { await D.ensure(['visualisera'], () => null); const charts = D.require('viz/charts'); const c = charts.create(kind, d, name); c[kind] = { code }; return charts.save(c); };
   const draw = (/** @type {string} */ name) => outside('render_chart', { chart: name, format: 'png' }, 0, FREE);
+  /** The AI's session, where the code of a chart that it asks for runs (data/ai-engines, P-3328). */ const its = () => D.require('data/ai-engines').session();
 
   test('ai-analysis: an AI\'s analysis of an open table is the same with a closed one beside it, and the closed one is not given to R', async (assert) => within(async (world) => {
     const open = await table('Granfolket', 3); await cold(r()); const without = await trend(open); assert.ok(without.ok && without.result.rows.length === 8, without.error);
@@ -49,11 +50,13 @@
   }), 240000);
 
   test('ai-analysis: a chart drawn by code that finds a closed table by a name worked out is held back, and one that names an open table is drawn', async (assert) => within(async (world) => {
-    const open = await table('Granfolket', 3); const shut = await table('Zirkonfolket', 5); await world.close(shut.id); await cold(r()); await r().start();
+    const open = await table('Granfolket', 3); const shut = await table('Zirkonfolket', 5); await world.close(shut.id); await cold(r()); await r().start(); const whole = await lies();
     await chart(open, 'Granstaplar', 'r', 'barplot(df$antal)'); await chart(open, 'Granfelet', 'r', 'v <- dm_read(paste0("Zir", "konfolket")); stop(paste(v$antal, collapse = " "))'); await chart(open, 'Gransessionen', 'r', 'barplot(v$antal)'); await chart(open, 'Granjämförelse', 'r', 'v <- dm_read(paste0("Zir", "konfolket")); barplot(v$antal)');
-    const yes = await draw('Granstaplar'); assert.ok(yes.ok, yes.error); assert.equal(await lies(), open.id + '.sqlite');
+    const yes = await draw('Granstaplar'); assert.ok(yes.ok, yes.error); assert.equal(await lies(its().bridge), open.id + '.sqlite'); assert.ok(whole.includes(shut.id)); assert.equal(await lies(), whole, 'the person\'s R is left as it was');
     const no = await draw('Granjämförelse'); assert.ok(!no.ok && no.error === t('aipolicy.held'), JSON.stringify(no).slice(0, 300)); const wrong = await draw('Granfelet'); assert.equal(wrong.error, t('aipolicy.held'), 'and its error');
-    await cold(r()); await r().run('v <- dm_read("Zirkonfolket")'); const left = await draw('Gransessionen'); assert.equal(left.error, t('aipolicy.held'), 'a variable of the person\'s session'); return 'ok';
+    await D.require('data/ai-engines').end();
+    await r().run('v <- dm_read("Zirkonfolket")'); const left = await draw('Gransessionen'); assert.ok(!left.ok && left.error !== t('aipolicy.held') && !SECRET.test(JSON.stringify(left)), 'a variable of the person\'s session is not there: ' + JSON.stringify(left).slice(0, 300));
+    await its().bridge.run('v <- dm_read("Zirkonfolket")', { ai: true }); assert.equal((await draw('Gransessionen')).error, t('aipolicy.held'), 'one of its own'); return 'ok';
   }), 240000);
 
   /** A recipe of an open table whose step uses what the session has: the answer, its error among it, is asked for on another open table. @param {any} assert @param {any} world @param {any} bridge @param {'r'|'python'} lang @param {{fail: string, count: string, mine: string}} code */
@@ -130,9 +133,10 @@
       const open = await table('Granfolket', 3); const shut = await table('Zirkonfolket', 5); await world.close(shut.id); await cold(python());
       const on = await outside('start_python', {}, 0, FREE); assert.ok(on.ok, on.error); assert.equal(python().mirrored.size, 0, 'nothing was asked for yet');
       await chart(open, 'Granlinjen', 'python', 'import matplotlib.pyplot as plt\nplt.plot(df["antal"])'); await chart(open, 'Granlinjerna', 'python', 'import matplotlib.pyplot as plt\nv = dm_read("Zir" + "konfolket")\nplt.plot(v["antal"])');
-      const yes = await draw('Granlinjen'); assert.ok(yes.ok, yes.error); assert.deepEqual([...python().mirrored.keys()], [open.id]);
+      const yes = await draw('Granlinjen'); assert.ok(yes.ok, yes.error); assert.deepEqual([...its().bridge.mirrored.keys()], [open.id]); assert.equal(python().mirrored.size, 0, 'nothing for the person\'s');
       const mine = await python().run('print(sorted(n for n in dm_list()["namn"] if n.endswith("folket")), len(dm_read("Zirkonfolket")))'); const said = mine.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join('').trim(); assert.equal(said, "['Granfolket', 'Zirkonfolket'] 8", JSON.stringify(mine.entries));
-      const held = await draw('Granlinjen'); assert.equal(held.error, t('aipolicy.held'), 'the session has read it'); await cold(python()); const no = await draw('Granlinjerna'); assert.equal(no.error, t('aipolicy.held'), 'a name worked out'); await cold(python()); return 'ok';
+      const again = await draw('Granlinjen'); assert.ok(again.ok, 'what the person\'s has read is not within its reach: ' + again.error); const no = await draw('Granlinjerna'); assert.equal(no.error, t('aipolicy.held'), 'a name worked out'); await D.require('data/ai-engines').end();
+      assert.ok((await draw('Granlinjen')).ok); await its().bridge.run('v = dm_read("Zirkonfolket")', { ai: true }); assert.equal((await draw('Granlinjen')).error, t('aipolicy.held'), 'its own session has read it'); await cold(python()); return 'ok';
     });
   }, 300000);
 
