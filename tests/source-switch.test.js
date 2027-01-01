@@ -227,9 +227,9 @@
       await inStore(shell, ids.id, one.id, two.id);
       const ofOne = gate(); const result = (pass, fail) => ({ at: '2026-12-24T04:00:00.000Z', file: 'vaxelbehov.ids', specs: 1, checks: 1, pass, fail, specifications: [{ name: 'Väggar', pass, fail, na: 0 }] });
       await withStubs([[loin, { idsResultOf: async (id) => { if (id === one.id) { await ofOne.take(); return result(0, 7); } return id === two.id ? result(2, 0) : null; } }]], async () => {
-        shell.store.set({ selectedId: ids.id }); const card = await waitFor(() => root.querySelector('[data-card="loin"]'), 'the card', 20000);
-        const model = () => card.querySelector('[data-loin-model]'); const state = () => { const x = card.querySelector('[data-loin-spec]'); return x && x.getAttribute('data-loin-state'); };
-        if (model().value !== one.id) choose(model(), one.id); await ofOne.asked;
+        shell.store.set({ selectedId: two.id }); shell.store.set({ selectedId: ids.id }); const card = await waitFor(() => root.querySelector('[data-card="loin"]'), 'the card', 20000);
+        const model = () => root.querySelector('[data-kontrollera-ids-model]'); const state = () => { const x = card.querySelector('[data-loin-spec]'); return x && x.getAttribute('data-loin-state'); };
+        assert.equal(model().value, two.id, 'the model shown last is the one chosen from the start'); choose(model(), one.id); await ofOne.asked;
         choose(model(), two.id); await waitFor(() => state() === 'met', 'the second model\'s');
         ofOne.go(); await settled(); assert.equal(state(), 'met', 'the first model\'s check is not shown as the second\'s'); assert.equal(model().value, two.id);
       });
