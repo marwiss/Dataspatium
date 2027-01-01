@@ -290,7 +290,7 @@
     const datasets = D.require('data/datasets'); const model = D.require('data/model'); const idb = D.require('platform/storage/idb'); const was = house().text; const id = await read(was, name); const h = await datasets.ensureOpen(id); const at = was.indexOf("'Racke 1'") + 7; const now = was.slice(0, at) + '9' + was.slice(at + 1); if (o.first) await o.first(h);
     const patch = await byHand(id, async () => {
       const [[rid]] = (await h.engine.exec("select _rowid_ from _files where kind = 'original'"))[0].values; if (!(await h.engine.mendFile(rid, [[at, 1, bytesOf('9')]], bytesOf(now)))) throw new Error('the file was not mended');
-      for (const [table, col] of [['data', 'namn'], ['_entities', 'attribut']]) await h.engine.run(`update ${table} set ${col} = replace(${col}, 'Racke 1', 'Racke 9') where ${col} like '%Racke 1%'`); await datasets.appendLog(h, 'op', { op: 'prov' });
+      for (const [table, col] of [['data', 'namn'], ['_entities', 'attribut']]) await h.engine.run(`update ${table} set ${col} = replace(${col}, 'Racke 1', 'Racke 9') where ${col} like '%Racke 1%'`); await datasets.appendLog(h, 'op', { op: o.op || 'prov' });
     });
     datasets.scheduleSave(id, 1e8); await datasets.saveNow(id); await idb.putUndo(id, { mark: await D.require('data/undo-keep').markOf(h), undo: [Object.assign({ label: 'namnet', patch }, o.old ? {} : { made: '' })], redo: [] }, new Map()); await D.require('data/recipes').recall(id);
     return { id, h, was, now, file: async () => latin((await model.original(id)).bytes), read: async (text) => { const other = await read(text, name + ' läst'); return tablesOf((await datasets.ensureOpen(other)).engine); } };
@@ -325,11 +325,14 @@
   test('row steps: tables made anew from a file that a change is taken back from meanwhile are not left as those of the other file (P-3179)', async (assert) => {
     const datasets = D.require('data/datasets'); const recipes = D.require('data/recipes'); const later = D.require('data/tables-later'); const rests = [datasets.restFor(1e9), later.restFor(1e9)];
     try {
-      const x = await renamed('annan fil'); const { engine } = x.h; const right = await x.read(x.was); later.begin(x.id, await byHand(x.id, (h) => h.engine.run(FORGET)));
-      // The whole undo comes while the new tables lie beside the old ones.
+      const said = []; for (const old of [false, true]) {
+      const x = await renamed('annan fil' + (old ? ', äldre steg' : ''), { old, op: 'ifc_prov' }); const { engine } = x.h; const right = await x.read(x.was); const after = await x.read(x.now); later.begin(x.id, await byHand(x.id, (h) => h.engine.run(FORGET)));
+      // The whole undo comes while the new tables lie beside the old ones, also one that reads the tables from the file itself: neither waits for the other.
       engine.insertRows = async (/** @type {any[]} */ ...a) => { if (/^_ny\d+_data$/.test(a[0])) { delete engine.insertRows; await recipes.undo(x.id); } return Object.getPrototypeOf(engine).insertRows.apply(engine, a); };
       await later.now(x.id); assert.ok(await x.file() === x.was, 'the file is taken back'); await later.now(x.id);
-      const named = (await engine.exec("select namn from data where namn like 'Racke%' order by namn"))[0].values.join(', '); assert.equal(await tablesOf(engine), right, 'the tables say what the file says; they have ' + named + (later.owes(x.id) ? '' : ', and nothing is to be compared')); assert.ok(recipes.canRedo(x.id)); return named;
+      const named = (await engine.exec("select namn from data where namn like 'Racke%' order by namn"))[0].values.join(', '); assert.equal(await tablesOf(engine), right, 'the tables say what the file says; they have ' + named + (later.owes(x.id) ? '' : ', and nothing is to be compared')); assert.ok(recipes.canRedo(x.id)); said.push(named);
+      await recipes.redo(x.id); await later.now(x.id); assert.ok(await x.file() === x.now && await tablesOf(engine) === after, 'made again');
+      } return said.join('; ');
     } finally { datasets.restFor(rests[0]); later.restFor(rests[1]); }
   }, 120000);
 
