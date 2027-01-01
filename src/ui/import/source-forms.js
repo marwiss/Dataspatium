@@ -19,6 +19,8 @@
     const boundaries = () => presets.examples.filter((p) => p.boundary);
     const nameOf = (p) => (p.nameKey ? t(p.nameKey) : p.name);
     const descriptionOf = (p) => (p.descriptionKey ? t(p.descriptionKey) : p.description || '');
+    /** What a word is looked for in. @param {any} p */
+    const wordsOf = (p) => `${nameOf(p)} ${descriptionOf(p)}`;
     const fail = (ctx, err) => { const m = String((err && err.message) || err); if (ctx.shell) ctx.shell.log(t('import.error', { message: m }), 'error'); overlays.toast.show(m, { kind: 'error', timeout: 12000 }); };
 
     /** Where a bundled dataset comes from, under which licence and with which credit and changes, with a link to the source. */
@@ -181,6 +183,6 @@
       return body;
     }, 'api.add.file.short', 'api-konfiguration');
 
-    return { examples, boundaries, examplesView, boundariesForm, apiFileForm, provenance, offerRow, openButton };
+    return { examples, boundaries, wordsOf, examplesView, boundariesForm, apiFileForm, provenance, offerRow, openButton };
   });
 })();

@@ -69,7 +69,7 @@
         assert.deepEqual(groups.common, ['file', 'paste', 'url', 'opencde', 'mobile'], 'Vanliga källor');
         assert.deepEqual(groups.databases, ['database', 'bridge', 'neo4j'], 'Databaskällor');
         assert.deepEqual(groups.apis, ['catalog', 'apifile'], 'API-källor');
-        assert.deepEqual(groups.geodata, ['geodata', 'owngeodata', 'geoportal', 'boundaries'], 'Geodatakällor: Egen geodatakälla after the ready-made ones (B-81.3), Geodataportalen beside them (PLAN 12 a4)');
+        assert.deepEqual(groups.geodata, ['geodata'], 'Geodatakällor: one page with one search for the ready-made services, Geodataportalen, an address of one\'s own and the boundaries (I5)');
         assert.deepEqual(groups.other, ['examples', 'samplemodels', 'guides'], 'Övriga källor: Exempelmodeller beside Exempeldata (F580); Insamling i fält is a part of Mobilen, Sparade hämtningar is in Hantera');
         for (const id of connectors.DEFAULT_ADDED) assert.ok(groups.added.includes('api:' + id), 'added from the start: ' + id);
         const all = await connectors.list();
@@ -128,7 +128,8 @@
       const center = root.querySelector('.dm-center');
       await waitFor(() => pane.querySelector('[data-source="database"]'), 5000, 'the tree');
       for (const id of ['database', 'opencde', 'neo4j', 'geodata', 'owngeodata', 'apifile', 'boundaries']) {
-        /** @type {HTMLElement} */ (pane.querySelector(`[data-source="${id}"]`)).click();
+        // An address of one's own and the boundaries are parts of the page Geodata: their links and commands open it there (I5).
+        if (['owngeodata', 'boundaries'].includes(id)) assert.ok(shell.modes.get('inhamta').openSource(id)); else /** @type {HTMLElement} */ (pane.querySelector(`[data-source="${id}"]`)).click();
         const form = await waitFor(() => center.querySelector(`[data-source-form="${id}"]`), 8000, 'the form ' + id);
         assert.ok(!document.querySelector('dialog[open]'), id + ': no dialog');
         assert.ok(center.querySelector(`[data-source-lead="${id}"]`).textContent.trim().length > 20, id + ': the help above the form');
@@ -169,8 +170,10 @@
       const center = root.querySelector('.dm-center');
       await waitFor(() => center.querySelector('dm-dropzone'), 5000, 'the files');
       assert.ok(!center.textContent.includes(t('presets.geo.import')) && !center.textContent.includes(t('presets.try')), 'nothing bundled among the files');
-      /** @type {HTMLElement} */ (pane.querySelector('[data-source="boundaries"]')).click();
-      const form = await waitFor(() => center.querySelector('[data-boundaries]'), 5000, 'the form');
+      /** @type {HTMLElement} */ (pane.querySelector('[data-source="geodata"]')).click();
+      const row = /** @type {any} */ (await waitFor(() => center.querySelector('dm-collapsible[data-source-form="boundaries"]'), 8000, 'the boundaries on the page Geodata'));
+      assert.ok(!row.open && row.querySelector('summary').textContent.includes(t('presets.geo.label')) && row.querySelector('summary').textContent.includes('8'), 'one row, first, with how many there are');
+      row.querySelector('summary').click(); const form = await waitFor(() => row.open && center.querySelector('[data-boundaries]'), 5000, 'the form');
       const pick = /** @type {any} */ (form.querySelector('[data-boundaries-pick]'));
       assert.deepEqual(pick.options.map((o) => o.value), forms.boundaries().map((p) => p.id), 'every bundled set of boundaries');
       assert.equal(forms.boundaries().length, 8);
