@@ -115,7 +115,7 @@ def _shape_same(a, b, rough=False):
 def _draw_twice(geom):
     """Let every shape of IfcOpenShell's be drawn twice, and until two drawings agree. The compiled code has now and then given one shape wrong in
     Safari and the next drawing of it right: an opening left standing in its wall (5.1 m3 of 4.8), a cylinder added to its block and not cut out
-    of it, a wall with no body (P-3063, P-2927). In thousands of drawings with nothing else going on it did not happen, so the reason is not known.
+    of it, a wall with no body (P-3063, P-2927, P-3318). In thousands of drawings with nothing else going on it did not happen, so the reason is not known.
     A shape of which no two drawings agree is an error, as one that cannot be drawn is. `dm_odd` on the function counts the drawings left out."""
     own = geom.create_shape
     if hasattr(own, "dm_own"):
@@ -147,6 +147,26 @@ def _draw_twice(geom):
 
     create_shape.dm_own, create_shape.dm_odd = own, 0
     geom.create_shape = create_shape
+    if not hasattr(geom, "iterator"):
+        return
+
+    class iterator(geom.iterator):
+        """IfcOpenShell's iterator, which ifc5d measures with: each shape it gives is the one create_shape above gives (P-3318)."""
+
+        def __init__(self, settings, file_or_filename, *args, **kwargs):
+            super().__init__(settings, file_or_filename, *args, **kwargs)
+            self.dm_from = (settings, getattr(self, "file", file_or_filename))
+
+        def get(self):
+            one = super().get()
+            if not all(hasattr(getattr(one, "geometry", None), k) for k in ("verts", "faces", "material_ids")):
+                return one  # a shape of another kind
+            settings, model = self.dm_from
+            held = create_shape(settings, model.by_id(one.id))
+            create_shape.dm_odd += not _shape_same(one, held)
+            return held
+
+    geom.iterator = iterator
 
 
 _AT_IMPORT = {"shapely": _close_rings, **({"ifcopenshell.geom": _draw_twice} if _in_webkit() else {})}
