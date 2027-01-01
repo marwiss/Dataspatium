@@ -902,6 +902,12 @@
         left('[data-viz-gallery]').click(); await wait(900); await shot('lamnat', { before: said('left after a change') }); const { d } = asked(); if (d) { d.querySelector('dm-button[variant="primary"] button').click(); await wait(700); }
         await propose(); left('[data-viz-gallery]').click(); await wait(900); await shot('bara-tittat', { before: said('left only looked at') });
       } },
+      // The storey's button in the row, and Ny våning in Lägg till (R4).
+      { name: 'r4-vaning', widths: [390], async run() {
+        const ds = await s.house(); await s.draw(ds); q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } })); await until(() => { const m = q('[data-model-tools-storey]'); return m && m.getAttribute('short'); }, 'a plan', 30000); await wait(1500);
+        const m = q('[data-model-tools-storey]'); console.error(`R4 | ${innerWidth} | the button says "${m.hasAttribute('icon-only') ? '' : m.labelEl.textContent}", ${Math.round(m.getBoundingClientRect().width)} px, row ${q('.dm-toolrow dm-view-bar').scrollWidth} of ${q('.dm-toolrow dm-view-bar').clientWidth}`); await shot('raden');
+        press('[data-model-tools-group="build"]'); await until(() => q('[data-menu-item="storey"]'), 'Ny våning'); q('[data-menu-item="storey"]').scrollIntoView({ block: 'center' }); await wait(300); console.error(`R4 | ${innerWidth} | in Lägg till ${all('[data-menu-item]').length}`); await shot('lagg-till');
+      } },
       { name: 'gang-visualisera', widths: [390], async run() {
         const ds = await s.table(); const model = await s.house(); await s.mode('visualisera', ds); await shot('tomt'); const inspect = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 760 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
         const shut = () => { for (const x of /** @type {any[]} */ (Array.from(document.querySelectorAll('dialog[open]')))) x.close(); }; q('[data-course="new-chart"]').click(); await until(() => q('dialog[open] .dm-op-tile'), 'the kinds'); await wait(3500); await shot('nytt-diagram'); shut();
