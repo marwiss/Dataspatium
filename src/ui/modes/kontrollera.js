@@ -110,6 +110,8 @@
         return { most: most[0], values: rest.map((r) => r[0]), rows: rest.reduce((s, r) => s + r[1], 0) };
       });
     }
+    /** The condition of a row that is a copy of an earlier one. @param {any[]} columns */
+    const copiesWhere = (columns) => `rowid not in (select min(rowid) from data group by ${columns.map((c) => q(c.name)).join(', ')})`;
     const variantRows = (c) => c.variants.reduce((s, v) => s + v.rows, 0);
 
     function createMode(ctx) {
@@ -233,7 +235,7 @@
         const runBtn = ui.button({ label: t('kontrollera.run'), icon: 'play', variant: 'primary', title: t('kontrollera.run.hint'), loading: busy, 'data-kontrollera-run': '', onClick: () => runCheck(ds) });
         // A table that lists requirements becomes an IDS (P-1110): by its card where the columns look it, else by the button in the head.
         const toIds = ui.button({ label: t('reqsheet.open'), icon: 'list-checks', variant: 'ghost', title: t('reqsheet.open.tip'), 'data-reqsheet-head': '', onClick: () => D.require('ui/kinds/requirement-sheet-card').dialog(ctx, ds) }); toIds.hidden = true;
-        const parts = [kinds.shown('model') ? head(ds, toIds, runBtn) : head(ds, runBtn), h('p', { class: 'dm-help', text: t('kontrollera.table.help') })];
+        const parts = [kinds.shown('model') ? head(ds, toIds, runBtn) : head(ds, runBtn)];
         if (result && kinds.shown('model')) parts.push(D.require('ui/kinds/requirement-sheet-card').card(ctx, ds, (yes) => { toIds.hidden = yes; }));
         // A control plan received as kontrollplan.json: the building committee's checklist first (KPL-12).
         if (ds.source && ds.source.format === 'kontrollplan') parts.push(controlPlan.committeeCard(ctx, ds));
@@ -247,8 +249,8 @@
         if (busy) parts.push(h('dm-progress', { indeterminate: true, label: t('kontrollera.running') }));
         else if (error) parts.push(h('p', { class: 'dm-error dm-small', text: error }));
         else if (!result) parts.push(h('p', { class: 'dm-help', 'data-kontrollera-waiting': '', text: large ? t('kontrollera.large', { n: i18n.formatNumber(ds.rowCount || 0) }) : t('kontrollera.running') }));
-        else parts.push(summaryCard(), ownRulesCard(ds), rulesTable(ds));
-        parts.splice(2, 0, baseMapOf(ctx, ds));
+        else parts.push(askCard(ds), ownRulesCard(ds), rulesTable(ds));
+        parts.splice(1, 0, baseMapOf(ctx, ds));
         replace(slots.center, ...parts.filter(Boolean));
         renderInspector(ds);
         // A small table is checked at once; a large one only on the button, and none again after an error.
@@ -306,21 +308,21 @@
 
       const findingsBadge = (n) => h('dm-badge', { text: n ? t('kontrollera.findings', { n: i18n.formatNumber(n) }) : t('kontrollera.findings.none'), kind: n ? 'warn' : 'ok' });
 
-      /** The whole table: rows, empty values in all and duplicates. */
-      function summaryCard() {
-        const r = result;
-        const empty = r.columns.reduce((s, c) => s + c.empty, 0);
-        const spelled = r.columns.reduce((s, c) => s + variantRows(c), 0);
-        const kv = /** @type {any} */ (h('dm-kv'));
-        kv.items = [
-          { label: t('kontrollera.rows'), value: i18n.formatNumber(r.rows) },
-          { label: t('kontrollera.col.empty'), value: i18n.formatNumber(empty) },
-          { label: t('kontrollera.col.variants'), value: i18n.formatNumber(spelled) },
-          { label: t('kontrollera.duplicates'), value: i18n.formatNumber(r.duplicates) },
+      /** What a table is asked (K6), as a model is (ui/modes/model-checks): each question with its answer, and a press on one that found something shows its rows. */
+      function askCard(ds) {
+        const r = result; const sum = (/** @type {(c: any) => number} */ of) => r.columns.reduce((/** @type {number} */ s, /** @type {any} */ c) => s + of(c), 0); const some = (/** @type {(c: any) => number} */ of) => r.columns.filter(of);
+        const empty = sum((c) => c.empty); const spelled = sum(variantRows); const untold = sum((c) => (c.untold ? 1 : 0)); const nr = i18n.formatNumber;
+        const asks = [
+          { id: 'empty', n: empty, icon: 'square-dashed', label: t('kontrollera.rule.empty'), said: t('kontrollera.ask.cells', { n: nr(empty) }), where: async () => ({ sql: some((c) => c.empty).map((c) => `(${emptyWhere(c.name)})`).join(' or '), params: [] }) },
+          { id: 'variants', n: spelled, icon: 'text-search', label: t('kontrollera.col.variants'), said: nr(spelled), more: untold ? t('kontrollera.ask.untold', { n: untold }) : '',
+            where: async () => { const found = some(variantRows); return { sql: found.map((c) => `${q(c.name)} in (select value from json_each(?))`).join(' or '), params: found.map((c) => JSON.stringify(c.variants.flatMap((/** @type {any} */ v) => v.values))) }; } },
+          { id: 'duplicates', n: r.duplicates, icon: 'copy', label: t('kontrollera.duplicates'), said: nr(r.duplicates), where: async () => ({ sql: copiesWhere(r.columns), params: [] }) },
         ];
-        return h('div', { class: 'dm-card dm-stack-sm', 'data-kontrollera-summary': '', 'data-kontrollera-rows': String(r.rows), 'data-kontrollera-empty': String(empty), 'data-kontrollera-variants': String(spelled), 'data-kontrollera-duplicates': String(r.duplicates) },
-          h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t('kontrollera.summary') }), findingsBadge(empty + spelled + r.duplicates)),
-          kv);
+        return h('div', { class: 'dm-card dm-stack-sm dm-asks', role: 'group', 'aria-label': t('checks.ask'), 'data-kontrollera-summary': '', 'data-kontrollera-rows': String(r.rows), 'data-kontrollera-empty': String(empty), 'data-kontrollera-variants': String(spelled), 'data-kontrollera-duplicates': String(r.duplicates) },
+          h('h2', { class: 'dm-who-title', text: t('checks.ask') }),
+          h('div', { class: 'dm-draw-start-ways' }, asks.map((x) => h('div', { class: 'dm-stack-xs', 'data-kontrollera-asked': x.id },
+            h('div', { class: 'dm-row-wrap' }, ui.button({ label: `${t('kontrollera.ask.' + x.id)} ${x.n ? x.said : x.more ? '–' : t('kontrollera.ask.no')}`, icon: x.icon, disabled: !x.n, title: x.n ? t('kontrollera.rows.show.tip', { what: x.label }) : '', 'data-kontrollera-ask': x.id, onClick: () => showRows(ds, x.label, x.where) })),
+            x.more ? h('p', { class: 'dm-help dm-small', text: x.more }) : null))));
       }
 
       /**
@@ -395,13 +397,15 @@
 
       /** A button to the rows of a finding, in Bearbeta's table narrowed to them. @param {() => Promise<{sql: string, params: any[]}>} where */
       const showButton = (ds, attr, n, label, where) => (n ? ui.button({ label: t('kontrollera.rows.show', { n: i18n.formatNumber(n) }), icon: 'table', size: 'sm', title: t('kontrollera.rows.show.tip', { what: label }), 'data-kontrollera-show': attr,
-        onClick: async () => {
-          try {
-            const w = await where();
-            await D.require('data/selection').setFromWhere(ds.id, w.sql, w.params, label);
-            store.set({ selectedId: ds.id, openRows: ds.id }); shell.activate('bearbeta');
-          } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
-        } }) : null);
+        onClick: () => showRows(ds, label, where) }) : null);
+      /** Opens Bearbeta's table narrowed to the rows of a condition. @param {any} ds @param {string} label @param {() => Promise<{sql: string, params: any[]}>} where */
+      async function showRows(ds, label, where) {
+        try {
+          const w = await where();
+          await D.require('data/selection').setFromWhere(ds.id, w.sql, w.params, label);
+          store.set({ selectedId: ds.id, openRows: ds.id }); shell.activate('bearbeta');
+        } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+      }
 
       /** The chosen finding: a column's empty values, or the table's duplicates when no row is chosen. */
       function renderInspector(ds) {
@@ -432,7 +436,7 @@
           h('div', null, findingsBadge(col ? col.empty + variantRows(col) : r.duplicates)),
           kv,
           col ? h('div', { class: 'dm-row-wrap' }, show('empty', col.empty, t('kontrollera.rule.empty'), emptyWhere(col.name)), requireButton(ds, col))
-            : show('duplicates', r.duplicates, t('kontrollera.duplicates'), `rowid not in (select min(rowid) from data group by ${r.columns.map((c) => q(c.name)).join(', ')})`),
+            : show('duplicates', r.duplicates, t('kontrollera.duplicates'), copiesWhere(r.columns)),
           col && col.untold ? h('p', { class: 'dm-help dm-small', 'data-kontrollera-untold': '', text: t('kontrollera.variants.untold', { n: i18n.formatNumber(MOST_TEXTS) }) }) : null,
           // What is written in more than one way: each rarer spelling and the commonest, with the spaces seen.
           spelled.length ? h('div', { class: 'dm-stack-xs', 'data-kontrollera-spelled': '' }, h('strong', { class: 'dm-small', text: t('kontrollera.col.variants') }),

@@ -69,6 +69,13 @@
       assert.equal(summary.getAttribute('data-kontrollera-rows'), '6');
       assert.equal(summary.getAttribute('data-kontrollera-duplicates'), '1', 'one row is a copy of another');
       assert.equal(summary.getAttribute('data-kontrollera-empty'), '3', 'an empty text, a blank text and a null');
+      // Three questions (K6), each with its answer: one press on one is the rows.
+      const ask = (/** @type {string} */ id) => root.querySelector(`.dm-center [data-kontrollera-ask="${id}"]`); const said = ['empty', 'variants', 'duplicates'].map((id) => ask(id).textContent.trim());
+      assert.deepEqual(said, [`${t('kontrollera.ask.empty')} ${t('kontrollera.ask.cells', { n: '3' })}`, `${t('kontrollera.ask.variants')} 1`, `${t('kontrollera.ask.duplicates')} 1`]);
+      for (const [id, n] of /** @type {Array<[string, number]>} */ ([['empty', 3], ['variants', 1], ['duplicates', 1]])) {
+        press(await waitFor(() => ask(id), 8000, id)); await waitFor(() => shell.store.get().mode === 'bearbeta' && root.querySelectorAll('.dm-center dm-table .dm-tr').length === n, 8000, `${n} rows of ${id}`);
+        shell.activate('kontrollera'); await waitFor(() => ask(id) && root.querySelector('.dm-center [data-kontrollera-rules] .dm-tr'), 8000, 'back from ' + id);
+      }
       const table = root.querySelector('.dm-center dm-table[data-kontrollera-rules]');
       await waitFor(() => table.querySelectorAll('.dm-tr').length === 3, 5000, 'one row per column');
       // The cells of each row, without the row number that dm-table draws first.
