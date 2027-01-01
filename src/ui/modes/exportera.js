@@ -209,6 +209,12 @@
         const part = await services.exporter.exportDataset(ds.id, 'model-selection', options);
         return D.require('data/share-scan').exportCopy(ds, 'model-original', tr, Object.assign({}, options, { model: { bytes: new Uint8Array(await part.blob.arrayBuffer()), name: part.filename } }));
       }
+      /** What the chosen format lacks in the model, with the way to give it (E6). @param {any} ds @param {any} fmt */
+      function lacking(ds, fmt) {
+        if (!fmt.lacks) return null; const place = fmt.lacks === 'placed';
+        const go = () => { if (place) { D.require('data/open-in').open(ctx, ds.id, { openModelGeoref: { datasetId: ds.id } }); return; } store.set({ selectedId: ds.id, openCheck: { datasetId: ds.id, check: 'control-plan' } }); shell.activate('kontrollera'); };
+        return h('div', { class: 'dm-row-wrap', 'data-export-lacks': fmt.lacks }, h('span', { class: 'dm-help dm-small', text: t('export.lacks.' + fmt.lacks) }), ui.button({ label: t(place ? 'place.button' : 'export.lacks.planned.go'), title: t(place ? 'sitemodel.place.tip' : 'export.lacks.planned.tip'), icon: place ? 'map-pin' : 'square-check', size: 'sm', onClick: go }));
+      }
       function dataForm(ds) {
         // A name typed belongs to the dataset it was typed for.
         if (form.nameFor !== ds.id) { form.nameFor = ds.id; form.filename = ''; form.personal = { choice: 'keep' }; form.scope = ''; }
@@ -216,7 +222,9 @@
         const factsKey = ds.id + ':' + ds.updatedAt;
         if (form.factsFor !== factsKey) {
           form.factsFor = factsKey; form.facts = {};
-          exporter.geometrySource(ds.id).then((source) => { if (form.factsFor === factsKey) { form.facts = { geometry: !!source }; render(); } }).catch((err) => D.log('export', 'geometry', err));
+          const learn = (/** @type {any} */ facts) => { if (form.factsFor === factsKey && Object.keys(facts).length) { Object.assign(form.facts, facts); render(); } };
+          exporter.geometrySource(ds.id).then((source) => learn({ geometry: !!source })).catch((err) => D.log('export', 'geometry', err));
+          exporter.modelFacts(ds).then(learn).catch((err) => D.log('export', 'model', err));
         }
         const selectionNow = D.require('data/selection').get();
         const selected = selectionNow && selectionNow.datasetId === ds.id ? selectionNow : null;
@@ -234,7 +242,7 @@
         const formatSel = /** @type {any} */ (h('dm-select', { label: t('export.format') }));
         const kindsMod = D.require('data/kinds');
         // A dataset that is more than a table says plainly which formats carry all of it.
-        formatSel.options = available.map((f) => ({ value: f.id, label: f.unavailable ? `${t(f.key)}: ${t(f.unavailable)}` : t(f.key), disabled: !!f.unavailable, group: t(grouped ? (f.kind ? 'export.group.whole' : 'export.group.table') : COMMON.includes(f.id) ? 'export.group.common' : 'export.group.more') }));
+        formatSel.options = available.map((f) => ({ value: f.id, label: f.unavailable || f.lacks ? `${t(f.key)}: ${t(f.unavailable || 'export.needs.' + f.lacks)}` : t(f.key), disabled: !!f.unavailable, group: t(grouped ? (f.kind ? 'export.group.whole' : 'export.group.table') : COMMON.includes(f.id) ? 'export.group.common' : 'export.group.more') }));
         formatSel.value = form.format;
         formatSel.addEventListener('change', () => { form.format = formatSel.value; form.filename = renamed(form.filename, fmt.ext, (available.find((f) => f.id === form.format) || fmt).ext); render(); });
         // The most used as buttons; every format stays in the list, under Fler alternativ, which is open when the one chosen is not among the buttons.
@@ -318,11 +326,12 @@
           const now = slots && slots.center.querySelector(`[data-export-run="${CSS.escape(saidKey)}"]`); if (now) { /** @type {any} */ (now).loading = false; slots.center.querySelector('[data-export-cancel]').hidden = true; }
         };
         form.run = run;
-        const runBtn = ui.button({ title: t('tip.export.run'), label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', 'data-export-run': saidKey, onClick: run });
+        const runBtn = ui.button({ title: t('tip.export.run'), label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', 'data-export-run': saidKey, disabled: !!fmt.lacks, onClick: run });
         const mine = form.job && form.job.key === saidKey ? form.job : null; runBtn.loading = !!mine; stopBtn.hidden = !(mine && mine.work);
         return h('div', { class: 'dm-card dm-stack' },
           buttons, more,
           h('div', { class: 'dm-form-grid' }, often.length ? null : formatSel, scopeSel, form.format === 'csv' ? profileSel : null, filename),
+          lacking(ds, fmt),
           left.el,
           // The steps in Rita that are not approved are not in the file (P-3182).
           D.require('ui/share/unapproved-note').create(ctx, ds),

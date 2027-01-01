@@ -113,58 +113,7 @@
     const r2 = (v) => Math.round(v * 100) / 100;
 
     // ---- the model's place --------------------------------------------------------------------------------------------
-    /**
-     * Where a model lies, from its STEP text: a function from its own coordinates (metres, X and Y) to SWEREF 99 TM, and the
-     * absolute height of its Z = 0 when the model says it. Null when the model has no georeference.
-     * @param {string} text the IFC file, or its statements about its place (data/georef headOf) @returns {{from: 'map'|'site', crs: string, toTM: (x: number, y: number) => number[], z0: number|null}|null}
-     */
-    function placementOf(text) {
-      // A whole file is gone through once for the statements its place is in.
-      if (String(text || '').length > 1e6) text = georef.headOf(text);
-      const map = georef.mapPlaceOf(text); const north = map ? Object.assign({ from: 'map' }, map, { height: map.z0 }) : camera.northOf(text);
-      const r = (Number(north.rotation) || 0) * Math.PI / 180;
-      const cos = Math.cos(r); const sin = Math.sin(r);
-      if (north.from === 'map') {
-        // Metres of the map's height per metre of the model's: a scale so far from 1 that it is a mistake is left out, as in plan (mapPlaceOf).
-        const kz = Math.abs((Number(north.scaleZ) || 1) - 1) > georef.GRID_FACTOR ? 1 : Number(north.scaleZ) || 1;
-        /** What the file says of its height system, for data/geo compareHeights. */ const heights = { crs: north.crs, vertical: north.vertical || '' };
-        let code = geo.crsCode(north.crs);
-        if (code && code >= 5845 && code <= 5857) code = code === 5845 ? 3006 : code - 5846 + 3007;
-        if (code && geo.SWEREF_ZONES[code]) {
-          const k = north.scale || 1;
-          const toTM = (x, y) => {
-            const e = (north.eastings || 0) + k * (cos * x - sin * y);
-            const n = (north.northings || 0) + k * (sin * x + cos * y);
-            if (code === 3006) return [e, n];
-            const ll = geo.swerefToWgs84(e, n, code);
-            return geo.wgs84ToSweref(ll[0], ll[1]);
-          };
-          return { from: 'map', crs: 'EPSG:' + code, toTM, z0: Number.isFinite(north.height) ? north.height : null, kz, heights };
-        }
-        // Another projected system the app converts (a neighbour's UTM or TM zone): through WGS 84 (P-719).
-        if (code && geo.knownCrs(code) && ![3857, 4258, 4326].includes(code)) {
-          const k = north.scale || 1;
-          const toTM = (x, y) => {
-            const g = /** @type {any} */ (geo.toWgs84({ type: 'Point', coordinates: [(north.eastings || 0) + k * (cos * x - sin * y), (north.northings || 0) + k * (sin * x + cos * y)] }, 'EPSG:' + code));
-            return g ? geo.wgs84ToSweref(g.coordinates[0], g.coordinates[1]) : [NaN, NaN];
-          };
-          return { from: 'map', crs: 'EPSG:' + code, toTM, z0: Number.isFinite(north.height) ? north.height : null, kz, heights };
-        }
-      }
-      const m = /=\s*IFCSITE\s*\(([^;']*(?:'[^']*'[^;']*)*)\)\s*;/i.exec(String(text || ''));
-      const site = m ? camera.siteOf(m[1]) : null;
-      if (!site || site.lat === null || site.lon === null) return null;
-      // The latitude and longitude lie towards true north, not towards the north of a map system the app cannot convert.
-      const gamma = north.from === 'map' ? (/** @type {any} */ (georef.northOf(text)) || {}).convergence || 0 : 0;
-      const [c, s] = [Math.cos(r - gamma * Math.PI / 180), Math.sin(r - gamma * Math.PI / 180)];
-      const toTM = (x, y) => {
-        const e = c * x - s * y; const n = s * x + c * y;
-        const lat = site.lat + n / 110574; const lon = site.lon + e / (111320 * Math.cos(site.lat * Math.PI / 180));
-        return geo.wgs84ToSweref(lon, lat);
-      };
-      return { from: 'site', crs: 'EPSG:4326', toTM, z0: site.elevation };
-    }
-
+    /** Where a model lies, in SWEREF 99 TM (data/georef). */ const placementOf = georef.groundPlaceOf;
     /** A model dataset's place, from its whole file (IFC2X3 may have its sets last); null without one. @param {string} id */
     async function placeOf(id) { const head = await D.require('data/model-links').headOf(id); return head === null ? null : placementOf(head); }
 
