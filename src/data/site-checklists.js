@@ -5,7 +5,8 @@
  * `formOf` makes of a model's elements and their questions a form for the phone (data/field-collect, mobile/checklist), one row an
  * element and question; the rows come back into a table of inspections linked to the model. `results` reads that table, `statuses` its
  * statuses for the server (data/element-status), and `issuesFile` makes a BCF issue of each deviation, with its element, note and photo.
- * No server is needed, and the only thing that knows of one is the list of statuses the form may bring.
+ * No server is needed: the statuses the form may ask for are the server's own, or without one the person's own list (`statusList`, P-3335),
+ * and then they stay in that table, where `latest` reads what each element is now.
  */
 (function () {
   'use strict';
@@ -14,6 +15,9 @@
     const { t } = i18n;
     const KEY = 'site.checklists';
     const ISSUED = 'site.checklists.issued:';
+    const STATUSES = 'site.statuses'; const MAX_STATUSES = 20;
+    /** The statuses to begin with, in the app's words. */
+    const STATUS_CODES = ['not_started', 'in_progress', 'installed', 'inspected', 'deviation'];
     /** A form's elements, a list's questions and a question's length, at most: it is to be read standing up. */
     const MAX_ELEMENTS = 500; const MAX_QUESTIONS = 20; const MAX_TEXT = 200;
     /** Nearer the building's middle than this part of its size, an element stands on no side of it. */
@@ -46,6 +50,18 @@
       return idb.changeSetting(KEY, null, (was) => { const all = listsOf(was); if (list.length) all[cls] = list; else delete all[cls]; return all; });
     }
     const reset = () => idb.deleteSetting(KEY);
+    /** The statuses of the person's own list, for a model without a server; a status is its own code, so that the table reads as it was written. @param {string} [text] one a line; the list kept, or the app's, when left out @returns {Promise<Array<{code: string, title: string}>>} */
+    async function statusList(text) {
+      const from = text === undefined ? await idb.getSetting(STATUSES, null) : text; const list = questionsOf(typeof from === 'string' && from.trim() ? from : STATUS_CODES.map((c) => t('elstatus.code.' + c)).join('\n'));
+      return list.slice(0, MAX_STATUSES).map((x) => ({ code: x, title: x }));
+    }
+    /** Keep the list; an empty one gives the app's back. @param {string} text */
+    const keepStatuses = (text) => (String(text || '').trim() ? idb.setSetting(STATUSES, String(text)) : idb.deleteSetting(STATUSES));
+    /** What each element is now: the last status of each among the answers, by storey and name. @param {any[]} rows of results @returns {any[]} */
+    function latest(rows) {
+      const by = new Map(); for (const r of rows) { if (!r.status || !r.globalid) continue; const had = by.get(r.globalid); if (!had || (timeOf(r.insamlad) || 0) >= (timeOf(had.insamlad) || 0)) by.set(r.globalid, r); }
+      return Array.from(by.values()).sort((a, b) => a.plan.localeCompare(b.plan) || a.objekt.localeCompare(b.objekt));
+    }
     /** The list of an element's class; a wall of IfcWallStandardCase has the wall's. */
     const listFor = (all, typ) => all[typ] || all[String(typ).replace(/(StandardCase|ElementedCase)$/, '')] || [];
 
@@ -119,7 +135,7 @@
     /**
      * The form for the phone and its package; the table the answers come back into is made the first time.
      * @param {any} ds the model @param {Array<{guid: string, typ: string, name: string, storey: string}>} elements
-     * @param {Array<{code: string, title: string}>} [codes] the statuses the model's server allows, when an element's status is asked too
+     * @param {Array<{code: string, title: string}>} [codes] the statuses the model's server allows, or the person's own, when an element's status is asked too
      * @returns {Promise<{pack: {blob: Blob, name: string}, form: any, tableId: string}>}
      */
     async function formOf(ds, elements, codes = []) {
@@ -204,6 +220,6 @@
       }
       return bcfXml.write(items, { projectName: ds.name, author });
     }
-    return { placesOf, MAX_ELEMENTS, MAX_QUESTIONS, DEFAULTS, RESULTS, COLUMNS, questionsOf, isClass, lists, setList, reset, listFor, classesOf, elementsOf, tablesOf, formOf, results, statuses, deviations, markIssued, issuesFile };
+    return { placesOf, MAX_ELEMENTS, MAX_QUESTIONS, DEFAULTS, RESULTS, COLUMNS, questionsOf, isClass, lists, setList, reset, statusList, keepStatuses, latest, listFor, classesOf, elementsOf, tablesOf, formOf, results, statuses, deviations, markIssued, issuesFile };
   });
 })();
