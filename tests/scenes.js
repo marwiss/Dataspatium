@@ -1807,7 +1807,7 @@
       { name: 'p2421-ovk', async run() {
         const ds = await s.house(); await D.require('data/ventilation-control').keep(ds.id, { building: 'other', system: 'FTX', last: '2023-03-01', due: '' }).catch((err) => state.errors.push(say(err))); await s.mode('kontrollera', ds, 'ventilation'); await wait(500); await shot('kortet', { show: '[data-card="ventilation"]' });
         const n = q('.dm-tb-notices'); if (n && !n.hidden) { n.click(); await wait(400); } await shot('toppraden');
-        await s.mode('hantera'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); await until(() => !q('.dm-tb-logdue').hidden, 'the day in the top bar'); q('.dm-tb-logdue').click(); await until(() => q('[data-card="ventilation"] [data-ovk-next]'), 'the card opened from the top bar'); await wait(800); await shot('efter-klicket');
+        await s.mode('hantera'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); await until(() => !q('.dm-tb-logdue').hidden, 'the day in the top bar'); q('.dm-tb-logdue').click(); await until(() => q('[data-card="ventilation"] [data-ovk-next]'), 'the card opened from the top bar'); await wait(800); if (q('.dm-shell').getAttribute('data-right') === 'closed') state.errors.push('the inspector stays folded away'); await shot('efter-klicket', { show: '[data-card="ventilation"]' });
       } },
       { name: 'p2421-forbrukning', async run() {
         const text = D.require('tests/fixtures/ifc').ifcText({ walls: 2 }); const building = /^#(\d+)\s*=\s*IFCBUILDING\(/m.exec(text)[1]; const g = (n) => '0Tva' + String(n).padStart(18, '0');

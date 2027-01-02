@@ -62,7 +62,7 @@
 
   test('ventilation control: a click on the day in the top bar opens the card in Kontrollera', async (assert) => {
     const model = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kontorshuset'); const due = D.require('data/log-due');
-    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.append(root);
+    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:100vw; height:100vh; z-index:9000; background:white;'; document.body.append(root);
     const wait = async (fn, label) => { for (let i = 0; i < 1000; i++) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 30)); } throw new Error('timeout waiting for ' + label); };
     try {
       await ovk.keep(model.id, { building: 'other', system: 'FTX', last: '1980-01-01', due: '' }); // Earlier than any other day in this browser.
@@ -70,7 +70,7 @@
       await wait(() => root.querySelector('[data-card="ventilation"] [data-ovk-next="1983-01-01"]'), 'the card with its day'); assert.deepEqual([shell.store.get().selectedId, shell.store.get().mode], [model.id, 'kontrollera']);
       // The card is in sight, in a narrow window too, where the inspector starts folded away.
       const card = /** @type {HTMLElement} */ (root.querySelector('[data-card="ventilation"]')); await wait(() => { const r = card.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.left < innerWidth && r.top < innerHeight && card.checkVisibility({ visibilityProperty: true }); }, 'the card in sight');
-      const side = /** @type {any} */ (root.querySelector('[data-right]')).getAttribute('data-right'); await new Promise((r) => setTimeout(r, 500)); assert.ok(side !== 'closed' && /** @type {any} */ (root.querySelector('[data-right]')).getAttribute('data-right') === side, 'the inspector stays open: ' + side);
+      const side = /** @type {any} */ (root.querySelector('[data-right]')).getAttribute('data-right'); await new Promise((r) => setTimeout(r, 500)); assert.equal(side, matchMedia('(max-width: 1099px)').matches ? 'sheet' : 'open', 'the inspector comes forward'); assert.ok(/** @type {any} */ (root.querySelector('[data-right]')).getAttribute('data-right') === side, 'the inspector stays open: ' + side);
     } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); root.remove(); await D.require('platform/storage/idb').deleteSetting(due.PREFIX + model.id); await D.require('data/datasets').remove(model.id).catch(() => null); }
     return 'ok';
   }, 90000);
