@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.145.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.146.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -185,6 +185,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`split_slab`](#splitslab) | Delar ett bjälklag i två längs en linje; hål, urtag och det som ligger på det följer den del de hör till. | skapar | en |
 | [`reference_elements`](#referenceelements) | Låter element och rum höra även till fler våningar eller andra rumsliga delar än den de ligger i (IfcRelReferencedInSpatialStructure), eller tar bort dem därifrån. | ändrar | – |
 | [`set_performance_history`](#setperformancehistory) | Skriver vad en byggnad eller en mätare har använt av el, värme, vatten, bränsle och ånga varje år, med källan (IfcPerformanceHistory). | ändrar | – |
+| [`set_measured_air_flow`](#setmeasuredairflow) | Skriver det uppmätta luftflödet vid luftdon, med tid och källa, bredvid det projekterade, som aldrig ändras. | ändrar | – |
 | [`set_service_life`](#setservicelife) | Anger hur många år element väntas hålla, i alla scheman, eller tar bort det. | ändrar | – |
 | [`copy_work_schedule`](#copyworkschedule) | Kopierar en hel tidplan med uppgifterna och deras ordning, som en referensplan att jämföra med. | skapar | en |
 | [`edit_property_line`](#editpropertyline) | Ritar om en fastighetsgräns, byggnadslinje eller ett servitutsområde på plats; gränsens byggnadslinjer räknas ut på nytt. | ändrar | – |
@@ -1568,6 +1569,14 @@ Skriver vad en byggnad eller en mätare har använt av el, värme, vatten, brän
 Argument: `name` (text), `ids` (lista med heltal | text | null), `identification` (text | null), `description` (text | null), `life_cycle_phase` (text | null), `consumption` (lista med objekt | null), `source` (objekt | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken, `document_text_length` 255 tecken, `location_length` 2000 tecken, `max_history_years` 200.
+
+## set_measured_air_flow
+
+Skriver det uppmätta luftflödet vid luftdon, med tid och källa, bredvid det projekterade, som aldrig ändras.
+
+Argument: `readings` (lista med objekt), `unit` (text), `source` (objekt | null), `life_cycle_phase` (text | null).
+
+Gränser: `max_readings` 2000, `text_length` 200 tecken, `document_text_length` 255 tecken, `location_length` 2000 tecken.
 
 ## set_service_life
 

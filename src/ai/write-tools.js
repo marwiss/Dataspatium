@@ -4344,6 +4344,7 @@
         if (o.id !== undefined && o.id !== null) o.id = swap(o.id);  // edit_element's element
         if (o.boundary !== undefined && o.boundary !== null) o.boundary = swap(o.boundary);  // create_property_line's
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
+        if (Array.isArray(o.readings)) o.readings = o.readings.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_measured_air_flow's
         if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's
         if (Array.isArray(o.items)) o.items = o.items.map((d) => (d && typeof d === 'object' ? Object.assign({}, d, { id: swap(d.id) }) : d));  // set_attributes's (set_shape_aspect's are places)
         // A drawing's members and its labels' elements (catalogue 1.33.0).

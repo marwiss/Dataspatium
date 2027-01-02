@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change
 set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.145.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.146.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -185,6 +185,7 @@ set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from 
 | [`split_slab`](#splitslab) | Split a slab in two along a line. | creates | one |
 | [`reference_elements`](#referenceelements) | Let elements belong to further storeys beside the one that contains them. | changes | – |
 | [`set_performance_history`](#setperformancehistory) | Write what a building or a meter used of electricity, heat, water, fuel and steam each year or month. | changes | – |
+| [`set_measured_air_flow`](#setmeasuredairflow) | Write the air flow measured at air terminals, beside the designed one. | changes | – |
 | [`set_service_life`](#setservicelife) | Say how many years elements are expected to last, in every schema. | changes | – |
 | [`copy_work_schedule`](#copyworkschedule) | Copy a whole work schedule with its tasks, such as to keep it as a baseline. | creates | one |
 | [`edit_property_line`](#editpropertyline) | Draw a plot's boundary, setback line or easement anew in place. | changes | – |
@@ -1913,11 +1914,21 @@ Limits: `max_ids` 500.
 
 Write what a building or a meter used of electricity, heat, water, fuel and steam each year or month.
 
-What a building, or a meter in it, used each year, such as in its logbook: an IfcPerformanceHistory named name, given to the buildings and meters (IfcFlowMeter) of ids by an IfcRelAssignsToControl, with the standard's Pset_UtilityConsumptionPHistory. consumption has one entry for each kind: Electricity and Heat in kWh or GJ, Water and Fuel in m3, Steam in kg; origin MEASURED, PREDICTED or SIMULATED, null when not known; and values, a year and what was used in it, never guessed. Each is an IfcIrregularTimeSeries in its own unit with a value at the end of each year. life_cycle_phase is the text IFC asks for, such as OPERATION. source is the document or the service the values come from, with a name, an identification or an address, as set_document takes them. A new history needs ids, life_cycle_phase, consumption and source. The model's history of the name is changed in place: the years given are put in or replace what they had, a value of null takes a year off, every other year stays, and ids adds buildings and meters; a kind keeps its unit. What one home uses may be personal data: ask before writing it. delete_elements removes a history. IFC2X3 is refused, since its standard has no such set. Since catalogue 1.100.0 a value may be of a month instead, month as 2025-03 in place of year, with a value at the end of each month; a kind has years or months, never both, and months of a kind that the history has by the year go into a history of another name.
+What a building, or a meter in it, used each year, such as in its logbook: an IfcPerformanceHistory named name, given to the buildings and meters (IfcFlowMeter) of ids by an IfcRelAssignsToControl, with the standard's Pset_UtilityConsumptionPHistory. consumption has one entry for each kind: Electricity and Heat in kWh or GJ, Water and Fuel in m3, Steam in kg; origin MEASURED, PREDICTED or SIMULATED, null when not known; and values, a year and what was used in it, never guessed. Each is an IfcIrregularTimeSeries in its own unit with a value at the end of each year. life_cycle_phase is the text IFC asks for, such as OPERATION. source is the document or the service the values come from, with a name, an identification or an address, as set_document takes them. A new history needs ids, life_cycle_phase, consumption and source. The model's history of the name is changed in place: the years given are put in or replace what they had, a value of null takes a year off, every other year stays, and ids adds buildings and meters; a kind keeps its unit. What one home uses may be personal data: ask before writing it. delete_elements removes a history. The buildings and meters it is of are told as changed. IFC2X3 is refused, since its standard has no such set. Since catalogue 1.100.0 a value may be of a month instead, month as 2025-03 in place of year, with a value at the end of each month; a kind has years or months, never both, and months of a kind that the history has by the year go into a history of another name.
 
 Arguments: `name` (text), `ids` (list of whole number | text | null), `identification` (text | null), `description` (text | null), `life_cycle_phase` (text | null), `consumption` (list of object | null), `source` (object | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters, `document_text_length` 255 characters, `location_length` 2000 characters, `max_history_years` 200.
+
+## set_measured_air_flow
+
+Write the air flow measured at air terminals, beside the designed one.
+
+What was measured at air terminals, such as when a ventilation system was adjusted: for each terminal an IfcPerformanceHistory named Measured air flow and the terminal's GlobalId, given to it by an IfcRelAssignsToControl, with the standard's Pset_AirTerminalPHistory, whose AirFlowRate (AirFlowRateHistory in IFC 4.3) is an IfcIrregularTimeSeries of measured values in its own unit. readings has one entry for each value: id, an IfcAirTerminal; time, when it was measured, local time without a zone; and value in unit, as it was measured and never guessed. A time that has a value gets the new one, a value of null takes the value of that time off, and every other value stays; a null for a time without a value is refused. A series without values goes, and its history with it when it holds nothing else. The values of a terminal keep their unit. source is the document or the instrument the values come from, with at least one of a name, an identification and an address, as set_document takes them; who measured is personal data and does not belong there. A terminal's first value needs source and life_cycle_phase, the text IFC asks for, such as OPERATION. The designed air flow (AirFlowRate of Pset_AirTerminalOccurrence) is never changed, and the values say nothing of whether the ventilation is as it should be. Each terminal in readings is told as changed. IFC2X3 is refused, since its standard has no such set.
+
+Arguments: `readings` (list of object), `unit` (text), `source` (object | null), `life_cycle_phase` (text | null).
+
+Limits: `max_readings` 2000, `text_length` 200 characters, `document_text_length` 255 characters, `location_length` 2000 characters.
 
 ## set_service_life
 

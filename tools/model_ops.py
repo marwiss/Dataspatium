@@ -106,6 +106,7 @@ SV = {
     "edit_port": "Ändrar en port på plats: namn, flödesriktning, slag, systemtyp eller plats, och om så önskas den port den är ansluten till.",
     "change_group_class": "Ger system och grupper en annan klass på plats, som ett IfcSystem som blir ett distributionssystem, med samma GlobalId och medlemmar.",
     "relate_interference": "Säger att två element möts eller korsar varandra (IfcRelInterferesElements), som en vägg och röret genom den, eller tar bort det.",
+    "set_measured_air_flow": "Skriver det uppmätta luftflödet vid luftdon, med tid och källa, bredvid det projekterade, som aldrig ändras.",
     "set_performance_history": "Skriver vad en byggnad eller en mätare har använt av el, värme, vatten, bränsle och ånga varje år, med källan (IfcPerformanceHistory).",
     "set_library": "Hänvisar objekt och typer till en post i ett bibliotek utanför modellen, som en produktdatabas (IfcLibraryReference), eller tar bort hänvisningen.",
     "set_library_information": "Säger vad biblioteket som filen är heter, dess version, dag, utgivare, adress och licens, så att filen kan delas som den är.",

@@ -794,6 +794,17 @@
       { re: /^identification is required with revision, created/, key: 'core.err.document.ident', names: [] },
       { re: /^(?:created|revised|valid_from|valid_until) must be a day, YYYY-MM-DD, or null$/, key: 'core.err.document.day', names: [] },
       { re: /^the document ['"](.*?)['"] would be valid until (\S+), before (\S+), from when/, key: 'core.err.document.valid', names: ['document', 'until', 'from'] },
+      // What was measured at air terminals (core 1.180.0).
+      { re: /^readings\[\d+\]: (.+?) is no air terminal \(IfcAirTerminal\)/, key: 'core.err.airflow.thing', names: ['element'] },
+      { re: /^readings\[\d+\]: (.+?) has two values at (\S+); give one/, key: 'core.err.airflow.twice', names: ['element', 'time'] },
+      { re: /^(.+?) has (\d+) performance histories with Pset_AirTerminalPHistory/, key: 'core.err.airflow.many', names: ['element', 'n'] },
+      { re: /^the performance history ['"](.*?)['"] of (.+?) is of other objects too/, key: 'core.err.airflow.shared', names: ['name', 'element'] },
+      { re: /^the standard's set for what is measured at an air terminal/, key: 'core.err.airflow.schema', names: [] },
+      { re: /^the measured air flow of (.+?) is not one value at each local time/, key: 'core.err.airflow.series', names: ['element'] },
+      { re: /^the measured air flow of (.+?) is in (.+?), not (\S+); give/, key: 'core.err.airflow.unit', names: ['element', 'has', 'unit'] },
+      { re: /^(.+?) has no measured air flow at (\S+) to take off/, key: 'core.err.airflow.none', names: ['element', 'time'] },
+      { re: /^(.+?) has no measured air flow yet, and the first needs life_cycle_phase/, key: 'core.err.airflow.phase', names: ['element'] },
+      { re: /^the measured air flow of (.+?) has no document the values come from/, key: 'core.err.airflow.source', names: ['element'] },
       // What a building uses each year (core 1.107.0).
       { re: /^the model has no performance history named ['"](.*?)['"], and a new one needs/, key: 'core.err.history.new', names: ['name'] },
       { re: /^(\w+) of the performance history ['"](.*?)['"] is in (.+), not (\w+); give/, key: 'core.err.history.unit', names: ['_', 'name', 'has', 'unit'] },

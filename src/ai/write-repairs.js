@@ -27,6 +27,8 @@
     /** What a building uses each year, and the units (set_performance_history, catalogue 1.92.0). @type {Record<string, string[]>} */
     const CONSUMED = { Electricity: ['kWh', 'GJ'], Heat: ['kWh', 'GJ'], Water: ['m3'], Fuel: ['m3'], Steam: ['kg'] };
     const ORIGINS = ['MEASURED', 'PREDICTED', 'SIMULATED'];
+    /** What an air flow is measured in (set_measured_air_flow, catalogue 1.146.0). */
+    const AIR_UNITS = ['l/s', 'm3/h'];
     const SOURCE = ['name', 'identification', 'location', 'description'];
 
     /** @param {any} h ai/write-tools' helpers: given, finite, number, text, idOrRef, idList, libraryOf, libraryName, fmt, idsText, REF */
@@ -38,6 +40,19 @@
         if (v === undefined || v === null) return;
         if (typeof v !== 'boolean') throw new Error(`${key} must be true, false or null`);
         op[key] = v;
+      }
+      /** The document or the service that values come from, or null. @param {any} a */
+      function sourceOf(a) {
+        if (!given(a.source)) return null;
+        if (typeof a.source !== 'object' || Array.isArray(a.source) || Object.keys(a.source).some((k) => !SOURCE.includes(k))) throw new Error(`source is {${SOURCE.join(', ')}}, or null`);
+        const s = /** @type {any} */ ({});
+        for (const k of SOURCE) if (given(a.source[k]) && String(a.source[k]).trim()) {
+          s[k] = String(a.source[k]).trim(); const most = k === 'location' ? LIMITS.location_length : LIMITS.document_text_length;
+          if (s[k].length > most) throw new Error(`source.${k} is longer than ${most} characters`);
+        }
+        if (!s.name && !s.identification && !s.location) throw new Error('source needs a name, an identification or a location: the document or the service the values come from');
+        if (s.location && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/.test(s.location)) throw new Error('source.location must be an address (a URI such as https://...), or null');
+        return s;
       }
       /** @param {any} a @param {string} what */
       function confirmed(a, what) {
@@ -283,6 +298,24 @@
           if (given(a.project_library)) op.project_library = String(a.project_library).trim();
           return op;
         },
+        set_measured_air_flow(cs, a) {
+          if (!Array.isArray(a.readings) || !a.readings.length || a.readings.length > LIMITS.max_readings) throw new Error(`readings lists 1 to ${LIMITS.max_readings} {id, time, value}`);
+          if (!AIR_UNITS.includes(a.unit)) throw new Error(`unit must be ${AIR_UNITS.join(' or ')}`);
+          const seen = new Set();
+          const readings = a.readings.map((/** @type {any} */ r, /** @type {number} */ i) => {
+            const at = `readings[${i}]`;
+            // A value left out is never read as one to take off.
+            if (!r || typeof r !== 'object' || r.value === undefined) throw new Error(`${at} is {id, time, value}; value null takes the value of that time off, and it is never left out`);
+            const id = h.idOrRef(cs, r.id, 'readings'); const key = `${id} ${r.time}`; const m = typeof r.time === 'string' ? /^([1-9]\d{3}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.exec(r.time) : null; const day = m ? new Date(m[1] + 'T00:00:00Z') : null;
+            if (!m || !day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== m[1]) throw new Error(`${at}.time is when it was measured, local time without a zone, such as 2027-01-02T10:30:00`);
+            if (r.value !== null && (!finite(r.value) || r.value < 0)) throw new Error(`${at}.value is the measured air flow, at least 0, or null to take it off`);
+            if (seen.has(key)) throw new Error(`${at}: ${r.id} has two values at ${r.time}; give one`);
+            seen.add(key); return { id, time: r.time, value: r.value };
+          });
+          const op = /** @type {any} */ ({ tool: 'set_measured_air_flow', readings, unit: a.unit }); const source = sourceOf(a); if (source) op.source = source;
+          if (given(a.life_cycle_phase)) { op.life_cycle_phase = String(a.life_cycle_phase).trim(); if (op.life_cycle_phase.length > LIMITS.text_length) throw new Error(`life_cycle_phase is at most ${LIMITS.text_length} characters`); }
+          return op;
+        },
         set_performance_history(cs, a) {
           const op = /** @type {any} */ ({ tool: 'set_performance_history', name: String(given(a.name) ? a.name : '').trim() });
           if (!op.name || op.name.length > LIMITS.text_length) throw new Error(`name is the performance history's name, 1 to ${LIMITS.text_length} characters`);
@@ -309,23 +342,14 @@
                 if (!monthly && (!Number.isInteger(when) || when < 1000 || when > 9999 || seen.has(when))) throw new Error(`${at}.values[${j}].year is a year of four digits, each once`);
                 seen.add(when); by.add(monthly);
                 if (by.size > 1) throw new Error(`${at}.values has both years and months; give ${x.kind} by the year or by the month`);
+                if (r.value === undefined) throw new Error(`${at}.values[${j}] needs its value: null takes the ${monthly ? 'month' : 'year'} off, and it is never left out`);
                 if (given(r.value) && (!finite(r.value) || r.value < 0)) throw new Error(`${at}.values[${j}].value is what was used in ${when}, at least 0, or null to take the ${monthly ? 'month' : 'year'} off`);
                 return { [monthly ? 'month' : 'year']: when, value: given(r.value) ? r.value : null };
               });
               return Object.assign({ kind: x.kind, unit: x.unit }, given(x.origin) ? { origin: x.origin } : {}, { values });
             });
           }
-          if (given(a.source)) {
-            if (typeof a.source !== 'object' || Array.isArray(a.source) || Object.keys(a.source).some((k) => !SOURCE.includes(k))) throw new Error(`source is {${SOURCE.join(', ')}}, or null`);
-            const s = /** @type {any} */ ({});
-            for (const k of SOURCE) if (given(a.source[k]) && String(a.source[k]).trim()) {
-              s[k] = String(a.source[k]).trim(); const most = k === 'location' ? LIMITS.location_length : LIMITS.document_text_length;
-              if (s[k].length > most) throw new Error(`source.${k} is longer than ${most} characters`);
-            }
-            if (!s.name && !s.identification && !s.location) throw new Error('source needs a name, an identification or a location: the document or the service the values come from');
-            if (s.location && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/.test(s.location)) throw new Error('source.location must be an address (a URI such as https://...), or null');
-            op.source = s;
-          }
+          const source = sourceOf(a); if (source) op.source = source;
           if (Object.keys(op).length < 3) throw new Error('nothing to change: give ids, identification, description, life_cycle_phase, consumption or source');
           return op;
         },
@@ -434,6 +458,14 @@
           op.predefined_type ? h.ifcSaid.kind(op.predefined_type) : '', op.system_type ? h.ifcSaid.kind(op.system_type) : '', op.object_type || '', op.at ? t('ai.change.edit_port.at', { x: fmt(op.at[0]), y: fmt(op.at[1]), z: fmt(op.at[2]) }) : '']) }) + (op.along ? t('ai.change.edit_port.along') : op.connected ? t('ai.change.edit_port.connected') : ''),
         change_group_class: (op) => t('ai.change.change_group_class', { ids: idsText(op.ids), cls: h.ifcSaid.cls(op.ifc_class, null) }) + (op.predefined_type ? ` (${op.object_type || h.ifcSaid.kind(op.predefined_type)})` : ''),
         relate_interference: (op) => t(op.remove ? 'ai.change.relate_interference.remove' : 'ai.change.relate_interference', { element: name(op.element), other: name(op.other) }) + (op.interference_type ? ` (${h.ifcSaid.interference(op.interference_type)})` : ''),
+        set_measured_air_flow: (op) => {
+          const put = op.readings.filter((/** @type {any} */ r) => r.value !== null); const off = op.readings.filter((/** @type {any} */ r) => r.value === null);
+          const some = (/** @type {any[]} */ rows, /** @type {(r: any) => string} */ say) => rows.slice(0, 6).map(say).join(', ') + (rows.length > 6 ? ' …' : ''); const when = (/** @type {any} */ r) => r.time.slice(0, 16).replace('T', ' ');
+          return t('ai.change.set_measured_air_flow', { n: new Set(op.readings.map((/** @type {any} */ r) => r.id)).size })
+            + (put.length ? t('ai.change.set_measured_air_flow.values', { n: put.length, values: some(put, (r) => `${name(r.id)} ${when(r)}: ${fmt(r.value)} ${op.unit === 'm3/h' ? 'm³/h' : op.unit}`) }) : '')
+            + (off.length ? t('ai.change.set_measured_air_flow.off', { n: off.length, values: some(off, (r) => `${name(r.id)} ${when(r)}`) }) : '')
+            + (op.source ? t('ai.change.set_performance_history.source', { source: op.source.name || op.source.identification || op.source.location }) : '');
+        },
         set_performance_history: (op) => t('ai.change.set_performance_history', { name: op.name }) + [op.ids ? t('ai.change.set_performance_history.ids', { ids: idsText(op.ids) }) : '']
           .concat((op.consumption || []).map((/** @type {any} */ x) => t('ai.change.set_performance_history.kind', { kind: t('ai.change.consumed.' + x.kind.toLowerCase()),
             values: x.values.slice(0, 6).map((/** @type {any} */ r) => (r.value === null ? t('ai.change.consumed.off', { year: r.month || r.year }) : `${r.month || r.year}: ${fmt(r.value)} ${x.unit === 'm3' ? 'm³' : x.unit}`)).join(', ') + (x.values.length > 6 ? ' …' : '') })))
