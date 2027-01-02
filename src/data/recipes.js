@@ -282,6 +282,8 @@
       const forget = () => { const stack = undoStacks.get(id); if (stack && undoEntry && stack[stack.length - 1] === undoEntry) stack.pop(); };
       // After the snapshot (export reopens the connection): operations that need other datasets attach them here.
       if (op.prepare) { try { await op.prepare(ctx, params); } catch (err) { forget(); throw err; } }
+      // The approvals of a delivery plan are the person's (data/delivery-marks): a step for an AI that changes one is rolled back.
+      const marks = options.ai && !handle.meta.model ? D.require('data/delivery-marks') : null; const approved = marks ? await marks.approvalsIn(handle.engine) : '';
       let result; let tied = false; let told = /** @type {any} */ (null); const facts = JSON.stringify(handle.meta.model === undefined ? null : handle.meta.model); const moves = handle.meta.guidMoves;
       // A step that knows its rows changes them alone, and is taken back by them (P-3179); else, or when that does not hold, the whole file is kept first.
       let rows = op.byRows && op.byRows(ctx) ? await datasets.follow(handle) : null;
@@ -291,6 +293,7 @@
           try {
             await handle.engine.run('savepoint dm_op');
             result = await op.apply(ctx, params);
+            if (marks && await marks.approvalsIn(handle.engine) !== approved) throw new Error(D.t('commands.err.person'));
             if (rows && !(told = await rows.changes())) throw Object.assign(new Error('the rows are not known'), { code: 'part' });
             await handle.engine.run('release dm_op');
             break;

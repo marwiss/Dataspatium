@@ -195,7 +195,7 @@
       const CHOOSES = /^(regex_filter|delete_rows?|keep_top|sort_rows|remove_\w+|drop_columns|reorder_columns|sample_rows|set_type)$/;
       /**
        * Whether an operation on a table writes an approval: a value in a table of issues, which an export or a server takes as the issue's
-       * status, a delivery's approval in a delivery plan, or a table written in a model whose columns say it. What a formula puts together is not seen. @param {any} a apply_operation's arguments
+       * status, or a table written in a model whose columns say it. What a formula puts together is not seen. @param {any} a apply_operation's arguments
        */
       async function tableApproves(a, dataset) {
         const id = String(a.operation).replace(/^table\./, ''); let params; try { params = operationParams(a); } catch (_e) { return false; }
@@ -209,10 +209,7 @@
           }
           return false;
         }
-        const at = await dataset(a.dataset).catch(() => null);
-        // The approvals of a delivery plan stand in a column of their own (data/delivery-marks): an AI names it in nothing that changes the table.
-        if (at && (!at.kind || at.kind === 'table') && texts(params).some((v) => /(?<![\p{L}\p{N}_])godkand(?![\p{L}\p{N}_])/iu.test(v)) && D.require('data/delivery-marks').isPlan((await datasets.columns(at.id)).map((/** @type {any} */ c) => c.name))) return true;
-        if (!at || CHOOSES.test(id) || !(at.source && at.source.format === 'bcf')) return false;
+        const at = await dataset(a.dataset).catch(() => null); if (!at || CHOOSES.test(id) || !(at.source && at.source.format === 'bcf')) return false;
         return texts(params).some(approvalWords.approves);
       }
       /**
@@ -677,11 +674,15 @@
       });
       define({
         name: 'undo',
-        async run(a) {
+        async run(a, ctx = {}) {
           const d = await dataset(a.dataset);
           await recipes.recall(d.id);
           if (!recipes.canUndo(d.id)) throw new Error(t('recipe.err.nothing.undo'));
-          const undone = await recipes.undo(d.id); await stand(d); return { undone };
+          // What a person approved in a delivery plan is not taken back for an AI: the step is put back.
+          const marks = ctx.ai ? D.require('data/delivery-marks') : null; const was = marks ? await marks.approvals(d.id) : '';
+          const undone = await recipes.undo(d.id);
+          if (marks && await marks.approvals(d.id) !== was) { await recipes.redo(d.id); throw new Error(t('commands.err.person')); }
+          await stand(d); return { undone };
         },
       });
 

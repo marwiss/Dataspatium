@@ -6,7 +6,7 @@
  * from them: approved before received before missing. Missing takes the other two days away; a day given anew replaces the old.
  *
  * Approving is the person's (B-402): only the card in Kontrollera does it. The commands' step writes the other two and leaves an approved
- * delivery alone, and no other operation that an AI asks for may name the column (data/commands).
+ * delivery alone, and any other step for an AI that leaves the approvals otherwise than they were is rolled back (data/recipes).
  */
 (function () {
   'use strict';
@@ -33,6 +33,13 @@
         return Object.assign({ rowid: Number(r[0]), nr: i + 1, leverans: str(row.leverans), datum: str(row.datum).slice(0, 10), marks: Object.fromEntries(MARKS.map((c) => [c, str(row[c]).slice(0, 10)])) }, stateOf(row));
       });
     }
+    /** The approvals a table holds, as one text to compare before and after a step; '' where it is no delivery plan. @param {any} engine @returns {Promise<string>} */
+    async function approvalsIn(engine) {
+      const info = await engine.exec('pragma table_info(data)'); const names = (info[0] ? info[0].values : []).map((/** @type {any[]} */ r) => String(r[1])); if (!isPlan(names) || !names.includes(APPROVED)) return '';
+      const got = await engine.exec(`select leverans, ${APPROVED} from data where ${APPROVED} is not null and trim(${APPROVED}) <> '' order by 1, 2`); return got[0] ? JSON.stringify(got[0].values) : '';
+    }
+    /** @param {string} id */
+    const approvals = async (id) => { const { engine } = await datasets.ensureOpen(id); return approvalsIn(engine); };
     ops.define({
       id: OP, group: 'rows', manualPreview: true, internal: true,
       params: [{ name: 'rowid', type: 'number', required: true }, { name: 'mark', type: 'text', required: true }, { name: 'day', type: 'text' }],
@@ -53,6 +60,6 @@
       const words = D.t(day ? 'delivery.step' : 'delivery.step.off', { name: one.leverans || String(one.rowid), mark: D.t('delivery.mark.' + mark), day });
       return D.require('data/recipes').apply(id, OP, { rowid: one.rowid, mark, day }, Object.assign({ description: words, undoLabel: words }, options));
     }
-    return { NEEDED, MARKS, APPROVED, OP, isPlan, isDay, stateOf, read, mark };
+    return { NEEDED, MARKS, APPROVED, OP, isPlan, isDay, stateOf, read, mark, approvals, approvalsIn };
   });
 })();
