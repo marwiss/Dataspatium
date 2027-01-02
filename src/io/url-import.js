@@ -17,8 +17,8 @@
       'dataspatium-viz/1': { module: 'viz/charts', kind: 'chart' },
       'dataspatium-dash/1': { module: 'viz/dashboards', kind: 'dashboard', group: 'draw' },
       'dataspatium-doc/1': { module: 'docgen/documents', kind: 'document' },
-      'dataspatium-notebook/1': { module: 'analysis/notebooks', kind: 'notebook', group: 'docgen' },
-      jupyter: { module: 'analysis/ipynb', kind: 'notebook', group: 'docgen' },
+      'dataspatium-notebook/1': { module: 'analysis/notebooks', kind: 'notebook', group: 'notebooks' },
+      jupyter: { module: 'analysis/ipynb', kind: 'notebook', group: 'notebooks' },
       'dataspatium-flow/1': { module: 'data/flows', kind: 'flow', group: 'flows' },
     };
 

@@ -108,7 +108,7 @@
             // its picture: only a data:image/ one is drawn.
             const holder = h('div', { class: 'dm-nb-plot dm-plotly', style: { height: '420px' } });
             nodes.push(holder);
-            Promise.resolve().then(() => D.require('viz/plotly').render(holder, o.plotly)).catch(() => { const src = text.imageSource(o.dataUrl); replace(holder, src ? h('img', { class: 'dm-nb-plot', src, alt: '' }) : null); });
+            D.ensure(['draw'], () => D.require('viz/plotly').render(holder, o.plotly)).catch(() => { const src = text.imageSource(o.dataUrl); replace(holder, src ? h('img', { class: 'dm-nb-plot', src, alt: '' }) : null); });
           } else if (o.kind === 'image') { const src = text.imageSource(o.dataUrl); if (src) nodes.push(h('img', { class: 'dm-nb-plot', src, alt: '' })); }
           else if (o.kind === 'dataset') nodes.push(h('div', { class: 'dm-console-dataset' }, icons.icon('table', 14), h('span', { text: t('nb.output.dataset', { name: o.name, rows: i18n.formatNumber(o.rows || 0) }) }), basic.button({ title: t('tip.open.bearbeta'), label: t('analysera.open.bearbeta'), size: 'sm', onClick: () => { D.require('data/open-in').open({ store, shell }, o.id); } })));
           else if (o.kind === 'table') {

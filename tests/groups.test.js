@@ -188,8 +188,8 @@
     for (const p of ['src/platform/registry.js', 'src/ui/i18n/i18n.js', 'src/ui/shell/shell.js', 'src/ui/modes/inhamta.js', 'src/ui/modes/hantera.js', 'src/app.js']) assert.ok(start.includes(p), p + ' at start');
     const lazyModes = D.require('app').LAZY_MODES;
     for (const id of lazyModes) {
-      const g = groups.find((x) => x.name === id);
-      assert.ok(g && g.scripts.includes('src/ui/modes/' + id + '.js'), id + ' is a group of its own name');
+      const g = groups.find((x) => x.name === (D.require('app').MODE_GROUP[id] || id)); // Analysera's own holds the model's tools (A7)
+      assert.ok(g && g.scripts.includes('src/ui/modes/' + id + '.js'), id + ' has a group of its own');
     }
     assert.deepEqual(['inhamta', 'hantera', 'rita'].concat(lazyModes).sort(), D.require('ui/shell').MODES.slice().sort(), 'every mode in the start or a group, Rita in Bearbeta\'s');
     groups.forEach((g, i) => { for (const n of g.needs) assert.ok(groups.slice(0, i).some((x) => x.name === n), g.name + ' needs ' + n + ', an earlier group'); });
@@ -202,7 +202,8 @@
   test('groups: Visualisera, Analysera and Kontrollera come without Bearbeta (P-3171)', (assert) => {
     const list = D.groups.list(); const all = (name, seen = new Set()) => { if (!seen.has(name)) { seen.add(name); for (const n of list.find((g) => g.name === name).needs) all(n, seen); } return seen; };
     for (const mode of ['visualisera', 'analysera', 'kontrollera']) assert.ok(!all(mode).has('bearbeta'), mode + ' brings ' + Array.from(all(mode)).join(', '));
-    return ['visualisera', 'analysera', 'kontrollera', 'bearbeta'].map((mode) => mode + ' ' + Array.from(all(mode)).flatMap((n) => list.find((g) => g.name === n).scripts).length + ' files').join(', ');
+    const opens = all(D.require('app').MODE_GROUP.analysera); for (const name of ['draw', 'comparing', 'docgen', 'model-new', 'analysera']) assert.ok(!opens.has(name), 'Analysera opens without ' + name + ' (A7)');
+    return ['visualisera', 'analysera-mode', 'analysera', 'kontrollera', 'bearbeta'].map((mode) => mode + ' ' + Array.from(all(mode)).flatMap((n) => list.find((g) => g.name === n).scripts).length + ' files').join(', ');
   });
 
   test('groups: the families of the sources are the group families, and the start list has none of them (PLAN 4 step 5)', (assert) => {

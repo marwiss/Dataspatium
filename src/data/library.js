@@ -72,7 +72,7 @@
         }
         case 'document': return { record: await D.require('docgen/documents').importJson(text) };
         // The notebooks and the flows are groups (src/boot.js), loaded with the first entry of their kind.
-        case 'notebook': return { record: await D.ensure(['docgen'], () => D.require('analysis/notebooks').importJson(text)) };
+        case 'notebook': return { record: await D.ensure(['notebooks'], () => D.require('analysis/notebooks').importJson(text)) };
         case 'flow': return { record: await D.ensure(['flows'], () => D.require('data/flows').importJson(text)) };
         case 'connector': return { record: await D.require('api/connectors').importJson(text) };
         case 'script': return { record: await D.require('data/workspace').importScript(text, false) };

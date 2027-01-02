@@ -123,7 +123,7 @@
         if (e.canvas) return { kind: 'image', dataUrl: e.canvas.toDataURL('image/png'), width: e.canvas.width, height: e.canvas.height };
         if (e.plotly) {
           try {
-            const blob = await D.require('viz/plotly').toBlob(e.plotly, 'png', { width: 960, height: 576, scale: 1 });
+            const blob = await D.ensure(['draw'], () => D.require('viz/plotly').toBlob(e.plotly, 'png', { width: 960, height: 576, scale: 1 }));
             return { kind: 'image', dataUrl: await blobToDataUrl(blob), width: 960, height: 576, plotly: e.plotly };
           } catch (err) { return { kind: 'error', text: (err && err.message) || String(err) }; }
         }

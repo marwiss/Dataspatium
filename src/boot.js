@@ -834,11 +834,17 @@
       // The symbols of outlets, switches, luminaires and detectors in plan and on the drawings (P-984).
       'src/data/devices.js',
     ] },
-    // Documents from templates (DOCX, ODT, PDF, findings and the climate report; Markdown stays at start for the handbook) and the notebooks.
-    { name: 'docgen', needs: ['draw', 'recipes'], scripts: [
-      'src/docgen/template.js',
+    // The notebooks, with what writes them as files: Analysera opens with them, the documents and the flows need them too (A7).
+    { name: 'notebooks', needs: ['recipes'], scripts: [
       'src/docgen/builders.js',
       'src/docgen/builders-office.js',
+      'src/analysis/starters.js',
+      'src/analysis/notebooks.js',
+      'src/analysis/ipynb.js',
+    ] },
+    // Documents from templates (DOCX, ODT, PDF, findings and the climate report; Markdown stays at start for the handbook) and the notebooks.
+    { name: 'docgen', needs: ['draw', 'recipes', 'notebooks'], scripts: [
+      'src/docgen/template.js',
       'src/analysis/climate-composite.js',
       'src/analysis/climate-kept.js',
       'src/analysis/climate-traits.js',
@@ -852,9 +858,6 @@
       'src/docgen/material-passport.js',
       'src/docgen/generate.js',
       'src/docgen/neighbour-page.js',
-      'src/analysis/starters.js',
-      'src/analysis/notebooks.js',
-      'src/analysis/ipynb.js',
     ] },
     // What an AI may read of a server's projects: for the commands, and for what the app's own AI is sent.
     { name: 'ai-policy', needs: [], scripts: ['src/data/ai-policy.js'] },
@@ -1153,19 +1156,22 @@
       'src/data/drawing-look.js',
       'src/data/drawing-labels.js',
     ] },
-    // What Analysera and Kontrollera share with Bearbeta: versions beside each other, a model as a graph and the calculations' tables (P-3171).
-    { name: 'comparing', needs: ['model', 'plan', 'draw', 'recipes', 'api'], scripts: [
-      'src/data/model-analysis.js',
+    // The analyses of texts, pictures and graphs, which Analysera opens with (A7).
+    { name: 'kind-tools', needs: ['recipes', 'graph', 'api'], scripts: [
       'src/analysis/text.js',
       'src/analysis/images.js',
       'src/data/graph-ops.js',
-      'src/analysis/ids-presets.js',
       'src/analysis/graph.js',
       'src/analysis/cypher.js',
       'src/analysis/tool-tables.js',
       'src/analysis/cypher-write.js',
       'src/ui/analysis/tool-list.js',
       'src/ui/analysis/graph-panel.js',
+    ] },
+    // What Analysera and Kontrollera share with Bearbeta: versions beside each other, a model as a graph and the calculations' tables (P-3171).
+    { name: 'comparing', needs: ['model', 'plan', 'draw', 'recipes', 'api', 'kind-tools'], scripts: [
+      'src/data/model-analysis.js',
+      'src/analysis/ids-presets.js',
       'src/ui/bearbeta/ids-lint-view.js',
       'src/data/model-status.js',
       'src/data/model-approvals.js',
@@ -1745,7 +1751,25 @@
     ] },
     // What was chosen last, for the tools of Analysera and the formats of Exportera.
     { name: 'last-used', needs: [], scripts: ['src/ui/last-used.js'] },
-    { name: 'analysera', needs: ['comparing', 'draw', 'docgen', 'engines', 'model-new', 'wall-tops', 'cards', 'last-used'], scripts: [
+    // Analysera as it opens (A7): statistics, code, notebooks and the tools of texts, pictures, places, plans and graphs. The model's tools are
+    // the group analysera, loaded when one of them is opened.
+    { name: 'analysera-mode', needs: ['recipes', 'plan', 'maps', 'graph', 'engines', 'last-used', 'kind-tools', 'notebooks'], scripts: [
+      'src/analysis/geo.js',
+      'src/ui/analysis/notebook-panel.js',
+      'src/ui/analysis/regex-panel.js',
+      'src/analysis/stats.js',
+      'src/ui/analysis/stats-panel.js',
+      'src/ui/analysis/text-panel.js',
+      'src/ui/analysis/images-panel.js',
+      'src/analysis/terrain.js',
+      'src/analysis/geo-tables.js',
+      'src/ui/analysis/geo-panel.js',
+      'src/analysis/plan-tables.js',
+      'src/ui/analysis/plan-panel.js',
+      'src/ui/analysis/model-tools.js',
+      'src/ui/modes/analysera.js',
+    ] },
+    { name: 'analysera', needs: ['comparing', 'draw', 'docgen', 'engines', 'model-new', 'wall-tops', 'cards', 'last-used', 'analysera-mode'], scripts: [
       'src/api/klimatdatabas.js', 'src/analysis/climate-br18.js', 'src/analysis/climate-co2data.js', 'src/analysis/climate-source.js',
       'src/analysis/inventory.js', 'src/analysis/material-flow.js', 'src/analysis/service-life.js',
       'src/analysis/element-impact.js',
@@ -1755,18 +1779,7 @@
       'src/analysis/climate-life.js', 'src/analysis/climate-figures.js', 'src/analysis/climate-doubt.js',
       'src/docgen/climate-report.js',
       'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
-      'src/analysis/geo.js',
-      'src/ui/analysis/notebook-panel.js',
-      'src/ui/analysis/regex-panel.js',
-      'src/analysis/stats.js',
-      'src/ui/analysis/stats-panel.js',
-      'src/ui/analysis/text-panel.js',
-      'src/ui/analysis/images-panel.js',
-      'src/analysis/terrain.js', 'src/analysis/geo-tables.js',
-      'src/ui/analysis/geo-panel.js',
       'src/data/analysis-runs.js',
-      'src/analysis/plan-tables.js',
-      'src/ui/analysis/plan-panel.js',
       'src/analysis/climate-limits.js',
       'src/ui/analysis/climate-life-panel.js', 'src/ui/analysis/climate-sources.js',
       'src/ui/analysis/status-new.js', 'src/ui/analysis/left-out.js', 'src/ui/analysis/climate-xml-dialog.js', 'src/ui/analysis/climate-doubt-card.js', 'src/ui/analysis/climate-panel.js',
@@ -1792,7 +1805,6 @@
       'src/analysis/model-tables.js',
       'src/ui/analysis/model-panel.js',
       'src/data/model-analysis-runs.js',
-      'src/ui/modes/analysera.js',
     ] },
     // A declaration out of a file laid on a model (P-2444): the reader comes with the import, the climate tools with Analysera.
     { name: 'epd', needs: ['import', 'analysera'], scripts: ['src/analysis/epd-fit.js', 'src/ui/import/epd-dialog.js'] },
@@ -1977,7 +1989,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-0935';
+  const BUILD = 'dataspatium-0.9.4-20270102-1032';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
