@@ -5374,7 +5374,7 @@
           said.facts && !said.facts.length ? h('p', { class: 'dm-help dm-small', text: t('model.site.item.none') }) : null].filter(Boolean)));
         const georefEl = georefPart();
         // What the object chosen has, then what the model has with Fråga AI last, as it reads the model (P-3164, B-435); with nothing chosen the model first.
-        const parts = [wholeSection(), usedSection(), originSection(), needsSection(), shapeSection(), partsSection(), impactSection(), logSection(), historySection(), detailSection('bounds'), roadPlaceSection()];
+        const parts = [wholeSection(), flatOriginSection(), usedSection(), originSection(), needsSection(), shapeSection(), partsSection(), impactSection(), logSection(), historySection(), detailSection('bounds'), roadPlaceSection()];
         const ofObject = [section('element', t(isDxf() ? 'dxf.inspector.object' : 'model.inspector.element'), false, element), ...parts];
         const ofModel = [
           // The road is painted: what the colours mean stands open, not folded into Visning och filter.
@@ -5595,6 +5595,13 @@
         if (!ds || isDxf() || facts().geometry === 'server' || recordOnly()) return null;
         const el = wholes().section();
         return el ? section('whole', t('model.whole.title'), false, [el]) : null;
+      }
+      /** Hämtad lägenhet (P-3340): whether the file that what is chosen was fetched from has changed since; not while the change set's own drawing is shown, whose ids are its own. */
+      let flatOrigin = /** @type {any} */ (null);
+      function flatOriginSection() {
+        const x = s.lastElement; if (!ds || isDxf() || facts().geometry === 'server' || !x || s.picked.length > 1 || (s.preview && s.preview.bytes) || fed.isLinked(Number(x.id))) return null;
+        if (!flatOrigin) flatOrigin = D.require('ui/bearbeta/flat-origin').create({ dataset: () => ds, changed: () => renderInspector(), log: (/** @type {any} */ err) => D.log('flat-origin', err) });
+        const el = flatOrigin.section(Number(x.id)); return el ? section('flatorigin', t('flatorigin.title'), false, [el]) : null;
       }
       /** Används i (P-2638), while Objekt is shown; the line at the view's foot follows the choice as this does. */
       function usedSection() {

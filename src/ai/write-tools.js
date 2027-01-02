@@ -3644,6 +3644,8 @@
       // array_elements one per copy: the first copies of all the elements given, then the second ones, and so on.
       else if (name === 'array_elements') op.refs = Array.from({ length: (op.count - 1) * op.ids.length }, () => `new-${++cs.refs}`);
       else if (name === 'array_along') op.refs = Array.from({ length: op.count - 1 }, () => `new-${++cs.refs}`);
+      // append_flat: the flat, then each of its rooms.
+      else if (name === 'append_flat') op.refs = Array.from({ length: D.require('data/flat-source').refsOf(op) }, () => `new-${++cs.refs}`);
       else if (name === 'create_run') op.refs = Array.from({ length: D.require('data/run-steps').count(op) }, () => `new-${++cs.refs}`);
       // create_elements one per item, in the items' order, and none for the ports it connects.
       else if (name === 'create_elements') { if (many.gives(op.operation)) op.refs = op.items.map(() => `new-${++cs.refs}`); }

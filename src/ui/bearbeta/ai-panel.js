@@ -60,7 +60,7 @@
       /** Longer than this, steps of one kind after each other are folded in the list. */
       const RUN = 10;
       /** The steps that take a type from a library, which the server has to reach (data/type-library forChanges). */
-      const LIBRARY_STEPS = ['append_type', 'update_type', 'lift_type', 'append_element'];
+      const LIBRARY_STEPS = ['append_type', 'update_type', 'lift_type', 'append_element', 'append_flat'];
       /**
        * A step previewed by itself (P-40), once the person has run Förhandsvisa in this session, so that Python and IfcOpenShell run
        * already: a model that Python still has open whatever its size, since only what a step touched is then worked on (P-3166), and one

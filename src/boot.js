@@ -668,7 +668,8 @@
     ] },
     // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use,
     // with ifc-model-ops's catalogue they take their tools and limits from.
-    { name: 'model-new', needs: ['model'], scripts: [
+    { name: 'model-new', needs: ['model', 'step-values'], scripts: [
+      'src/data/flat-source.js',
       'src/ai/model-ops.js',
       'src/data/run-steps.js', 'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
       'src/ai/ref-paths.js',
@@ -1360,7 +1361,7 @@
       // Hus ur mått (P-905): a simple house's steps from its sizes, and its form.
       'src/ui/bearbeta/house-tool.js',
       // Upprepa lägenhet (P-2446): what a flat takes along, its steps, and the copies compared.
-      'src/data/flat-copy.js', 'src/ui/bearbeta/flat-tool.js', 'src/ui/bearbeta/alike-dialog.js',
+      'src/data/flat-copy.js', 'src/ui/bearbeta/flat-tool.js', 'src/ui/bearbeta/alike-dialog.js', 'src/ui/bearbeta/flat-in-tool.js', 'src/ui/bearbeta/flat-origin.js',
       // Måttsätt vägg (P-907): a wall's openings and its full length as two dimensions.
       'src/ui/bearbeta/wall-dims-tool.js',
       // Rakt framifrån (P-921): a wall seen face-on, with its openings dragged and written.
