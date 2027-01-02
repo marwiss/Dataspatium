@@ -124,7 +124,7 @@
           h('div', { class: 'dm-row-wrap' }, runBtn));
         const out = [];
         if (!store.get().datasets.length) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('shell.no.datasets.hint'), 'data-soka-nothing': '' }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') })));
-        else if (searched && !left.length && !gone) out.push(noHits());
+        else if (searched && !left.length && !gone) out.push(running ? null : noHits());
         else if (searched) for (const r of results.filter((x) => datasetById(x.id) && (x.count || x.filters.length))) out.push(resultCard(r));
         if (skipped.length && !running) out.push(h('p', { class: 'dm-warn', 'data-soka-skipped': String(skipped.length), text: t('soka.skipped', { names: skipped.map((id) => (datasetById(id) || { name: id }).name).join(', ') }) }));
         if (gone && !running) out.push(h('p', { class: 'dm-help', 'data-soka-gone': String(gone), text: t('soka.gone', { n: i18n.formatNumber(gone) }) }));
