@@ -4516,7 +4516,7 @@
           const names = sections.flatMap(([, list]) => list);
           const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), short: t('model.edit.group.' + group), 'data-word-first': '', 'names-only': sections.length > 1 ? '' : null, tabbed: group === 'build' ? '' : null, find: names.length > 12 ? t('model.edit.group.find') : null, icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
           const under = (/** @type {string} */ key) => (/** @type {any} */ x) => (group === 'build' ? Object.assign(x, { tab: toolOrder.tabOf(key) }) : x);
-          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n))), group === 'build' && key === 'slabs' ? newStorey('storey') : []).map(under(key)));
+          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map((n) => (n === 'delete' ? Object.assign(listItem(n), { apart: true }) : listItem(n))), group === 'build' && key === 'slabs' ? newStorey('storey').map((x) => Object.assign(x, { hint: x.tip })) : []).map(under(key)));
           if (group === 'build') btn.tabs = () => ({ open: toolOrder.opensOn(options.classes ? options.classes() : []), list: ['building', 'land'].filter((x) => sections.some(([key]) => toolOrder.tabOf(key) === x)).map((id) => ({ id, label: t('model.edit.tab.' + id) })) });
           return btn;
         };
