@@ -33,7 +33,13 @@
       const kind = KINDS.includes(v.kind) ? v.kind : KINDS[0]; const own = clean(on.name); const name = say('ovk.record.name.' + kind) + (own ? ': ' + own : ''); const day = logEvents.dayOf(v.day); const until = clean(v.until) ? logEvents.dayOf(v.until) : '';
       if (!day || (clean(v.until) && !until)) throw new Error(say('logbook.event.err.day')); if (until && until <= day) throw new Error(say('ovk.record.err.until'));
       const paper = (/** @type {'protocol'|'certificate'} */ key, more = {}) => { const purpose = say('ovk.record.paper.' + key); const f = files[key]; return Object.assign(f ? { name: f.name, sum: f.sum } : { name: purpose, identification: [purpose, own, day].filter(Boolean).join(' ') }, { day, purpose }, more); };
-      const documents = [...(files.protocol ? [paper('protocol')] : []), ...(files.certificate || until ? [paper('certificate', until ? { until } : {})] : [])];
+      /** One file for two systems (P-3351) is one document for each of their days: the core finds a document by its number and revision, so a second day with no revision would take the first one's place. */
+      const apart = (/** @type {any} */ x) => {
+        if (!x.sum) return x; const same = (/** @type {any} */ d, /** @type {any} */ u) => String(d || '') === day && String(u || '') === String(x.until || '');
+        const taken = (read.papers || []).some((/** @type {any} */ p) => p.sum === x.sum && !same(p.day, p.until)) || ops.some((op) => op && op.tool === 'set_document' && op.args && op.args.identification === 'sha256:' + x.sum && !op.args.remove && !same(op.args.created, op.args.valid_until));
+        return taken ? Object.assign(x, { revision: [day, x.until].filter(Boolean).join('/') }) : x;
+      };
+      const documents = [...(files.protocol ? [apart(paper('protocol'))] : []), ...(files.certificate || until ? [apart(paper('certificate', until ? { until } : {}))] : [])];
       const event = { name, kind: 'INSPECTION', day, elements: [on.guid], documents, actors: clean(v.organisation) ? [{ name: clean(v.organisation) }] : [], approval: v.result && RESULTS.includes(v.result) ? { status: say('ovk.record.result.' + v.result) } : null };
       const steps = logSteps.all(read, ops, [on.row ? Object.assign({ parent: on.row.guid }, event) : event]);
       const remarks = (v.remarks || []).map(clean).filter(Boolean); return steps.concat(faults.requestSteps(read, remarks.map((words) => ({ ident: report.numberOf(crypto.randomUUID()), words, subject: say('ovk.record.subject'), day, ids: [on.guid] }))));
