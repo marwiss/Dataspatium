@@ -32,6 +32,20 @@
     return 'ok';
   }, 60000);
 
+  test('next OVK in a table: the form chooses the column of the building when it has more rows for one, never its kind, and not where the same name stands on several properties', async (assert) => {
+    await load(); const m = D.require('data/ventilation-ops'); const datasets = D.require('data/datasets'); const made = /** @type {string[]} */ ([]);
+    const table = async (/** @type {string[]} */ rows) => { const ds = await D.require('io/import').run(new File([rows.join('\n') + '\n'], 'hus.csv'), {}, null, 'Hus'); made.push(ds.id); return ds.id; }; const of = async (/** @type {string[]} */ rows) => { const id = await table(rows); return m.buildingOf(id, await datasets.columns(id)); };
+    try {
+      const twice = ['Fastighetsbeteckning;Ventilation;Senaste OVK;Byggnadsslag', 'Kvarnen 1;FTX;2021-12-31;Flerbostadshus', 'Kvarnen 1;FTX;2025-03-14;Flerbostadshus', 'Skolan 2;FT;2024-02-29;Skola']; const columns = async (/** @type {string} */ id) => (await datasets.columns(id)).map((/** @type {any} */ c) => c.name);
+      const id = await table(twice); const first = (await columns(id))[0]; assert.equal(await m.buildingOf(id, await datasets.columns(id)), first); assert.equal(await of([twice[0], twice[1], twice[3]]), '', 'one row each: nothing to choose');
+      assert.equal(await of(['Fastighet;Hus;Ventilation;Datum', 'Kvarnen 1;Hus A;FTX;2024-01-01', 'Smedjan 2;Hus A;FTX;2025-01-01']), '', 'Hus A of two properties'); assert.equal(await of(['Fastighet;Hus;Ventilation;Datum', 'Kvarnen 1;Hus A;FTX;2024-01-01', 'Kvarnen 1;Hus B;FTX;2025-01-01']), '', 'two buildings of one property');
+      assert.ok(/hus/i.test(await of(['Fastighet;Hus;Ventilation;Datum', 'Kvarnen 1;Hus A;FTX;2021-01-01', 'Kvarnen 1;Hus A;FTX;2024-01-01'])));
+      const done = D.require('ui/dialogs').run({ datasetId: id, kind: 'table', columns: await datasets.columns(id) }, 'ovk_next'); const find = () => { const d = document.querySelector('dialog[open]'); return d && /** @type {any} */ (Array.from(d.querySelectorAll('dm-select')).find((/** @type {any} */ x) => x.getAttribute('label') === t('op.ovk_next.building'))); };
+      const end = Date.now() + 20000; while (!find() || find().value !== first) { if (Date.now() > end) throw new Error('timeout: the column is chosen'); await new Promise((r) => setTimeout(r, 30)); } assert.equal(/** @type {any} */ (document.querySelector('dialog[open] [data-op-hint="building"]')).textContent, t('op.ovk_next.building.hint')); /** @type {any} */ (document.querySelector('dialog[open]')).close(); await done;
+    } finally { for (const x of made) await datasets.remove(x); }
+    return 'ok';
+  }, 60000);
+
   test('OVK of all models: a row for each system with its building and its days, the late one first, under Listor and by the command, and the row opens the card', async (assert) => {
     await load(); const own = D.require('data/ventilation-list'); const datasets = D.require('data/datasets'); const ovk = D.require('data/ventilation-control'); const { ifcText } = D.require('tests/fixtures/ifc'); const year = new Date().getFullYear();
     const model = async (/** @type {string} */ name, /** @type {string[]} */ lines) => D.require('io/import').run(new File([ifcText({ walls: 2 }).replace(/ENDSEC;(\s*)END-ISO/, (/** @type {string} */ _m, /** @type {string} */ gap) => lines.join('\n') + '\nENDSEC;' + gap + 'END-ISO')], name + '.ifc'), { format: 'model' }, null, name); const system = (/** @type {number} */ n, /** @type {string} */ name) => `#${90000 + n}=IFCDISTRIBUTIONSYSTEM('${g(n)}',$,'${name}',$,$,$,.VENTILATION.);`;

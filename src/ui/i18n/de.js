@@ -3682,6 +3682,7 @@
     'op.ovk_next.last': 'Letzte Kontrolle',
     'op.ovk_next.system': 'Lüftung (S, F, FX, FT oder FTX)',
     'op.ovk_next.building': 'Gebäude',
+    'op.ovk_next.building.hint': 'Ohne die Spalte zählt jede Zeile für sich, auch wenn ein Gebäude mehrere Kontrollen hat.',
     'op.ovk_next.kind': 'Die Gebäude sind',
     'op.ovk_next.kinds': 'Gebäudeart stattdessen aus einer Spalte',
     'op.ovk_next.name': 'Name der neuen Spalte',

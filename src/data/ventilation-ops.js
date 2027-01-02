@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ventilation-ops', ['data/operations', 'data/types'], (ops, types) => {
+  D.define('data/ventilation-ops', ['data/operations', 'data/types', 'data/datasets'], (ops, types, datasets) => {
     const { q, lit } = ops; const OP = 'ovk_next'; const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim(); const low = (v) => clean(v).toLowerCase();
     const rule = () => D.ensure(['draw'], () => D.require('data/ventilation-control'));
     /** What the cell of a building's kind may say, beside the card's own words: the whole cell, never a word in an address. @type {Record<string, string[]>} */
@@ -42,10 +42,21 @@
       }
       return rows.map((r) => out.get(r));
     }
+    /** A column that names the building, one that names what it stands on, and the words that make it something else. */
+    const HOUSE = /byggnad|hus|building|house|gebäude|haus/i; const GROUND = /fastighet|property|adress|address|grundstück|anschrift/i; const OTHER = /slag|typ|kind|art(?![a-zåäö])|kategori|category|storlek|area|yta|år(?![a-zåäö])|year|jahr|antal/i;
+    /**
+     * The column that names the building, when the table has more than one row for some of them: the building's own before the property's or the address. None when the same name stands on
+     * several properties, as *Hus A* does, since they are different buildings. @param {string} id @param {Array<{name: string, label?: string, type: string}>} columns @returns {Promise<string>}
+     */
+    async function buildingOf(id, columns) {
+      const named = (/** @type {RegExp} */ re) => columns.filter((c) => c.type !== 'date' && c.type !== 'datetime' && [c.name, c.label || ''].some((x) => re.test(x)) && ![c.name, c.label || ''].some((x) => OTHER.test(x))); const houses = named(HOUSE); const ground = named(GROUND).filter((c) => !houses.includes(c)); const c = houses[0] || ground[0]; if (!c) return '';
+      const handle = await datasets.ensureOpen(id); const any = async (/** @type {string} */ having) => { const got = await handle.engine.exec(`select 1 from data where trim(coalesce(${q(c.name)}, '')) <> '' group by lower(trim(${q(c.name)})) having ${having} limit 1`); return !!(got[0] && got[0].values.length); };
+      if (!(await any('count(*) > 1'))) return ''; for (const g of houses[0] ? ground : []) if (await any(`count(distinct lower(trim(${q(g.name)}))) > 1`)) return ''; return c.name;
+    }
     const DAY = /datum|dag|senast|besikt|ovk|date|last|letzte/i;
     ops.define({
       id: OP, group: 'calc', manualPreview: true,
-      params: [{ name: 'last', type: 'column', required: true, kinds: ['date', 'datetime', 'text'], prefer: DAY }, { name: 'system', type: 'column', required: true, kinds: ['text'], prefer: /system|ventilation|typ|lüftung/i }, { name: 'building', type: 'column', optional: true, prefer: /byggnad|fastighet|hus|building|gebäude|adress/i },
+      params: [{ name: 'last', type: 'column', required: true, kinds: ['date', 'datetime', 'text'], prefer: DAY }, { name: 'system', type: 'column', required: true, kinds: ['text'], prefer: /system|ventilation|typ|lüftung/i }, { name: 'building', type: 'column', optional: true, suggest: buildingOf, hint: 'op.ovk_next.building.hint' },
         { name: 'kind', type: 'select', options: ['other', 'care', 'small'], default: 'other' }, { name: 'kinds', type: 'column', optional: true, kinds: ['text'] }, { name: 'name', type: 'text', required: true, default: D.t('op.ovk_next.column') }],
       async apply(ctx, p) {
         const name = clean(p.name); if (!name) throw new Error(D.t('op.err.name.empty')); for (const c of [p.last, p.system, p.building, p.kinds]) if (c && !ctx.column(c)) throw new Error(D.t('op.err.unknown.column', { name: c }));
@@ -61,6 +72,6 @@
       toSQL: (p) => [ops.remark('-- ', D.t('op.ovk_next.code', { column: p.last }))],
       toR: (p) => ops.remark('# ', D.t('op.ovk_next.code', { column: p.last })),
     });
-    return { OP, kindOf, systemOf, answers };
+    return { OP, buildingOf, kindOf, systemOf, answers };
   });
 })();

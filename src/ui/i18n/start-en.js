@@ -1352,6 +1352,7 @@
     'op.ovk_next.last': 'Last control',
     'op.ovk_next.system': 'Ventilation (S, F, FX, FT or FTX)',
     'op.ovk_next.building': 'Building',
+    'op.ovk_next.building.hint': 'Without the column each row counts alone, also when a building has several controls.',
     'op.ovk_next.kind': 'The buildings are',
     'op.ovk_next.kinds': 'Kind of building from a column instead',
     'op.ovk_next.name': 'The new column\'s name',

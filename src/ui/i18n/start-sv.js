@@ -1352,6 +1352,7 @@
     'op.ovk_next.last': 'Senaste besiktningen',
     'op.ovk_next.system': 'Ventilation (S, F, FX, FT eller FTX)',
     'op.ovk_next.building': 'Byggnad',
+    'op.ovk_next.building.hint': 'Utan kolumnen räknas varje rad för sig, också när samma hus har flera besiktningar.',
     'op.ovk_next.kind': 'Byggnaderna är',
     'op.ovk_next.kinds': 'Byggnadsslag ur en kolumn i stället',
     'op.ovk_next.name': 'Den nya kolumnens namn',
