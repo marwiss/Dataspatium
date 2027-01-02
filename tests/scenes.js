@@ -661,6 +661,14 @@
         await s.app(); await s.mode('inhamta'); D.shell.store.set({ pendingImportSource: 'examples' }); await until(() => q('.dm-center [data-examples]'), 'Exempeldata'); await wait(600);
         if (q('.dm-shell').getAttribute('data-left') === 'closed') D.shell.toggle('left'); await wait(600); await shot('oppnad');
       } },
+      // One coloured button at a time (X6): a comment in Hantera, a model in Bearbeta beside Fråga AI, and a new chart with code.
+      { name: 'x6-fargad', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); D.shell.store.set({ datasetTab: 'comments' }); D.shell.redrawMode(); await wait(1200); await shot('kommentar');
+        await s.mode('visualisera', ds); q('.dm-left [data-course="new-chart"] button').click(); (await until(() => q('dialog .dm-op-tile[data-kind="python"]'), 'the kinds')).click(); await until(() => q('[data-chart-frame="python"]'), 'the chart'); await wait(800); await shot('kod');
+        await D.ensure(['ai'], () => D.require('ai/providers').save({ id: 'x6', kind: 'openai', name: 'Modell på datorn', baseUrl: 'http://localhost:11434/v1/', model: 'qwen' }));
+        const house = await s.model(D.require('tests/fixtures/drawing-house').ifcText({}), 'Huset'); await s.mode('bearbeta', house); await until(() => q('[data-model-draw]') && q('.dm-model-host dm-viewcube'), 'the model', 60000); await wait(1500);
+        if (!q('[data-ai-ask]')) q('.dm-right summary[data-model-ai-toggle]').click(); await until(() => q('[data-ai-ask]'), 'the button that asks'); await wait(500); await shot('modell', { show: '[data-ai-section]' });
+      } },
       // Analysera: how many rows of tabs stand over the first field, and how far down it is (A1).
       { name: 'matt-analysera', widths: [390], async run() {
         const table = await s.table(); const model = await s.house(); const seen = (e) => e.getClientRects().length && (!e.checkVisibility || e.checkVisibility());

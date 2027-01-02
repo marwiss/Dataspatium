@@ -73,7 +73,7 @@
 
       /**
        * @param {any} ctx shell context
-       * @param {{datasetId: string, mode?: string, brief?: string, tileFactory?: Function, onMarked?: Function, preview?: (preview: {bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>, keep?: boolean}|null) => any, onApproved?: Function, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, onChange?: (changeset: any) => void, drafts?: boolean, changesApart?: boolean, typeOf?: (guid: string) => any, along?: (op: any) => number|null, mark?: (ids: number[]) => any, offers?: (ops: any[]) => HTMLElement|null, auto?: () => ('now'|'wait'|'')}} options
+       * @param {{datasetId: string, mode?: string, brief?: string, second?: () => boolean, tileFactory?: Function, onMarked?: Function, preview?: (preview: {bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>, keep?: boolean}|null) => any, onApproved?: Function, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, onChange?: (changeset: any) => void, drafts?: boolean, changesApart?: boolean, typeOf?: (guid: string) => any, along?: (op: any) => number|null, mark?: (ids: number[]) => any, offers?: (ops: any[]) => HTMLElement|null, auto?: () => ('now'|'wait'|'')}} options
        *   offers: what the steps make it fit to offer, drawn under them (ui/bearbeta/room-offers)
        *   auto: whether a step may be previewed by itself now (P-40); without it, Förhandsvisa alone previews
        *   onChange: the panel drawn anew, with its change set (the plan view draws the walls not yet previewed)
@@ -1338,7 +1338,7 @@
             empty ? null : q,
             withPictures() && !empty ? attachRow() : null,
             empty ? null : h('div', { class: 'dm-row-wrap' },
-              run.button({ label: t(building() ? 'ai.build.run' : checking() ? 'ai.check.run' : changing() ? 'ai.propose' : 'ai.ask'), icon: 'cpu', variant: 'primary', size: 'sm', loading: s.busy, disabled: !s.providers.length, title: t('ai.run.hint'), 'data-ai-ask': '', onClick: askNow, focusQuestion: () => aiRun.reveal(el) }),
+              run.button({ label: t(building() ? 'ai.build.run' : checking() ? 'ai.check.run' : changing() ? 'ai.propose' : 'ai.ask'), icon: 'cpu', variant: options.second && options.second() ? 'default' : 'primary', size: 'sm', loading: s.busy, disabled: !s.providers.length, title: t('ai.run.hint'), 'data-ai-ask': '', onClick: askNow, focusQuestion: () => aiRun.reveal(el) }),
               s.busy ? basic.button({ label: t('common.cancel'), size: 'sm', title: t('ai.run.cancel.hint'), 'data-ai-cancel': '', onClick: cancel }) : null,
               s.elements.length && !s.busy ? basic.button({ title: t('tip.ai.mark'), label: t('ai.mark', { n: i18n.formatNumber(s.elements.length) }), icon: 'list-checks', size: 'sm', 'data-ai-mark': '', onClick: mark }) : null),
             server.view({ provider: p, busy: s.busy, defaults: () => ({ title: (s.lastQuestion || t('ai.change.title')).replace(/\s+/g, ' ').slice(0, 120), description: s.answer, model: p ? p.model : '' }) }),

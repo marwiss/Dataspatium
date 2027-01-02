@@ -57,7 +57,7 @@
         snapSources: () => (overlays && overlays.snapSources ? overlays.snapSources() : []),
       });
       /** Fråga AI, last in the inspector (P-537, P-3194). */
-      const ai = mapAi.create(ctx, { dataset: () => ds, handle: () => handle, overlays, busy: () => editor.busy, inspector: () => renderInspector(), toRita: (/** @type {any} */ how) => { if (!toRita()) return false; options.onDraw(how); return true; },
+      const ai = mapAi.create(ctx, { dataset: () => ds, handle: () => handle, overlays, busy: () => editor.busy, inspector: () => renderInspector(), second: () => toRita(), toRita: (/** @type {any} */ how) => { if (!toRita()) return false; options.onDraw(how); return true; },
         chosen: () => (s.selected && s.selected.properties ? { id: s.selected.properties._rowid } : null), changed: (fresh) => { if (slots) { s.selected = null; render(fresh, slots).catch((err) => D.log('map', err)); } } });
       /** What an AI has just changed, marked on the map. */
       const aiMarks = D.require('ui/ai/map-marks').create({ handle: () => handle, dataset: () => ds });
