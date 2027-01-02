@@ -23,8 +23,7 @@ Open data from a public agency is fetched like this:
 | *Open APIs* | Statistics and registers from agencies in the Nordic countries and the EU |
 | *Geodata source*, *Geodataportalen* | Map layers from open services |
 | *Boundaries for maps* | Municipalities and regions, which come with the app |
-| *External database* | A database that answers at a web address |
-| *Database through the bridge* | Access, Excel, SQL Server, PostgreSQL and other databases on your computer |
+| *Database* | A database that answers at a web address, or through the bridge Access, Excel, SQL Server, PostgreSQL and others on your computer |
 | *OpenCDE* | Models, documents and issues on a project server, see [The server](server.md) |
 | *Phone* | What you have collected on the phone, see [Collecting in the field](insamling.md) |
 

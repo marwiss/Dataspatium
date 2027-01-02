@@ -188,23 +188,22 @@
       for (const k of Object.keys(real)) console[k] = (...a) => { printed.push(a.map((x) => (x && x.message) || String(x)).join(' ')); real[k](...a); };
       await bridge.disconnect();
       shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-pane-body .dm-list-item')).find((b) => b.textContent.includes(t('bridge.title'))), 5000, 'bridge source in the list');
-      /** @type {HTMLElement} */ (item).click();
+      shell.modes.get('inhamta').openSource('bridge');
       const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
       await waitFor(() => root.querySelector('.dm-center [data-bridge-pip]'), 3000, 'the drivers to install, before connecting');
       assert.equal(root.querySelector('.dm-center [data-bridge-pip]').textContent, 'pip install pymysql pg8000 oracledb pymongo');
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');
       const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
-      const kindSel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-bridge-kind]'), 3000, 'the kind of source'));
-      const values = kindSel.options.map((o) => o.value);
+      const kindSel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-database-type]'), 3000, 'the kind of source'));
+      const values = kindSel.options.map((o) => o.value).filter((v) => v.startsWith('bridge:')).map((v) => v.slice(7));
       assert.deepEqual(values, ['sqlite', 'postgres', 'mysql', 'mariadb', 'oracle'], 'MySQL and MariaDB offered although their driver is missing: ' + values.join(','));
-      const choose = async (kind) => { kindSel.value = kind; kindSel.dispatchEvent(new Event('change')); return waitFor(() => center.querySelector('[data-bridge-kind]') !== kindSel || view.state.source.kind === kind, 2000, kind); };
+      const choose = async (kind) => { kindSel.value = 'bridge:' + kind; kindSel.dispatchEvent(new Event('change')); return waitFor(() => center.querySelector('[data-database-type]') !== kindSel || view.state.source.kind === kind, 2000, kind); };
       await choose('mysql');
       let note = center.querySelector('[data-bridge-driver]');
       assert.ok(note && note.getAttribute('data-bridge-driver') === 'missing' && note.textContent === t('bridge.driver.pip', { name: 'PyMySQL', command: 'pip install pymysql' }), 'the missing driver and how to install it: ' + (note && note.textContent));
       assert.equal(view.state.source.tls, 'preferred', 'MySQL encrypts when the server can, by default');
-      const sel = /** @type {any} */ (center.querySelector('[data-bridge-kind]'));
-      sel.value = 'postgres'; sel.dispatchEvent(new Event('change'));
+      const sel = /** @type {any} */ (center.querySelector('[data-database-type]'));
+      sel.value = 'bridge:postgres'; sel.dispatchEvent(new Event('change'));
       await waitFor(() => view.state.source.kind === 'postgres', 2000, 'postgres chosen');
       note = center.querySelector('[data-bridge-driver]');
       assert.equal(note && note.textContent, t('bridge.driver.ok', { name: 'pg8000', version: ' 1.31.2' }));
@@ -303,8 +302,7 @@
     try {
       await bridge.disconnect();
       shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-pane-body .dm-list-item')).find((b) => b.textContent.includes(t('bridge.title'))), 5000, 'bridge source in the list');
-      /** @type {HTMLElement} */ (item).click();
+      shell.modes.get('inhamta').openSource('bridge');
       const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');
       const advice = () => root.querySelector('.dm-center [data-bridge-account]');
@@ -355,8 +353,7 @@
     try {
       await bridge.disconnect();
       shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-pane-body .dm-list-item')).find((b) => b.textContent.includes(t('bridge.title'))), 5000, 'bridge source in the list');
-      /** @type {HTMLElement} */ (item).click();
+      shell.modes.get('inhamta').openSource('bridge');
       const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');
       const told = () => root.querySelector('.dm-center .dm-bridge-sql [data-bridge-unguarded]');
@@ -426,14 +423,13 @@
     try {
       await bridge.disconnect();
       shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-pane-body .dm-list-item')).find((b) => b.textContent.includes(t('bridge.title'))), 5000, 'bridge source in the list');
-      /** @type {HTMLElement} */ (item).click();
+      shell.modes.get('inhamta').openSource('bridge');
       const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');
       const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
-      const kindSel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-bridge-kind]'), 3000, 'the kind of source'));
-      assert.ok(kindSel.options.some((o) => o.value === 'mongodb' && o.label === t('bridge.kind.mongodb')), 'MongoDB is offered');
-      kindSel.value = 'mongodb'; kindSel.dispatchEvent(new Event('change'));
+      const kindSel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-database-type]'), 3000, 'the kind of source'));
+      assert.ok(kindSel.options.some((o) => o.value === 'bridge:mongodb' && o.label === t('bridge.kind.mongodb')), 'MongoDB is offered');
+      kindSel.value = 'bridge:mongodb'; kindSel.dispatchEvent(new Event('change'));
       await waitFor(() => view.state.source.kind === 'mongodb' && center.querySelector('[data-bridge-field="uri"]'), 2000, 'MongoDB chosen');
       assert.deepEqual(Array.from(center.querySelectorAll('[data-bridge-field]')).map((e) => e.getAttribute('data-bridge-field')), ['uri', 'database', 'user', 'password']);
       assert.equal(center.querySelector('[data-bridge-driver]').textContent, t('bridge.driver.ok', { name: 'PyMongo', version: ' 4.10.1' }));
@@ -477,8 +473,8 @@
       // The PowerShell bridge offers MongoDB only to say that the Python bridge reaches it.
       srv.windows = true;
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');
-      const sel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-bridge-kind]'), 3000, 'the kind of source'));
-      sel.value = 'mongodb'; sel.dispatchEvent(new Event('change'));
+      const sel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-database-type]'), 3000, 'the kind of source'));
+      sel.value = 'bridge:mongodb'; sel.dispatchEvent(new Event('change'));
       const note = await waitFor(() => view.state.source.kind === 'mongodb' && center.querySelector('[data-bridge-driver]'), 2000, 'the note');
       assert.ok(note.getAttribute('data-bridge-driver') === 'missing' && note.textContent === t('bridge.driver.python', { name: 'PyMongo', command: 'pip install pymongo' }), 'the Python bridge named: ' + note.textContent);
       return 'ok';
@@ -641,8 +637,7 @@
     try {
       await bridge.disconnect();
       shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-pane-body .dm-list-item')).find((b) => b.textContent.includes(t('bridge.title'))), 5000, 'bridge source in the list');
-      /** @type {HTMLElement} */ (item).click();
+      shell.modes.get('inhamta').openSource('bridge');
       const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
       await waitFor(() => root.querySelector('.dm-center .dm-bridge') && root.textContent.includes(t('bridge.start.windows')), 3000, 'connection card with the start command');
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');

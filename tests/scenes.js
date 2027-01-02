@@ -642,6 +642,11 @@
       { name: 'n2-exportera', widths: [768], async run() {
         const ds = await s.table(); await s.mode('exportera', ds); await wait(500); await shot('data'); q('[data-panel-toggle="right"] button').click(); await wait(300); await shot('oppnad');
       } },
+      // Databas in Inhämta: a kind the browser reaches itself, one through the bridge, and Neo4j (I4).
+      { name: 'i4-databas', widths: [768, 390], async run() {
+        await s.app(); await s.mode('inhamta'); const kind = async (v, name) => { const x = q('.dm-center [data-database-type]'); x.value = v; x.dispatchEvent(new Event('change')); await wait(600); await shot(name); };
+        D.shell.store.set({ pendingImportSource: 'database' }); await until(() => q('.dm-center [data-database-type]'), 'the page'); await wait(600); await shot('sidan'); await kind('bridge:mysql', 'mysql'); await kind('neo4j', 'neo4j');
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());

@@ -165,7 +165,7 @@
       assert.ok(!newIds().includes('newmodel') && !newIds().includes('newlayer'), 'no new model and no new map layer');
       assert.deepEqual(Array.from(root.querySelectorAll('.dm-left [data-new-form]')).map((e) => e.getAttribute('data-new-form')), newIds(), 'Inhämta shows the way only to the forms of the tier');
       assert.ok(newIds().includes('newdetailplan') && newIds().includes('newtable'), 'a new detailed plan and a new table stay in Dokument');
-      assert.ok(has('[data-source="opencde"]') && has('[data-source="neo4j"]'), 'OpenCDE and Neo4j stay in Dokument');
+      assert.ok(has('[data-source="opencde"]') && has('[data-source="database"]'), 'OpenCDE and the databases stay in Dokument');
       const catalogue = D.require('api/connectors');
       const all = await catalogue.list();
       assert.ok(!all.filter((c) => tier.showsConnector(c)).some((c) => c.id === 'naturvardsregistret' || (c.family && c.family.type === 'geodata')), 'the geodata presets are left out');

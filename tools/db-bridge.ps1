@@ -1,7 +1,7 @@
 ﻿<#
 Dataspatium database bridge for Windows (PowerShell 5.1 or later). SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 
-A small local HTTP service that Dataspatium opens from Inhämta -> "Databas via bryggan". It lists the ODBC data
+A small local HTTP service that Dataspatium opens from Inhämta -> "Databas". It lists the ODBC data
 sources on this computer, the tables and columns of a database, and runs queries through ODBC, OLE DB or
 SqlClient, so that Access, Excel, SQL Server and every ODBC source reachable from this computer can be imported
 into the app. Nothing is installed and nothing leaves the computer: the service listens on 127.0.0.1 only,
@@ -148,7 +148,7 @@ $listener.Prefixes.Add($prefix)
 try { $listener.Start() } catch { Write-Output ("Kunde inte lyssna på " + $prefix + " (" + $_.Exception.Message + "). Bryggan kanske redan är igång i ett annat fönster; annars prova en annan port med -Port."); exit 1 }
 Write-Output ("Dataspatium-databasbrygga " + $Version + " lyssnar på " + $prefix)
 Write-Output ("Token: " + $Token)
-Write-Output "Klistra in adressen och token i appen under Inhämta -> Databas via bryggan. Stäng fönstret för att stoppa."
+Write-Output "Klistra in adressen och token i appen under Inhämta -> Databas. Stäng fönstret för att stoppa."
 if ($AllowHosts.Count -gt 0) { Write-Output ("Hämtar via bryggan från: " + ($AllowHosts -join ", ")) }
 if ($AllowWrite) { Write-Output "Skrivning TILLÅTEN (-AllowWrite); varje skrivning kräver ändå godkännande i appen." } else { Write-Output "Skrivskyddad: bara SELECT." }
 if ($Store) { Write-Output ("Lagringsplats (-Folder): appen kan spara datamängder i " + $Store.Root + " och flytta dem till dess undermapp " + $Store.Trash + ".") }

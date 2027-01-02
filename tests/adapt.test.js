@@ -500,7 +500,7 @@
         }
         const heights = new Set(items.map((i) => Math.round(i.getBoundingClientRect().height)));
         assert.equal(heights.size, 1, 'the same height: ' + Array.from(heights).join(', '));
-        for (const id of ['database', 'opencde', 'neo4j', 'geodata', 'apifile', 'bridge', 'catalog']) assert.ok(left.querySelector(`.dm-list-item[data-source="${id}"]`), 'a way to add a source, as a list item: ' + id);
+        for (const id of ['database', 'opencde', 'geodata', 'apifile', 'catalog']) assert.ok(left.querySelector(`.dm-list-item[data-source="${id}"]`), 'a way to add a source, as a list item: ' + id);
         assert.ok(!Array.from(left.querySelectorAll('dm-button')).some((b) => !b.closest('[data-added]')), 'no separate add button: the only buttons in the column take an added source out');
         const mark = (name) => { const it = items.find((i) => i.textContent.includes(name)); return it ? (it.querySelector('svg') || {}).innerHTML : null; };
         assert.ok(mark('Geotjänst') !== mark('SCB') || !mark('SCB'), 'a geodata source has its own mark');
