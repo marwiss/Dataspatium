@@ -128,8 +128,8 @@
         const list = checklists.latest(s.rows); if (!list.length) return null; const said = (/** @type {string} */ x) => (i18n.has('elstatus.code.' + x) ? t('elstatus.code.' + x) : x);
         const by = new Map(); for (const r of list) by.set(said(r.status), (by.get(said(r.status)) || 0) + 1); const day = (/** @type {any} */ r) => String(r.insamlad || '').slice(0, 10);
         return h('details', { class: 'dm-more', 'data-site-now': String(list.length) }, h('summary', { text: t('sitecheck.now', { n: list.length, by: Array.from(by, ([x, n]) => `${x} ${i18n.formatNumber(n)}`).join(', ') }) }),
-          h('ul', { class: 'dm-stack-xs' }, list.slice(0, 100).map((r) => h('li', { class: 'dm-row-wrap', 'data-site-now-of': r.globalid }, h('span', { class: 'dm-grow dm-small', text: [r.objekt || r.klass, r.plan].filter(Boolean).join(' · ') }), h('span', { class: 'dm-help dm-xs', text: [said(r.status), day(r), r.anmarkning].filter(Boolean).join(' · ') })))),
-          list.length > 100 ? h('p', { class: 'dm-help dm-small', text: t('elstatus.more', { n: list.length - 100 }) }) : null);
+          h('div', { class: 'dm-stack-xs' }, h('ul', { class: 'dm-stack-xs' }, list.slice(0, 100).map((r) => h('li', { class: 'dm-row-wrap', 'data-site-now-of': r.globalid }, h('span', { class: 'dm-grow dm-small', text: [r.objekt || r.klass, r.plan].filter(Boolean).join(' · ') }), h('span', { class: 'dm-help dm-xs', text: [said(r.status), day(r), r.anmarkning].filter(Boolean).join(' · ') })))),
+          list.length > 100 ? h('p', { class: 'dm-help dm-small', text: t('elstatus.more', { n: list.length - 100 }) }) : null));
       }
       function draw() {
         const n = (r) => i18n.formatNumber(s.rows.filter((x) => x.resultat === r).length);
@@ -138,7 +138,7 @@
         replace(el, h('h3', { text: t('sitecheck.title') }), h('p', { class: 'dm-help', text: t('sitecheck.help') }),
           h('div', { class: 'dm-row-wrap' }, button({ label: t('sitecheck.phone'), icon: 'smartphone', title: t('sitecheck.phone.tip'), 'data-site-tophone': '', onClick: () => work('phone', () => toPhone(ctx, ds)) }),
             button({ label: t('sitecheck.edit'), icon: 'list-checks', variant: 'ghost', title: t('sitecheck.edit.tip'), 'data-site-editlists': '', onClick: () => edit().catch((err) => D.require('ui/overlays').failed(ctx.shell, err)) })),
-          s.rows.length ? h('p', { 'data-site-summary': '', text: t('sitecheck.summary', { n: answers, ok: n('ok'), bad: n('avvikelse'), none: n('ej_aktuellt') }) }) : null,
+          answers ? h('p', { 'data-site-summary': '', text: t('sitecheck.summary', { n: answers, ok: n('ok'), bad: n('avvikelse'), none: n('ej_aktuellt') }) }) : null,
           s.rows.length ? h('div', { class: 'dm-row-wrap' }, button({ label: t('sitecheck.answers'), icon: 'table', variant: 'ghost', title: t('sitecheck.answers.tip'), 'data-site-answers': '', onClick: () => { D.require('data/open-in').open(ctx, s.rows[0].tableId); } }),
             s.open.length ? button({ label: t('sitecheck.issues', { n: s.open.length }), icon: 'message-square', title: t('sitecheck.issues.tip'), loading: s.busy === 'issues', 'data-site-issues': '', onClick: issues }) : null,
             s.server && s.statuses.length ? button({ label: t('sitecheck.status.send', { n: s.statuses.length }), icon: 'upload', title: t('sitecheck.status.tip'), loading: s.busy === 'status', 'data-site-status-send': '', onClick: sendStatuses }) : null) : null,
