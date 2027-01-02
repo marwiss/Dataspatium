@@ -225,6 +225,8 @@
             const name = String(p.name || '').trim() || rec.name;
             const made = await lists.toDataset(rec, name);
             const old = ctx.step.targetId ? await datasets.get(ctx.step.targetId) : null;
+            // The approvals of a delivery plan are the person's, in a new table and in the one it goes into.
+            const marks = D.require('data/delivery-marks'); if (ctx.ai && await marks.approvals(made.id) !== (old ? await marks.approvals(old.id) : '')) { await datasets.remove(made.id); throw new Error(t('commands.err.person')); }
             if (!old) { ctx.step.targetId = made.id; return { message: t('flows.done.list', { name, rows: D.require('ui/i18n').formatNumber(made.rowCount || 0) }) }; }
             const handle = await datasets.ensureOpen(made.id);
             const columns = handle.columns.map((c) => ({ name: c.name, type: c.type, label: c.label }));

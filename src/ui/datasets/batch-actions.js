@@ -3,8 +3,8 @@
 /**
  * Actions on one or several datasets: organise (folder and tags), move by drag and drop, the tools of the dataset tree, which
  * only Hantera shows (move folders and datasets to the trash and back, remove them for good, cut, copy and paste, rename;
- * ui/dataset-list), and, in Hantera, the batch
- * dialog for the selected datasets: what they can do together (one model, one map, one table, one collection), organise, delete, export each in
+ * ui/dataset-list), and, in Hantera, the menu
+ * Åtgärder for the selected datasets: what they can do together (one model, one map, one table, one collection), organise, delete, export each in
  * its own form, bundle, refresh from the API and run another dataset's recipe on them.
  */
 (function () {
@@ -538,8 +538,11 @@
       return true;
     }
 
-    /** The batch dialog: one action for all selected datasets. */
-    async function open(ctx, ids) {
+    /**
+     * The menu Åtgärder: one action for all selected datasets, under the button that opens it (H3). What needs more to go on asks for it in its own dialog.
+     * @param {any} ctx @param {string[]} ids @param {() => Element|null} [anchor] the button, found when the menu is ready: the list can be drawn anew meanwhile
+     */
+    async function open(ctx, ids, anchor) {
       const { ui, services, shell, store } = ctx;
       const chosen = chosenOf(ctx, ids);
       if (!chosen.length) return;
@@ -552,15 +555,19 @@
         { id: 'delete', label: 'datasets.batch.delete', icon: 'trash-2' },
       ];
       const together = await abilities(chosen);
-      const choice = await ui.dialog.open({
-        title: t('datasets.batch.title', { n: chosen.length }),
-        help: 'lagen#hantera',
-        body: (finish) => h('div', { class: 'dm-stack' },
-          h('p', { class: 'dm-help', text: chosen.map((d) => d.name).join(', ') }),
-          together.length ? h('div', { class: 'dm-stack-sm' }, h('h4', { text: t('datasets.batch.together') }), together.map((a) => ui.button({ label: t(a.label), icon: a.icon, title: t(a.hint), onClick: () => finish(a.id) }))) : null,
-          together.length ? h('h4', { text: t('datasets.batch.each') }) : null,
-          h('div', { class: 'dm-stack-sm' }, ACTIONS.map((a) => ui.button({ title: t('tip.batch.each'), label: t(a.label), icon: a.icon, variant: a.id === 'delete' ? 'danger' : 'default', onClick: () => finish(a.id) })))),
-        actions: [{ label: t('common.cancel'), value: false }],
+      const at = anchor ? anchor() : null; if (anchor && !at) return;
+      if (at) at.setAttribute('aria-expanded', 'true');
+      const choice = await new Promise((resolve) => {
+        const item = (/** @type {any} */ a, /** @type {string} */ tip) => ({ id: a.id, label: t(a.label), icon: a.icon, tip, danger: a.id === 'delete', onSelect: () => resolve(a.id) });
+        D.require('ui/menu').open({
+          label: t('datasets.batch.title', { n: chosen.length }), anchor: at || undefined,
+          items: [
+            together.length ? { separator: true, label: t('datasets.batch.together') } : null, ...together.map((a) => item(a, t(a.hint))),
+            together.length ? { separator: true, label: t('datasets.batch.each') } : null, ...ACTIONS.map((a) => item(a, t('tip.batch.each'))),
+          ],
+          // The menu closes before what was chosen is told.
+          onClose: () => { if (at) at.setAttribute('aria-expanded', 'false'); setTimeout(() => resolve(null), 0); },
+        });
       });
       if (!choice) return;
       try {

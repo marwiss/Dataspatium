@@ -700,6 +700,11 @@
         await shot('borjan', { before: async () => { await wait(200); said('borjan'); } });
         const folds = all('.dm-center dm-collapsible > details > summary'); for (const x of folds) x.click(); if (folds.length) { await wait(300); await shot('allt-oppet', { before: async () => { await wait(200); said('allt oppet'); } }); for (const x of all('.dm-center dm-collapsible > details > summary')) x.click(); }
       } },
+      // GitHub in Dela, before and after the repository and the key are there (D5).
+      { name: 'd5-github', widths: [768, 390], async run() {
+        const ds = await s.table(); const secrets = D.require('api/secrets'); await s.mode('dela', ds); D.shell.store.set({ delaTab: 'github' }); D.shell.redrawMode(); await until(() => q('[data-github-line]'), 'the card'); await wait(600); await shot('utan');
+        await D.shell.ctx.services.workspace.setGithubConfig({ repo: 'konto/repo', branch: 'main', path: '' }); secrets.set('workspace.github', { token: 'x' }); D.shell.redrawMode(); await wait(1000); await shot('med');
+      } },
       // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
       // Dela's ways in: how many there are to choose among, their words, and where what was chosen begins (X5).
       { name: 'dela-fragan', widths: [768, 390], async run() {
@@ -1017,10 +1022,22 @@
         const write = (word) => { const f = q('dialog[open] textarea'); f.focus(); f.value = word; f.dispatchEvent(new Event('input', { bubbles: true })); }; const said = (what) => console.error(`G3 | ${what} | ${all('dialog[open]').map((x) => x.querySelector('h2').textContent).join(' over ') || 'no box'} | ${q('dialog[open] textarea') ? 'the text is there: ' + q('dialog[open] textarea').value.length : 'the text is gone'}`);
         write('Listan hoppar när jag ändrar bredden på fönstret, och raden jag hade valt syns inte längre.'); await shot('skriven'); q('dialog[open] .dm-dialog-close button').click(); await wait(400); said('the cross pressed'); await shot('krysset');
       } },
+      // The menu Åtgärder for the datasets checked in Hantera (H3).
+      { name: 'h3-markerade', widths: [768, 390], async run() {
+        const ds = await s.table(); const model = await s.house(); await s.mode('hantera', ds); D.shell.store.set({ selectedIds: [ds.id, model.id] }); await wait(500);
+        await shot('menyn', { before: async () => { if (D.shell.el.getAttribute('data-left') === 'closed') { D.shell.panelToggles.left.querySelector('button').click(); await wait(400); } if (!q('.dm-menu')) q('.dm-left [data-course="batch"] button').click(); await until(() => q('.dm-menu [data-menu-item="organize"]'), 'the menu'); await wait(200); } });
+      } },
+      // The table's filter, read as Söka reads it, and the tool row without a button of its own for it (B5).
+      { name: 'b5-filtret', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await set('[data-table-search]', 'kök "plan 2"'); await wait(900); await shot('tabellen');
+        await shot('faltet', { show: '.dm-right [data-table-search]' });
+      } },
+      // The table's tool row with words on the four about the data (B2).
+      { name: 'b2-orden', widths: [768, 390], async run() { const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await wait(600); await shot('tabellen'); } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {
         const ds = await s.table(); const shut = async () => { for (const d of all('dialog[open]').reverse()) d.close(); await wait(300); }; const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
-        await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await shot('tabell'); all('.dm-center .dm-th').find((x) => /Area/.test(x.textContent)).click(); await wait(900); await shot('kolumn', { before: right }); await set('[data-table-search]', 'plan 2'); await wait(900); await shot('filtrerad', { before: right });
+        await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await shot('tabell'); all('.dm-center .dm-th').find((x) => /Area/.test(x.textContent)).click(); await wait(900); await shot('kolumn', { before: right }); await set('[data-table-search]', '"plan 2"'); await wait(900); await shot('filtrerad', { before: right });
         press('[data-course="actions"]'); await until(() => q('dialog[open] [data-op]'), 'the actions'); await shot('atgarder'); const find = q('dialog[open] [data-op-find]'); find.value = 'datum'; find.dispatchEvent(new Event('input')); await wait(300); await shot('atgarder-sokt'); q('dialog[open] [data-op]:not([hidden])').click(); await wait(900); await shot('en-atgard'); await shut();
         for (const tool of ['profile', 'rules', 'versions', 'recipe']) { press(`[data-table-tool="${tool}"]`); await wait(1200); await shot(tool); await shut(); }
       } },
@@ -1792,6 +1809,12 @@
         await s.mode('kontrollera', ds); await until(() => q('[data-requirements-gap]'), 'the gaps'); await shot('kort', { show: '[data-card="requirements-doc"]' });
         press(q('[data-requirements-make]')); await until(() => q('[data-review-document]'), 'the review'); await shot('granskning'); press(q('dialog[open] .dm-dialog-actions dm-button')); await until(() => !q('dialog[open]'), 'the review closed'); await onPage('builtin-kravdokument', ds, {}, ['leveranser', 'krav']);
       } },
+      { name: 'leveranser', async run() { await s.app();
+        const plan = D.require('data/delivery-plan'); const rows = [['A-modell', 'Väggar, dörrar och fönster', 'Bygghandling', '2027-03-01', 'IFC4', 'Arkitekt', 'Beställare', '', ''], ['Ritningar', 'Planer, sektioner och fasader', 'Bygghandling', '2027-03-15', 'PDF/A', 'Arkitekt', 'Beställare', '', ''], ['K-modell', 'Stommen', 'Bygghandling', '2027-03-20', 'IFC4', 'Konstruktör', 'Beställare', '', ''], ['Driftinstruktioner', 'Ventilation och värme', 'Relationshandling', null, 'PDF/A', 'Installatör', 'Beställare', '', '']];
+        const ds = await D.require('data/datasets').create({ name: 'Leveransplan Kvarnen', columns: plan.tableOf([]).columns, rows }); await s.listed(ds.id); await s.mode('kontrollera', ds); await until(() => q('[data-delivery="4"]'), 'the deliveries'); await shot('fore', { show: '[data-card="deliveries"]' });
+        for (const [n, mark] of [[1, 'mottagen'], [1, 'godkand'], [2, 'mottagen'], [3, 'saknas']]) { press(q(`[data-delivery="${n}"] [data-delivery-mark="${mark}"]`)); await until(() => q(`[data-delivery="${n}"][data-delivery-state="${mark}"]`), mark); await wait(300); }
+        await shot('efter', { show: '[data-card="deliveries"]' });
+      } },
       { name: 'p2443-materialpass', async run() {
         const ds = await s.model(D.require('tests/fixtures/logbook').passportText(), 'Kvarnen A-modell'); D.shell.store.set({ selectedId: ds.id, pendingDocument: { templateId: 'builtin-materialpass', datasetId: ds.id, at: Date.now() } }); await s.mode('exportera');
         await until(() => q('.dm-doc-preview table'), 'the preview'); await shot('exportera'); await shot('format', { show: '.dm-doc-actions' });
@@ -1834,6 +1857,30 @@
         const ds = await s.house(); await D.require('data/ventilation-control').keep(ds.id, { building: 'other', system: 'FTX', last: '2023-03-01', due: '' }).catch((err) => state.errors.push(say(err))); await s.mode('kontrollera', ds, 'ventilation'); await wait(500); await shot('kortet', { show: '[data-card="ventilation"]' });
         const n = q('.dm-tb-notices'); if (n && !n.hidden) { n.click(); await wait(400); } await shot('toppraden');
         await s.mode('hantera'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); await until(() => !q('.dm-tb-logdue').hidden, 'the day in the top bar'); q('.dm-tb-logdue').click(); await until(() => q('[data-card="ventilation"] [data-ovk-next]'), 'the card opened from the top bar'); await wait(800); if (q('.dm-shell').getAttribute('data-right') === 'closed') state.errors.push('the inspector stays folded away'); await shot('efter-klicket', { show: '[data-card="ventilation"]' });
+      } },
+      { name: 'ovk2-system', async run() {
+        const g = (n) => '0Ovk' + String(n).padStart(18, '0'); const ds = await s.model(adding(D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), [`#90001=IFCDISTRIBUTIONSYSTEM('${g(1)}',$,'LB01 Lägenheter',$,$,$,.VENTILATION.);`, `#90002=IFCDISTRIBUTIONSYSTEM('${g(2)}',$,'LB02 Butik',$,$,$,.VENTILATION.);`, `#90003=IFCDISTRIBUTIONSYSTEM('${g(3)}',$,'FF01 Garage',$,$,$,.EXHAUST.);`,
+          `#90005=IFCAIRTOAIRHEATRECOVERY('${g(5)}',$,'VVX',$,$,$,$,$,.ROTARYWHEEL.);`, `#90006=IFCRELASSIGNSTOGROUP('${g(6)}',$,$,$,(#90005),$,#90001);`]), 'Kvarnen');
+        await D.require('data/ventilation-control').keep(ds.id, { building: 'other', system: 'FTX', last: '2024-12-31', due: '', systems: { [g(2)]: { system: 'FTX', last: '2023-03-01' }, [g(3)]: { system: 'F', last: '2022-11-15', later: '2029-06-30' } } }); await s.mode('kontrollera', ds, 'ventilation'); await until(() => q('[data-ovk-system]'), 'the systems'); await wait(500); await shot('systemen', { show: '[data-card="ventilation"]' });
+        for (const x of Array.from(document.querySelectorAll('[data-card="ventilation"] details'))) /** @type {any} */ (x).open = !x.hasAttribute('data-ovk-system') || x.getAttribute('data-ovk-system') === g(3); await wait(400); await shot('exempel', { show: '[data-ovk-examples]' }); await shot('senare-dag', { show: `[data-ovk-system="${g(3)}"]` });
+      } },
+      { name: 'ovk2-kontrollplan', async run() {
+        const g = (n) => '0Ovk' + String(n).padStart(18, '0'); const ds = await s.model(adding(D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), [`#90001=IFCDISTRIBUTIONSYSTEM('${g(1)}',$,'LB01',$,$,$,.VENTILATION.);`]), 'Kvarnen');
+        await s.mode('kontrollera', ds, 'control-plan'); await until(() => q('[data-control-ovk]'), 'the suggestion'); await wait(500); await shot('forslaget', { show: '[data-control-ovk]' }); q('[data-control-ovk-add] button').click(); await until(() => q('dialog[open]'), 'the point'); await wait(400); await shot('punkten');
+      } },
+      { name: 'ovk2-besiktning', async run() {
+        const g = (n) => '0Ovk' + String(n).padStart(18, '0'); const ds = await s.model(adding(D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), [`#90001=IFCDISTRIBUTIONSYSTEM('${g(1)}',$,'LB01',$,$,$,.VENTILATION.);`, `#90010=IFCWORKSCHEDULE('${g(10)}',$,'Loggbok',$,$,'LOGBOOK','2026-01-01T00:00:00',$,$,$,$,'2026-01-01T00:00:00',$,.ACTUAL.);`,
+          `#90011=IFCTASK('${g(11)}',$,'OVK, återkommande: LB01',$,'INSPECTION',$,$,'COMPLETED',$,.F.,$,#90012,.USERDEFINED.);`, "#90012=IFCTASKTIME($,$,$,$,$,$,$,$,$,$,$,$,$,$,$,$,$,'2026-10-12T00:00:00',$,1.);", `#90015=IFCRELASSIGNSTOCONTROL('${g(15)}',$,$,$,(#90011),$,#90010);`, `#90016=IFCRELASSIGNSTOPROCESS('${g(16)}',$,$,$,(#90001),$,#90011,$);`]), 'Kvarnen');
+        await D.require('data/ventilation-control').keep(ds.id, { building: 'other', system: 'FTX', last: '2023-03-01', due: '' }); await s.mode('kontrollera', ds, 'ventilation'); await until(() => q('[data-ovk-made]'), 'the control of the logbook'); await wait(500); await shot('ur-loggboken', { show: '[data-card="ventilation"]' });
+        q('[data-ovk-enter] button').click(); await until(() => q('[data-ovk-record]'), 'the form', 60000); const fill = (key, v) => { const x = q(`[data-ovk-record] [data-op-field="${key}"]`); x.value = v; x.dispatchEvent(new Event('change')); }; fill('remarks', 'Smutsigt filter i aggregatet\nLågt flöde i köket'); fill('organisation', 'Luftkontroll AB'); await wait(400); await shot('formularet', { show: '[data-ovk-record]' });
+        q('[data-ovk-record] [data-op-go] button').click(); await until(() => q('[data-ai-changes] li') && !q('[data-ovk-record]'), 'the steps', 60000); await wait(1500); await shot('andringar');
+        press('[data-model-logbook-toggle]'); await until(() => q('[data-log-systems-ovk] button') && !q('[data-logbook] dm-progress'), 'System', 60000); q('[data-log-systems-ovk] button').click(); await wait(500); await shot('i-system', { show: '[data-log-systems] [data-ovk-record]' });
+      } },
+      { name: 'ovk2-kalender', async run() {
+        const g = (n) => '0Ovk' + String(n).padStart(18, '0'); const year = new Date().getFullYear() + 1; const row = (n, name, day) => [`#${n}=IFCTASK('${g(n)}',$,'${name}',$,$,$,$,$,$,.F.,$,#${n + 1},.MAINTENANCE.);`, `#${n + 1}=IFCTASKTIME($,$,$,$,$,'${day}T00:00:00','${day}T00:00:00',$,$,$,$,$,$,$,$,$,$,$,$,$);`];
+        const ds = await s.model(adding(D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), [`#90001=IFCWORKSCHEDULE('${g(1)}',$,'Skötsel',$,$,'MAINTENANCE','2026-01-01T00:00:00',$,$,$,$,'2026-01-01T00:00:00',$,.PLANNED.);`, ...row(90002, 'Rensa takbrunnar', `${year}-05-01`), ...row(90004, 'Byt filter', `${year}-09-15`), `#90010=IFCRELASSIGNSTOCONTROL('${g(10)}',$,$,$,(#90002,#90004),$,#90001);`]), 'Kvarnen');
+        await D.require('data/ventilation-control').keep(ds.id, { building: 'other', system: 'FTX', last: `${year - 2}-12-31`, due: '' }); await s.draw(ds); press('[data-model-logbook-toggle]'); await until(() => q('[data-log-upkeep-calendar] button') && !q('[data-logbook] dm-progress'), 'the upkeep', 60000); await wait(400); await shot('knappen', { show: '[data-log-upkeep-calendar]' });
+        const files = D.require('platform/files'); const download = files.download; files.download = () => {}; try { q('[data-log-upkeep-calendar] button').click(); await until(() => q('[data-log-upkeep-said]'), 'the file'); await wait(300); await shot('sparad', { show: '[data-log-upkeep-said]' }); } finally { files.download = download; }
       } },
       { name: 'p2421-forbrukning', async run() {
         const text = D.require('tests/fixtures/ifc').ifcText({ walls: 2 }); const building = /^#(\d+)\s*=\s*IFCBUILDING\(/m.exec(text)[1]; const g = (n) => '0Tva' + String(n).padStart(18, '0');
@@ -2917,6 +2964,7 @@
       { name: 'vagar-utgang', take: ['ways', 'ways: Gångvägar in the model view'], show: '[data-model-ways]', at: [['uppe', "$('[data-ways-storey=\"Plan 1\"] button').click()"], ['nere', "const limit = $('[data-ways-limit]')"], ['grans', "const mode = $('[data-ways-mode]')"], ['mellan', "const width = $('[data-ways-width]')"], ['trangt']] },
       { name: 'vagar-hiss', take: ['ways-lift', 'lift: Gångvägar says when the way goes'], show: '[data-model-ways]', at: [['med', "const may = $('[data-ways-lift]')"], ['utan']] },
       { name: 'faser-status', take: ['phase-status', 'phase status: Ge status in Faser'], at: [['fore', "const row = (", "Object.assign(panel.el.style, { width: '320px', margin: '16px' });"], ['efter', "cs.ops.length = 0; panel.sync()"]] },
+      { name: 'status-utan-server', take: ['site-status', 'site status: the marked elements go'], at: [['dialogen', "words.value = 'Levererad"], ['telefonen', "select.value = 'Monterad'"], ['kortet', "assert.ok(!card.el.querySelector('[data-site-status-send]')"]] },
       { name: 'vagar-egenskap', take: ['model-head', 'model head: only the name and the tabs'], show: '[data-model-color-legend]', at: [['lista', "const one = props.options.find"], ['farger', "assert.equal(color.value, 'property', 'the choice stands')"]] },
       { name: 'vagar-ritning', take: ['model-sheets', 'model sheets: an IFC model gives a plan per storey'], at: [['blad', "assert.equal(head, '%PDF-', 'a PDF')", PDF_PAGE.replace('740', '1360')]] },
       // P-964, P-937, P-942: walls to fit again, a room to divide and the severities of the findings in the view (a graph's edges: the scene of the graph)

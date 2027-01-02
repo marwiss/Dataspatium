@@ -430,6 +430,61 @@ await dm_run("create_failing_rows_table", dataset="Befolkning", rule="rule_1", n
 dm_run("create_failing_rows_table", dataset = "Befolkning", rule = "rule_1", name = NULL)
 ```
 
+### list_deliveries
+
+Lists the deliveries of a delivery plan and what is received, approved or missing.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `dataset`, `deliveries`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_deliveries --args '{"dataset": "Leveransplan"}'
+```
+
+```python
+await dm_run("list_deliveries", dataset="Leveransplan")
+```
+
+```r
+dm_run("list_deliveries", dataset = "Leveransplan")
+```
+
+### change_delivery
+
+Marks a delivery as received or missing.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `number` (whole number): the delivery's number, from list_deliveries.
+- `state` (text): what the delivery is; open takes the mark away: `received`, `missing`, `open`.
+- `day` (text, may be left out): the day as YYYY-MM-DD; null for today.
+
+Answer: `dataset`, `number`, `delivery`, `due`, `state`, `received`, `approved`, `missing`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_delivery --args '{"dataset": "Leveransplan", "number": 1, "state": "received", "day": "2027-03-01"}'
+```
+
+```python
+await dm_run("change_delivery", dataset="Leveransplan", number=1, state="received", day="2027-03-01")
+```
+
+```r
+dm_run("change_delivery", dataset = "Leveransplan", number = 1, state = "received", day = "2027-03-01")
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.
@@ -4282,6 +4337,32 @@ await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_d
 dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
 ```
 
+### export_logbook_calendar
+
+Makes a calendar file of the days in the building's logbook.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `files`, `days`, `past`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run export_logbook_calendar --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("export_logbook_calendar", dataset="Huset")
+```
+
+```r
+dm_run("export_logbook_calendar", dataset = "Huset")
+```
+
 ## Flows
 
 ### create_flow
@@ -5655,7 +5736,7 @@ For the kinds: `model`.
 
 ### check.ventilation
 
-Says whether the building needs the mandatory ventilation control, how often and when the next is due (Ventilation control, OVK).
+Says whether the building needs the mandatory ventilation control, how often and when the next is due, for each ventilation system (Ventilation control, OVK).
 
 For the kinds: `model`.
 
@@ -5663,6 +5744,8 @@ For the kinds: `model`.
 - `system` (text, may be left out): how it is ventilated: `S`, `F`, `FX`, `FT`, `FTX`.
 - `last` (text, may be left out): the day of the last control, YYYY-MM-DD.
 - `due` (text, may be left out): the day it was to be made by, YYYY-MM-DD.
+- `later` (text, may be left out): the later day the municipality has decided, YYYY-MM-DD.
+- `named` (text, may be left out): one of the model's ventilation systems, by name or GlobalId; left out, each of them.
 
 ### check.plan_fit
 

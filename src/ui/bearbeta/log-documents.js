@@ -19,7 +19,7 @@
         const my = ++turn; s.read = read; s.error = ''; s.got = null; render(); const model = id(); if (!model) return;
         try {
           const [got, buildings] = await Promise.all([D.ensure(['analysera'], () => part().gather(model, read)), place.read(model).then((x) => x.buildings).catch(() => [])]); if (my !== turn || s.gone) return;
-          s.got = got; s.building = buildings[0] ? buildings[0].guid : ''; await logDue.keep(model, 'papers', got.papers.map((p) => p.until)).catch((err) => D.log('log-documents', err));
+          s.got = got; s.building = buildings[0] ? buildings[0].guid : ''; await logDue.keep(model, 'papers', got.papers.filter((p) => !D.require('data/country').shows('card:ventilation') || !D.require('data/ventilation-control').isPaper(s.read)(p)).map((p) => p.until)).catch((err) => D.log('log-documents', err));
         } catch (err) { if (my !== turn) return; s.error = String((err && err.message) || err); }
         if (my === turn) render();
       }

@@ -23,6 +23,10 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
+    "the delivery's number, from list_deliveries": "leveransens nummer, från list_deliveries",
+    "what the delivery is; open takes the mark away": "vad leveransen är: received är mottagen, missing saknas, open tar bort markeringen",
+    "the day as YYYY-MM-DD; null for today": "dagen som ÅÅÅÅ-MM-DD; null för i dag",
+    "the day in the plan": "dagen i planen",
     "the words to look for": "orden att söka efter",
     "dataset ids or exact names, from list_datasets, or null for all": "datamängders id eller exakta namn, från list_datasets, eller null för alla",
     "rows of each dataset (5)": "rader ur varje datamängd (5)",

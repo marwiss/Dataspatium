@@ -29,7 +29,8 @@ bryter mot en regel kan sparas som en egen tabell. Reglerna följer med tabellen
 - *Pseudonymisera* byter ut personnummer och liknande mot koder. Andra kolumner kan ändå avslöja vem raden gäller, så läs igenom
   tabellen innan du delar den.
 - Kommun och län kan hämtas ur koordinater, under gruppen *Geodata* i åtgärderna.
-- Ett filter ändrar bara vad som visas. Raderna finns kvar.
+- Ett filter ändrar bara vad som visas. Raderna finns kvar. Varje ord ska finnas någonstans på raden, som i *Söka*; citattecken håller
+  ihop en fras.
 
 ## Mer hjälp
 

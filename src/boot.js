@@ -577,7 +577,7 @@
       'src/data/models.js',
       'src/data/plan-edit.js',
       'src/data/geo-edit.js',
-      'src/data/map-changeset.js', 'src/data/climate-ops.js',
+      'src/data/map-changeset.js', 'src/data/climate-ops.js', 'src/data/delivery-marks.js',
       'src/data/table-merge.js',
       'src/data/undo-keep.js', 'src/data/recipes.js', 'src/data/version-words.js',
       'src/data/derive.js',
@@ -792,7 +792,7 @@
       'src/analysis/lifts.js',
       'src/analysis/ways.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/ventilation-control.js', 'src/data/upkeep.js',
-      'src/data/fault-report.js', 'src/data/faults.js',
+      'src/data/fault-report.js', 'src/data/faults.js', 'src/data/ventilation-record.js',
       'src/data/model-basis.js',
       'src/analysis/building-model.js',
       'src/analysis/heat-storage.js',
@@ -869,7 +869,7 @@
       'src/data/flows.js',
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/python-ask.js', 'src/data/check-answer.js', 'src/data/open-holes.js',
-      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/operation-search.js', 'src/data/operation-help.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-rules.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/commands-ready.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
+      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/operation-search.js', 'src/data/operation-help.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js', 'src/data/commands-issues.js', 'src/data/commands-tables.js', 'src/data/commands-rules.js', 'src/data/commands-deliveries.js', 'src/data/commands-ground.js', 'src/data/commands-models.js', 'src/data/commands-ready.js', 'src/data/sheet-settings.js', 'src/data/sheet-sets.js', 'src/data/commands-sheets.js',
       'src/data/ai-changes.js', 'src/data/ai-log.js', 'src/data/commands-scans.js', 'src/data/commands-maps.js', 'src/data/commands-proposals.js',
       'src/data/picture-answers.js', 'src/data/commands-pictures.js', 'src/data/flow-check.js', 'src/viz/map-picture.js', 'src/ui/picture-ask.js',
       'src/data/outside-save.js', 'src/data/commands.js',
@@ -1428,7 +1428,7 @@
       'src/ui/bearbeta/graph-keys.js',
       'src/ui/bearbeta/model-graph.js',
       'src/ui/bearbeta/structure-new.js',
-      'src/ui/bearbeta/op-form.js',
+      'src/ui/bearbeta/op-form.js', 'src/ui/bearbeta/ovk-form.js',
       'src/ui/bearbeta/structure-kinds.js',
       'src/data/color-chart.js',
       'src/ui/components/color-chart.js',
@@ -1598,7 +1598,7 @@
       'src/docgen/model-quality.js',
       'src/data/loin-ids.js', 'src/data/loin-approvals.js', 'src/ui/kinds/loin-approve.js', 'src/ui/kinds/loin-card.js',
       'src/ui/kinds/quality-cards.js',
-      'src/ui/kinds/requirement-sheet-card.js', 'src/ui/kinds/handover-cards.js',
+      'src/ui/kinds/requirement-sheet-card.js', 'src/ui/kinds/handover-cards.js', 'src/ui/kinds/delivery-card.js',
       'src/data/ifc-needed.js',
       'src/ui/kinds/cloud-card.js',
       'src/ui/kinds/terrain-card.js',
@@ -1778,7 +1778,7 @@
       'src/analysis/climate-declaration.js',
       'src/analysis/climate-life.js', 'src/analysis/climate-figures.js', 'src/analysis/climate-doubt.js',
       'src/docgen/climate-report.js',
-      'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/analysis/energy-difference.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
+      'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/analysis/energy-difference.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/analysis/logbook-calendar.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
       'src/data/analysis-runs.js',
       'src/analysis/climate-limits.js',
       'src/ui/analysis/climate-life-panel.js', 'src/ui/analysis/climate-sources.js',
@@ -1989,7 +1989,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-1129';
+  const BUILD = 'dataspatium-0.9.4-20270102-1209';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

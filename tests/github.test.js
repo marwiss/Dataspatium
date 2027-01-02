@@ -117,6 +117,23 @@
     return gh.refs.size + ' branches';
   }, 60000);
 
+  test('github: with a repository and a key the settings are one line over the two buttons, and Ändra brings the fields back (D5)', async (assert) => {
+    const person = D.require('tests/person'); const secrets = D.require('api/secrets'); const KEY = 'workspace.github'; const was = secrets.get(KEY); const config = await workspace.githubConfig(); const p = await person.start();
+    try {
+      secrets.set(KEY, {}); await workspace.setGithubConfig({ repo: 'konto/repo', branch: 'main', path: '' });
+      await p.shell.activate('dela'); p.shell.store.set({ delaTab: 'github' }); p.shell.redrawMode();
+      const at = (/** @type {string} */ sel) => p.root.querySelector('.dm-center ' + sel); const field = () => Array.from(p.root.querySelectorAll('.dm-center dm-input')).find((/** @type {any} */ x) => x.getAttribute('label') === t('github.repo') || x.label === t('github.repo'));
+      const line = await person.waitFor(() => at('[data-github-line]'), 20000, 'the card'); const shown = (/** @type {any} */ el) => !el.closest('[hidden]');
+      assert.ok(!shown(line) && shown(field()), 'without a key everything is there to fill in');
+      secrets.set(KEY, { token: 'x' }); assert.ok(shown(at('[data-github-line]')) && !shown(field()), 'one line when the key is there'); assert.ok(at('[data-github-line]').textContent.includes('konto/repo · main · ' + t('github.key.there')), at('[data-github-line]').textContent);
+      at('[data-github-edit] button').click(); assert.ok(!shown(at('[data-github-line]')) && shown(field()), 'the fields again');
+      p.shell.redrawMode(); await person.waitFor(() => at('[data-github-line]') && shown(at('[data-github-line]')), 10000, 'one line when it is drawn anew');
+      secrets.set(KEY, {}); assert.ok(shown(field()), 'a key that is gone is asked for');
+      const right = p.root.querySelector('.dm-right').textContent; assert.ok(right.includes(t('github.last.push.label')) && right.includes(t('github.last.pull.label')) && !right.includes(t('github.branch')), 'the inspector has the times alone: ' + right);
+    } finally { await p.leave(); await workspace.setGithubConfig(config); if (was) secrets.set(KEY, was); else await secrets.forget(KEY); }
+    return 'ok';
+  }, 60000);
+
   test('github: cleanup', async (assert) => {
     for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* ignore */ } }
     if (savedConfig) await workspace.setGithubConfig(savedConfig);

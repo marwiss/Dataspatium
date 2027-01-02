@@ -451,9 +451,6 @@
           const cfg = await services.workspace.githubConfig();
           const kv = /** @type {any} */ (h('dm-kv'));
           kv.items = [
-            { label: t('github.repo'), value: cfg.repo || null },
-            { label: t('github.branch'), value: cfg.branch || null },
-            { label: t('github.path'), value: cfg.path || null },
             { label: t('github.last.push.label'), value: cfg.lastPush ? i18n.formatDateTime(cfg.lastPush) : null },
             { label: t('github.last.pull.label'), value: cfg.lastPull ? i18n.formatDateTime(cfg.lastPull) : null },
           ];

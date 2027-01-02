@@ -3,7 +3,8 @@
 /**
  * GitHub card (Dela): repository, branch and folder, the key, and push or pull of the whole workspace through
  * data/workspace and platform/storage/github-store. For a chosen IFC model, a panel under it proposes the model as a branch
- * and a pull request against the card's branch (ui/share/github-propose).
+ * and a pull request against the card's branch (ui/share/github-propose). With a repository and a key the settings are one line, and
+ * the fields come back with Ändra (D5).
  */
 (function () {
   'use strict';
@@ -87,11 +88,18 @@
       }
       const github = D.require('platform/storage/github');
       const repo = github.parseRepo(cfg.repo);
+      // With a repository and a key there is nothing to fill in: one line says what holds, and Ändra brings the fields back.
+      const settings = h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('github.hint') }), h('div', { class: 'dm-form-grid' }, repoIn, branchIn, pathIn), panel.el);
+      const said = h('span'); const line = h('div', { class: 'dm-row-wrap', 'data-github-line': '' }, said, ui.button({ label: t('common.edit'), title: t('github.edit.tip'), icon: 'pencil', size: 'sm', 'data-github-edit': '', onClick: () => { fold(false); repoIn.focus(); } }));
+      const filled = () => !!github.parseRepo(repoIn.value.trim()) && !!token();
+      /** @param {boolean} on */
+      function fold(on) { said.textContent = [repoIn.value.trim(), branchIn.value.trim() || 'main', pathIn.value.trim(), t('github.key.there')].filter(Boolean).join(' · '); settings.hidden = on; line.hidden = !on; }
+      fold(filled());
+      // A key given or unlocked here folds the settings, and one that is gone brings them back.
+      let had = !!token(); const unsubscribe = secrets.subscribe(() => { const has = !!token(); if (has !== had) { had = has; fold(filled()); } });
       const card = h('div', { class: 'dm-card dm-stack' },
         h('h3', null, ui.icon('git-branch', 18), ' ', t('github.title')),
-        h('p', { class: 'dm-help', text: t('github.hint') }),
-        h('div', { class: 'dm-form-grid' }, repoIn, branchIn, pathIn),
-        panel.el,
+        line, settings,
         h('div', { class: 'dm-row-wrap' },
           ui.button({ label: t('github.push'), title: t('tip.github.push'), icon: 'upload', onClick: () => D.require('platform/consent').during(push) }),
           ui.button({ label: t('github.pull'), title: t('tip.github.pull'), icon: 'download', onClick: () => D.require('platform/consent').during(pull) }),
@@ -104,7 +112,7 @@
       const proposal = proposing.offers(chosen) ? proposing.create(ctx, { dataset: () => chosen, config: fields, before: saveConfig }) : null;
       for (const input of [repoIn, branchIn, pathIn]) if (proposal) input.addEventListener('change', () => proposal.render());
       const el = proposal ? h('div', { class: 'dm-stack' }, card, proposal.el) : card;
-      return { el, proposal, destroy: () => { panel.destroy(); if (proposal) proposal.destroy(); } };
+      return { el, proposal, destroy: () => { unsubscribe(); panel.destroy(); if (proposal) proposal.destroy(); } };
     }
 
     return { create, GITHUB_KEY };

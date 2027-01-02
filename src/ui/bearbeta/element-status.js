@@ -93,6 +93,11 @@
         if (answer === 'phone') await (await D.ensure(['kontrollera'], () => D.require('ui/kinds/site-checklist'))).toPhone(ctx, ds, rows);
       } finally { b.destroy(); }
     }
-    return { connected, rowsOf, body, open };
+    /** The marked elements to the phone, to be given a status there from the person's own list (P-3335). @param {any} ctx @param {any} ds the model @param {number[]} ids the marked elements' STEP ids */
+    async function toPhone(ctx, ds, ids) {
+      const rows = await rowsOf(ds.id, ids); if (!rows.length) { overlays.toast.show(t('elstatus.nothing'), { kind: 'warn' }); return null; }
+      return (await D.ensure(['kontrollera'], () => D.require('ui/kinds/site-checklist'))).toPhone(ctx, ds, rows, true);
+    }
+    return { connected, rowsOf, body, open, toPhone };
   });
 })();

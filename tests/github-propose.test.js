@@ -398,7 +398,10 @@
       way.querySelector('button').click(); await waitFor(() => says.includes('något annat'), 3000, 'done again'); assert.equal(asked, 2); assert.ok(!made.el.querySelector('[data-consent-way]'), 'gone with the refusal');
       const repo = made.el.querySelector('dm-input'); repo.value = 'c/d'; repo.dispatchEvent(new Event('change')); await waitFor(() => saved2 === 1, 3000, 'told that it is saved'); assert.equal((await workspace.githubConfig()).repo, 'c/d');
       shell.store.set({ delaTab: 'github' }); shell.activate('dela'); const own = await waitFor(() => { const el = root.querySelector('.dm-center dm-input'); return el && el.value === 'c/d' ? el : null; }, 10000, 'the card in Dela');
-      own.value = 'e/f'; own.dispatchEvent(new Event('change')); await waitFor(() => /e\/f/.test(root.querySelector('.dm-right').textContent || ''), 5000, 'the inspector has the repository');
+      // With a repository and a key one line says what holds, and Ändra brings the fields; the inspector has only what was last sent and fetched (D5).
+      const line = () => root.querySelector('.dm-center [data-github-line]'); assert.ok(!line().hidden && line().textContent.startsWith('c/d · main'), line().textContent); line().querySelector('[data-github-edit] button').click(); assert.ok(line().hidden && own.getClientRects().length, 'the fields');
+      own.value = 'e/f'; own.dispatchEvent(new Event('change')); await waitFor(async () => (await workspace.githubConfig()).repo === 'e/f', 5000, 'the repository saved'); await wait(200); assert.ok(!/e\/f|c\/d/.test(root.querySelector('.dm-right').textContent || ''), 'not said twice');
+      shell.store.set({ delaTab: 'package' }); await shell.activate('hantera'); shell.store.set({ delaTab: 'github' }); await shell.activate('dela'); await waitFor(() => line() && !line().hidden && line().textContent.startsWith('e/f · main'), 5000, 'the line has the repository');
     } finally { workspace.fetchFromGitHub = realFetch; toast.show = real; if (made) { made.destroy(); made.el.remove(); } history.replaceState(null, '', location.pathname + location.search); root.remove(); }
     return 'ok';
   }, 30000);

@@ -627,17 +627,19 @@
 
   test('mobile: on a scrolled page a message goes to the foot when a field lies under the head, and stays up while something else is written (P-2091)', async (assert) => {
     const root = phoneRoot(); const css = await mobileStyles(); let app = null; const { toast } = D.require('ui/overlays'); for (const x of Array.from(document.querySelectorAll('.dm-toast'))) x.remove();
+    // From the top: at the far end of a long page a message stays up, for a scroll back brings out what it covers. Where this page stands depends on how many tests ran before.
+    const was = window.scrollY; window.scrollTo(0, 0);
     try {
       app = await mobile.start(root, { hash: '' }); const main = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('.dm-m-main'), 3000, 'the page'));
       const make = (/** @type {number} */ top) => { const i = document.createElement('input'); i.style.cssText = `position:fixed; left:20px; top:${top}px; width:200px; height:44px;`; main.appendChild(i); return i; };
       const box = () => { const el = toast.show('Raden sparades', { kind: 'ok', timeout: 0 }); const b = el.getBoundingClientRect(); el.remove(); return b; }; const over = (/** @type {DOMRect} */ a, /** @type {HTMLElement} */ el) => { const b = el.getBoundingClientRect(); return a.top < b.bottom && b.top < a.bottom; };
       main.replaceChildren();
       const first = box(); assert.ok(first.top < innerHeight / 2, 'under the head with nothing there: ' + first.top);
-      const field = make(Math.round(first.top)); const low = box(); assert.ok(!over(low, field) && low.top > innerHeight / 2, `off the field: ${low.top}`);
+      const field = make(Math.round(first.top)); const low = box(); assert.ok(!over(low, field) && low.top > innerHeight / 2, `off the field: ${low.top}, the page at ${window.scrollY} of ${document.documentElement.scrollHeight}`);
       const other = make(Math.round(innerHeight / 2)); other.focus(); assert.ok(box().top < innerHeight / 2, 'up while something else is written, over the keyboard');
       field.focus(); assert.ok(!over(box(), field), 'but never on what is written');
       return 'ok';
-    } finally { for (const x of Array.from(document.querySelectorAll('.dm-toast'))) x.remove(); css.remove(); await cleanTree(app, root); }
+    } finally { window.scrollTo(0, was); for (const x of Array.from(document.querySelectorAll('.dm-toast'))) x.remove(); css.remove(); await cleanTree(app, root); }
   }, 30000);
 
   test('mobile: the code is asked for by its name, and the way to the whole app looks like a link (J158)', async (assert) => {

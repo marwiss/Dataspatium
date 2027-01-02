@@ -68,7 +68,7 @@
         /** Only what an AI's run named is mirrored; the next run of a person's brings the rest (data/code-origin). */ this.narrow = false;
         /** stdout/stderr lines of the running command, in order. @type {Array<{kind: string, text: string}>} */
         this.streams = [];
-        /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
+        /** An AI started the code that runs, and what is said of each of its that was refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
         this.mplReady = false; this.asideSettled = false;
         this.plotlyReady = false;
         /** plotly figures shown this session (key -> figure JSON), exported by viz/plotly on the main thread. */
@@ -447,7 +447,7 @@
         } catch (err) { D.log('python', 'plot collection failed', err); }
         for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
         const sets = await this.changesetEntries(this.ai);
-        entries.push(...sets, ...this.refused.map((name) => ({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' })));
+        entries.push(...sets, ...this.refused.map((text) => ({ kind: 'stderr', text: text + '\n' })));
         this.ai = false;
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
@@ -479,13 +479,13 @@
             if (name.endsWith('.ifc')) {
               let info = {};
               try { info = JSON.parse(new TextDecoder().decode(await this.engine.readFile(path + '.json'))) || {}; } catch (_err) { info = {}; }
-              if (this.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(String(info.name || name)); throw err; } }
+              if (this.ai) { const guard = await D.ensure(['draw'], () => D.require('data/approval-guard')); try { await guard.made(bytes, [info.from, ...this.mirrored.keys()]); } catch (err) { this.refused.push(D.t('python.model.person', { name: String(info.name || name) })); throw err; } }
               const meta = await D.ensure(['model'], () => D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } }));
               created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {
               const meta = await datasets.importBytes(bytes);
-              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
+              const guard = this.ai ? await D.ensure(['draw'], () => D.require('data/approval-guard')) : null; if (guard && !(await guard.stays(meta, [...this.mirrored.keys()]))) this.refused.push(guard.words(meta)); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
             }
           } catch (err) { D.log('python', 'import from Python failed', err); }
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }

@@ -79,8 +79,10 @@
         const d = await engine.exec(`select count(*) from (select distinct ${cols.map((c) => q(c.name)).join(', ')} from data)`);
         distinct = Number(d[0] && d[0].values[0] && d[0].values[0][0]) || 0;
       }
+      // A delivery that is not ticked off lacks nothing (data/delivery-marks).
+      const marks = D.require('data/delivery-marks'); const unsaid = marks.isPlan(cols.map((c) => c.name)) ? marks.MARKS : [];
       const columns = [];
-      for (const [i, c] of cols.entries()) { const variants = c.type === 'text' ? await variantsOf(engine, c.name) : []; columns.push({ name: c.name, label: c.label || c.name, type: c.type, empty: Number(row[i + 1]) || 0, variants: variants || [], ...(variants ? {} : { untold: true }) }); }
+      for (const [i, c] of cols.entries()) { const variants = c.type === 'text' ? await variantsOf(engine, c.name) : []; columns.push({ name: c.name, label: c.label || c.name, type: c.type, empty: unsaid.includes(c.name) ? 0 : Number(row[i + 1]) || 0, variants: variants || [], ...(variants ? {} : { untold: true }) }); }
       return { rows, duplicates: rows - distinct, columns };
     }
     /** A column name in SQL. @param {string} name */
@@ -241,6 +243,8 @@
         if (ds.source && ds.source.format === 'kontrollplan') parts.push(controlPlan.committeeCard(ctx, ds));
         // A table that is a matrix of the information need (P-434): what its rows lack.
         if (result && D.require('data/loin-matrix').isMatrix(result.columns.map((c) => c.name))) parts.push(D.require('ui/kinds/loin-card').create(ctx, ds).el, qualityCards.matrixCard(ds));
+        // A delivery plan is ticked off as the deliveries come (P-3336).
+        if (kinds.shown('model') && result && D.require('data/delivery-plan').isPlan(result.columns.map((c) => c.name))) parts.push(D.require('ui/kinds/delivery-card').create(ctx, ds).el);
         // A delivery plan or such a matrix as a document for a procurement (P-1095).
         if (kinds.shown('model') && result && [D.require('data/loin-matrix').isMatrix, D.require('data/delivery-plan').isPlan].some((is) => is(result.columns.map((c) => c.name)))) parts.push(handoverCards.requirementsCard(ctx, ds).el);
         const findings = D.require('docgen/findings');

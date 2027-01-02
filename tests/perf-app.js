@@ -170,7 +170,7 @@
       const meta = await step(`${name}: läs in ${(file.size / 1e6).toFixed(1)} MB`, () => importer.run(file, {}, null, 'Stor tabell'));
       if (meta) {
         await step(`${name}: öppna i Bearbeta`, async () => { shell.store.set({ selectedId: meta.id }); await shell.activate('bearbeta'); }, cells);
-        await step(`${name}: sök i tabellen`, () => { const f = el('[data-table-search]'); f.value = 'Kommun 77'; f.dispatchEvent(new Event('input', { bubbles: true })); }, () => { const r = el('.dm-center dm-table .dm-tr'); return r && /Kommun 77/.test(r.textContent); });
+        await step(`${name}: sök i tabellen`, () => { const f = el('[data-table-search]'); f.value = '"Kommun 77"'; f.dispatchEvent(new Event('input', { bubbles: true })); }, () => { const r = el('.dm-center dm-table .dm-tr'); return r && /Kommun 77/.test(r.textContent); });
         await point(`${name}, öppen`); await leave(); await point(`${name}, lämnad`); await drop(meta.id); await point(`${name}, borttagen`);
       }
     }
@@ -186,7 +186,7 @@
       await point(`${name}, öppen i 3D`);
       await step(`${name}: visa 2D`, tab('model:2d'), () => { const m = el('[data-model-plan] .dm-model-plan-map'); return m && m._dmStorey; });
       await step(`${name}: visa tabellen`, tab('table'), cells);
-      await step(`${name}: sök i tabellen`, () => { const f = el('[data-table-search]'); f.value = 'Vagg 10-77'; f.dispatchEvent(new Event('input', { bubbles: true })); }, () => { const r = el('.dm-center dm-table .dm-tr'); return r && /Vagg 10-77/.test(r.textContent); });
+      await step(`${name}: sök i tabellen`, () => { const f = el('[data-table-search]'); f.value = '"Vagg 10-77"'; f.dispatchEvent(new Event('input', { bubbles: true })); }, () => { const r = el('.dm-center dm-table .dm-tr'); return r && /Vagg 10-77/.test(r.textContent); });
       await step(`${name}: tillbaka till 3D`, tab('model:3d'), drawn);
       if (PARTS.includes('laps') && walls === SIZES[Math.min(1, SIZES.length - 1)]) await laps(name);
       await leave(); await point(`${name}, lämnad`); await drop(meta.id); const now = Number(await point(`${name}, borttagen`)); const was = gone.get(walls);

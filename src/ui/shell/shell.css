@@ -145,6 +145,8 @@ button.dm-pop-row:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
    room. Its grip detaches it into a panel floating over the work area (B-149), which Docka puts back. */
 .dm-toolrow { grid-area: tools; display: flex; align-items: center; gap: var(--dm-s-1); min-width: 0; padding: 0 var(--dm-s-2); background: var(--dm-surface); border-top: 1px solid var(--dm-border); }
 .dm-toolrow[data-empty], .dm-toolrow:not(:has(> .dm-toolrow-slot > :not([hidden]))) { display: none; }
+/* The way to the table's filter, only while the inspector with the field is closed (B5). */
+.dm-shell:not([data-right="closed"]) [data-table-tool="filter"] { display: none; }
 .dm-toolrow-slot { flex: 1 1 auto; min-width: 0; display: flex; }
 .dm-toolrow-slot > dm-view-bar { flex: 1 1 auto; min-width: 0; padding: var(--dm-s-1) 0; border: 0; background: none; }
 .dm-toolrow-grip { flex: 0 0 auto; cursor: grab; touch-action: none; }

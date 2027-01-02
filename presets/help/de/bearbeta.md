@@ -32,7 +32,8 @@ Zeilen, die gegen eine Regel verstoßen, lassen sich als eigene Tabelle speicher
 - *Pseudonymisieren* ersetzt Personenkennzahlen und Ähnliches durch Codes. Andere Spalten können weiterhin verraten, um wen es in der Zeile geht.
   Lesen Sie die Tabelle deshalb durch, bevor Sie sie teilen.
 - Gemeinde und Region lassen sich aus Koordinaten ermitteln, in der Gruppe *Geodaten* unter den Aktionen.
-- Ein Filter ändert nur, was angezeigt wird. Die Zeilen sind noch da.
+- Ein Filter ändert nur, was angezeigt wird. Die Zeilen sind noch da. Jedes Wort muss irgendwo in der Zeile vorkommen, wie in *Suchen*;
+  Anführungszeichen halten einen Ausdruck zusammen.
 
 ## Weitere Hilfe
 

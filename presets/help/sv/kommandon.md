@@ -430,6 +430,61 @@ await dm_run("create_failing_rows_table", dataset="Befolkning", rule="rule_1", n
 dm_run("create_failing_rows_table", dataset = "Befolkning", rule = "rule_1", name = NULL)
 ```
 
+### list_deliveries
+
+Listar leveranserna i en leveransplan och vad som är mottaget, godkänt eller saknas.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+
+Svar: `dataset`, `deliveries`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_deliveries --args '{"dataset": "Leveransplan"}'
+```
+
+```python
+await dm_run("list_deliveries", dataset="Leveransplan")
+```
+
+```r
+dm_run("list_deliveries", dataset = "Leveransplan")
+```
+
+### change_delivery
+
+Prickar av en leverans som mottagen eller saknad.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `number` (heltal): leveransens nummer, från list_deliveries.
+- `state` (text): vad leveransen är: received är mottagen, missing saknas, open tar bort markeringen: `received`, `missing`, `open`.
+- `day` (text, får utelämnas): dagen som ÅÅÅÅ-MM-DD; null för i dag.
+
+Svar: `dataset`, `number`, `delivery`, `due`, `state`, `received`, `approved`, `missing`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_delivery --args '{"dataset": "Leveransplan", "number": 1, "state": "received", "day": "2027-03-01"}'
+```
+
+```python
+await dm_run("change_delivery", dataset="Leveransplan", number=1, state="received", day="2027-03-01")
+```
+
+```r
+dm_run("change_delivery", dataset = "Leveransplan", number = 1, state = "received", day = "2027-03-01")
+```
+
 ### list_items
 
 Listar det sparade: flöden, diagram, dashboards, mallar, skript eller listor.
@@ -4282,6 +4337,32 @@ await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_d
 dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
 ```
 
+### export_logbook_calendar
+
+Skapar en kalenderfil med dagarna i byggnadens loggbok.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `files`, `days`, `past`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_logbook_calendar --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("export_logbook_calendar", dataset="Huset")
+```
+
+```r
+dm_run("export_logbook_calendar", dataset = "Huset")
+```
+
 ## Flöden
 
 ### create_flow
@@ -5655,7 +5736,7 @@ För slagen: `model`.
 
 ### check.ventilation
 
-Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras (Ventilationskontroll, OVK).
+Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras, för varje ventilationssystem (Ventilationskontroll, OVK).
 
 För slagen: `model`.
 
@@ -5663,6 +5744,8 @@ För slagen: `model`.
 - `system` (text, får utelämnas): hur den ventileras: `S`, `F`, `FX`, `FT`, `FTX`.
 - `last` (text, får utelämnas): dagen för den senaste kontrollen, ÅÅÅÅ-MM-DD.
 - `due` (text, får utelämnas): dagen då den skulle ha varit gjord, ÅÅÅÅ-MM-DD.
+- `later` (text, får utelämnas): den senare dag som kommunen har beslutat, ÅÅÅÅ-MM-DD.
+- `named` (text, får utelämnas): ett av modellens ventilationssystem, med namn eller GlobalId; utelämnat: vart och ett.
 
 ### check.plan_fit
 

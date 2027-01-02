@@ -106,11 +106,11 @@
       /** @type {HTMLElement} */ (root.querySelector(`.dm-left .dm-tree-row[data-id="${a.id}"] input`)).click();
       /** @type {HTMLElement} */ (root.querySelector(`.dm-left .dm-tree-row[data-id="${b.id}"] input`)).click();
       assert.deepEqual(shell.store.get().selectedIds.slice().sort(), [a.id, b.id].sort(), 'both selected');
-      const batchBtn = /** @type {any} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-left dm-button')).find((x) => (x.getAttribute('label') || '').includes('(2)')), 3000, 'batch button'));
+      const batchBtn = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-left [data-course="batch"]'), 3000, 'batch button'));
       batchBtn.querySelector('button').click();
-      const dlg = await waitFor(() => document.querySelector('dialog[open]'), 3000, 'batch dialog');
-      const organize = /** @type {any} */ (Array.from(dlg.querySelectorAll('dm-button')).find((x) => x.getAttribute('label') === t('datasets.organize')));
-      organize.querySelector('button').click();
+      const organize = /** @type {any} */ (await waitFor(() => document.querySelector('.dm-menu [data-menu-item="organize"]'), 10000, 'the menu of actions'));
+      assert.ok(batchBtn.getAttribute('variant') !== 'primary' && !document.querySelector('dialog[open]'), 'an ordinary button, and no dialog over the page (H3)');
+      organize.click();
       const dlg2 = await waitFor(() => { const open = document.querySelectorAll('dialog[open]'); return open.length === 1 && open[0].querySelector('dm-select') ? open[0] : null; }, 3000, 'organise dialog');
       const newIn = /** @type {any} */ (Array.from(dlg2.querySelectorAll('dm-input')).find((x) => x.getAttribute('label') === t('datasets.folder.new')));
       newIn.value = 'Testmapp/2026';
@@ -122,10 +122,9 @@
       assert.equal((await shell.ctx.services.datasets.get(a.id)).folder, 'Testmapp/2026', 'a moved');
       await waitFor(() => root.querySelector('.dm-left .dm-tree-folder[data-folder="Testmapp/2026"]'), 3000, 'folder in the tree');
       // A recipe on the selected: how many steps the chosen dataset has is said before Kör, and none keeps the dialog.
-      const again = /** @type {any} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-left dm-button')).find((x) => (x.getAttribute('label') || '').includes('(2)')), 3000, 'batch button again'));
+      const again = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-left [data-course="batch"]'), 3000, 'batch button again'));
       again.querySelector('button').click();
-      const actions = await waitFor(() => document.querySelector('dialog[open]'), 3000, 'the actions');
-      /** @type {any} */ (Array.from(actions.querySelectorAll('dm-button')).find((x) => x.getAttribute('label') === t('datasets.batch.recipe'))).querySelector('button').click();
+      /** @type {any} */ (await waitFor(() => document.querySelector('.dm-menu [data-menu-item="recipe"]'), 10000, 'the actions')).click();
       const line = () => document.querySelector('dialog[open] [data-recipe-steps]');
       await waitFor(() => line() && line().textContent, 10000, 'what the recipe holds');
       assert.equal(line().textContent, t('datasets.batch.recipe.none'));
@@ -375,7 +374,6 @@
     const b = await shell.ctx.services.importer.run(csv('Batchmapp B'), {}, null, 'Batchmapp B');
     const c = await shell.ctx.services.importer.run(csv('Batchmapp C'), {}, null, 'Batchmapp C');
     const box = (path) => /** @type {HTMLInputElement} */ (root.querySelector(`.dm-left [data-folder-row="${path}"] input[type="checkbox"]`));
-    const button = (dlg, label) => /** @type {HTMLElement} */ (Array.from(dlg.querySelectorAll('dm-button')).find((x) => x.getAttribute('label') === label).querySelector('button'));
     try {
       await svc.updateMeta(a.id, { folder: 'Batchmapp' });
       await svc.updateMeta(b.id, { folder: 'Batchmapp/Under' });
@@ -401,11 +399,12 @@
       assert.ok(!box('Batchmapp/Under').checked && !box('Batchmapp/Under').indeterminate, 'the subfolder not chosen');
       box('Batchmapp').click();
       await waitFor(() => box('Batchmapp').checked && !box('Batchmapp').indeterminate, 3000, 'all again');
-      // Åtgärder för markerade: both datasets; Ta bort moves them to the trash as the tree's tool does, without a question.
+      // Åtgärder: both datasets; Ta bort moves them to the trash as the tree's tool does, without a question.
       /** @type {HTMLElement} */ ((await waitFor(() => root.querySelector('.dm-left [data-course="batch"] button'), 3000, 'the batch button')).click());
-      const dlg = await waitFor(() => document.querySelector('dialog[open]'), 3000, 'the batch dialog');
-      assert.equal(dlg.querySelector('.dm-dialog-head h2').textContent, t('datasets.batch.title', { n: 2 }));
-      button(dlg, t('datasets.batch.delete')).click();
+      const item = /** @type {any} */ (await waitFor(() => document.querySelector('.dm-menu [data-menu-item="delete"]'), 10000, 'the menu of actions')); const menu = item.closest('.dm-menu');
+      assert.equal(menu.getAttribute('aria-label'), t('datasets.batch.title', { n: 2 })); assert.deepEqual(['organize', 'bundle', 'export', 'refresh', 'recipe', 'delete'].filter((x) => !menu.querySelector(`[data-menu-item="${x}"]`)), [], 'every action is there');
+      assert.equal(menu.querySelector('[data-menu-item="export"]').getAttribute('data-tip'), t('tip.batch.each')); const from = root.querySelector('.dm-left [data-course="batch"] button'); assert.deepEqual([from.getAttribute('aria-haspopup'), from.getAttribute('aria-expanded')], ['menu', 'true']);
+      item.click();
       await waitFor(() => !store.get().datasets.some((d) => d.id === a.id || d.id === b.id), 5000, 'both gone');
       assert.ok(!document.querySelector('dialog[open]'), 'no question');
       assert.ok((await svc.get(a.id)).trashed && (await svc.get(b.id)).trashed, 'in the trash');

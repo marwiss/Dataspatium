@@ -210,6 +210,31 @@
       "example": {"dataset": "Befolkning", "rule": "rule_1", "name": null}
     },
     {
+      "name": "list_deliveries",
+      "group": "datasets",
+      "tier": "bim-gis",
+      "since": "0.9.4",
+      "writes": false,
+      "summary": {"sv": "Listar leveranserna i en leveransplan och vad som är mottaget, godkänt eller saknas.", "en": "Lists the deliveries of a delivery plan and what is received, approved or missing.", "de": "Listet die Lieferungen eines Lieferplans auf und was eingegangen, genehmigt oder ausstehend ist."},
+      "description": "The deliveries of a delivery plan, a table with the columns leverans, datum and format, each with its number, its day in the plan and what it is: approved, received, missing or open when nothing is said, with the day of each mark. Nothing is concluded from the plan's day.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "deliveries": {"type": "array", "items": {"type": "object", "properties": {"number": {"type": "integer"}, "delivery": {"type": "string"}, "due": {"type": ["string", "null"], "description": "the day in the plan"}, "state": {"type": "string", "enum": ["approved", "received", "missing", "open"]}, "received": {"type": ["string", "null"]}, "approved": {"type": ["string", "null"]}, "missing": {"type": ["string", "null"]}}, "required": ["number", "delivery", "due", "state", "received", "approved", "missing"], "additionalProperties": false}}}, "required": ["dataset", "deliveries"], "additionalProperties": false},
+      "example": {"dataset": "Leveransplan"}
+    },
+    {
+      "name": "change_delivery",
+      "group": "datasets",
+      "tier": "bim-gis",
+      "since": "0.9.4",
+      "writes": true,
+      "summary": {"sv": "Prickar av en leverans som mottagen eller saknad.", "en": "Marks a delivery as received or missing.", "de": "Markiert eine Lieferung als eingegangen oder ausstehend."},
+      "description": "Marks a delivery of a delivery plan as received or missing on a day, or takes the mark away (open), as a step that undo takes back. Approving a delivery is the person's own and is done in the app under Kontrollera; an approved delivery is refused here.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "number": {"type": "integer", "minimum": 1, "description": "the delivery's number, from list_deliveries"}, "state": {"type": "string", "enum": ["received", "missing", "open"], "description": "what the delivery is; open takes the mark away"}, "day": {"type": ["string", "null"], "description": "the day as YYYY-MM-DD; null for today"}}, "required": ["dataset", "number", "state", "day"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "number": {"type": "integer"}, "delivery": {"type": "string"}, "due": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["approved", "received", "missing", "open"]}, "received": {"type": ["string", "null"]}, "approved": {"type": ["string", "null"]}, "missing": {"type": ["string", "null"]}}, "required": ["dataset", "number", "delivery", "due", "state", "received", "approved", "missing"], "additionalProperties": false},
+      "example": {"dataset": "Leveransplan", "number": 1, "state": "received", "day": "2027-03-01"},
+      "covers": ["internal:delivery_mark"]
+    },
+    {
       "name": "list_items",
       "group": "datasets",
       "tier": "documents",
@@ -2091,6 +2116,19 @@
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "formats": {"type": ["array", "null"], "items": {"type": "string", "enum": ["docx", "pdf", "html", "xlsx", "csv", "json", "icdd"]}, "description": "the files to make: docx, pdf or html to read, xlsx, csv or json as data, icdd a linked container (ISO 21597) with all of it and what lies beside; null for docx"}, "name": {"type": ["string", "null"], "maxLength": 200, "description": "the building's name in the logbook, null for the model's"}, "with_model": {"type": ["boolean", "null"], "description": "whether the IFC file lies in the container (true)"}, "with_datasets": {"type": ["array", "null"], "items": {"type": "string"}, "description": "other datasets that go along in the container, such as a table of maintenance: ids or exact names"}, "control_plan": {"type": ["boolean", "null"], "description": "whether the control plan's points and their attachments go along (true)"}, "consumption": {"type": ["boolean", "null"], "description": "whether the building's consumption by the year and the month goes along (false): that of one home may be personal data, so ask the person"}}, "required": ["dataset", "formats", "name", "with_model", "with_datasets", "control_plan", "consumption"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "products": {"type": "integer"}, "materials": {"type": "integer"}, "hazards": {"type": "integer"}, "documents": {"type": "integer"}, "missing": {"type": "array", "items": {"type": "string"}, "description": "what the logbook lacks, in words"}, "waiting_steps": {"type": "integer", "description": "the model's changes that are not approved, which are not in the logbook"}}, "required": ["files", "products", "materials", "hazards", "documents", "missing", "waiting_steps"], "additionalProperties": false},
       "example": {"dataset": "Huset", "formats": ["docx", "icdd"], "with_datasets": ["Underhållsplan"]}
+    },
+    {
+      "name": "export_logbook_calendar",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.9.4",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Skapar en kalenderfil med dagarna i byggnadens loggbok.", "en": "Makes a calendar file of the days in the building's logbook.", "de": "Erstellt eine Kalenderdatei mit den Tagen im Gebäudelogbuch."},
+      "description": "Makes an iCalendar file (.ics) of a model's days to come: the Swedish ventilation control (OVK) as its card and the upkeep have it, with a reminder six months before (municipal practice, not law), the upkeep, the warranties and the documents that end. Days that have passed are left out. The file does not follow the model: make it again when the model has changed. The person goes through personal data in its texts first. The file stays in the app (list_files) until the person fetches it; nothing is sent.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "days": {"type": "integer", "description": "the events in the file"}, "past": {"type": "integer", "description": "the days left out because they have passed"}}, "required": ["files", "days", "past"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
     },
     {
       "name": "list_type_libraries",

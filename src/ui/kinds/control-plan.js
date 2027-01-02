@@ -212,11 +212,23 @@
       const s = last ? last.s : { points: null, facts: null, findings: [], busy: '', error: '', done: '', connectors: [], connector: null, projects: null, projectId: cde.projectId || '', marked: new Set(), open: new Set() };
       const fail = (err) => { s.error = message(err); shell.log(s.error, 'error'); };
 
+      /** The first ventilation control as a point the plan may be given, when the model has ventilation (P-3349); the card does not wait for it. */
+      function suggest() {
+        if (!inSweden()) return; const points = s.points || [];
+        D.ensure(['draw'], () => D.require('data/ventilation-control').planPoint(ds.id, points)).then((point) => { if (s.points === points && JSON.stringify(point) !== JSON.stringify(s.ovk || null)) { s.ovk = point; render(); } }).catch((err) => D.log('control-plan', 'whether the model has ventilation is not known', err));
+      }
+      /** *Lägg till i planen*: the suggested point in the dialog of a point, where who checks it is filled in. */
+      const addOvk = () => work('ovk', async () => {
+        const fields = rowFields('point', s.ovk);
+        if ((await ask(ctx, t('controlplan.new'), t('ovk.plan.help'), fields.nodes, undefined, fields.check)) !== true) return;
+        const made = await plan.add(ds.id, fields.values()); s.done = t('controlplan.created', { title: made.title });
+      });
       async function refresh() {
         try {
           s.points = await plan.list(ds.id);
           s.facts = await plan.info(ds.id);
           s.findings = plan.check(s.points, s.facts, undefined, inSweden());
+          suggest();
         } catch (err) { fail(err); s.points = s.points || []; }
         if (!s.connectors.length) {
           // The OpenCDE sources whose tier holds the BCF API (as api/families/opencde isOpenCde reads them, without loading the family).
@@ -847,6 +859,8 @@
           s.points && !points.length ? h('p', { class: 'dm-help dm-small', 'data-control-empty': '', text: t('controlplan.none') }) : null,
           counts.length ? h('div', { class: 'dm-row-wrap' }, counts.map(([v, n]) => h('dm-badge', Object.assign({ text: `${t('controlplan.status.' + v)}: ${i18n.formatNumber(n)}` }, BADGE[v] ? { kind: BADGE[v] } : {})))) : null,
           near.overdue + near.today + near.soon ? h('p', { class: near.overdue ? 'dm-error dm-small' : 'dm-help dm-small', 'data-control-near': '', text: t('controlplan.due.summary', { overdue: i18n.formatNumber(near.overdue), near: i18n.formatNumber(near.today + near.soon) }) }) : null,
+          s.ovk ? h('div', { class: 'dm-row-wrap', 'data-control-ovk': '' }, h('span', { class: 'dm-help dm-small', text: t('ovk.plan.suggest', { title: s.ovk.title }) }),
+            ui.button({ label: t('ovk.plan.add'), icon: 'plus', size: 'sm', variant: 'ghost', title: t('ovk.plan.add.tip'), 'data-control-ovk-add': '', onClick: addOvk })) : null,
           points.length ? pointTable(points) : null,
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('controlplan.new.open'), icon: 'square-check', size: 'sm', title: t('controlplan.new.open.hint'), 'data-control-new': '', onClick: () => { D.require('data/open-in').open({ store: store, shell: ctx.shell }, ds.id); ui.toast.show(t('controlplan.new.how', { menu: t('model.group.review') }), { kind: 'info' }); } }),

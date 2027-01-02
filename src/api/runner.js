@@ -147,12 +147,15 @@
         const { columns, rows } = typedTable(table, (meta.importOptions && meta.importOptions.decimal) || 'point', (meta.importOptions && meta.importOptions.zones) || {});
         const fresh = { columns, rows, source: Object.assign({}, source, { fetchedAt: new Date().toISOString(), rows: rows.length }, table.file ? { size: table.file.size, lastModified: table.file.lastModified ? new Date(table.file.lastModified).toISOString() : null } : {}) };
         // With a recipe the new table is made ready in a copy, so that nobody meets it before its last step (P-2624); a step that names the dataset itself means the copy.
-        if (!steps.length) await datasets.rebuild(id, fresh);
+        // An AI's goes that way too: the approvals of a delivery plan are to be what they were (data/delivery-marks).
+        const marks = options.ai ? D.require('data/delivery-marks') : null; const approved = marks ? await marks.approvals(id) : '';
+        if (!steps.length && !marks) await datasets.rebuild(id, fresh);
         else await datasets.aside(id, async (copyId) => {
           await datasets.rebuild(copyId, fresh); let done = 0;
           try {
             for (const step of steps) { await recipes.apply(copyId, step.op, JSON.parse(JSON.stringify(step.params || {}).replaceAll(id, copyId)), { noUndo: true, noLog: true, ask: options.ask, ai: options.ai || recipes.byAi(step), who: options.who }); done++; }
           } catch (err) { throw new Error(D.t('api.refresh.replay.failed', { step: steps[done].description, message: (err && err.message) || String(err) })); }
+          if (marks && await marks.approvals(copyId) !== approved) throw new Error(D.t('commands.err.person'));
         });
         const handle = await datasets.ensureOpen(id);
         await datasets.appendLog(handle, 'refresh', { source: { kind: source.kind, connectorName: source.connectorName || source.label || source.fileName, endpointName: source.endpointName }, rows: handle.meta.rowCount, steps: steps.length });

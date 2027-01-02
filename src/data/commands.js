@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/operation-help', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-rules', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, operationHelp, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, ruleCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/operation-help', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-rules', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes', 'data/commands-deliveries'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, operationHelp, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, ruleCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles, deliveryCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_VERSIONS = 100;
@@ -422,7 +422,9 @@
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
           const progress = (/** @type {{done: number, total: number}} */ how) => { if (options.entry) aiLog.far(options.entry, how); };
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, who: options.who, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
+          // A delivery plan with approvals in it is not made for an AI (data/delivery-marks).
+          const held = (/** @type {() => Promise<any>} */ fn) => (options.ai && cmd.writes ? D.require('data/delivery-marks').guarded(fn, cmd.name === 'copy_dataset') : fn());
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await held(() => besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, who: options.who, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show })));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -674,11 +676,15 @@
       });
       define({
         name: 'undo',
-        async run(a) {
+        async run(a, ctx = {}) {
           const d = await dataset(a.dataset);
           await recipes.recall(d.id);
           if (!recipes.canUndo(d.id)) throw new Error(t('recipe.err.nothing.undo'));
-          const undone = await recipes.undo(d.id); await stand(d); return { undone };
+          // What a person approved in a delivery plan is not taken back for an AI: the step is put back.
+          const marks = ctx.ai ? D.require('data/delivery-marks') : null; const was = marks ? await marks.approvals(d.id) : '';
+          const undone = await recipes.undo(d.id);
+          if (marks && await marks.approvals(d.id) !== was) { await recipes.redo(d.id); throw new Error(t('commands.err.person')); }
+          await stand(d); return { undone };
         },
       });
 
@@ -1480,6 +1486,8 @@
       tableCommands.add({ define, dataset });
       // A table's own rules (data/commands-rules).
       ruleCommands.add({ define, dataset });
+      // A delivery plan that is ticked off (data/commands-deliveries).
+      deliveryCommands.add({ define, dataset });
       // Drawings, models and the ground (data/commands-ground).
       groundCommands.add({ define, dataset, modelDataset });
       // What is kept beside a model (data/commands-models).

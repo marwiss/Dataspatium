@@ -60,7 +60,7 @@
     }
   }
   const button = (root, text) => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === text);
-  const click = (el) => /** @type {HTMLElement} */ (el.querySelector('button')).click();
+  const click = (el) => /** @type {HTMLElement} */ (el.querySelector('button') || el).click();
 
   test('file sense: coordinates in degrees, swapped, in Swedish order and small numbers that are not coordinates', async (assert) => {
     const plain = await previewOf('namn,lon,lat\nUmeå,20.26,63.83\nLuleå,22.15,65.58\n');
@@ -427,10 +427,10 @@
     await withApp(async (shell, root) => {
       await waitFor(() => [a, b, album1, album2].every((m) => shell.store.get().datasets.some((d) => d.id === m.id)), 5000, 'datasets');
       const ctx = shell.ctx;
-      const dialogButton = async (text) => waitFor(() => Array.from(document.querySelectorAll('dialog[open] dm-button')).find((x) => x.textContent.trim() === text), 5000, text);
+      const menuItem = async (text) => waitFor(() => Array.from(document.querySelectorAll('.dm-menu [data-menu-item]')).find((x) => x.textContent.trim() === text), 5000, text);
       // One table.
       const opened = batch.open(ctx, [a.id, b.id]);
-      click(await dialogButton(t('datasets.batch.append')));
+      click(await menuItem(t('datasets.batch.append')));
       await opened;
       const joined = await waitFor(() => shell.store.get().datasets.find((d) => d.name === t('datasets.batch.append.name', { n: 2 })), 3000, 'the new table');
       created.push(joined.id);
@@ -438,7 +438,7 @@
       assert.equal(shell.store.get().selectedId, joined.id, 'and it is chosen');
       // One collection, where the same file name in both is kept apart.
       const merging = batch.open(ctx, [album1.id, album2.id]);
-      click(await dialogButton(t('datasets.batch.merge.images')));
+      click(await menuItem(t('datasets.batch.merge.images')));
       await merging;
       const merged = await waitFor(() => shell.store.get().datasets.find((d) => d.kind === 'images' && d.name === t('import.collection.images', { n: 3 })), 8000, 'the new collection');
       created.push(merged.id);
@@ -449,7 +449,7 @@
       assert.equal((await datasets.get(album1.id)).rowCount, 1, 'the ones chosen stay as they are');
       // One map, opened in Visualisera.
       const mapping = batch.open(ctx, [a.id, b.id]);
-      click(await dialogButton(t('datasets.batch.map')));
+      click(await menuItem(t('datasets.batch.map')));
       await mapping;
       const charts = D.require('viz/charts');
       const chart = await waitFor(async () => (await charts.list()).find((c) => c.name === t('datasets.batch.map.name', { n: 2 })), 3000, 'the map view');
@@ -465,7 +465,7 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === book2.id), 3000, 'the books');
       const known = new Set(shell.store.get().datasets.map((d) => d.id)); // the receipt's two documents make a collection of the same name
       const opening = batch.open(shell.ctx, [book1.id, book2.id]);
-      click(await waitFor(() => Array.from(document.querySelectorAll('dialog[open] dm-button')).find((x) => x.textContent.trim() === t('datasets.batch.merge.documents')), 5000, 'the button'));
+      click(await waitFor(() => Array.from(document.querySelectorAll('.dm-menu [data-menu-item]')).find((x) => x.textContent.trim() === t('datasets.batch.merge.documents')), 5000, 'the button'));
       await opening;
       const both = await waitFor(() => shell.store.get().datasets.find((d) => !known.has(d.id) && d.kind === 'document' && d.name === t('import.collection.documents', { n: 2 })), 5000, 'the new collection');
       created.push(both.id);
@@ -483,7 +483,7 @@
       shell.ctx.services.files.download = (blob, name) => { got.push(name); };
       try {
         const opening = batch.open(shell.ctx, [bare.id, a.id]);
-        click(await waitFor(() => Array.from(document.querySelectorAll('dialog[open] dm-button')).find((x) => x.textContent.trim() === t('datasets.batch.export')), 5000, 'the export'));
+        click(await waitFor(() => Array.from(document.querySelectorAll('.dm-menu [data-menu-item]')).find((x) => x.textContent.trim() === t('datasets.batch.export')), 5000, 'the export'));
         await opening;
         assert.equal(got.length, 1, 'the archive is made');
       } finally { shell.ctx.services.files.download = realDownload; }
