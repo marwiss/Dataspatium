@@ -116,7 +116,7 @@
       /** The form in the workspace that adds a source: {id, el, title}, built once per opening. @type {any} */ let formUi = null;
       /** What a deep link asks of the next form: {id, values, after(connector)}. @type {any} */ let formWanted = null;
       /** The tree of the left column (ui/tree), kept while the mode is active. @type {any} */ let leftTree = null;
-      /** The source was opened by another way than its row, which is brought into sight (I3): again when the sources added, which stand above most of the others, have been read. */ let seek = false; let sourcesRead = false;
+      /** The source was opened by another way than its row, which is brought into sight (I3): again when the sources added, which stand above most of the others, have been read. */ let seek = false; let sourcesRead = false; /** Waits for a closed column to be opened. @type {ResizeObserver|null} */ let opening = null;
       /** The importers' modules, set once the group 'import' has loaded (importersReady). @type {any} */
       let csv = null; /** @type {any} */ let qgis = null; /** @type {any} */ let fileSense = null; /** @type {any} */ let leaflet = null;
 
@@ -369,13 +369,16 @@
         if (leftTree.el.parentNode !== slots.left) replace(slots.left, leftTree.el);
         if (seek && nodes.some((n) => n.children.some((/** @type {any} */ c) => c.id === source))) { seek = !sourcesRead; void showRow(source); }
       }
-      /** The row of a source in sight: its group unfolded, and the column rolled as little as it takes, also while it is out of the window as a sheet. @param {string} id */
+      /** The row of a source in sight: its group unfolded, and the column rolled as little as it takes; a closed column, as the sheet of a phone, when it is opened. @param {string} id */
       async function showRow(id) {
         await treeMod.memory(GROUPS_KEY).ready; // the groups folded before
         if (!slots || !leftTree || source !== id) return;
         leftTree.reveal(id); const row = leftTree.el.querySelector(`[data-key="${CSS.escape(id)}"]`); let box = leftTree.el.parentElement;
         while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-        if (!row || !box) return; const r = row.getBoundingClientRect(); const b = box.getBoundingClientRect();
+        if (opening) { opening.disconnect(); opening = null; }
+        if (!row || !box) return;
+        if (!box.clientHeight) { const pane = box; opening = new ResizeObserver(() => { if (pane.clientHeight) void showRow(id); }); opening.observe(pane); return; }
+        const r = row.getBoundingClientRect(); const b = box.getBoundingClientRect();
         if (r.top < b.top) box.scrollTop -= b.top - r.top; else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
       }
       /** A tap on a group folds it; one on a source opens it (and closes the column when it is a sheet). */

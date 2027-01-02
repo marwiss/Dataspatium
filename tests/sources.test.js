@@ -128,14 +128,18 @@
         root.style.height = '420px'; shell.activate('inhamta'); const pane = root.querySelector('.dm-left'); const mode = shell.modes.get('inhamta');
         await waitFor(() => pane.querySelector('[data-source="guides"]'), 5000, 'the tree'); let box = pane.querySelector('.dm-source-tree').parentElement; while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
         const inSight = (/** @type {string} */ id) => { const row = pane.querySelector(`[data-key="${id}"]`); if (!row) return false; const r = row.getBoundingClientRect(); const b = box.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; };
+        // A narrow window starts with the column closed, as a sheet.
+        const closed = () => /** @type {HTMLElement} */ (root.querySelector('.dm-shell')).getAttribute('data-left') === 'closed'; if (closed()) shell.toggle('left');
         await waitFor(() => box.scrollHeight > box.clientHeight && !inSight('examples'), 5000, 'a list longer than its column').catch((err) => { throw new Error(`${err.message}: ${box.scrollHeight} in ${box.clientHeight}, rolled ${box.scrollTop}, left ${root.querySelector('.dm-shell')?.getAttribute('data-left')}`); });
         assert.ok(mode.openSource('examples'));
         await waitFor(() => inSight('examples'), 5000, 'the row of Exempeldata in sight').catch((err) => { const row = pane.querySelector('[data-key="examples"]'); const at = row && row.getBoundingClientRect(); const b = box.getBoundingClientRect(); throw new Error(`${err.message}: row ${at && [at.top, at.bottom]}, column ${[b.top, b.bottom]}, rolled ${box.scrollTop} of ${box.scrollHeight}`); }); assert.equal(pane.querySelector('[data-source="examples"]').getAttribute('aria-current'), 'true');
         mode.openSource('file'); await waitFor(() => inSight('file'), 5000, 'and back at the top');
+        // Opened while the column is closed, the row is in sight once the column is opened.
+        shell.toggle('left'); assert.ok(closed(), 'the column closed'); mode.openSource('examples'); await wait(100); shell.toggle('left'); await waitFor(() => inSight('examples'), 5000, 'the row in the column opened afterwards'); mode.openSource('file'); await waitFor(() => inSight('file'), 5000, 'at the top again');
         toggleOf(pane, 'other').click(); assert.ok(!pane.querySelector('[data-source="guides"]'), 'folded'); shell.store.set({ pendingImportSource: 'guides' }); await waitFor(() => inSight('guides'), 5000, 'the group unfolded for its source');
         // Folded again with the source in it, it stays so: the column is the person's.
         toggleOf(pane, 'other').click(); await wait(100); assert.ok(!pane.querySelector('[data-source="guides"]'), 'the person folds it'); toggleOf(pane, 'other').click();
-        const at = box.scrollTop; /** @type {HTMLElement} */ (pane.querySelector('[data-source="samplemodels"]')).click(); await wait(200); assert.equal(box.scrollTop, at, 'a press on a row');
+        const at = box.scrollTop; /** @type {HTMLElement} */ (pane.querySelector('[data-source="samplemodels"]')).click(); await wait(200); if (!closed()) assert.equal(box.scrollTop, at, 'a press on a row'); // a sheet closes with the press
       });
     } finally { await idb.deleteSetting('inhamta.groups').catch(() => {}); }
     return 'ok';
