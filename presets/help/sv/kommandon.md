@@ -5655,7 +5655,7 @@ För slagen: `model`.
 
 ### check.ventilation
 
-Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras (Ventilationskontroll, OVK).
+Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras, för varje ventilationssystem (Ventilationskontroll, OVK).
 
 För slagen: `model`.
 
@@ -5663,6 +5663,8 @@ För slagen: `model`.
 - `system` (text, får utelämnas): hur den ventileras: `S`, `F`, `FX`, `FT`, `FTX`.
 - `last` (text, får utelämnas): dagen för den senaste kontrollen, ÅÅÅÅ-MM-DD.
 - `due` (text, får utelämnas): dagen då den skulle ha varit gjord, ÅÅÅÅ-MM-DD.
+- `later` (text, får utelämnas): den senare dag som kommunen har beslutat, ÅÅÅÅ-MM-DD.
+- `named` (text, får utelämnas): ett av modellens ventilationssystem, med namn eller GlobalId; utelämnat: vart och ett.
 
 ### check.plan_fit
 

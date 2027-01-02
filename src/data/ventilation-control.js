@@ -8,18 +8,21 @@
  * - BFS 2011:16 as it reads after BFS 2025:6 (OVK 5, in force 2025-07-01): 2 § the buildings without a control, 3 § table 1 with the
  *   intervals and the day the next one is counted from, 6 § the certificate the controller needs.
  * A control made before its day moves the next one: it is counted from the day it was made. One made too late does not: the next is
- * counted from the day it should have been made (3 § second paragraph). The municipality may postpone a control (4 §), which the app
- * cannot know. The day counted is kept among the logbooks' days for the notice in the top bar (data/log-due, P-3334), and the upkeep in the
+ * counted from the day it should have been made (3 § second paragraph). The municipality may postpone a control (4 §), which the person
+ * says. A model with several ventilation systems has one control for each (P-3348); a system nothing has been said of takes what was said of the
+ * building. The days counted are kept among the logbooks' days for the notice in the top bar (data/log-due, P-3334), and the upkeep in the
  * logbook counts an OVK by the same rule (data/upkeep). Nothing here touches the DOM or the network.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ventilation-control', ['data/datasets', 'data/rulesets', 'data/control-due', 'data/log-due'], (datasets, rulesets, controlDue, logDue) => {
+  D.define('data/ventilation-control', ['data/datasets', 'data/rulesets', 'data/control-due', 'data/log-due', 'data/log-events'], (datasets, rulesets, controlDue, logDue, logEvents) => {
     /** The groups of buildings the regulation tells apart: one or two dwellings, care and schools, others, and those left out (2 §). */
     const BUILDINGS = ['small', 'care', 'other', 'farm', 'industry', 'defence'];
     /** Natural draught, exhaust fans, exhaust with heat recovery, supply and exhaust fans, and those with heat recovery. */
     const SYSTEMS = ['S', 'F', 'FX', 'FT', 'FTX'];
+    /** What IFC calls a system that moves air. */
+    const AIR = ['VENTILATION', 'EXHAUST', 'AIRCONDITIONING'];
     const LEFT_OUT = ['farm', 'industry', 'defence'];
     const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
 
@@ -38,16 +41,16 @@
 
     /**
      * What applies to a building.
-     * @param {{building?: string, system?: string, last?: string, due?: string}} facts last: the day of the last control; due: the
-     *   day it should have been made at the latest, when that is known
+     * @param {{building?: string, system?: string, last?: string, due?: string, later?: string}} facts last: the day of the last control; due: the
+     *   day it should have been made at the latest, when that is known; later: the day the municipality has decided, which counts only when it is after the day counted
      * @param {string} [today] YYYY-MM-DD
-     * @returns {{needed: 'yes'|'first'|'no', why: string, years: number|null, certificate: string, next: string, from: 'last'|'due'|'', overdue: boolean}|null}
+     * @returns {{needed: 'yes'|'first'|'no', why: string, years: number|null, certificate: string, next: string, from: 'last'|'due'|'later'|'', overdue: boolean}|null}
      *   needed: first: only before the system is taken in use; why: the key of the reason; certificate: N or K; from: the day the next
      *   one is counted from; null when the building or the system is not told
      */
     function judge(facts, today = controlDue.today()) {
       const building = String((facts && facts.building) || ''); const system = String((facts && facts.system) || '');
-      const out = { needed: /** @type {'yes'|'first'|'no'} */ ('no'), why: '', years: /** @type {number|null} */ (null), certificate: '', next: '', from: /** @type {'last'|'due'|''} */ (''), overdue: false };
+      const out = { needed: /** @type {'yes'|'first'|'no'} */ ('no'), why: '', years: /** @type {number|null} */ (null), certificate: '', next: '', from: /** @type {'last'|'due'|'later'|''} */ (''), overdue: false };
       if (!BUILDINGS.includes(building)) return null;
       if (LEFT_OUT.includes(building)) return Object.assign(out, { why: building });
       if (!SYSTEMS.includes(system)) return null;
@@ -60,28 +63,48 @@
       if (!last) return out;
       const due = isDay(facts.due) ? String(facts.due) : '';
       Object.assign(out, nextOf(last, due, out.years));
+      if (isDay(facts.later) && String(facts.later) > out.next) Object.assign(out, { next: String(facts.later), from: 'later' });
       out.overdue = out.next < today;
       return out;
     }
 
-    const clean = (v) => ({ building: BUILDINGS.includes(v && v.building) ? v.building : '', system: SYSTEMS.includes(v && v.system) ? v.system : '',
-      last: isDay(v && v.last) ? v.last : '', due: isDay(v && v.due) ? v.due : '' });
+    const own = (v) => ({ system: SYSTEMS.includes(v && v.system) ? v.system : '', last: isDay(v && v.last) ? v.last : '', due: isDay(v && v.due) ? v.due : '', later: isDay(v && v.later) ? v.later : '' });
+    /** @typedef {{system: string, last: string, due: string, later: string}} OvkOwn what is said of one system */
+    /** @typedef {OvkOwn & {building: string, systems: Record<string, OvkOwn>}} OvkKept what is said of the building, and by GlobalId of the systems that have answers of their own */
+    /** @param {any} v @returns {OvkKept} */
+    const clean = (v) => Object.assign({ building: BUILDINGS.includes(v && v.building) ? v.building : '' }, own(v), { systems: Object.fromEntries(Object.entries((v && v.systems) || {}).map(([guid, x]) => [guid, own(x)])) });
+    /** What is said of one system, or of the building when it has no answers of its own. @param {OvkKept} kept @param {string} [guid] */
+    const factsOf = (kept, guid = '') => Object.assign({ building: kept.building }, own((guid && kept.systems[guid]) || kept));
     /** What the person has said of a model's building, kept in the model's dataset. @param {string} id */
     async function read(id) { return clean((await datasets.ensureOpen(id)).meta.ventilationControl); }
-    /** Keep it. @param {string} id @param {any} facts */
-    async function keep(id, facts) { await datasets.updateMeta(id, { ventilationControl: clean(facts) }, { quiet: true }); await remind(id, facts); }
-    /** The day for the notice in the top bar, none when no control comes back. @param {string} id @param {any} facts */
-    async function remind(id, facts) { const r = judge(clean(facts)); await logDue.keep(id, 'ovk', [r ? r.next : '']); }
+    /** Keep it. @param {string} id @param {any} facts @param {string[]} [guids] the model's systems */
+    async function keep(id, facts, guids = []) { await datasets.updateMeta(id, { ventilationControl: clean(facts) }, { quiet: true }); await remind(id, facts, guids); }
+    /** The days for the notice in the top bar, one for each system, none when no control comes back. @param {string} id @param {any} facts @param {string[]} [guids] */
+    async function remind(id, facts, guids = []) { const kept = clean(facts); await logDue.keep(id, 'ovk', (guids.length ? guids : ['']).map((g) => { const r = judge(factsOf(kept, g)); return r ? r.next : ''; })); }
     /**
-     * How many air-to-air heat recovery units and fans the model has: a hint of the system, never the answer. @param {string} id
-     * @returns {Promise<{recovery: number, fans: number}>}
+     * The model's ventilation systems by name, those in another one left out: they are controlled with it. Pure. @param {any} log data/log-events'
+     * @returns {Array<{guid: string, name: string, parts: number[]}>} parts: its elements, those of the systems in it too
+     */
+    function systemsOf(log) {
+      const air = ((log && log.groups) || []).filter((g) => /^IFCDISTRIBUTION(SYSTEM|CIRCUIT)$/.test(g.cls) && AIR.includes(g.kind)); const by = new Map(log.groups.map((g) => [g.id, g])); const inside = new Set(); const under = new Map(); for (const [part, top] of log.wholes || []) if (by.has(part) && by.has(top)) under.set(top, (under.get(top) || []).concat(part));
+      const whole = (g) => { const all = new Set([g.id]); for (const id of all) { for (const x of by.has(id) ? by.get(id).members : []) all.add(x); for (const x of under.get(id) || []) all.add(x); } all.delete(g.id); return all; };
+      const rows = air.map((g) => ({ g, all: whole(g) })); for (const x of rows) for (const y of rows) if (x !== y && x.all.has(y.g.id) && !inside.has(x.g.id)) inside.add(y.g.id);
+      return rows.filter((x) => !inside.has(x.g.id)).map(({ g, all }) => ({ guid: g.guid, name: g.name || g.guid, parts: Array.from(all).filter((id) => !by.has(id)) })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    }
+    /** The ventilation systems of a model's file, none when it has no such system or no file. @param {string} id */
+    async function systems(id) {
+      const { engine } = await datasets.ensureOpen(id); const r = await engine.exec("select 1 from _entities where upper(typ) in ('IFCDISTRIBUTIONSYSTEM', 'IFCDISTRIBUTIONCIRCUIT') limit 1").catch(() => []);
+      const file = r[0] && r[0].values.length ? await D.require('data/model').original(id) : null; return file ? systemsOf(await logEvents.load(file.bytes)) : [];
+    }
+    /**
+     * How many air-to-air heat recovery units and fans the model has, and which the units are: a hint of the system, never the answer. @param {string} id
+     * @returns {Promise<{recovery: number, fans: number, units: number[]}>}
      */
     async function hint(id) {
-      const r = await (await datasets.ensureOpen(id)).engine.exec("select sum(lower(typ) = 'ifcairtoairheatrecovery'), sum(lower(typ) = 'ifcfan') from data");
-      const row = (r[0] && r[0].values[0]) || [];
-      return { recovery: Number(row[0]) || 0, fans: Number(row[1]) || 0 };
+      const r = await (await datasets.ensureOpen(id)).engine.exec("select id, lower(typ) from data where lower(typ) in ('ifcairtoairheatrecovery', 'ifcfan')"); const rows = r[0] ? r[0].values : [];
+      const units = rows.filter((x) => x[1] !== 'ifcfan').map((x) => Number(x[0])); return { recovery: units.length, fans: rows.length - units.length, units };
     }
 
-    return { BUILDINGS, SYSTEMS, addYears, nextOf, judge, read, keep, remind, hint };
+    return { BUILDINGS, SYSTEMS, addYears, nextOf, judge, factsOf, read, keep, remind, systemsOf, systems, hint };
   });
 })();
