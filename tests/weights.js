@@ -426,6 +426,7 @@
     'ifc-twin.test.js': 1.3,
     'tool-order.test.js': 0.3,
     'model-tools.test.js': 6.3,
+    'phase-status.test.js': 2,
     'quantities-geometry.test.js': 1.3,
     'csg-python.test.js': 7.2,
     'rings-python.test.js': 2.0,
