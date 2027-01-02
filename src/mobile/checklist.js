@@ -139,13 +139,12 @@
       /** An air terminal's flow: what the model says it is designed for, and what is measured. @param {any} e */
       flowCard(e) {
         const app = this.field.app; const row = this.rowOf(e, ''); const own = typeof e.flow === 'number'; const input = /** @type {any} */ (h('dm-input', { type: 'text', inputmode: 'decimal', label: t('airlist.m.measured'), 'data-airlist-value': '' })); if (row) input.value = i18n.formatNumber(row.values.uppmatt_ls, { useGrouping: false });
-        const error = h('p', { class: 'dm-field-error', role: 'alert', hidden: '' });
         const keep = () => {
-          const got = fieldForm.coerce({ type: 'number' }, input.value); const wrong = got.error || got.value === null || got.value < 0; error.hidden = !wrong; if (wrong) { error.textContent = t('airlist.m.err'); return; }
+          const got = fieldForm.coerce({ type: 'number' }, input.value); const wrong = got.error || got.value === null || got.value < 0; input.error = wrong ? t('airlist.m.err') : ''; if (wrong) return;
           this.answer(e, '', got.value).catch((err) => app.fail(err));
         };
         input.addEventListener('keydown', (/** @type {any} */ ev) => { if (ev.key === 'Enter') { ev.preventDefault(); keep(); } });
-        return h('section', { class: 'dm-m-card', 'data-airlist-card': row ? String(row.values.uppmatt_ls) : '' }, h('p', { 'data-airlist-designed': own ? String(e.flow) : '', text: own ? t('airlist.m.designed', { n: i18n.formatNumber(e.flow) }) : t('airlist.m.silent') }), input, error,
+        return h('section', { class: 'dm-m-card', 'data-airlist-card': row ? String(row.values.uppmatt_ls) : '' }, h('p', { 'data-airlist-designed': own ? String(e.flow) : '', text: own ? t('airlist.m.designed', { n: i18n.formatNumber(e.flow) }) : t('airlist.m.silent') }), input,
           row ? h('p', { class: 'dm-help', role: 'status', 'data-airlist-kept': '', text: t('airlist.m.kept', { n: i18n.formatNumber(row.values.uppmatt_ls) }) + (row.values.skillnad_ls === null ? '' : ' ' + t('airlist.m.diff', { n: (row.values.skillnad_ls > 0 ? '+' : '') + i18n.formatNumber(row.values.skillnad_ls) })) }) : null,
           h('div', { class: 'dm-m-actions' }, basic.button({ label: t('airlist.m.save'), icon: 'check', variant: 'primary', title: t('airlist.m.save.tip'), 'data-airlist-save': '', onClick: keep }),
             row ? basic.button({ label: t('sitecheck.m.note'), icon: 'pencil', variant: 'ghost', title: t('sitecheck.m.note.tip'), onClick: () => this.field.begin(row.id, () => this.field.openRow(row)).catch((err) => app.fail(err)) }) : null));
