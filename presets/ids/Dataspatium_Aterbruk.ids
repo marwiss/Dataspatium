@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- Dataspatium's own choice of what an inventory for reuse needs from a model, in the app's own words (P-223). It is a help and no official requirement. Nothing is asked here that another of the app's files asks:
+     material, volume, area and status are in Dataspatium_Materialpass.ids, manufacturer and model in Dataspatium_Loggbok.ids, the weight of what is demolished in the national files SE-Dataspatium_Avfallshantering.ids
+     and FI-Dataspatium_Rivningsmaterial.ids. How a part is fastened, its pictures and hazardous substances cannot be stated in IDS 1.0 and are to be seen on the spot. No value is asked for the condition: who looked writes it in words.
+     Sources: FCRBE's guide, https://vb.nweurope.eu/media/10132/en-fcrbe_wpt2_d12_a_guide_for_identifying_the_reuse_potential_of_construction_products.pdf (advice);
+     the Swedish Planning and Building Act, plan- och bygglag (2010:900), chapter 10 section 8 a, Lag (2026:712) (law, names no IFC data); both read 2027-01-02. -->
+<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <ids:info>
+    <ids:title>Reuse and demolition: parts to be taken down</ids:title>
+    <ids:copyright>Dataspatium</ids:copyright>
+    <ids:version>1.0</ids:version>
+    <ids:description>What an inventory of parts to be taken down (Status DEMOLISH) needs besides the material passport: a name, the place in the building, dimensions, and the condition with the day it was assessed. Use it together with the file for material passports and, for the weight, the country's own file. The app's own choice out of public advice, not an official set of requirements: that a model holds here does not mean that a part can be reused or that a plan is accepted.</ids:description>
+    <ids:date>2027-01-02</ids:date>
+    <ids:purpose>Inventory for reuse before demolition</ids:purpose>
+  </ids:info>
+  <ids:specifications>
+    <ids:specification name="The model says what is to be taken down, and each part has a name" ifcVersion="IFC4 IFC4X3_ADD2" identifier="RD-01" description="At least one part has the status DEMOLISH, and every such part has a name or number to find it by. Advice: an inventory identifies each product. In Sweden the Planning and Building Act asks the builder's waste plan which products can be reused, without naming any IFC data. Source: FCRBE (Interreg North-West Europe), A guide for identifying the reuse potential of construction products, working draft of 29 March 2020, annex 2 (read 2027-01-02); plan- och bygglag (2010:900), chapter 10 section 8 a (read 2027-01-02)." instructions="Set Status to DEMOLISH in the class's Pset_…Common on what is to be taken down, and give it a name.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCWALL"/>
+              <xs:enumeration value="IFCWALLSTANDARDCASE"/>
+              <xs:enumeration value="IFCCURTAINWALL"/>
+              <xs:enumeration value="IFCSLAB"/>
+              <xs:enumeration value="IFCBEAM"/>
+              <xs:enumeration value="IFCCOLUMN"/>
+              <xs:enumeration value="IFCMEMBER"/>
+              <xs:enumeration value="IFCPLATE"/>
+              <xs:enumeration value="IFCFOOTING"/>
+              <xs:enumeration value="IFCPILE"/>
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCCOVERING"/>
+              <xs:enumeration value="IFCSTAIRFLIGHT"/>
+              <xs:enumeration value="IFCRAILING"/>
+              <xs:enumeration value="IFCROOF"/>
+              <xs:enumeration value="IFCSTAIR"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+        <ids:property dataType="IFCLABEL">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Pset_.*Common"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName>
+          <ids:value><ids:simpleValue>DEMOLISH</ids:simpleValue></ids:value>
+        </ids:property>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="The name or number the part is marked with.">
+          <ids:name><ids:simpleValue>Name</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="What is to be taken down is placed in a storey" ifcVersion="IFC4 IFC4X3_ADD2" identifier="RD-02" description="The part is contained in a storey, so that it can be found. Advice: an inventory says where in the building the product is. Source: FCRBE (Interreg North-West Europe), A guide for identifying the reuse potential of construction products, working draft of 29 March 2020, annex 2 (read 2027-01-02)." instructions="Place the part in its storey.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCWALL"/>
+              <xs:enumeration value="IFCWALLSTANDARDCASE"/>
+              <xs:enumeration value="IFCCURTAINWALL"/>
+              <xs:enumeration value="IFCSLAB"/>
+              <xs:enumeration value="IFCBEAM"/>
+              <xs:enumeration value="IFCCOLUMN"/>
+              <xs:enumeration value="IFCMEMBER"/>
+              <xs:enumeration value="IFCPLATE"/>
+              <xs:enumeration value="IFCFOOTING"/>
+              <xs:enumeration value="IFCPILE"/>
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCCOVERING"/>
+              <xs:enumeration value="IFCSTAIRFLIGHT"/>
+              <xs:enumeration value="IFCRAILING"/>
+              <xs:enumeration value="IFCROOF"/>
+              <xs:enumeration value="IFCSTAIR"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+        <ids:property dataType="IFCLABEL">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Pset_.*Common"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName>
+          <ids:value><ids:simpleValue>DEMOLISH</ids:simpleValue></ids:value>
+        </ids:property>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE" cardinality="required" instructions="The storey the part is in.">
+          <ids:entity>
+            <ids:name>
+              <xs:restriction base="xs:string">
+                <xs:enumeration value="IFCBUILDINGSTOREY"/>
+              </xs:restriction>
+            </ids:name>
+          </ids:entity>
+        </ids:partOf>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="What is to be taken down has dimensions" ifcVersion="IFC4 IFC4X3_ADD2" identifier="RD-03" description="The part has at least one of length, width, height and depth among its base quantities. Advice: an inventory gives the dimensions. Roofs, stairs and services have no such quantity in the standard for every version and are not tried. Source: FCRBE (Interreg North-West Europe), A guide for identifying the reuse potential of construction products, working draft of 29 March 2020, annex 2 (read 2027-01-02)." instructions="Calculate the base quantities (Qto_…BaseQuantities).">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCWALL"/>
+              <xs:enumeration value="IFCWALLSTANDARDCASE"/>
+              <xs:enumeration value="IFCCURTAINWALL"/>
+              <xs:enumeration value="IFCSLAB"/>
+              <xs:enumeration value="IFCBEAM"/>
+              <xs:enumeration value="IFCCOLUMN"/>
+              <xs:enumeration value="IFCMEMBER"/>
+              <xs:enumeration value="IFCPLATE"/>
+              <xs:enumeration value="IFCFOOTING"/>
+              <xs:enumeration value="IFCPILE"/>
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCCOVERING"/>
+              <xs:enumeration value="IFCSTAIRFLIGHT"/>
+              <xs:enumeration value="IFCRAILING"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+        <ids:property dataType="IFCLABEL">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Pset_.*Common"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName>
+          <ids:value><ids:simpleValue>DEMOLISH</ids:simpleValue></ids:value>
+        </ids:property>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCLENGTHMEASURE" cardinality="required" instructions="A length, width, height or depth.">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Qto_.*"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="(Length|Width|Height|Depth)"/>
+            </xs:restriction>
+          </ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The condition is assessed, with a day" ifcVersion="IFC4 IFC4X3_ADD2" identifier="RD-04" description="Someone has looked at the part and written its condition in words, and when. Advice: an inventory describes the condition. No grade is asked for. Source: FCRBE (Interreg North-West Europe), A guide for identifying the reuse potential of construction products, working draft of 29 March 2020, annex 2 (read 2027-01-02); IFC 4.3 documentation, buildingSMART, Pset_Condition (read 2027-01-02)." instructions="Write AssessmentCondition and AssessmentDate in Pset_Condition after looking at the part.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCWALL"/>
+              <xs:enumeration value="IFCWALLSTANDARDCASE"/>
+              <xs:enumeration value="IFCCURTAINWALL"/>
+              <xs:enumeration value="IFCSLAB"/>
+              <xs:enumeration value="IFCBEAM"/>
+              <xs:enumeration value="IFCCOLUMN"/>
+              <xs:enumeration value="IFCMEMBER"/>
+              <xs:enumeration value="IFCPLATE"/>
+              <xs:enumeration value="IFCFOOTING"/>
+              <xs:enumeration value="IFCPILE"/>
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCCOVERING"/>
+              <xs:enumeration value="IFCSTAIRFLIGHT"/>
+              <xs:enumeration value="IFCRAILING"/>
+              <xs:enumeration value="IFCROOF"/>
+              <xs:enumeration value="IFCSTAIR"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+        <ids:property dataType="IFCLABEL">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Pset_.*Common"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName>
+          <ids:value><ids:simpleValue>DEMOLISH</ids:simpleValue></ids:value>
+        </ids:property>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCLABEL" cardinality="required" instructions="The condition in words.">
+          <ids:propertySet><ids:simpleValue>Pset_Condition</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>AssessmentCondition</ids:simpleValue></ids:baseName>
+        </ids:property>
+        <ids:property dataType="IFCDATE" cardinality="required" instructions="The day it was assessed.">
+          <ids:propertySet><ids:simpleValue>Pset_Condition</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>AssessmentDate</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+  </ids:specifications>
+</ids:ids>

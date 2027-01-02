@@ -1,0 +1,384 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- Dataspatium's own choice of what running and upkeep need from a model, in the app's own words (P-223). It is a help and no official requirement. The building's identity, the logbook, manufacturer and model are in
+     Dataspatium_Loggbok.ids and are not asked here. That a product sheet or an agreement is linked cannot be stated in IDS 1.0.
+     Sources: Boverket's guidance on operation and maintenance, https://www.boverket.se/sv/PBL-kunskapsbanken/ (advice; about fire protection, used here for products in general);
+     the definitions of the property sets, https://ifc43-docs.standards.buildingsmart.org/. In Norway byggteknisk forskrift (TEK17) section 4-1 is law and asks for documentation for the operating phase, without naming any IFC data;
+     in Sweden plan- och bygglag (2010:900) chapter 8 section 14 is law and asks that a building is kept up, without naming any data. All read 2027-01-02. -->
+<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <ids:info>
+    <ids:title>Running and upkeep: service life, warranty and maintenance of products</ids:title>
+    <ids:copyright>Dataspatium</ids:copyright>
+    <ids:version>1.0</ids:version>
+    <ids:description>What the running and upkeep of doors, windows and services need besides the logbook: service life, warranty, day of installation, maintenance interval and place. Use it together with the file for the logbook. Two of the property sets only exist in IFC 4.3, and their specifications do not apply to an IFC4 model. The app's own choice out of public advice, not an official set of requirements: that a model holds here does not mean that the building is well kept.</ids:description>
+    <ids:date>2027-01-02</ids:date>
+    <ids:purpose>Handover to running and upkeep</ids:purpose>
+  </ids:info>
+  <ids:specifications>
+    <ids:specification name="Products have a service life" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FM-01" description="The product says how long it is expected to last. Advice: the service life normally comes from the manufacturer. Source: Boverket, PBL kunskapsbanken, Drift- och underhåll, for fire protection, reviewed 1 July 2026 (read 2027-01-02); IFC 4.3 documentation, buildingSMART, Pset_ServiceLife (read 2027-01-02)." instructions="Write ServiceLifeDuration in Pset_ServiceLife from the manufacturer's information, preferably on the type.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCAIRTERMINAL"/>
+              <xs:enumeration value="IFCAIRTERMINALBOX"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCWASTETERMINAL"/>
+              <xs:enumeration value="IFCSTACKTERMINAL"/>
+              <xs:enumeration value="IFCFIRESUPPRESSIONTERMINAL"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+              <xs:enumeration value="IFCLAMP"/>
+              <xs:enumeration value="IFCOUTLET"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCCOOLEDBEAM"/>
+              <xs:enumeration value="IFCBOILER"/>
+              <xs:enumeration value="IFCBURNER"/>
+              <xs:enumeration value="IFCCHILLER"/>
+              <xs:enumeration value="IFCCOIL"/>
+              <xs:enumeration value="IFCCONDENSER"/>
+              <xs:enumeration value="IFCCOOLINGTOWER"/>
+              <xs:enumeration value="IFCEVAPORATOR"/>
+              <xs:enumeration value="IFCEVAPORATIVECOOLER"/>
+              <xs:enumeration value="IFCHEATEXCHANGER"/>
+              <xs:enumeration value="IFCAIRTOAIRHEATRECOVERY"/>
+              <xs:enumeration value="IFCHUMIDIFIER"/>
+              <xs:enumeration value="IFCUNITARYEQUIPMENT"/>
+              <xs:enumeration value="IFCENGINE"/>
+              <xs:enumeration value="IFCELECTRICGENERATOR"/>
+              <xs:enumeration value="IFCELECTRICMOTOR"/>
+              <xs:enumeration value="IFCTRANSFORMER"/>
+              <xs:enumeration value="IFCPUMP"/>
+              <xs:enumeration value="IFCFAN"/>
+              <xs:enumeration value="IFCCOMPRESSOR"/>
+              <xs:enumeration value="IFCVALVE"/>
+              <xs:enumeration value="IFCDAMPER"/>
+              <xs:enumeration value="IFCFLOWMETER"/>
+              <xs:enumeration value="IFCSWITCHINGDEVICE"/>
+              <xs:enumeration value="IFCPROTECTIVEDEVICE"/>
+              <xs:enumeration value="IFCELECTRICTIMECONTROL"/>
+              <xs:enumeration value="IFCELECTRICDISTRIBUTIONBOARD"/>
+              <xs:enumeration value="IFCTANK"/>
+              <xs:enumeration value="IFCELECTRICFLOWSTORAGEDEVICE"/>
+              <xs:enumeration value="IFCFILTER"/>
+              <xs:enumeration value="IFCINTERCEPTOR"/>
+              <xs:enumeration value="IFCDUCTSILENCER"/>
+              <xs:enumeration value="IFCSENSOR"/>
+              <xs:enumeration value="IFCACTUATOR"/>
+              <xs:enumeration value="IFCALARM"/>
+              <xs:enumeration value="IFCCONTROLLER"/>
+              <xs:enumeration value="IFCUNITARYCONTROLELEMENT"/>
+              <xs:enumeration value="IFCELECTRICAPPLIANCE"/>
+              <xs:enumeration value="IFCAUDIOVISUALAPPLIANCE"/>
+              <xs:enumeration value="IFCCOMMUNICATIONSAPPLIANCE"/>
+              <xs:enumeration value="IFCMEDICALDEVICE"/>
+              <xs:enumeration value="IFCSOLARDEVICE"/>
+              <xs:enumeration value="IFCTRANSPORTELEMENT"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCDURATION" cardinality="required" instructions="How long the product is expected to last, for example P20Y.">
+          <ids:propertySet><ids:simpleValue>Pset_ServiceLife</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>ServiceLifeDuration</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Products have a warranty with a start and a length" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FM-02" description="The product says when its warranty began and how long it is. The app's own choice: no source asks for it. Source: IFC 4.3 documentation, buildingSMART, Pset_Warranty (read 2027-01-02)." instructions="Write WarrantyStartDate and WarrantyPeriod in Pset_Warranty.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCAIRTERMINAL"/>
+              <xs:enumeration value="IFCAIRTERMINALBOX"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCWASTETERMINAL"/>
+              <xs:enumeration value="IFCSTACKTERMINAL"/>
+              <xs:enumeration value="IFCFIRESUPPRESSIONTERMINAL"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+              <xs:enumeration value="IFCLAMP"/>
+              <xs:enumeration value="IFCOUTLET"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCCOOLEDBEAM"/>
+              <xs:enumeration value="IFCBOILER"/>
+              <xs:enumeration value="IFCBURNER"/>
+              <xs:enumeration value="IFCCHILLER"/>
+              <xs:enumeration value="IFCCOIL"/>
+              <xs:enumeration value="IFCCONDENSER"/>
+              <xs:enumeration value="IFCCOOLINGTOWER"/>
+              <xs:enumeration value="IFCEVAPORATOR"/>
+              <xs:enumeration value="IFCEVAPORATIVECOOLER"/>
+              <xs:enumeration value="IFCHEATEXCHANGER"/>
+              <xs:enumeration value="IFCAIRTOAIRHEATRECOVERY"/>
+              <xs:enumeration value="IFCHUMIDIFIER"/>
+              <xs:enumeration value="IFCUNITARYEQUIPMENT"/>
+              <xs:enumeration value="IFCENGINE"/>
+              <xs:enumeration value="IFCELECTRICGENERATOR"/>
+              <xs:enumeration value="IFCELECTRICMOTOR"/>
+              <xs:enumeration value="IFCTRANSFORMER"/>
+              <xs:enumeration value="IFCPUMP"/>
+              <xs:enumeration value="IFCFAN"/>
+              <xs:enumeration value="IFCCOMPRESSOR"/>
+              <xs:enumeration value="IFCVALVE"/>
+              <xs:enumeration value="IFCDAMPER"/>
+              <xs:enumeration value="IFCFLOWMETER"/>
+              <xs:enumeration value="IFCSWITCHINGDEVICE"/>
+              <xs:enumeration value="IFCPROTECTIVEDEVICE"/>
+              <xs:enumeration value="IFCELECTRICTIMECONTROL"/>
+              <xs:enumeration value="IFCELECTRICDISTRIBUTIONBOARD"/>
+              <xs:enumeration value="IFCTANK"/>
+              <xs:enumeration value="IFCELECTRICFLOWSTORAGEDEVICE"/>
+              <xs:enumeration value="IFCFILTER"/>
+              <xs:enumeration value="IFCINTERCEPTOR"/>
+              <xs:enumeration value="IFCDUCTSILENCER"/>
+              <xs:enumeration value="IFCSENSOR"/>
+              <xs:enumeration value="IFCACTUATOR"/>
+              <xs:enumeration value="IFCALARM"/>
+              <xs:enumeration value="IFCCONTROLLER"/>
+              <xs:enumeration value="IFCUNITARYCONTROLELEMENT"/>
+              <xs:enumeration value="IFCELECTRICAPPLIANCE"/>
+              <xs:enumeration value="IFCAUDIOVISUALAPPLIANCE"/>
+              <xs:enumeration value="IFCCOMMUNICATIONSAPPLIANCE"/>
+              <xs:enumeration value="IFCMEDICALDEVICE"/>
+              <xs:enumeration value="IFCSOLARDEVICE"/>
+              <xs:enumeration value="IFCTRANSPORTELEMENT"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCDATE" cardinality="required" instructions="The first day of the warranty.">
+          <ids:propertySet><ids:simpleValue>Pset_Warranty</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>WarrantyStartDate</ids:simpleValue></ids:baseName>
+        </ids:property>
+        <ids:property dataType="IFCDURATION" cardinality="required" instructions="The length of the warranty, for example P5Y.">
+          <ids:propertySet><ids:simpleValue>Pset_Warranty</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>WarrantyPeriod</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Products have a day of installation" ifcVersion="IFC4X3_ADD2" identifier="FM-03" description="The product says when it was installed, so that service life and maintenance can be counted from it. Only IFC 4.3 has the property set. The app's own choice: no source asks for it. Source: IFC 4.3 documentation, buildingSMART, Pset_InstallationOccurrence (read 2027-01-02)." instructions="Write InstallationDate in Pset_InstallationOccurrence.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCAIRTERMINAL"/>
+              <xs:enumeration value="IFCAIRTERMINALBOX"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCWASTETERMINAL"/>
+              <xs:enumeration value="IFCSTACKTERMINAL"/>
+              <xs:enumeration value="IFCFIRESUPPRESSIONTERMINAL"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+              <xs:enumeration value="IFCLAMP"/>
+              <xs:enumeration value="IFCOUTLET"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCCOOLEDBEAM"/>
+              <xs:enumeration value="IFCBOILER"/>
+              <xs:enumeration value="IFCBURNER"/>
+              <xs:enumeration value="IFCCHILLER"/>
+              <xs:enumeration value="IFCCOIL"/>
+              <xs:enumeration value="IFCCONDENSER"/>
+              <xs:enumeration value="IFCCOOLINGTOWER"/>
+              <xs:enumeration value="IFCEVAPORATOR"/>
+              <xs:enumeration value="IFCEVAPORATIVECOOLER"/>
+              <xs:enumeration value="IFCHEATEXCHANGER"/>
+              <xs:enumeration value="IFCAIRTOAIRHEATRECOVERY"/>
+              <xs:enumeration value="IFCHUMIDIFIER"/>
+              <xs:enumeration value="IFCUNITARYEQUIPMENT"/>
+              <xs:enumeration value="IFCENGINE"/>
+              <xs:enumeration value="IFCELECTRICGENERATOR"/>
+              <xs:enumeration value="IFCELECTRICMOTOR"/>
+              <xs:enumeration value="IFCTRANSFORMER"/>
+              <xs:enumeration value="IFCPUMP"/>
+              <xs:enumeration value="IFCFAN"/>
+              <xs:enumeration value="IFCCOMPRESSOR"/>
+              <xs:enumeration value="IFCVALVE"/>
+              <xs:enumeration value="IFCDAMPER"/>
+              <xs:enumeration value="IFCFLOWMETER"/>
+              <xs:enumeration value="IFCSWITCHINGDEVICE"/>
+              <xs:enumeration value="IFCPROTECTIVEDEVICE"/>
+              <xs:enumeration value="IFCELECTRICTIMECONTROL"/>
+              <xs:enumeration value="IFCELECTRICDISTRIBUTIONBOARD"/>
+              <xs:enumeration value="IFCTANK"/>
+              <xs:enumeration value="IFCELECTRICFLOWSTORAGEDEVICE"/>
+              <xs:enumeration value="IFCFILTER"/>
+              <xs:enumeration value="IFCINTERCEPTOR"/>
+              <xs:enumeration value="IFCDUCTSILENCER"/>
+              <xs:enumeration value="IFCSENSOR"/>
+              <xs:enumeration value="IFCACTUATOR"/>
+              <xs:enumeration value="IFCALARM"/>
+              <xs:enumeration value="IFCCONTROLLER"/>
+              <xs:enumeration value="IFCUNITARYCONTROLELEMENT"/>
+              <xs:enumeration value="IFCELECTRICAPPLIANCE"/>
+              <xs:enumeration value="IFCAUDIOVISUALAPPLIANCE"/>
+              <xs:enumeration value="IFCCOMMUNICATIONSAPPLIANCE"/>
+              <xs:enumeration value="IFCMEDICALDEVICE"/>
+              <xs:enumeration value="IFCSOLARDEVICE"/>
+              <xs:enumeration value="IFCTRANSPORTELEMENT"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCDATE" cardinality="required" instructions="The day the product was installed.">
+          <ids:propertySet><ids:simpleValue>Pset_InstallationOccurrence</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>InstallationDate</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Products have a maintenance interval" ifcVersion="IFC4X3_ADD2" identifier="FM-04" description="The product says how often it is to be maintained. Only IFC 4.3 has the property set. Advice: intervals and suitable maintenance normally come from the manufacturer. Source: Boverket, PBL kunskapsbanken, Drift- och underhåll, for fire protection, reviewed 1 July 2026 (read 2027-01-02); IFC 4.3 documentation, buildingSMART, Pset_MaintenanceTriggerDuration (read 2027-01-02)." instructions="Write DurationMaintenanceLevel in Pset_MaintenanceTriggerDuration from the manufacturer's information.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCAIRTERMINAL"/>
+              <xs:enumeration value="IFCAIRTERMINALBOX"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCWASTETERMINAL"/>
+              <xs:enumeration value="IFCSTACKTERMINAL"/>
+              <xs:enumeration value="IFCFIRESUPPRESSIONTERMINAL"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+              <xs:enumeration value="IFCLAMP"/>
+              <xs:enumeration value="IFCOUTLET"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCCOOLEDBEAM"/>
+              <xs:enumeration value="IFCBOILER"/>
+              <xs:enumeration value="IFCBURNER"/>
+              <xs:enumeration value="IFCCHILLER"/>
+              <xs:enumeration value="IFCCOIL"/>
+              <xs:enumeration value="IFCCONDENSER"/>
+              <xs:enumeration value="IFCCOOLINGTOWER"/>
+              <xs:enumeration value="IFCEVAPORATOR"/>
+              <xs:enumeration value="IFCEVAPORATIVECOOLER"/>
+              <xs:enumeration value="IFCHEATEXCHANGER"/>
+              <xs:enumeration value="IFCAIRTOAIRHEATRECOVERY"/>
+              <xs:enumeration value="IFCHUMIDIFIER"/>
+              <xs:enumeration value="IFCUNITARYEQUIPMENT"/>
+              <xs:enumeration value="IFCENGINE"/>
+              <xs:enumeration value="IFCELECTRICGENERATOR"/>
+              <xs:enumeration value="IFCELECTRICMOTOR"/>
+              <xs:enumeration value="IFCTRANSFORMER"/>
+              <xs:enumeration value="IFCPUMP"/>
+              <xs:enumeration value="IFCFAN"/>
+              <xs:enumeration value="IFCCOMPRESSOR"/>
+              <xs:enumeration value="IFCVALVE"/>
+              <xs:enumeration value="IFCDAMPER"/>
+              <xs:enumeration value="IFCFLOWMETER"/>
+              <xs:enumeration value="IFCSWITCHINGDEVICE"/>
+              <xs:enumeration value="IFCPROTECTIVEDEVICE"/>
+              <xs:enumeration value="IFCELECTRICTIMECONTROL"/>
+              <xs:enumeration value="IFCELECTRICDISTRIBUTIONBOARD"/>
+              <xs:enumeration value="IFCTANK"/>
+              <xs:enumeration value="IFCELECTRICFLOWSTORAGEDEVICE"/>
+              <xs:enumeration value="IFCFILTER"/>
+              <xs:enumeration value="IFCINTERCEPTOR"/>
+              <xs:enumeration value="IFCDUCTSILENCER"/>
+              <xs:enumeration value="IFCSENSOR"/>
+              <xs:enumeration value="IFCACTUATOR"/>
+              <xs:enumeration value="IFCALARM"/>
+              <xs:enumeration value="IFCCONTROLLER"/>
+              <xs:enumeration value="IFCUNITARYCONTROLELEMENT"/>
+              <xs:enumeration value="IFCELECTRICAPPLIANCE"/>
+              <xs:enumeration value="IFCAUDIOVISUALAPPLIANCE"/>
+              <xs:enumeration value="IFCCOMMUNICATIONSAPPLIANCE"/>
+              <xs:enumeration value="IFCMEDICALDEVICE"/>
+              <xs:enumeration value="IFCSOLARDEVICE"/>
+              <xs:enumeration value="IFCTRANSPORTELEMENT"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCDURATION" cardinality="required" instructions="The time between maintenance, for example P1Y.">
+          <ids:propertySet><ids:simpleValue>Pset_MaintenanceTriggerDuration</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>DurationMaintenanceLevel</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Products are placed in a storey or a space" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FM-05" description="The product is contained in a storey or a space, so that whoever comes to maintain it finds it. The app's own choice: no source asks for it. Source: IFC 4.3 documentation, buildingSMART, IfcRelContainedInSpatialStructure (read 2027-01-02)." instructions="Place the product in its space, or in its storey.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCAIRTERMINAL"/>
+              <xs:enumeration value="IFCAIRTERMINALBOX"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCWASTETERMINAL"/>
+              <xs:enumeration value="IFCSTACKTERMINAL"/>
+              <xs:enumeration value="IFCFIRESUPPRESSIONTERMINAL"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+              <xs:enumeration value="IFCLAMP"/>
+              <xs:enumeration value="IFCOUTLET"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCCOOLEDBEAM"/>
+              <xs:enumeration value="IFCBOILER"/>
+              <xs:enumeration value="IFCBURNER"/>
+              <xs:enumeration value="IFCCHILLER"/>
+              <xs:enumeration value="IFCCOIL"/>
+              <xs:enumeration value="IFCCONDENSER"/>
+              <xs:enumeration value="IFCCOOLINGTOWER"/>
+              <xs:enumeration value="IFCEVAPORATOR"/>
+              <xs:enumeration value="IFCEVAPORATIVECOOLER"/>
+              <xs:enumeration value="IFCHEATEXCHANGER"/>
+              <xs:enumeration value="IFCAIRTOAIRHEATRECOVERY"/>
+              <xs:enumeration value="IFCHUMIDIFIER"/>
+              <xs:enumeration value="IFCUNITARYEQUIPMENT"/>
+              <xs:enumeration value="IFCENGINE"/>
+              <xs:enumeration value="IFCELECTRICGENERATOR"/>
+              <xs:enumeration value="IFCELECTRICMOTOR"/>
+              <xs:enumeration value="IFCTRANSFORMER"/>
+              <xs:enumeration value="IFCPUMP"/>
+              <xs:enumeration value="IFCFAN"/>
+              <xs:enumeration value="IFCCOMPRESSOR"/>
+              <xs:enumeration value="IFCVALVE"/>
+              <xs:enumeration value="IFCDAMPER"/>
+              <xs:enumeration value="IFCFLOWMETER"/>
+              <xs:enumeration value="IFCSWITCHINGDEVICE"/>
+              <xs:enumeration value="IFCPROTECTIVEDEVICE"/>
+              <xs:enumeration value="IFCELECTRICTIMECONTROL"/>
+              <xs:enumeration value="IFCELECTRICDISTRIBUTIONBOARD"/>
+              <xs:enumeration value="IFCTANK"/>
+              <xs:enumeration value="IFCELECTRICFLOWSTORAGEDEVICE"/>
+              <xs:enumeration value="IFCFILTER"/>
+              <xs:enumeration value="IFCINTERCEPTOR"/>
+              <xs:enumeration value="IFCDUCTSILENCER"/>
+              <xs:enumeration value="IFCSENSOR"/>
+              <xs:enumeration value="IFCACTUATOR"/>
+              <xs:enumeration value="IFCALARM"/>
+              <xs:enumeration value="IFCCONTROLLER"/>
+              <xs:enumeration value="IFCUNITARYCONTROLELEMENT"/>
+              <xs:enumeration value="IFCELECTRICAPPLIANCE"/>
+              <xs:enumeration value="IFCAUDIOVISUALAPPLIANCE"/>
+              <xs:enumeration value="IFCCOMMUNICATIONSAPPLIANCE"/>
+              <xs:enumeration value="IFCMEDICALDEVICE"/>
+              <xs:enumeration value="IFCSOLARDEVICE"/>
+              <xs:enumeration value="IFCTRANSPORTELEMENT"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:partOf relation="IFCRELCONTAINEDINSPATIALSTRUCTURE" cardinality="required" instructions="The storey or space the product is in.">
+          <ids:entity>
+            <ids:name>
+              <xs:restriction base="xs:string">
+                <xs:enumeration value="IFCBUILDINGSTOREY"/>
+                <xs:enumeration value="IFCSPACE"/>
+              </xs:restriction>
+            </ids:name>
+          </ids:entity>
+        </ids:partOf>
+      </ids:requirements>
+    </ids:specification>
+  </ids:specifications>
+</ids:ids>
