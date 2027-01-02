@@ -69,10 +69,10 @@ try {
     foreach ($lang in 'en', 'de') { foreach ($i in 1..3) { Read-Page 'now' "fil $lang $i" "index.html?lang=$lang&profil=start&profil-exit=1" 'profil start|profil group: src/ui/i18n' } }
   }
   if ($Part -eq 'modes') {
-    if (-not $Rounds) { $Rounds = 3 }
+    if (-not $Rounds) { $Rounds = 25 }
     foreach ($i in 1..$Rounds) {
-      foreach ($mode in 'inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela') {
-        foreach ($tree in $trees.Keys) { Read-Page $tree "$i" "tests/perf-app.html?step=modes&mode=$mode" 'perf:' }
+      foreach ($mode in @('kontrollera')) {
+        $order = @($trees.Keys); if ($i % 2 -eq 0) { [array]::Reverse($order) }; foreach ($tree in $order) { Read-Page $tree "$i" "tests/perf-app.html?step=modes&mode=$mode" 'perf:' }
       }
     }
   }
