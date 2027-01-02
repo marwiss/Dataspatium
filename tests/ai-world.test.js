@@ -93,5 +93,5 @@
     assert.ok(t); return 'ok';
   }, 120000);
 
-  test('ai-world: clean up', async (assert) => { if (world) await world.end(); assert.ok(true); return 'ok'; }, 120000);
+  test('ai-world: clean up', async (assert) => { if (world) await world.end(); const marks = D.require('data/ai-marks'); for (const id of marks.ids()) marks.clear(id); /* no app is open here to let go of them */ assert.ok(true); return 'ok'; }, 120000);
 })();
