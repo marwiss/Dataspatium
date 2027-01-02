@@ -103,7 +103,8 @@
      * @returns {Promise<{recovery: number, fans: number, units: number[]}>}
      */
     async function hint(id) {
-      const r = await (await datasets.ensureOpen(id)).engine.exec("select id, lower(typ) from data where lower(typ) in ('ifcairtoairheatrecovery', 'ifcfan')"); const rows = r[0] ? r[0].values : [];
+      // Of all the file has, also those without a place or a form.
+      const r = await (await datasets.ensureOpen(id)).engine.exec("select id, lower(typ) from _entities where lower(typ) in ('ifcairtoairheatrecovery', 'ifcfan')").catch(() => []); const rows = r[0] ? r[0].values : [];
       const units = rows.filter((x) => x[1] !== 'ifcfan').map((x) => Number(x[0])); return { recovery: units.length, fans: rows.length - units.length, units };
     }
 
