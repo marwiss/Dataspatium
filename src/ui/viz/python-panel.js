@@ -109,7 +109,7 @@
         } catch (_err) { return chart.thumbnail || null; }
       }
       replace(el,
-        h('div', { class: 'dm-row' }, runBtn, startBtn, status, h('span', { class: 'dm-help', text: t('analysera.run.hint') })),
+        h('div', { class: 'dm-row-wrap' }, runBtn, startBtn, status, h('span', { class: 'dm-help', text: t('analysera.run.hint') })),
         h('div', { class: 'dm-editor-wrap' }, editor),
         output,
         preview);

@@ -90,7 +90,7 @@
         try { const c = document.createElement('canvas'); c.width = 480; c.height = Math.round(480 * plotCanvas.height / plotCanvas.width); c.getContext('2d').drawImage(plotCanvas, 0, 0, c.width, c.height); return c.toDataURL('image/png'); } catch (_e) { return null; }
       }
       replace(el,
-        h('div', { class: 'dm-row' }, runBtn, status, h('span', { class: 'dm-help', text: t('analysera.run.hint') })),
+        h('div', { class: 'dm-row-wrap' }, runBtn, status, h('span', { class: 'dm-help', text: t('analysera.run.hint') })),
         h('div', { class: 'dm-editor-wrap' }, editor),
         output,
         preview);

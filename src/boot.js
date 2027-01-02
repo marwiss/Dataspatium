@@ -1464,7 +1464,7 @@
     ] },
     // Korsning (Väg 30, P-1964): a junction's surfaces, its steps and its dialog, opened from Rita.
     { name: 'junction', needs: ['road', 'bearbeta'], scripts: ['src/data/junction.js', 'src/data/junction-steps.js', 'src/data/junction-redraw.js', 'src/ui/bearbeta/junction-form.js'] },
-    { name: 'soka', needs: ['draw'], scripts: [
+    { name: 'soka', needs: ['maps'], scripts: [
       'src/ui/soka/query-tab.js',
       'src/ui/soka/hits.js',
       'src/ui/modes/soka.js',

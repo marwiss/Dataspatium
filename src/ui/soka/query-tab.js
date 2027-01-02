@@ -234,7 +234,8 @@
         }
         const nameSel = /** @type {any} */ (h('dm-select', { label: t('fraga.special.property.name') }));
         nameSel.options = [{ value: '', label: t('common.loading') }];
-        D.require('analysis/model').propertyNames(state.spec.from.datasetId).then((names) => {
+        // The model's own module comes with the drawing group, loaded when a property of a model is asked for (S8).
+        D.ensure(['draw'], () => D.require('analysis/model').propertyNames(state.spec.from.datasetId)).then((names) => {
           nameSel.options = names.map((n) => ({ value: `${n.set}\u0000${n.name}`, label: `${n.set}: ${n.name}` }));
           if (!item.set && names[0]) { item.set = names[0].set; item.name = names[0].name; }
           nameSel.value = `${item.set}\u0000${item.name}`;
