@@ -125,12 +125,13 @@
   test('approval guard: Python itself writes the model again without touching its approvals, and one it makes is refused', async (assert) => {
     const real = new URLSearchParams(location.search).get('python') === '1'; if (!real && !(await D.ensure(['engines'], () => D.require('engines/python/catalog')).then((c) => c.cachedRuntime()).catch(() => null))) return 'skipped: Python components not cached';
     await D.ensure(['bearbeta', 'draw', 'engines'], () => null); const base = plain(); const [[w1]] = wallsOf(base); const d = await D.require('io/import').run(new File([withLines(base, LINES(w1).replace('Provsson', 'Åström'))], 'vakt2.ifc'), { format: 'model' }, null, 'Vakthus två');
+    const sizes = D.require('data/model-size'); const { roomBeside } = sizes; sizes.roomBeside = () => true; // whatever the browser says of its memory: Safari says nothing (tests/model-size.test.js)
     try {
       const commands = D.require('data/commands'); const ai = { ai: true, approve: async () => true }; const step = (/** @type {string} */ line) => commands.run('apply_operation', { dataset: d.id, operation: 'ifc_python', params: { code: 'def step(model):\n    ' + line } }, ai);
       const ok = await step("model.by_type('IfcWall')[0].Name = 'Vägg A'"); assert.ok(ok.ok, ok.error);
       const named = await commands.run('change_model', { dataset: d.id, steps: [{ tool: 'set_entity_attributes', id: Number(w1), attributes: { Name: 'Vägg B' } }] }, ai); assert.ok(named.ok, JSON.stringify(named));
       for (const line of ["model.create_entity('IfcApproval', Identifier='KO-2', Status='App' + 'roved')", "model.by_type('IfcApproval')[0].Status = 'App' + 'roved'", "r = model.by_type('IfcRelAssociatesApproval')[0]; r.RelatedObjects = model.by_type('IfcWall')"]) { const no = await step(line); assert.ok(!no.ok && no.error === t('commands.err.approval.file'), line + ': ' + JSON.stringify(no)); }
       const code = ['m = dm_ifc("Vakthus två")', "m.create_entity('IfcApproval', Identifier='KO-3', Status='App' + 'roved')", 'dm_ifc_write(m, "Lämnad")'].join('\n'); const left = await commands.run('run_python', { code }, ai); assert.ok(left.ok && !left.result.datasets.length && left.result.output.includes(t('python.model.person', { name: 'Lämnad' })), JSON.stringify(left)); return 'ok';
-    } finally { await datasets.flushSaves(); await datasets.remove(d.id).catch(() => {}); }
+    } finally { sizes.roomBeside = roomBeside; await D.require('data/ai-engines').end(); await datasets.flushSaves(); await datasets.remove(d.id).catch(() => {}); }
   }, 240000);
 })();
