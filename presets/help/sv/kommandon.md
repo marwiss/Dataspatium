@@ -4282,6 +4282,32 @@ await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_d
 dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
 ```
 
+### export_logbook_calendar
+
+Skapar en kalenderfil med dagarna i byggnadens loggbok.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `files`, `days`, `past`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_logbook_calendar --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("export_logbook_calendar", dataset="Huset")
+```
+
+```r
+dm_run("export_logbook_calendar", dataset = "Huset")
+```
+
 ## Flöden
 
 ### create_flow
@@ -5655,7 +5681,7 @@ För slagen: `model`.
 
 ### check.ventilation
 
-Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras (Ventilationskontroll, OVK).
+Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras, för varje ventilationssystem (Ventilationskontroll, OVK).
 
 För slagen: `model`.
 
@@ -5663,6 +5689,8 @@ För slagen: `model`.
 - `system` (text, får utelämnas): hur den ventileras: `S`, `F`, `FX`, `FT`, `FTX`.
 - `last` (text, får utelämnas): dagen för den senaste kontrollen, ÅÅÅÅ-MM-DD.
 - `due` (text, får utelämnas): dagen då den skulle ha varit gjord, ÅÅÅÅ-MM-DD.
+- `later` (text, får utelämnas): den senare dag som kommunen har beslutat, ÅÅÅÅ-MM-DD.
+- `named` (text, får utelämnas): ett av modellens ventilationssystem, med namn eller GlobalId; utelämnat: vart och ett.
 
 ### check.plan_fit
 

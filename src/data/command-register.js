@@ -2093,6 +2093,19 @@
       "example": {"dataset": "Huset", "formats": ["docx", "icdd"], "with_datasets": ["Underhållsplan"]}
     },
     {
+      "name": "export_logbook_calendar",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.9.4",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Skapar en kalenderfil med dagarna i byggnadens loggbok.", "en": "Makes a calendar file of the days in the building's logbook.", "de": "Erstellt eine Kalenderdatei mit den Tagen im Gebäudelogbuch."},
+      "description": "Makes an iCalendar file (.ics) of a model's days to come: the Swedish ventilation control (OVK) as its card and the upkeep have it, with a reminder six months before (municipal practice, not law), the upkeep, the warranties and the documents that end. Days that have passed are left out. The file does not follow the model: make it again when the model has changed. The person goes through personal data in its texts first. The file stays in the app (list_files) until the person fetches it; nothing is sent.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "days": {"type": "integer", "description": "the events in the file"}, "past": {"type": "integer", "description": "the days left out because they have passed"}}, "required": ["files", "days", "past"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
       "name": "list_type_libraries",
       "group": "model",
       "tier": "bim-gis",

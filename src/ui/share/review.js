@@ -730,7 +730,7 @@
     /**
      * What the person has made on its way into a library file (P-1897): personal data in the texts of each entry, and the name the app
      * would write as their author. Nothing is shown when there is neither. @param {any} ctx
-     * @param {Array<{kind: string, name: string, description?: string, content: any}>} items @param {{author?: string, name: string}} info
+     * @param {Array<{kind: string, name: string, description?: string, content: any}>} items @param {{author?: string, name: string, help?: string}} info help: what the question says when it is no library
      * @returns {Promise<{items: any[], author: string}|null>} the entries as they leave; null when the person cancels
      */
     async function entries(ctx, items, info) {
@@ -740,7 +740,7 @@
       if (!found.length && !signed) return { items, author: name };
       let sender = 'unnamed';
       const body = h('div', { class: 'dm-stack', 'data-review-entries': String(found.length) },
-        h('p', { text: t('review.entries.help', { name: info.name }) }),
+        h('p', { text: info.help || t('review.entries.help', { name: info.name }) }),
         found.map((x) => picker(shareScan.withGuess(i18n.has('review.extra.' + x.item.kind) ? t('review.extra.' + x.item.kind, { name: x.item.name, n: x.count }) : t('review.extra.other', { name: x.item.name, n: x.count }), x.guess),
           x.item.kind === 'notebook' ? ['mask', 'strip', 'omit', 'keep'] : ['mask', 'omit', 'keep'], x.choice, (v) => { x.choice = v; }, { 'data-review-entry': x.item.name })),
         signed ? picker(t('review.sender', { name }), ['unnamed', 'keep'], sender, (v) => { sender = v; }, { 'data-review-sender': '' }) : null,

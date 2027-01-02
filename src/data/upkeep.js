@@ -55,8 +55,6 @@
       }
       return '';
     }
-    /** Whether a thing to do is the mandatory ventilation control, by its name. @param {string} name */
-    const isOvk = (name) => /(?<!\p{L})ovk(?!\p{L})|ventilationskontroll/iu.test(name);
     /** How many whole years are between two times of a pattern with one day a turn, 0 for any other. @param {any} p */
     const yearsOf = (p) => { const n = p.interval || 1; if (p.months.length > 1 || p.days.length > 1) return 0; return p.type === YEARLY ? n : p.type === MONTHLY && n % 12 === 0 ? n / 12 : 0; };
     /** The next day of an OVK, each one made counted from the one before (BFS 2011:16 3 §). @param {Repeat} p @param {string} first @param {string[]} made @param {number} years */
@@ -86,8 +84,10 @@
       const own = read.events.filter((e) => e.plan === PLAN && !ordered.has(e.guid)); const by = new Map(own.map((e) => [e.guid, e])); const rows = [];
       for (const e of own) {
         const top = by.get(e.parent); if (top && e.done) continue; // what was done of a task is told on it
-        const done = own.filter((x) => x.parent === e.guid && x.done); const made = done.map((x) => x.day).filter(Boolean).sort(); const last = made[made.length - 1] || (e.done && !e.repeat ? e.day : ''); const first = e.start || e.due;
-        const years = first && e.repeat && isOvk(e.name) ? yearsOf(e.repeat) : 0; const due = years ? nextOvk(e.repeat, first, made, years) : e.repeat ? nextOf(e.repeat, first, last) : e.done || done.length ? '' : e.due || e.start; const left = due ? controlDue.stateOf({ due }, today) : { state: '', days: 0 };
+        const ovk = ventilation.isOvk(e.name); const done = own.filter((x) => x.parent === e.guid && x.done && !(ovk && ventilation.isAgain(x.name))); const start = e.start || e.due; const often = ovk && start && e.repeat ? yearsOf(e.repeat) : 0;
+        // An OVK entered in the diary, of the same system, is this one too, unless it was made an interval or more before the first day planned.
+        const beside = often ? read.events.filter((x) => !x.plan && x.done && x.day && x.kind === 'INSPECTION' && ventilation.isOvk(x.name) && !ventilation.isAgain(x.name) && ventilation.addYears(x.day, often) > start && x.elements.some((y) => e.elements.some((z) => z.id === y.id))) : [];
+        const made = Array.from(new Set(done.concat(beside).map((x) => x.day).filter(Boolean))).sort(); const last = made[made.length - 1] || (e.done && !e.repeat ? e.day : ''); const first = start; const years = often; const due = years ? nextOvk(e.repeat, first, made, years) : e.repeat ? nextOf(e.repeat, first, last) : e.done || done.length ? '' : e.due || e.start; const left = due ? controlDue.stateOf({ due }, today) : { state: '', days: 0 };
         rows.push({ guid: e.guid, name: e.name, about: e.about, kind: e.kind, repeat: e.repeat || null, first, due, last, days: left.days, state: /** @type {any} */ (left.state === 'later' && left.days <= SOON ? 'soon' : left.state), unread: !!e.repeat && !known(e.repeat),
           actors: e.actors.map((a) => a.name).filter(Boolean), skills: e.skills || [], elements: e.elements.map((x) => x.id), guids: e.elements.map((x) => x.guid), times: done.length });
       }
@@ -136,6 +136,6 @@
       for (let i = 0; i < ids.length; i += logSteps.MOST_IDS) steps.push({ tool: 'set_properties', args: { ids: ids.slice(i, i + logSteps.MOST_IDS), pset: 'Pset_Warranty', properties: [{ name: 'WarrantyStartDate', value: start }, late] } });
       return steps;
     }
-    return { PLAN, KINDS, SOON, plainOf, known, daysOf, nextOf, isOvk, everyText, rowsOf, planSteps, moveSteps, warrantyEnd, warrantySteps };
+    return { PLAN, KINDS, SOON, plainOf, known, daysOf, nextOf, isOvk: ventilation.isOvk, everyText, rowsOf, planSteps, moveSteps, warrantyEnd, warrantySteps };
   });
 })();

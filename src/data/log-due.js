@@ -22,13 +22,14 @@
       for (const fn of Array.from(listeners)) { try { fn(); } catch (err) { D.log('log-due', err); } }
     }); turn = next.catch(() => {}); return next; };
     /**
-     * The days of a model by the part they open. The ventilation control may be told both on its card and as upkeep: that is one day, the earlier of the two, and the
-     * card's stand only where the country has the card. @param {Record<string, string[]>} parts @returns {Array<[string, string]>}
+     * The days of a model by the part they open. The ventilation control may be told both on its card and as upkeep: that is one day, the earlier of the two, system by
+     * system in the order of their days, and the card's stand only where the country has the card. @param {Record<string, string[]>} parts @returns {Array<[string, string]>}
      */
     function daysOf(parts) {
-      const { ovk = [], 'upkeep-ovk': done = [], ...rest } = parts; const card = ovk[0] && D.require('data/country').shows('card:ventilation') ? ovk[0] : ''; const mine = card && (!done[0] || card <= done[0]);
-      const out = /** @type {Array<[string, string]>} */ (Object.entries(rest).flatMap(([part, days]) => days.map((x) => [part, x]))); if (mine) out.push(['ovk', card]);
-      return out.concat(done.slice(mine ? 1 : 0).map((x) => ['upkeep', x]));
+      const { ovk = [], 'upkeep-ovk': done = [], ...rest } = parts; const card = D.require('data/country').shows('card:ventilation') ? ovk : [];
+      const out = /** @type {Array<[string, string]>} */ (Object.entries(rest).flatMap(([part, days]) => days.map((x) => [part, x])));
+      for (let i = 0; i < Math.max(card.length, done.length); i++) out.push(card[i] && (!done[i] || card[i] <= done[i]) ? ['ovk', card[i]] : ['upkeep', done[i]]);
+      return out;
     }
     /** How many days are past and how many near, and the model and the part of its logbook with the earliest. @param {string} [day] @returns {Promise<{overdue: number, near: number, first: string|null, part: string}>} */
     async function pending(day = controlDue.today()) {

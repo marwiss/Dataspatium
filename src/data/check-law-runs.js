@@ -88,12 +88,20 @@
         const whole = m.tableOf(r, r.classes.map((/** @type {any} */ c) => c.to)); return plainly(checks, { table: { columns: whole.columns, rows: whole.rows.filter((/** @type {any} */ _x, /** @type {number} */ i) => r.classes[i].state !== 'ok') }, summary: t('classedition.summary', { all: fmt(r.classes.length), ok: fmt(r.counts.ok), name: fmt(r.counts.name + r.counts.reused), moved: fmt(r.counts.moved), gone: fmt(r.counts.gone) }) });
       },
       async ventilation(ds, args) {
-        const m = need('data/ventilation-control'); const facts = Object.assign(await m.read(ds.id), given(args, { building: 'building', system: 'system', last: 'last', due: 'due' })); const hint = await m.hint(ds.id); const notes = [hint.recovery ? t('ovk.hint.recovery', { n: hint.recovery }) : ''];
-        for (const k of ['last', 'due']) if (args[k] && !/^\d{4}-\d\d-\d\d$/.test(args[k])) throw new Error(t('commands.check.day', { name: k }));
-        const r = m.judge(facts); if (!r) return { absent: [t('ovk.waiting'), ...notes].filter(Boolean).join(' ') };
-        const badge = t(r.needed === 'no' ? 'ovk.is.no' : r.needed === 'first' ? 'ovk.is.first' : r.overdue ? 'ovk.is.overdue' : 'ovk.is.yes', { n: r.years || 0 }); const next = r.needed === 'yes' ? (r.next ? t('ovk.next.' + r.from, { date: r.next }) : t('ovk.next.none')) : '';
-        const checks = [{ id: 'control', title: t('ovk.title'), severity: 'major', status: r.overdue ? 'fail' : r.needed === 'no' || r.next ? 'pass' : 'unread', count: r.overdue ? 1 : 0, why: next || t('ovk.why.' + r.why), rows: r.overdue ? [['IfcBuilding', null, null, null, next]] : [] }];
-        return plainly(checks, { summary: badge, untried: unreadOf(checks), notes: notes.concat([t('ovk.why.' + r.why), next, r.certificate ? t('ovk.certificate.' + r.certificate) : '', r.needed === 'no' ? '' : t('ovk.duties')]) });
+        const m = need('data/ventilation-control'); for (const k of ['last', 'due', 'later']) if (args[k] && !/^\d{4}-\d\d-\d\d$/.test(args[k])) throw new Error(t('commands.check.day', { name: k }));
+        const { kept, systems: all, made } = await m.whole(ds.id); const hint = await m.hint(ds.id); const asked = String(args.named || '').trim().toLowerCase(); const some = asked ? all.filter((/** @type {any} */ s) => [s.guid, s.name].some((x) => x.toLowerCase() === asked)) : all;
+        if (asked && !some.length) throw new Error(t('ovk.command.unknown', { name: args.named }));
+        const many = some.length > 1; const notes = /** @type {string[]} */ ([]); const say = (/** @type {any} */ s, /** @type {string} */ x) => { const line = many && x ? `${s.name}: ${x}` : x; if (line && !notes.includes(line)) notes.push(line); }; const badges = /** @type {string[]} */ ([]);
+        const checks = (some.length ? some : [null]).map((/** @type {any} */ s) => {
+          const own = s ? s.parts.filter((/** @type {number} */ x) => hint.units.includes(x)).length : hint.recovery; say(s, own ? t(s ? 'ovk.hint.system' : 'ovk.hint.recovery', { n: own }) : '');
+          const r = m.judge(Object.assign(m.factsOf(kept, s ? s.guid : '', made), given(args, { building: 'building', system: 'system', last: 'last', due: 'due', later: 'later' }))); const check = { id: s && many ? s.guid : 'control', title: s ? `${t('ovk.title')}: ${s.name}` : t('ovk.title'), severity: 'major' };
+          if (!r) return Object.assign(check, { status: 'unread', count: 0, why: t('ovk.waiting'), rows: [], bare: true });
+          badges.push((many ? s.name + ': ' : '') + t(r.needed === 'no' ? 'ovk.is.no' : r.needed === 'first' ? 'ovk.is.first' : r.overdue ? 'ovk.is.overdue' : 'ovk.is.yes', { n: r.years || 0 })); const next = r.needed === 'yes' ? (r.next ? t('ovk.next.' + r.from, { date: r.next }) : t('ovk.next.none')) : '';
+          for (const x of [t('ovk.why.' + r.why), r.made ? t('ovk.made', { day: r.last }) : '', next, r.until > r.next ? t('ovk.made.until', { date: r.until, next: r.next }) : '', r.certificate ? t('ovk.certificate.' + r.certificate) : '']) say(s, x); if (r.needed !== 'no' && !notes.includes(t('ovk.duties'))) notes.push(t('ovk.duties'));
+          return Object.assign(check, { status: r.overdue ? 'fail' : r.needed === 'no' || r.next ? 'pass' : 'unread', count: r.overdue ? 1 : 0, why: next || t('ovk.why.' + r.why), rows: r.overdue ? [[s ? 'IfcDistributionSystem' : 'IfcBuilding', s ? s.name : null, s ? s.guid : null, null, next]] : [] });
+        });
+        if (checks.every((/** @type {any} */ c) => c.bare)) return { absent: [t('ovk.waiting'), ...notes].join(' ') };
+        return plainly(checks, { summary: badges.join(' · '), untried: unreadOf(checks), notes });
       },
       async plan_fit(ds, args, ctx) {
         const m = need('ui/kinds/plan-check-card'); const list = await listOf(ctx); let plan = args.plan ? await other(args.plan, (d) => m.plansIn([d]).length > 0) : null;
@@ -147,7 +155,8 @@
       async control_plan(ds) {
         const m = need('data/control-plan'); const findings = m.check(await m.list(ds.id), await m.info(ds.id), undefined, need('data/country').is('SE')); const say = (/** @type {any} */ f) => t('controlplan.check.' + f.code, f.params); const told = findings.filter((/** @type {any} */ f) => f.level === 'info'); const by = new Map();
         for (const f of findings) if (f.level !== 'info') { const c = by.get(f.code) || { id: f.code, title: say(f), severity: f.level === 'error' ? 'major' : 'minor', status: f.level === 'error' ? 'fail' : 'warn', count: 0, rows: [] }; c.count++; c.rows.push([null, (f.params && f.params.title) || null, f.guid || null, null, say(f)]); by.set(f.code, c); }
-        const checks = by.size ? Array.from(by.values()) : [{ id: 'plan', title: t('controlplan.title'), severity: 'minor', status: 'pass', count: 0 }]; return plainly(checks, { summary: `${t('controlplan.title')}: ${ds.name}`, notes: told.map(say) });
+        const checks = by.size ? Array.from(by.values()) : [{ id: 'plan', title: t('controlplan.title'), severity: 'minor', status: 'pass', count: 0 }]; const first = need('data/country').is('SE') ? await need('data/ventilation-control').planPoint(ds.id, await m.list(ds.id)) : null;
+        return plainly(checks, { summary: `${t('controlplan.title')}: ${ds.name}`, notes: told.map(say).concat(first ? [t('ovk.plan.suggest', { title: first.title })] : []) });
       },
       async as_built(ds, args) {
         const m = need('ui/kinds/as-built-card'); const granted = await other(args.approved, (d) => d.id !== ds.id && model(d)); const { result, notes, diff } = await m.compare(ds.id, granted.id, { signal: args.signal });
