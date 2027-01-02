@@ -68,6 +68,26 @@
     }
     /** How many refs a step gives: the flat and each of its rooms. @param {any} op */
     const refsOf = (op) => { try { return 1 + resolve(op.library, op.rooms).rooms.length; } catch (_err) { return 1 + (op.rooms || []).length; } };
+    /** The box round rooms in their storey's plane: least x and y, most x and y. @param {Room[]} rooms @returns {number[]} */
+    const boxOf = (rooms) => { const pts = rooms.flatMap((r) => r.ring || []); return [0, 1].map((k) => Math.min(...pts.map((p) => p[k]))).concat([0, 1].map((k) => Math.max(...pts.map((p) => p[k])))); };
+    const turned = (/** @type {number[]} */ p, /** @type {number} */ a) => [Math.cos(a) * p[0] - Math.sin(a) * p[1], Math.sin(a) * p[0] + Math.cos(a) * p[1]];
+    /**
+     * The rooms' outlines where the core lays them, in the plane of the storey they are laid in. @param {Room[]} rooms with their outlines
+     * @param {{at?: number[]|null, anchor?: number[]|null, rotation?: number|null}} op @param {((p: number[]) => number[])|null} [toPlan] a point of the project in that plane, for a flat laid where it lies in its file; without it nothing then
+     * @returns {number[][][]}
+     */
+    function laid(rooms, op, toPlan) {
+      if (!rooms.length || rooms.some((r) => !r.ring || !r.frame) || (!op.at && !toPlan)) return []; const a = op.anchor || boxOf(rooms).slice(0, 2); const turn = (Number(op.rotation) || 0) * Math.PI / 180; const at = op.at;
+      return rooms.map((r) => /** @type {number[][]} */ (r.ring).map((p) => {
+        const d = turned([p[0] - a[0], p[1] - a[1]], turn); if (at) return [at[0] + d[0], at[1] + d[1]];
+        const f = /** @type {{origin: number[], angle: number}} */ (r.frame); const w = turned([a[0] + d[0], a[1] + d[1]], f.angle); return /** @type {(p: number[]) => number[]} */ (toPlan)([f.origin[0] + w[0], f.origin[1] + w[1], 0]).slice(0, 2);
+      }));
+    }
+    /** A step's rooms as the drawing of what waits has them (viz/ol-storey draftOf); none before its file is read. @param {any} op @param {((p: number[]) => number[])|null} [toPlan] @returns {Array<{outline: number[][], label: string, ref: string|null}>} */
+    function drawn(op, toPlan) {
+      if (!held.has(String(op.library))) return [];
+      try { const rooms = resolve(op.library, op.rooms).rooms.filter((r) => r.ring && r.frame); return laid(rooms, op, toPlan).map((outline, i) => ({ outline, label: rooms[i].name, ref: (op.refs || [])[i + 1] || null })); } catch (_err) { return []; }
+    }
     /** What a step fetches, by name. @param {any} op @returns {string} */
     function nameOf(op) {
       const src = held.get(String(op.library)); if (!src) return (op.rooms || []).join(', ');
@@ -141,6 +161,6 @@
       const meta = await datasets.get(same[0].id).catch(() => null); const at = meta && meta.updatedAt ? new Date(meta.updatedAt) : null;
       return at && !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 16).replace('T', ' ') === file.version ? 'same' : null;
     }
-    return { prepare, get, resolve, refsOf, nameOf, ready, marksOf, quickly, stateOf };
+    return { prepare, get, resolve, refsOf, boxOf, laid, drawn, nameOf, ready, marksOf, quickly, stateOf };
   });
 })();

@@ -10,6 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'model.edit.new.flatin': 'New flat from the file',
     'model.edit.tool.flatin': 'Flat from another file',
     'model.edit.tool.flatin.tip': 'Fetch a flat with its rooms, walls, doors, windows and furnishings from another IFC model of the workspace',
     'model.edit.flatin.none': 'The workspace has no other IFC model. Read a file in under Import first.',
@@ -72,12 +73,12 @@
     'core.err.flat.blocked': 'The wall {name} stands in the way of the room {other}. Choose another place, or move the wall first.',
     'core.err.flat.schema': 'The file is {has} and the model {own}, and the file cannot be rewritten to the model\'s version: {text}',
     'core.err.flat.unread': 'The rooms of the file are not read yet. Try again.',
-    'core.err.flat.count': 'The flat has {now} rooms in the file now and had {then} when the step was made. Make the step again.',
+    'core.err.flat.count': 'The flat has another number of rooms in the file now ({now}) than when the step was made ({then}). Make the step again.',
     'core.note.flat.schema': 'The file is {has}. What was fetched was rewritten to {own}.',
     'core.note.flat.walls': 'The walls {walls} stand here already and are used instead of those of {name}.',
     'core.note.flat.stays': 'Belongs to the building and was not fetched with {name}: {list}.',
     'core.note.flat.twice': 'The rooms {rooms} of {name} have the same numbers as other rooms of the model.',
-    'core.note.flat.moved': '{n} doors, windows and openings of {name} were put in walls that stood here already.',
+    'core.note.flat.moved': 'Doors, windows and openings of {name} that were put in walls that stood here already: {n}.',
     'core.note.flat.short': '{name} is left out: the walls that stand here do not reach that far.',
     'core.note.flat.other': '{name} is left out: {wall} has another opening there.',
     'core.note.flat.left': '{name} is left out: {why}',

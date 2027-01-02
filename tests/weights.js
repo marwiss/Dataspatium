@@ -477,6 +477,7 @@
     'cut-walls.test.js': 0.0,
     'dimension-tools.test.js': 0.1,
     'flat-repeat.test.js': 65.0,
+    'flat-in.test.js': 60.0,
     'house-tool.test.js': 16.2,
     'wall-dims.test.js': 0.0,
     'device-tool.test.js': 0.2,

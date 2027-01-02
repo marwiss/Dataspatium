@@ -14,7 +14,6 @@
     /** The corner of the rooms' box that goes where one presses: which of its four sides' values. */
     const CORNERS = /** @type {Record<string, number[]>} */ ({ sw: [0, 1], se: [2, 1], ne: [2, 3], nw: [0, 3] });
     /** The most rooms listed one by one. */ const MOST = 100;
-    const turned = (/** @type {number[]} */ p, /** @type {number} */ angle) => { const [c, s] = [Math.cos(angle), Math.sin(angle)]; return [c * p[0] - s * p[1], s * p[0] + c * p[1]]; };
 
     /** @param {any} kit build-tools' */
     function create(kit) {
@@ -42,8 +41,8 @@
       function chosen() {
         if (!src() || !given().length) return null;
         try {
-          const rooms = source().resolve(st.library, given()).rooms.filter((/** @type {any} */ r) => r.ring && r.frame); const pts = rooms.flatMap((/** @type {any} */ r) => r.ring);
-          return { rooms, box: pts.length ? [0, 1].map((k) => Math.min(...pts.map((/** @type {number[]} */ p) => p[k]))).concat([0, 1].map((k) => Math.max(...pts.map((/** @type {number[]} */ p) => p[k])))) : null, error: pts.length ? '' : t('flatin.err.outline') };
+          const rooms = source().resolve(st.library, given()).rooms.filter((/** @type {any} */ r) => r.ring && r.frame);
+          return { rooms, box: rooms.length ? source().boxOf(rooms) : null, error: rooms.length ? '' : t('flatin.err.outline') };
         } catch (err) { return { rooms: [], box: null, error: words(err) }; }
       }
       const areaOf = (/** @type {any[]} */ rooms) => rooms.reduce((sum, r) => sum + Math.abs(r.ring.reduce((/** @type {number} */ a, /** @type {number[]} */ p, /** @type {number} */ i) => { const q = r.ring[(i + 1) % r.ring.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2, 0);
@@ -61,12 +60,9 @@
       /** The rooms' outlines where the flat comes to lie, in the storey's plane. */
       function sketch() {
         const got = chosen(); const here = kit.storey(); if (!got || !got.box || !here) return [];
-        const box = got.box; const a = CORNERS[st.corner].map((i) => box[i]); const turn = (st.rotation || 0) * Math.PI / 180; const q = s.hover ? s.hover.slice(0, 2) : null;
-        const place = (/** @type {any} */ r) => (/** @type {number[]} */ p) => {
-          const d = turned([p[0] - a[0], p[1] - a[1]], turn); if (q) return [q[0] + d[0], q[1] + d[1]];
-          const w = turned([a[0] + d[0], a[1] + d[1]], r.frame.angle); return kit.fromModel([r.frame.origin[0] + w[0], r.frame.origin[1] + w[1], 0]).slice(0, 2);
-        };
-        return got.rooms.map((r, i) => { const pts = r.ring.map(place(r)); return { pts: pts.concat([pts[0]]), ...(i ? {} : { at: place(r)(flats.middle(r.ring)), label: `${fmt(areaOf(got.rooms))} m²` }) }; });
+        const box = got.box; const q = s.hover ? s.hover.slice(0, 2) : null;
+        const rings = source().laid(got.rooms, { at: q, anchor: CORNERS[st.corner].map((i) => box[i]), rotation: st.rotation }, kit.fromModel);
+        return rings.map((/** @type {number[][]} */ ring, /** @type {number} */ i) => ({ pts: ring.concat([ring[0]]), ...(i ? {} : { at: flats.middle(ring), label: `${fmt(areaOf(got.rooms))} m²` }) }));
       }
 
       const attr = (/** @type {string} */ key, /** @type {any} */ more) => Object.assign({ title: t(`flatin.${key}.tip`), 'data-model-tools-build': 'flatin.' + key }, more || {});

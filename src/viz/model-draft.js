@@ -66,7 +66,7 @@
           for (let i = 0; i < Math.min(40, Number(op.count) || 1); i++) lines.push(op.path.map((p) => { const q = [0, 1, 2].map((k) => (Number(p[k]) || 0) + (d[k] || 0) / l * (Number(op.spacing) || 0) * i); return olStorey.toWorld(frame, q, q[2]); }));
           continue;
         }
-        for (const item of olStorey.draftOf(op)) {
+        for (const item of olStorey.draftOf(op, op.tool === 'append_flat' ? (p) => { const [x, y] = [p[0] - frame.origin[0], p[1] - frame.origin[1]]; const c = Math.cos(frame.angle); const s = Math.sin(frame.angle); return [c * x + s * y, c * y - s * x]; } : undefined)) {
           if (item.outline) { if (op.tool === 'create_slab') { const at = slabOf(op); body(frame, item.outline, at.low, at.top); } else body(frame, item.outline, 0, site ? Number(op.height) || 0 : 0); }
           else if (item.part) body(frame, item.part, Number(op.at && op.at[2]) || 0, Number(op.at && op.at[2]) || 0);
           else if (item.line) lines.push(item.line.map((p) => olStorey.toWorld(frame, p)));

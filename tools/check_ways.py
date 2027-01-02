@@ -373,7 +373,8 @@ def main():
             wrong.append(f"f: the core reads {r['name']}, and the register has no such command")
             continue
         want = {} if r["takes"] == "versions" else {"dataset": {}}
-        want.update(r["tool"]["properties"])
+        # read_flat_sources: the core takes the files by path; the app finds them itself among the workspace's models, by the names the steps gave (P-3340).
+        want.update({k: v for k, v in r["tool"]["properties"].items() if (r["name"], k) != ("read_flat_sources", "libraries")})
         plain = lambda props: {k: {x: y for x, y in v.items() if x != "description"} for k, v in props.items() if k != "dataset"}
         if set(want) != set(got["parameters"]["properties"]) or plain(want) != plain(got["parameters"]["properties"]):
             wrong.append(f"f: {r['name']} does not take the core's arguments")
