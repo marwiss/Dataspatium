@@ -97,6 +97,7 @@
     'element-qr.test.js': 0.9,
     'site-checklist.test.js': 1.3,
     'site-status.test.js': 6,
+    'air-flow-list.test.js': 8,
     'server-run.test.js': 91.9,
     'version-patch.test.js': 1.8,
     'journey-table.test.js': 5.4,

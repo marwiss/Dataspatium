@@ -1637,6 +1637,7 @@
       'src/docgen/finding-compare.js',
       'src/ui/kinds/inspection-compare.js',
       'src/data/site-checklists.js',
+      'src/data/air-flow-list.js', 'src/ui/kinds/air-flow-list.js',
       'src/ui/kinds/site-checklist.js',
       'src/data/remark-form.js',
       'src/data/fault-form.js',
@@ -1990,7 +1991,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.5-20270102-1456';
+  const BUILD = 'dataspatium-0.9.5-20270102-1458';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
