@@ -50,7 +50,7 @@
     /**
      * The steps of one event. The first makes its task, whose ref is `new-<at + 1>`.
      * @param {{schema: string, identification?: string, name: string, about?: string, kind?: string, day: string, from?: string, schedule?: string|number|null, parent?: string|number|null, elements?: Array<string|number>,
-     *   documents?: Array<{name?: string, identification?: string, sum?: string, location?: string, day?: string, until?: string, purpose?: string}>, actors?: Array<{name: string, role?: string, userRole?: string}>,
+     *   documents?: Array<{name?: string, identification?: string, sum?: string, location?: string, day?: string, until?: string, purpose?: string, revision?: string}>, actors?: Array<{name: string, role?: string, userRole?: string}>,
      *   codes?: Array<{system: string, code?: string, name: string, uri?: string}>, amounts?: Array<{name: string, code?: string, value: number, unit: string}>, approval?: {name?: string, status: string, day?: string}|null}} o
      *   identification: what the event is known by elsewhere, such as in the control plan; schedule: the diary's GlobalId, ref or name; parent: the plan's task it was done of, instead of a schedule; documents: one in the app has the `sum` of its file
      * @param {number} [at] how many refs the steps before it in the list make @returns {Step[]}
@@ -70,7 +70,7 @@
       for (const x of o.documents || []) {
         // A file in the app is known by its sum and has no address; one on a server by its address.
         const identification = x.sum ? 'sha256:' + x.sum : clean(x.identification); const first = logEvents.dayOf(x.day); const until = logEvents.dayOf(x.until); const purpose = clean(x.purpose);
-        add('set_document', Object.assign({ ids: [ref], name: clean(x.name) || null, identification: identification || null, location: clean(x.location) || null }, identification && (x.sum || first || until || purpose) ? { revision: '' } : {}, identification && first ? { created: first } : {}, identification && until ? { valid_until: until } : {}, identification && purpose ? { purpose } : {}));
+        add('set_document', Object.assign({ ids: [ref], name: clean(x.name) || null, identification: identification || null, location: clean(x.location) || null }, identification && (x.sum || first || until || purpose) ? { revision: clean(x.revision) } : {}, identification && first ? { created: first } : {}, identification && until ? { valid_until: until } : {}, identification && purpose ? { purpose } : {}));
       }
       for (const x of o.actors || []) add('assign_actor', { ids: [ref], organization: clean(x.name), role: x.userRole ? 'USERDEFINED' : x.role || null, user_role: clean(x.userRole) || null });
       for (const x of o.codes || []) add('set_classification', { ids: [ref], system: x.system, name: x.name, code: clean(x.code) || null, uri: clean(x.uri) || null });

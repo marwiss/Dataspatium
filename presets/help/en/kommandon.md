@@ -4363,6 +4363,32 @@ await dm_run("export_logbook_calendar", dataset="Huset")
 dm_run("export_logbook_calendar", dataset = "Huset")
 ```
 
+### export_ventilation_basis
+
+Makes the basis for the ventilation control (OVK) as a PDF.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `files`, `sheets`, `drawings`, `papers`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run export_ventilation_basis --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("export_ventilation_basis", dataset="Huset")
+```
+
+```r
+dm_run("export_ventilation_basis", dataset = "Huset")
+```
+
 ## Flows
 
 ### create_flow

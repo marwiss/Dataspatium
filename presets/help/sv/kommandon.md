@@ -4363,6 +4363,32 @@ await dm_run("export_logbook_calendar", dataset="Huset")
 dm_run("export_logbook_calendar", dataset = "Huset")
 ```
 
+### export_ventilation_basis
+
+Skapar ett underlag till ventilationskontrollen (OVK) som PDF.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `files`, `sheets`, `drawings`, `papers`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_ventilation_basis --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("export_ventilation_basis", dataset="Huset")
+```
+
+```r
+dm_run("export_ventilation_basis", dataset = "Huset")
+```
+
 ## Flöden
 
 ### create_flow
