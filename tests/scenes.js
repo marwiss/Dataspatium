@@ -642,6 +642,11 @@
         const ds = await s.table(); await s.mode('inhamta', ds);
         for (const id of ['file', 'paste', 'url', 'opencde']) { D.shell.store.set({ pendingImportSource: id }); await wait(1200); await shot(id, { before: async () => { await wait(200); said(id); } }); }
       } },
+      // Inhämta's list with the row of a source opened by a link, far down; on a phone the list is opened afterwards (I3).
+      { name: 'i3-raden', widths: [768, 390], async run() {
+        await s.app(); await s.mode('inhamta'); D.shell.store.set({ pendingImportSource: 'examples' }); await until(() => q('.dm-center [data-examples]'), 'Exempeldata'); await wait(600);
+        if (q('.dm-shell').getAttribute('data-left') === 'closed') D.shell.toggle('left'); await wait(600); await shot('oppnad');
+      } },
       // Analysera: how many rows of tabs stand over the first field, and how far down it is (A1).
       { name: 'matt-analysera', widths: [390], async run() {
         const table = await s.table(); const model = await s.house(); const seen = (e) => e.getClientRects().length && (!e.checkVisibility || e.checkVisibility());
