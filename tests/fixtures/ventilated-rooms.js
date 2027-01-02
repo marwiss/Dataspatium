@@ -15,8 +15,10 @@
       n.part('Vardagsrumsdon', 'IFCAIRTERMINAL', 'DIFFUSER', '<a'); n.part('Sovrumsdon', 'IFCAIRTERMINAL', 'DIFFUSER', '<a', { a: [2.5, 2, 2.4] }); n.part('Baddon', 'IFCAIRTERMINAL', 'GRILLE', '>a', { a: [22, 1, 2.4] }); n.run('F1', d, [22, 1, 2.4], 1); n.part('Flakt', 'IFCFAN', '', '<a');
       n.joins('Aggregatut-K1a K1b-Ta Tb-K2a K2b-Vardagsrumsdona Tc-K3a K3b-Sovrumsdona Baddona-F1a F1b-Flakta'); n.design('Vardagsrumsdon', flows[0]); if (!o.silent) n.design('Sovrumsdon', flows[1]); n.design('Baddon', flows[2]);
       const room = (/** @type {number} */ x, /** @type {string} */ name, /** @type {string} */ long) => m.add(`IFCSPACE('${m.G()}',$,'${name}',$,$,#${m.place(x, 0)},#${m.box(4, 5, 2.6)},'${long}',.ELEMENT.,.INTERNAL.,$)`);
-      const rooms = [room(12, '101', 'Vardagsrum'), room(0, '102', 'Sovrum'), room(20, '103', 'Bad')]; m.aggregate(m.storeys[0], rooms); n.system('LB01', null);
+      const rooms = [room(12, '101', 'Vardagsrum'), room(2, '102', 'Sovrum'), room(21, '103', 'Bad')]; m.aggregate(m.storeys[0], rooms); n.system('LB01', null);
       for (const name of o.papers || []) m.add(`IFCRELASSOCIATESDOCUMENT('${m.G()}',$,$,$,(#${m.building}),#${m.add(`IFCDOCUMENTINFORMATION('${name}','${name}',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$)`)})`);
+      const wall = (/** @type {number[]} */ at, /** @type {number[]} */ size, kind = 'IFCWALL', tail = '.STANDARD.') => m.add(`${kind}('${m.G()}',$,'${kind}',$,$,#${m.place(at[0], at[1], at[2])},#${m.box(size[0], size[1], size[2])},$,${tail})`);
+      m.contain(m.storeys[0], [wall([11.5, 0, -0.2], [23.4, 5.4, 0.2], 'IFCSLAB', '.FLOOR.'), wall([11.5, -2.6, 0], [23.4, 0.2, 2.6]), wall([11.5, 2.6, 0], [23.4, 0.2, 2.6]), ...[-0.1, 9.9, 14.1, 18.9, 23.1].map((x) => wall([x, 0, 0], [0.2, 5, 2.6]))]);
       // The one in the living room is contained in the room itself, the others in the storey.
       const own = n.ids.Vardagsrumsdon; delete n.ids.Vardagsrumsdon; m.contain(rooms[0], [own]); const file = n.file(); n.ids.Vardagsrumsdon = own; return { n, rooms, file };
     }

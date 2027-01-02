@@ -78,6 +78,13 @@
       return [{ kind: 'schedule', diagram: { form: 'flow', show: 'air' } }].concat(/** @type {any[]} */ (Array.from(low).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([storey]) => ({ kind: 'plan', storey, measures: 'none', services: { show: 'air', lines: 'double', say: ['system', 'size'], flow: true } }))));
     }
 
+    /** All the sheets, the tables first, numbered together. @param {string} id @param {any} got gather's, whole @param {any} [o] @returns {Promise<{all: any[], drawn: any[]}>} */
+    async function sheetsOf(id, got, o = {}) {
+      const sheets = await tableSheets(got); const ds = await datasets.get(id); const drawings = got.flows ? drawingsOf(got.flows.parts) : [];
+      const drawn = drawings.length ? (await sheetsMod.sheetsOf(ds, { drawings }, undefined, { onProgress: o.onProgress })).sheets : []; for (const x of drawn) x.site.sections = [{ heading: t('ovk.basis.title'), lines: [t('ovk.basis.drawn')] }].concat(x.site.sections || []);
+      const all = sheets.concat(drawn); all.forEach((x, i) => { x.sheet = [i + 1, all.length]; x.site.page = t('drawing.page', { n: i + 1, of: all.length }); });
+      return { all, drawn };
+    }
     /**
      * The PDF, the names in its tables reviewed (ui/share/review), null when the person stops it there. @param {any} ctx the review's @param {string} id @param {{onProgress?: (share: number) => void}} [o]
      * @returns {Promise<{name: string, blob: Blob, sheets: number, drawings: number, papers: Array<{id: string, name: string, found: string[]}>}|null>}
@@ -86,13 +93,11 @@
       const got = await gather(id, true); const own = got.papers.flatMap((p) => p.found.map((name) => ({ p, name })));
       const review = await D.ensure(['share'], () => D.require('ui/share/review')); const out = await review.entries(ctx, own.map((x, i) => ({ kind: 'ovkbasis', name: x.name, description: '', content: i })), { name: got.name, help: t('ovk.basis.review') }); if (!out) return null;
       const kept = new Map(out.items.map((x) => [x.content, x.name])); const papers = got.papers.map((p) => Object.assign({}, p, { found: p.found.length ? own.map((x, i) => (x.p === p ? (kept.has(i) ? kept.get(i) : t('ovk.basis.unnamed')) : '')).filter(Boolean) : [] }));
-      const sheets = await tableSheets(Object.assign({}, got, { papers })); const ds = await datasets.get(id); const drawings = got.flows ? drawingsOf(got.flows.parts) : [];
-      const drawn = drawings.length ? (await sheetsMod.sheetsOf(ds, { drawings }, undefined, { onProgress: o.onProgress })).sheets : []; for (const x of drawn) x.site.sections = [{ heading: t('ovk.basis.title'), lines: [t('ovk.basis.drawn')] }].concat(x.site.sections || []);
-      const all = sheets.concat(drawn); all.forEach((x, i) => { x.sheet = [i + 1, all.length]; x.site.page = t('drawing.page', { n: i + 1, of: all.length }); });
+      const { all, drawn } = await sheetsOf(id, Object.assign({}, got, { papers }), o);
       const built = await numbers.build({ sheets: all, whole: true }); const title = t('ovk.basis.file', { name: got.name });
       const blob = await planSheet.toPdf({ pages: built.flatMap((b) => b.pages), sizes: built.flatMap((b) => b.pages.map(() => ({ width: b.width, height: b.height }))), width: built[0].width, height: built[0].height }, { title });
       return { name: files.safeName(title, 'pdf'), blob, sheets: built.reduce((n, b) => n + b.pages.length, 0), drawings: drawn.length, papers };
     }
-    return { PAPERS, listOf, gather, tablesOf, tableSheets, drawingsOf, make };
+    return { PAPERS, listOf, gather, tablesOf, tableSheets, drawingsOf, sheetsOf, make };
   });
 })();
