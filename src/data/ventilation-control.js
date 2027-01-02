@@ -108,6 +108,11 @@
       const units = rows.filter((x) => x[1] !== 'ifcfan').map((x) => Number(x[0])); return { recovery: units.length, fans: rows.length - units.length, units };
     }
 
+    /** The day the next control of each system is due by, those without one left out. @param {string} id @returns {Promise<Array<{guid: string, name: string, day: string}>>} guid: the dataset's id for a building without systems */
+    async function nextDays(id) {
+      const [kept, found] = await Promise.all([read(id), systems(id)]);
+      return (found.length ? found : [{ guid: '', name: '' }]).map((s) => { const r = judge(factsOf(kept, s.guid)); return { guid: s.guid || id, name: s.name, day: r ? r.next : '' }; }).filter((x) => x.day);
+    }
     /** The elements and types that tell of ventilation. */
     const AIR_PARTS = ['FAN', 'AIRTERMINAL', 'DUCTSEGMENT', 'DUCTFITTING', 'AIRTOAIRHEATRECOVERY'].flatMap((x) => ['IFC' + x, `IFC${x}TYPE`]);
     /** Whether a model has ventilation: a part of it, or a system of it. @param {string} id @returns {Promise<boolean>} */
@@ -126,6 +131,6 @@
       return { kind: 'point', title: D.t('ovk.plan.title'), role: 'ventilation', requirement: D.t('ovk.plan.requirement'), method: 'inspection', documentation: 'protocol', stage: D.t('ovk.plan.stage'), properties: [3] };
     }
 
-    return { BUILDINGS, SYSTEMS, isOvk, ventilated, planPoint, addYears, nextOf, judge, factsOf, read, keep, remind, systemsOf, systems, hint };
+    return { BUILDINGS, SYSTEMS, isOvk, nextDays, ventilated, planPoint, addYears, nextOf, judge, factsOf, read, keep, remind, systemsOf, systems, hint };
   });
 })();

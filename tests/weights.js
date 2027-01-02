@@ -113,6 +113,7 @@
     'log-events.test.js': 1.5,
     'logbook-view.test.js': 3.0,
     'waste-log.test.js': 0.8,
+    'logbook-calendar.test.js': 2,
     'upkeep.test.js': 1.9,
     'logbook-documents.test.js': 0.5,
     'reuse.test.js': 0.5,

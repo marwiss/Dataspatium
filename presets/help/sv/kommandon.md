@@ -4282,6 +4282,32 @@ await dm_run("export_logbook", dataset="Huset", formats=["docx", "icdd"], with_d
 dm_run("export_logbook", dataset = "Huset", formats = c("docx", "icdd"), with_datasets = list("Underhållsplan"))
 ```
 
+### export_logbook_calendar
+
+Skapar en kalenderfil med dagarna i byggnadens loggbok.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `files`, `days`, `past`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_logbook_calendar --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("export_logbook_calendar", dataset="Huset")
+```
+
+```r
+dm_run("export_logbook_calendar", dataset = "Huset")
+```
+
 ## Flöden
 
 ### create_flow

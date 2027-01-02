@@ -3373,6 +3373,7 @@
     'commands.do.delete_dataset': 'Move {name} to the trash',
     'commands.do.export_package': 'Make the package {name}',
     'commands.do.export_logbook': 'Make the logbook of {name}',
+    'commands.do.export_logbook_calendar': 'Make a calendar file of the days in the logbook of {name}',
     'commands.do.list_type_libraries': 'List the type libraries',
     'commands.do.read_section': 'Read the section {name} of the building regulations',
     'commands.do.search_bsdd': 'Search for {name} in bSDD',

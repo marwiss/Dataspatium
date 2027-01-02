@@ -3373,6 +3373,7 @@
     'commands.do.delete_dataset': 'Lägg {name} i papperskorgen',
     'commands.do.export_package': 'Skapa paketet {name}',
     'commands.do.export_logbook': 'Skapa loggboken för {name}',
+    'commands.do.export_logbook_calendar': 'Skapa en kalenderfil med dagarna i loggboken för {name}',
     'commands.do.list_type_libraries': 'Lista typbiblioteken',
     'commands.do.read_section': 'Läs paragrafen {name} i byggreglerna',
     'commands.do.search_bsdd': 'Sök {name} i bSDD',
