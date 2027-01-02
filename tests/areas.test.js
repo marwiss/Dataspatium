@@ -78,6 +78,21 @@
     } finally { await datasets.remove(ds.id).catch(() => {}); }
   }, 60000);
 
+  test('areas: the summary has the building area and the same numbers as the site plan\'s box, says where each is from, and becomes a CSV (P-225)', async (assert) => {
+    await D.ensure(['draw', 'analysera', 'kontrollera']); const datasets = D.require('data/datasets'); const country = D.require('data/country'); const was = country.choice(); const tables = D.require('analysis/model-tables'); const sp = D.require('data/site-plan'); const made = [];
+    const n = (/** @type {number} */ v) => D.require('ui/i18n').formatNumber(v, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    try {
+      await country.set('NO'); assert.ok(!tables.areaWays().includes('summary'), 'SS 21054 is Swedish'); await country.set('SE'); assert.ok(tables.areaWays().includes('summary'));
+      const ds = await D.require('io/import').run(areaHouse(), { format: 'model' }, null, 'Summahuset'); made.push(ds.id); const table = await tables.areasTable(ds.id, 'summary');
+      assert.deepEqual(table.columns.map((/** @type {any} */ c) => c.name), ['matt', 'vaning', 'area_m2', 'area_ur']); const row = (/** @type {string} */ key) => table.rows.find((/** @type {any[]} */ r) => r[0] === t('areas.sum.' + key)); assert.ok(row('bya')[2] > 0 && row('bta')[2] > 0, JSON.stringify(table.rows));
+      const building = await D.require('ui/kinds/plan-check-card').buildingOf(ds.id, '', { own: true }); const open = await D.require('data/plan-meter').openAreaOf(ds.id);
+      const box = sp.sheetOf({ building, open, facts: { model: 'S', file: 's.ifc', sha256: '', date: '2027-01-02' } }).site.sections[0].lines; const storeys = table.rows.filter((/** @type {any[]} */ r) => r[0] === t('areas.sum.storey') && r[2] !== null);
+      assert.deepEqual([box[0], box[1]], [t('siteplan.bya', { value: n(row('bya')[2]) }), t('siteplan.bta', { value: n(row('bta')[2]), above: n(row('above')[2]) })], 'the same numbers'); assert.ok(storeys.length && storeys.every((/** @type {any[]} */ r) => box.some((x) => x.startsWith(`${r[1]}: ${n(r[2])} m²`))), box.join(' | '));
+      assert.equal(row('opa')[2], 6, 'the balcony'); assert.ok(box.includes(t('siteplan.opa.value', { value: n(6), n: 1 })), box.join(' | ')); assert.ok(table.rows.every((/** @type {any[]} */ r) => r[3]), 'each says where it is from'); assert.ok(table.note.includes('SS 21054'), table.note); assert.ok(!/(areas|siteplan)\.\w/.test(JSON.stringify(table)), 'every text is there');
+      const kept = await datasets.create({ name: 'Summa', columns: table.columns, rows: table.rows }); made.push(kept.id); const file = await D.require('io/export').exportDataset(kept.id, 'csv', {}); const csv = await file.blob.text(); assert.ok(csv.includes('BYA') && csv.trim().split(/\r?\n/).length === table.rows.length + 1, csv);
+    } finally { await country.set(was); for (const id of made) await datasets.remove(id).catch(() => {}); }
+  }, 90000);
+
   test('areas: rooms with their floor areas and categories, and the storeys\' BTA, NTA and categories, in Analysera too', async (assert) => {
     const a = await areasMod();
     const datasets = D.require('data/datasets');
