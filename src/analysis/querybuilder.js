@@ -44,7 +44,7 @@
     const TRUE_WORDS = ['1', 'true', 'ja', 'yes', 'sant'];
     /** A date or the beginning of one, as they are kept. */
     const DATE_TEXT = /^\d{4}(-\d{2}(-\d{2}([T ][\d:.Z+-]*)?)?)?$/;
-    const FALSE_WORDS = ['0', 'false', 'nej', 'no', 'falskt'];
+    const FALSE_WORDS = ['0', 'false', 'nej', 'nein', 'no', 'falskt'];
     /** A number as it is typed, with a decimal comma or a point and spaces between the thousands; null when it is not one. */
     function numberOf(value) {
       const s = String(value === undefined || value === null ? '' : value).replace(/\s/g, '').replace(',', '.');

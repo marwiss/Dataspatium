@@ -12,6 +12,15 @@
   const builders = D.require('docgen/builders');
   const created = [];
 
+  test('rules: a column\'s figures count blanks as empty as the rule Ifylld does, and nein is no (P-3329)', async (assert) => {
+    const ds = await datasets.create({ name: 'Blanka värden', columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'text' }, { name: 'nr', type: 'text' }], rows: [['Kök', '12', 'a'], [' ', '8', 'b'], ['\t', '\u00a0', 'c'], ['', '9', 'd'], ['Kök', null, 'e']] }); created.push(ds.id);
+    const prof = await D.require('data/profile').profile(ds.id); const [rum, area, nr] = prof.columns;
+    assert.deepEqual([rum.nonNull, rum.nulls, rum.distinct, rum.min], [2, 3, 1, 'Kök']); assert.deepEqual([area.nulls, area.min, area.warnings.some((w) => w.kind === 'numbers_as_text')], [2, '12', true], 'numbers beside a blank are numbers'); assert.deepEqual([nr.nulls, nr.unique], [0, true]);
+    assert.deepEqual((await rules.suggest(ds.id)).filter((s) => s.type === 'notnull').map((s) => s.column), ['nr'], 'Ifylld is proposed where it holds');
+    const stats = await datasets.columnStats(ds.id, 'rum'); assert.deepEqual([stats.nulls, stats.distinct, stats.top], [3, 1, [['Kök', 2]]]);
+    const types = D.require('data/types'); assert.deepEqual([types.detectType(['Ja', 'Nein']).type, types.parseValue('Nein', 'boolean')], ['boolean', 0]);
+  });
+
   test('rules: add, run, suggest, failing rows, report and persistence in the dataset file', async (assert) => {
     const csv = 'kommunkod;kommun;befolkning;lan\n0180;Stockholm;984748;Stockholms län\n1480;Göteborg;596841;Västra Götalands län\n1480;Göteborg;-5;Västra Götalands län\n;Okänd;100;Skåne län\n';
     const meta = await importer.run(new File([csv], 'rules.csv', { type: 'text/csv' }), {}, null, 'Regeltest');

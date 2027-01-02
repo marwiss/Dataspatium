@@ -136,7 +136,7 @@
       if (v === true || v === false) return v;
       const s = String(v === null || v === undefined ? '' : v).trim().toLowerCase();
       if (['true', 't', '.t.', '1', 'yes', 'ja'].includes(s)) return true;
-      if (['false', 'f', '.f.', '0', 'no', 'nej'].includes(s)) return false;
+      if (['false', 'f', '.f.', '0', 'no', 'nej', 'nein'].includes(s)) return false;
       return null;
     }
     const oneOf = (want, have) => (Array.isArray(want) ? want : [want]).includes(have === undefined ? null : have);

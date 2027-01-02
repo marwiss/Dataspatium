@@ -35,7 +35,7 @@
     const newId = () => 'rule_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     // Where semicolons or lines part the values, a comma belongs to one of them (1,5; Kungsgatan 5, Umeå).
     const splitValues = (text, numeric = false) => String(text || '').split(/[\n;]/.test(String(text || '')) ? /[\n;]/ : numeric && /,\s/.test(String(text)) ? /,\s+/ : /,/).map((s) => s.trim()).filter(Boolean);
-    const BOOL = { ja: 1, sant: 1, true: 1, yes: 1, 1: 1, nej: 0, falskt: 0, false: 0, no: 0, 0: 0 };
+    const BOOL = { ja: 1, sant: 1, true: 1, yes: 1, 1: 1, nej: 0, nein: 0, falskt: 0, false: 0, no: 0, 0: 0 };
     const isNumeric = (columns, name) => { const c = (columns || []).find((x) => x.name === name); return !!c && (c.type === 'integer' || c.type === 'number'); };
     // A limit as people write it, 2 600,5 too; what is no number is said, for as text every row would break the rule.
     const bound = (v, numeric, type = '') => {
@@ -82,8 +82,8 @@
     /** A rule taken away put back where it stood, beside what has been added since (B7). @param {string} id @param {any} rule @param {number} at its place in the list @returns {Promise<any[]>} */
     async function putBack(id, rule, at) { const rules = (await list(id)).slice(); if (!rules.some((r) => r.id === rule.id)) { rules.splice(Math.min(Math.max(at, 0), rules.length), 0, rule); await save(id, rules); } return rules; }
 
-    /** SQL condition of a value that is missing: none, or only blanks. The one Kontrollera counts by too (K2, P-3326). @param {string} name the column's */
-    const missing = (name) => `(${q(name)} is null or trim(cast(${q(name)} as text), char(9, 10, 13, 32, 160)) = '')`;
+    /** SQL condition of a value that is missing: none, or only blanks. The one Kontrollera and the column's figures count by too (K2, P-3326, P-3329). @param {string} name the column's */
+    const missing = datasets.missing;
 
     /**
      * SQL condition (with params) that is true for the rows that BREAK the rule. `prepared` carries what

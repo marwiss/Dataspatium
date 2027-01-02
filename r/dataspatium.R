@@ -1016,7 +1016,7 @@ dm_as <- function(x, type, decimal = "auto", pattern = NULL) {
   if (type == "date") return(as.Date(substr(.dm_moment(x, pattern), 1, 10), format = "%Y-%m-%d"))
   if (type == "datetime") return(as.POSIXct(.dm_moment(x, pattern), format = "%Y-%m-%d %H:%M:%S", tz = "UTC"))
   if (kind %in% c("number", "integer", "boolean")) return(x != 0)
-  words <- c(true = TRUE, false = FALSE, ja = TRUE, nej = FALSE, yes = TRUE, no = FALSE, sant = TRUE, falskt = FALSE, j = TRUE, n = FALSE, "1" = TRUE, "0" = FALSE, x = TRUE)
+  words <- c(true = TRUE, false = FALSE, ja = TRUE, nej = FALSE, nein = FALSE, yes = TRUE, no = FALSE, sant = TRUE, falskt = FALSE, j = TRUE, n = FALSE, "1" = TRUE, "0" = FALSE, x = TRUE)
   unname(words[match(tolower(trimws(as.character(x))), names(words))])
 }
 

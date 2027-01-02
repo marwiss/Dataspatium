@@ -25,7 +25,7 @@
       leadingZero: /^[+-]?0\d/,
     };
     /** @type {Record<string, number>} */
-    const BOOL = { true: 1, false: 0, ja: 1, nej: 0, yes: 1, no: 0, sant: 1, falskt: 0, j: 1, n: 0 };
+    const BOOL = { true: 1, false: 0, ja: 1, nej: 0, nein: 0, yes: 1, no: 0, sant: 1, falskt: 0, j: 1, n: 0 };
 
     /** Whether a text with the day first is a day that exists: 12/25/2024, with the month first, is none. @param {string} s */
     function isDmy(s) { const m = RE.dmy.exec(s); return !!m && Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[1]) >= 1 && Number(m[1]) <= new Date(Number(m[3]), Number(m[2]), 0).getDate(); }

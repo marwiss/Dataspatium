@@ -193,7 +193,7 @@
       var minutes = function (z) { var x = /^([+-])(\d{2}):(\d{2})$/.exec(z); return x ? (x[1] === '-' ? -1 : 1) * (Number(x[2]) * 60 + Number(x[3])) : 0; };
       return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]) + minutes(zone) - minutes(own), Number(m[6] || 0))).toISOString().slice(0, 19).replace('T', ' ');
     }
-    var BOOL = { 'true': 1, 'false': 0, ja: 1, nej: 0, yes: 1, no: 0, sant: 1, falskt: 0, j: 1, n: 0, '1': 1, '0': 0, x: 1 };
+    var BOOL = { 'true': 1, 'false': 0, ja: 1, nej: 0, nein: 0, yes: 1, no: 0, sant: 1, falskt: 0, j: 1, n: 0, '1': 1, '0': 0, x: 1 };
     function parseBool(raw) {
       if (raw === null || raw === undefined) return null;
       if (typeof raw === 'number') return raw ? 1 : 0;
