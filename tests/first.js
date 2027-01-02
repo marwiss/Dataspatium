@@ -8,6 +8,7 @@
  * that is not among the start's own (src/ui/i18n/start-<language>.js) is a fault, since the person would miss it.
  * The steps soka, visualisera, analysera and kontrollera (P-3171, S8) open that mode before any other, with a table, a model, a plan and a map that
  * the step data has made, and go through their views: a module that is asked for and has not come is a fault, and so is Bearbeta having come.
+ * The steps soka-hit and fraga-property go on from Söka as a person does: a hit opened in Bearbeta, a model asked for a property.
  */
 (function () {
   'use strict';
@@ -101,14 +102,18 @@
     made.map = (await importer.run(new File([JSON.stringify(map)], 'ytor.geojson', { type: 'application/geo+json' }), {}, null, 'Ytor')).id;
     await D.require('data/datasets').flushSaves(); sessionStorage.setItem(MADE, JSON.stringify(made)); return Object.keys(made).join(', ');
   };
+  /** What is asked for and has not come, also where the code goes on without it, and the faults of a part that is not there. @param {any} D */
+  function watch(D) {
+    const missing = new Set(); const wrong = new Set();
+    const real = D.require; D.require = (/** @type {string} */ name) => { if (!D.has(name)) missing.add(name + ' ' + String(new Error().stack).split('\n').slice(2, 4).map((l) => l.trim().replace(/^.*[/]src[/]/, '')).join(' < ')); return real(name); };
+    const note = (/** @type {any} */ err) => { if (err instanceof TypeError || err instanceof ReferenceError) wrong.add(String(err.stack || err).split('\n').slice(0, 3).map((l) => l.trim().replace(/file:.*[/]src[/]/, '')).join(' < ')); };
+    addEventListener('error', (ev) => note(ev.error)); addEventListener('unhandledrejection', (ev) => note(ev.reason));
+    return { missing, wrong };
+  }
   for (const mode of ['soka', 'visualisera', 'analysera', 'kontrollera']) {
     STEPS[mode] = async (D) => {
       const made = JSON.parse(sessionStorage.getItem(MADE) || '{}'); const datasets = D.require('data/datasets');
-      const missing = new Set(); const wrong = new Set(); const others = new Set(); const told = [];
-      // What is asked for and has not come, also where the code goes on without it.
-      const real = D.require; D.require = (/** @type {string} */ name) => { if (!D.has(name)) missing.add(name + ' ' + String(new Error().stack).split('\n').slice(2, 4).map((l) => l.trim().replace(/^.*[/]src[/]/, '')).join(' < ')); return real(name); };
-      const note = (/** @type {any} */ err) => { if (err instanceof TypeError || err instanceof ReferenceError) wrong.add(String(err.stack || err).split('\n').slice(0, 3).map((l) => l.trim().replace(/file:.*[/]src[/]/, '')).join(' < ')); };
-      addEventListener('error', (ev) => note(ev.error)); addEventListener('unhandledrejection', (ev) => note(ev.reason));
+      const { missing, wrong } = watch(D); const others = new Set(); const told = [];
       // A press may well go on into Bearbeta, or into a group that needs it; the page here stays where it is.
       const list = D.groups.list(); const brings = (/** @type {string} */ name) => name === 'bearbeta' || list.find((/** @type {any} */ g) => g.name === name).needs.some(brings);
       const ensure = D.ensure; D.ensure = (/** @type {any} */ names, /** @type {any} */ then) => { const all = [].concat(names); if (!all.some(brings)) return ensure(names, then); others.add(all.join('+')); return new Promise(() => {}); };
@@ -143,6 +148,41 @@
       return told.join('; ');
     };
   }
+  /** Söka in a page where nothing else has been opened, and nothing held back: what a person does first there. @param {any} D @param {string} dataset @param {(root: HTMLElement, until: (find: () => any, what: string) => Promise<any>) => Promise<string>} go */
+  async function firstInSoka(D, dataset, go) {
+    const { missing, wrong } = watch(D); const root = box(); const shell = await D.require('app').start(root);
+    const until = async (/** @type {() => any} */ find, /** @type {string} */ what) => { for (let i = 0; i < 400; i++) { const found = find(); if (found) return found; await wait(50); } throw new Error('never came: ' + what + '; ' + Array.from(missing).concat(Array.from(wrong)).join(' | ') + '; ' + (root.querySelector('.dm-center') || root).textContent.slice(0, 400)); };
+    shell.store.set({ selectedId: JSON.parse(sessionStorage.getItem(MADE) || '{}')[dataset] }); await shell.activate('soka');
+    const told = await go(root, until); await wait(300);
+    if (missing.size || wrong.size) throw new Error('asked for and not there: ' + Array.from(missing).concat(Array.from(wrong)).join(' | '));
+    return told;
+  }
+  const button = (/** @type {Element} */ root, /** @type {string} */ label) => /** @type {any} */ (Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.getAttribute('label') === label && !b.hasAttribute('disabled')));
+  // A hit opened for the first time, all the way into the table in Bearbeta.
+  STEPS['soka-hit'] = (D) => firstInSoka(D, 'table', async (root, until) => {
+    const field = await until(() => root.querySelector('.dm-center [data-course="search"]'), 'the field');
+    field.value = 'Ort 7'; field.dispatchEvent(new Event('input')); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await until(() => root.querySelector('.dm-center .dm-search-result'), 'the hits'); if (D.groups.loaded('bearbeta')) throw new Error('Bearbeta came before the hit was opened');
+    (await until(() => button(root, D.t('soka.open.bearbeta')), 'the way to Bearbeta')).click();
+    await until(() => D.has('ui/modes/bearbeta') && Array.from(root.querySelectorAll('.dm-center dm-table')).some((el) => !el.closest('.dm-search-result') && /Ort 7/.test(el.textContent || '')), 'the table in Bearbeta');
+    return 'the hit opened in Bearbeta';
+  });
+  // A model asked for a property in Fråga, whose names come with the drawing group.
+  STEPS['fraga-property'] = (D) => firstInSoka(D, 'model', async (root, until) => {
+    (await until(() => root.querySelector('.dm-center dm-tabs [data-id="fraga"], .dm-center dm-tabs [data-tab="fraga"]') || Array.from(root.querySelectorAll('.dm-center dm-tabs button')).find((b) => (b.textContent || '').trim() === D.t('soka.tabs.fraga')), 'the tab')).click();
+    const all = D.t('fraga.columns.all', { name: '\u0001' }).split('\u0001')[0];
+    (await until(() => Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => (b.getAttribute('label') || '').startsWith(all)), 'the columns')).click();
+    if (D.groups.loaded('draw')) throw new Error('the drawing group came before a property was asked for');
+    (await until(() => button(root, D.t('fraga.special.property')), 'the condition')).click();
+    const names = await until(() => Array.from(root.querySelectorAll('.dm-center dm-select')).find((el) => /** @type {any} */ (el).options.some((/** @type {any} */ o) => o.label === 'Pset_WallCommon: FireRating')), 'the names of the properties');
+    names.value = 'Pset_WallCommon\u0000FireRating'; names.dispatchEvent(new Event('change', { bubbles: true }));
+    const value = /** @type {any} */ (Array.from(names.parentElement.querySelectorAll('dm-input')).find((el) => el.getAttribute('label') === D.t('fraga.where.value')));
+    value.value = 'EI 30'; value.dispatchEvent(new Event('input', { bubbles: true }));
+    (await until(() => button(root, D.t('fraga.run')), 'the button that asks')).click();
+    const badge = await until(() => root.querySelector('.dm-center .dm-search-head dm-badge'), 'the answer'); const said = badge.getAttribute('text') || badge.textContent;
+    if (!/^8\b/.test(said)) throw new Error('not the 8 walls of EI 30 but ' + said);
+    return said;
+  });
   STEPS.cleanup = async (D) => { const ids = Object.values(JSON.parse(sessionStorage.getItem(MADE) || '{}')); for (const id of ids) await D.require('data/datasets').remove(id, { quiet: true }).catch(() => {}); sessionStorage.removeItem(MADE); return ids.length + ' datasets removed'; };
 
   const ids = Object.keys(STEPS); const params = new URLSearchParams(location.search); const step = params.get('first');

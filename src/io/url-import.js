@@ -17,8 +17,8 @@
       'dataspatium-viz/1': { module: 'viz/charts', kind: 'chart' },
       'dataspatium-dash/1': { module: 'viz/dashboards', kind: 'dashboard', group: 'draw' },
       'dataspatium-doc/1': { module: 'docgen/documents', kind: 'document' },
-      'dataspatium-notebook/1': { module: 'analysis/notebooks', kind: 'notebook', group: 'docgen' },
-      jupyter: { module: 'analysis/ipynb', kind: 'notebook', group: 'docgen' },
+      'dataspatium-notebook/1': { module: 'analysis/notebooks', kind: 'notebook', group: 'notebooks' },
+      jupyter: { module: 'analysis/ipynb', kind: 'notebook', group: 'notebooks' },
       'dataspatium-flow/1': { module: 'data/flows', kind: 'flow', group: 'flows' },
     };
 
@@ -138,7 +138,7 @@
       const format = configFormat(text) || (/\.ipynb$/i.test(name) ? 'jupyter' : null);
       if (!format) throw new Error(D.t('url.err.notconfig'));
       const entry = FORMAT_MODULES[format];
-      // A dashboard, a notebook or a flow is read by a module of a group (D.ensure(['draw']), D.ensure(['docgen']) or D.ensure(['flows']), src/boot.js).
+      // A dashboard, a notebook or a flow is read by a module of a group (D.ensure(['draw']), D.ensure(['notebooks']) or D.ensure(['flows']), src/boot.js).
       const record = await D.ensure(entry.group ? [entry.group] : [], () => (format === 'jupyter' ? D.require(entry.module).importJson(text, name) : D.require(entry.module).importJson(text)));
       return { format, kind: entry.kind, record };
     }

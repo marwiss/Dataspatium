@@ -90,7 +90,7 @@ def ai_tools(register):
 
 def functions(register):
     """The app's own lists of what a person can do, by the name of the list."""
-    model = "src/ui/analysis/model-panel.js"
+    model = "src/ui/analysis/model-tools.js"
     return {
         "export": ids(between("src/io/export.js", "const FORMATS = [", "\n    ];")),
         "check": checks(),

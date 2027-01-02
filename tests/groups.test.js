@@ -188,8 +188,8 @@
     for (const p of ['src/platform/registry.js', 'src/ui/i18n/i18n.js', 'src/ui/shell/shell.js', 'src/ui/modes/inhamta.js', 'src/ui/modes/hantera.js', 'src/app.js']) assert.ok(start.includes(p), p + ' at start');
     const lazyModes = D.require('app').LAZY_MODES;
     for (const id of lazyModes) {
-      const g = groups.find((x) => x.name === id);
-      assert.ok(g && g.scripts.includes('src/ui/modes/' + id + '.js'), id + ' is a group of its own name');
+      const g = groups.find((x) => x.name === (D.require('app').MODE_GROUP[id] || id)); // Analysera's own holds the model's tools (A7)
+      assert.ok(g && g.scripts.includes('src/ui/modes/' + id + '.js'), id + ' has a group of its own');
     }
     assert.deepEqual(['inhamta', 'hantera', 'rita'].concat(lazyModes).sort(), D.require('ui/shell').MODES.slice().sort(), 'every mode in the start or a group, Rita in Bearbeta\'s');
     groups.forEach((g, i) => { for (const n of g.needs) assert.ok(groups.slice(0, i).some((x) => x.name === n), g.name + ' needs ' + n + ', an earlier group'); });
@@ -202,7 +202,8 @@
   test('groups: Visualisera, Analysera and Kontrollera come without Bearbeta (P-3171)', (assert) => {
     const list = D.groups.list(); const all = (name, seen = new Set()) => { if (!seen.has(name)) { seen.add(name); for (const n of list.find((g) => g.name === name).needs) all(n, seen); } return seen; };
     for (const mode of ['visualisera', 'analysera', 'kontrollera']) assert.ok(!all(mode).has('bearbeta'), mode + ' brings ' + Array.from(all(mode)).join(', '));
-    return ['visualisera', 'analysera', 'kontrollera', 'bearbeta'].map((mode) => mode + ' ' + Array.from(all(mode)).flatMap((n) => list.find((g) => g.name === n).scripts).length + ' files').join(', ');
+    const opens = all(D.require('app').MODE_GROUP.analysera); for (const name of ['draw', 'comparing', 'docgen', 'model-new', 'analysera']) assert.ok(!opens.has(name), 'Analysera opens without ' + name + ' (A7)');
+    return ['visualisera', 'analysera-mode', 'analysera', 'kontrollera', 'bearbeta'].map((mode) => mode + ' ' + Array.from(all(mode)).flatMap((n) => list.find((g) => g.name === n).scripts).length + ' files').join(', ');
   });
 
   test('groups: the families of the sources are the group families, and the start list has none of them (PLAN 4 step 5)', (assert) => {
@@ -230,7 +231,7 @@
     const closure = (name, seen = new Set()) => { if (seen.has(name)) return seen; seen.add(name); for (const n of group(name).needs) closure(n, seen); return seen; };
     const moved = { help: ['src/ui/help/help-panel.js', 'src/platform/updates.js'], issues: ['src/data/bcf-xml.js', 'src/data/issues.js', 'src/data/ifc-validation.js'],
       cards: ['src/ui/kinds/insight-cards.js', 'src/ui/kinds/dataset-picture.js', 'src/data/provenance.js'], 'model-new': ['src/ai/write-tools.js', 'src/data/ifc-start.js', 'src/data/ifc-new.js'], ocr: ['src/data/ocr.js', 'src/engines/ocr/ocr-engine.js'],
-      draw: ['src/viz/render.js', 'src/viz/model-draw.js', 'src/viz/vega-builder.js', 'src/viz/dashboards.js', 'src/analysis/clash.js'], docgen: ['src/docgen/generate.js', 'src/analysis/notebooks.js'],
+      draw: ['src/viz/render.js', 'src/viz/model-draw.js', 'src/viz/vega-builder.js', 'src/viz/dashboards.js', 'src/analysis/clash.js'], docgen: ['src/docgen/generate.js'], notebooks: ['src/analysis/notebooks.js'],
       flows: ['src/data/flows.js', 'src/data/commands.js', 'src/ui/flows/flows-view.js'], export: ['src/io/export-kinds.js', 'src/docgen/quality.js'],
       model: ['src/data/model.js', 'src/data/ifc-step-client.js', 'src/data/dxf-client.js'], step: ['src/data/ifc-step.js', 'src/data/ifc-shape.js', 'src/data/ifc-surfaces.js'], dxf: ['src/data/dxf.js', 'src/data/dxf-more.js', 'src/data/dxf-file.js'], merge: ['src/data/ifc-merge.js'], recipes: ['src/data/recipes.js', 'src/data/operations.js', 'src/data/rules.js'],
       field: ['src/data/field-collect.js', 'src/ui/field/mobile-source.js'], maps: ['src/viz/leaflet.js', 'src/data/facets.js', 'src/data/protected-columns.js'], graph: ['src/data/graph.js'], share: ['src/data/share-scan.js', 'src/ui/share/review.js'], library: ['src/data/library.js'] };

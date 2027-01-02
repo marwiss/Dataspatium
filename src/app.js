@@ -11,6 +11,8 @@
   const D = globalThis.Dataspatium;
   /** The modes loaded at first use; each one's group has the mode's id as its name. */
   const LAZY_MODES = ['soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
+  /** Analysera opens without the model's tools, which are the group of its name (A7). @type {Record<string, string>} */
+  const MODE_GROUP = { analysera: 'analysera-mode' };
   /**
    * The groups the landing mode's next steps need (F138 a), loaded ahead on idle time once the page has drawn: in Inhämta the
    * importers and a dataset's page, in Hantera a dataset's page, the importers and the recipes and drawings every other mode needs.
@@ -19,6 +21,7 @@
   D.define('app', ['ui/shell', 'ui/fonts', 'ui/theme', 'ui/modes/inhamta', 'ui/modes/hantera', 'platform/startup-profile'],
     (shellMod, fonts, _theme, inhamta, hantera, startupProfile) => ({
       LAZY_MODES,
+      MODE_GROUP,
       PREFETCH,
       /** @param {HTMLElement} root */
       async start(root) {
@@ -27,7 +30,7 @@
         fonts.loadFonts().then(() => shell.fitTopbar());
         shell.registerMode(inhamta.createMode(shell.ctx));
         shell.registerMode(hantera.createMode(shell.ctx));
-        for (const id of LAZY_MODES) shell.registerLazyMode(id, id, 'ui/modes/' + id);
+        for (const id of LAZY_MODES) shell.registerLazyMode(id, MODE_GROUP[id] || id, 'ui/modes/' + id);
         // Rita (P-1064) is made of the same files as Bearbeta.
         shell.registerLazyMode('rita', 'bearbeta', 'ui/modes/rita');
         await shell.init();

@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/analysera', ['ui/base', 'data/r-bridge', 'data/python-bridge', 'data/recipes', 'presets', 'analysis/notebooks', 'ui/analysis/notebook-panel', 'ui/analysis/regex-panel', 'ui/analysis/stats-panel', 'ui/analysis/text-panel', 'ui/analysis/images-panel', 'ui/analysis/geo-panel', 'ui/analysis/plan-panel', 'ui/analysis/graph-panel', 'ui/analysis/model-panel', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/pane-sections', 'ui/analysis/tool-list'], (base, rb, pb, recipes, presets, notebooks, notebookPanel, regexPanelModule, statsPanelModule, textPanelModule, imagesPanelModule, geoPanelModule, planPanelModule, graphPanelModule, modelPanelModule, leaflet, kinds, tier, paneSections, toolListModule) => {
+  D.define('ui/modes/analysera', ['ui/base', 'data/r-bridge', 'data/python-bridge', 'data/recipes', 'presets', 'analysis/notebooks', 'ui/analysis/notebook-panel', 'ui/analysis/regex-panel', 'ui/analysis/stats-panel', 'ui/analysis/text-panel', 'ui/analysis/images-panel', 'ui/analysis/geo-panel', 'ui/analysis/plan-panel', 'ui/analysis/graph-panel', 'ui/analysis/model-tools', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/pane-sections', 'ui/analysis/tool-list'], (base, rb, pb, recipes, presets, notebooks, notebookPanel, regexPanelModule, statsPanelModule, textPanelModule, imagesPanelModule, geoPanelModule, planPanelModule, graphPanelModule, modelTools, leaflet, kinds, tier, paneSections, toolListModule) => {
     const { h, t, i18n, replace } = base;
     /** The two code consoles share one implementation; these are their bridges and texts. */
     const bridges = { r: rb.bridge, python: pb.bridge };
@@ -63,7 +63,18 @@
       let stPanel = null;
       function statsPanel() { if (!stPanel) stPanel = statsPanelModule.create(ctx, { rerenderRight: () => { if (slots && tab === 'stats') renderRight(); } }); return stPanel; }
       let moPanel = null;
-      function modelPanel() { if (!moPanel) moPanel = modelPanelModule.create(ctx, { rerenderRight: () => { if (slots && tab === 'model') renderRight(); } }); return moPanel; }
+      /** The model's tools are a group of their own, far larger than the rest, loaded the first time one is opened (A7). */
+      let modelComing = false; /** The tool pressed in the list while they were on their way. */ let toolComing = '';
+      const WAITING = { center: () => ({ head: null, body: h('div', { class: 'dm-stack', 'data-model-tools-loading': '' }, h('dm-progress', { indeterminate: true, label: t('common.loading') })) }), inspector: () => [], datasetChanged() {} };
+      function modelPanel() {
+        if (D.groups.loaded('analysera')) { if (!moPanel) moPanel = D.require('ui/analysis/model-panel').create(ctx, { rerenderRight: () => { if (slots && tab === 'model') renderRight(); } }); return moPanel; }
+        if (!modelComing) {
+          modelComing = true;
+          D.ensure(['analysera']).then(() => { const tool = toolComing; toolComing = ''; if (!slots || tab !== 'model') return; renderCenter(); renderLeft(); renderRight(); if (tool) goTool('model', tool); },
+            (err) => { D.require('ui/overlays').failed(shell, err); const at = slots && tab === 'model' ? slots.center.querySelector('[data-model-tools-loading]') : null; if (at) replace(at, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); }).finally(() => { modelComing = false; });
+        }
+        return WAITING;
+      }
       // Graphs get two tabs: Cypher (a query language, placed after SQL) and Graf (the code-free tools, after Regex).
       function graphPanel() { if (!grPanel) grPanel = graphPanelModule.create(ctx, { mode: 'tools', rerenderRight: () => { if (slots && tab === 'graph') renderRight(); } }); return grPanel; }
       function cypherPanel() { if (!cyPanel) cyPanel = graphPanelModule.create(ctx, { mode: 'cypher', rerenderRight: () => { if (slots && tab === 'cypher') renderRight(); } }); return cyPanel; }
@@ -127,7 +138,7 @@
         if (geoOk || tab === 'geo') at.push('geo');
         if (areaOf(tab) === 'tools' && !at.includes(tab)) at.push(tab);
         return at.filter((id) => tier.shows('tab:' + id)).flatMap((id) => {
-          if (id === 'model') return modelPanelModule.groupsFor(ds).map((g) => ({ id: 'model:' + g.id, label: g.label, tools: g.tools.filter((x) => !modelPanelModule.CHECK_TOOLS.includes(x)).map((x) => ({ id: 'model:' + x, label: modelPanelModule.toolText(x), at: id, tool: x })) }));
+          if (id === 'model') return modelTools.groupsFor(ds).map((g) => ({ id: 'model:' + g.id, label: g.label, tools: g.tools.filter((x) => !modelTools.CHECK_TOOLS.includes(x)).map((x) => ({ id: 'model:' + x, label: modelTools.toolText(x), at: id, tool: x })) }));
           const family = FAMILIES.find((f) => f[0] === id); if (!family) return [];
           const ids = id === 'geo' ? family[1].TOOLS.filter((x) => tier.shows('geo:' + x)) : id === 'plan' ? D.require('analysis/plan-tables').toolsFor(ds) : family[1].TOOLS;
           return [{ id, label: labelOf(id), tools: ids.map((x) => ({ id: id + ':' + x, label: t(family[2] + x), at: id, tool: x })) }];
@@ -140,6 +151,7 @@
       /** A tool opened in the mode as it stands. @param {string} at @param {string} tool */
       function goTool(at, tool) {
         if (tab !== at) { leaveTab(); tab = at; userChose = true; renderCenter(); renderLeft(); renderRight(); }
+        if (at === 'model' && !D.groups.loaded('analysera')) { toolComing = tool; return; }
         const el = pickEl(); if (el) { el.active = tool; el.dispatchEvent(new CustomEvent('dm-change', { detail: { id: tool }, bubbles: true })); }
       }
       /** The list marks the tool that is open, and the page is named after it. */
@@ -559,7 +571,7 @@
         else if (e.plotly) {
           // A plotly figure from Python is drawn by plotly.js (a component fetched on first use) once the node is attached.
           image = h('div', { class: 'dm-console-plot dm-plotly', style: { height: (e.height || 480) + 'px' } });
-          Promise.resolve().then(() => D.require('viz/plotly').render(image, e.plotly)).catch((err) => replace(image, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) })));
+          D.ensure(['draw'], () => D.require('viz/plotly').render(image, e.plotly)).catch((err) => replace(image, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) })));
         } else {
           image = h('img', { class: 'dm-console-plot', alt: '', width: String(e.width || 672), height: String(e.height || 480) });
           image.src = e.svg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(e.svg) : 'data:image/png;base64,' + (e.png || '');
@@ -826,8 +838,8 @@
       async function toolCommands() {
         const ds = selectedDataset(); const lead = t('analysera.palette', { tool: '' }); const model = !!ds && ds.kind === 'model' && kinds.shown(ds);
         const make = (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ off, /** @type {() => any} */ run) => ({ id: 'analysis:' + id, label: t('analysera.palette', { tool: name }), lead, group: t('palette.group.analyses'), icon: 'ruler', keywords: [t('mode.analysera')], hint: off || !ds ? '' : ds.name, off, place: 50, run });
-        const out = modelPanelModule.IFC_TOOLS.filter((/** @type {string} */ id) => !modelPanelModule.CHECK_TOOLS.includes(id) && D.require('data/country').shows('model-tool:' + id) && (id !== 'road' || modelPanelModule.lined(ds)) && (!model || !kinds.isDxf(ds) || modelPanelModule.DXF_TOOLS.includes(id)))
-          .map((/** @type {string} */ id) => make('model:' + id, modelPanelModule.toolText(id), model ? '' : t('palette.off.model'), () => { store.set({ openModelTool: { datasetId: /** @type {any} */ (ds).id, tool: id } }); return shell.activate('analysera'); }));
+        const out = modelTools.IFC_TOOLS.filter((/** @type {string} */ id) => !modelTools.CHECK_TOOLS.includes(id) && D.require('data/country').shows('model-tool:' + id) && (id !== 'road' || modelTools.lined(ds)) && (!model || !kinds.isDxf(ds) || modelTools.DXF_TOOLS.includes(id)))
+          .map((/** @type {string} */ id) => make('model:' + id, modelTools.toolText(id), model ? '' : t('palette.off.model'), () => { store.set({ openModelTool: { datasetId: /** @type {any} */ (ds).id, tool: id } }); return shell.activate('analysera'); }));
         for (const [at, panel, key] of FAMILIES) {
           if (!tier.shows('tab:' + at)) continue;
           if (at !== 'stats' && !(ds && (at === 'geo' ? await D.require('data/facets').has(ds.id, 'spatial').catch(() => false) : servesKind(at, ds)))) continue;
