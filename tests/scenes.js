@@ -638,6 +638,10 @@
         const idb = D.require('platform/storage/idb'); await s.app(); const ds = await s.table(); await s.mode('bearbeta', ds); await shot('oppna'); for (const k of ['left', 'right']) await idb.setSetting(`ui.panel.${k}.closed`, true);
         await D.require('app').start(q('#app')); await wait(600); await s.mode('bearbeta', ds); await shot('nasta-start'); for (const k of ['left', 'right']) await idb.deleteSetting(`ui.panel.${k}.closed`);
       } },
+      // Exportera with the inspector closed while it has nothing of its own (N2).
+      { name: 'n2-exportera', widths: [768], async run() {
+        const ds = await s.table(); await s.mode('exportera', ds); await wait(500); await shot('data'); q('[data-panel-toggle="right"] button').click(); await wait(300); await shot('oppnad');
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());
