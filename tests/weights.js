@@ -115,6 +115,7 @@
     'waste-log.test.js': 0.8,
     'logbook-calendar.test.js': 2,
     'ventilation-record.test.js': 4,
+    'ventilation-basis.test.js': 8,
     'upkeep.test.js': 1.9,
     'logbook-documents.test.js': 0.5,
     'reuse.test.js': 0.5,

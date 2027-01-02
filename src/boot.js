@@ -822,7 +822,7 @@
       'src/analysis/pressure-core.js',
       'src/analysis/pressure-drop.js',
       'src/analysis/electrical-load.js',
-      'src/analysis/duct-sound.js',
+      'src/analysis/duct-sound.js', 'src/analysis/room-flows.js',
       'src/analysis/rule-geometry.js', 'src/analysis/room-reach.js',
       'src/analysis/health-mends.js',
       'src/analysis/defect-mends.js',
@@ -1666,7 +1666,7 @@
       'src/viz/model-sheets.js',
       'src/viz/sheet-clashes.js', 'src/ui/kinds/sheet-clash-card.js',
       'src/io/exporters/bonsai-drawings.js', 'src/io/exporters/model-view.js',
-      'src/viz/drawing-set.js',
+      'src/viz/drawing-set.js', 'src/viz/ventilation-basis.js',
       'src/viz/overview-map.js',
       'src/data/plan-proposal.js',
       'src/data/plan-volumes.js',
@@ -1694,7 +1694,7 @@
       'src/ui/kinds/rules-card.js',
       'src/data/as-built.js',
       'src/ui/kinds/as-built-card.js',
-      'src/ui/kinds/ventilation-card.js',
+      'src/ui/kinds/ventilation-basis-list.js', 'src/ui/kinds/ventilation-card.js',
       'src/data/system-names.js',
       'src/data/designations.js',
       'src/ui/kinds/designations-card.js',
@@ -1977,7 +1977,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-1055';
+  const BUILD = 'dataspatium-0.9.4-20270102-1201';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

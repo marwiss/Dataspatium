@@ -2106,6 +2106,19 @@
       "example": {"dataset": "Huset"}
     },
     {
+      "name": "export_ventilation_basis",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.9.4",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Skapar ett underlag till ventilationskontrollen (OVK) som PDF.", "en": "Makes the basis for the ventilation control (OVK) as a PDF.", "de": "Erstellt die Unterlagen für die Lüftungskontrolle (OVK) als PDF."},
+      "description": "Makes a PDF for the one who makes the Swedish ventilation control (OVK) of a model: which of the papers the general advice OVKAR names are among the model's documents, the systems with the last and the next day, the units, the air terminals with their designed flows, a flow diagram and a plan of each storey with ventilation. A paper that is not in the model may still be in the building, and the drawings are made from the model: whether they show the building as built is for the person to say. The app approves nothing. The person goes through personal data in the names first. The file stays in the app (list_files) until the person saves it.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "sheets": {"type": "integer", "description": "the pages of the PDF"}, "drawings": {"type": "integer", "description": "those that are drawings: the flow diagram and the plans"}, "papers": {"type": "array", "items": {"type": "object", "properties": {"paper": {"type": "string"}, "in_model": {"type": "boolean"}}, "required": ["paper", "in_model"]}}}, "required": ["files", "sheets", "drawings", "papers"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
       "name": "list_type_libraries",
       "group": "model",
       "tier": "bim-gis",
