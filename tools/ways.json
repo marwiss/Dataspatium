@@ -147,7 +147,8 @@
       "reason": "Goes out to the building site's phone and comes back from a person there.",
       "functions": [
         "check:site-checklist",
-        "check:plan-remarks"
+        "check:plan-remarks",
+        "module:air-flow-list"
       ]
     },
     {
