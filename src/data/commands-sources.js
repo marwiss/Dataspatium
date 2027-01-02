@@ -212,6 +212,15 @@
         },
       });
 
+      define({
+        name: 'export_ventilation_basis',
+        async run(a, ctx = {}) {
+          const d = await modelDataset(a.dataset); const own = await D.ensure(['share', 'draw', 'analysera', 'kontrollera'], () => D.require('viz/ventilation-basis')); const res = await own.make({ ui: D.require('ui/overlays') }, d.id);
+          if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled')); if (!res) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
+          return { files: keep([{ name: res.name, blob: res.blob }], { reviewed: true }), sheets: res.sheets, drawings: res.drawings, papers: res.papers.map((/** @type {any} */ p) => ({ paper: p.id, in_model: p.found.length > 0 })) };
+        },
+      });
+
       // ---------------------------------------------------------------------------- the lookups of modelling, and a model's pictures
       /** One of the AI's read tools (ai/model-tools), its error as an error. */
       async function tool(id, name, args, options) {

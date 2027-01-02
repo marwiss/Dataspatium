@@ -154,6 +154,6 @@
         };
       });
     }
-    return { layout, wrap, widthOf, sheetsOf };
+    return { layout, wrap, widthOf, drawTable, sheetsOf };
   });
 })();

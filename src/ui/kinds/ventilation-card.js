@@ -6,12 +6,13 @@
  * certificate the controller needs, with the sections (data/ventilation-control). A model with ventilation systems has a row for each (P-3348).
  * *För in besiktning* enters one that has been made in the logbook (ui/bearbeta/ovk-form, P-3351), and the last and
  * the next day are read there when it has one as late as what was said here.
+ * *Underlag till kontrollanten* lists the papers the controller needs and makes a PDF of what the model has (ui/kinds/ventilation-basis-list, P-3352).
  * The answers are kept with the model; a heat recovery unit found in the model is told as a hint and chooses nothing. Nothing is fetched, and the model is changed only when the steps in Ändringar are approved.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/ventilation-card', ['ui/base', 'ui/basic', 'data/ventilation-control'], (base, basic, ovk) => {
+  D.define('ui/kinds/ventilation-card', ['ui/base', 'ui/basic', 'data/ventilation-control', 'ui/kinds/ventilation-basis-list'], (base, basic, ovk, basis) => {
     const { h, t, replace } = base;
 
     /** @param {any} ctx @param {any} ds the model dataset */
@@ -21,7 +22,7 @@
       // One answer is written at a time; `kept` is settled when the last one is in the file, `ready` when the model has been read.
       const el = /** @type {any} */ (h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'ventilation' }));
       el.kept = Promise.resolve();
-      const rowsEl = h('div', { class: 'dm-stack-sm' }); const duties = h('p', { class: 'dm-help dm-xs', text: t('ovk.duties') });
+      const rowsEl = h('div', { class: 'dm-stack-sm' }); const duties = h('p', { class: 'dm-help dm-xs', text: t('ovk.duties') }); const papers = basis.list(ctx, ds);
       const fail = (err) => D.require('ui/overlays').failed(ctx.shell, err);
       const save = () => { const now = JSON.parse(JSON.stringify(kept)); el.kept = el.kept.then(() => ovk.keep(ds.id, now, made)).catch(fail); };
       const select = (key, values) => {
@@ -89,7 +90,7 @@
         }
         return { guid, el: box, draw: drawRow, stop: entry.stop };
       }
-      function draw() { duties.hidden = !rows.map((x) => x.draw()).filter((r) => r && r.needed !== 'no').length; }
+      function draw() { duties.hidden = papers.hidden = !rows.map((x) => x.draw()).filter((r) => r && r.needed !== 'no').length; }
       function build() {
         building.value = kept.building; const all = systems.length ? systems.map(row) : [row()]; rows = all;
         replace(rowsEl, systems.length > 1 ? h('p', { class: 'dm-help dm-small', text: t('ovk.systems', { n: systems.length }) }) : null, all.map((x) => x.el)); draw();
@@ -98,12 +99,12 @@
         if (systems.length > 1) all[first || 0].el.open = true;
       }
       // Nothing is asked before what was said earlier has been read: an answer given too early would take its place.
-      building.hidden = true; duties.hidden = true; replace(rowsEl, h('dm-progress', { indeterminate: true, label: t('logbook.reading') }));
+      building.hidden = true; duties.hidden = papers.hidden = true; replace(rowsEl, h('dm-progress', { indeterminate: true, label: t('logbook.reading') }));
       el.ready = (async () => {
         const [x, n] = await Promise.all([ovk.whole(ds.id).catch(async (err) => { D.log('ventilation-card', 'the model was not read', err); return { kept: await ovk.read(ds.id), systems: [], made: new Map() }; }), ovk.hint(ds.id)]);
         kept = x.kept; building.hidden = false; systems = x.systems; made = x.made; units = n.units; build(); await ovk.remind(ds.id, kept, made);
       })().catch(fail);
-      el.append(h('h3', { text: t('ovk.title') }), h('p', { class: 'dm-help', text: t('ovk.help') }), building, examples, rowsEl, duties);
+      el.append(h('h3', { text: t('ovk.title') }), h('p', { class: 'dm-help', text: t('ovk.help') }), building, examples, rowsEl, papers, duties);
       return el;
     }
     return { card };
