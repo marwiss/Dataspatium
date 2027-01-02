@@ -16,7 +16,7 @@ In *Visualise* you make charts, map views and dashboards. They are saved, and dr
 - **Map with several layers**: choose *Map (layers, background map)*, or press *Save as map view* in a map.
 - **Model**: a view of a building model is saved as a picture with the same angle and filter.
 - **R or Python**: write a chart of your own with ggplot2, matplotlib or plotly.
-- **One chart per group**: *Batch per group* makes for example one per municipality and packs them in a ZIP file.
+- **One chart per group**: *One file per group* makes for example one per municipality and packs them in a ZIP file.
 
 ## Dashboards
 

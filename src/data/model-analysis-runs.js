@@ -61,6 +61,15 @@
         const out = await panel.umOut(ds, { by, rules: a.edition || (open.includes(from) ? from : open[0]), building: a.building || 'multi' }); if (out.empty) return { absent: out.note };
         return told(out, { untried: [lacks(out.unknown, 'unread', 'commands.check.envelope', { n: out.unknown })] });
       }),
+      energy_difference: ifc((ds) => D.ensure(['analysera'], async () => {
+        const histories = await need('data/consumption').load(ds.id); const own = need('analysis/logbook-consumption'); const found = need('analysis/energy-difference').compare(histories); if (!found.length) return { absent: t('logbook.difference.none') };
+        const rows = found.flatMap((/** @type {any} */ x) => [...x.years.map((/** @type {any} */ y) => [x.name, own.kindText(x.kind), String(y.year), y.measured, y.simulated, y.difference, y.percent, y.counted]), ...x.months.map((/** @type {any} */ m) => [x.name, own.kindText(x.kind), m.month, m.measured, m.simulated, m.difference, m.percent, 1])]);
+        const said = (/** @type {any} */ x) => `${x.name}, ${own.kindText(x.kind)}`; const years = found.flatMap((/** @type {any} */ x) => x.years.map((/** @type {any} */ y) => `${said(x)} ${y.year}: ${n(y.difference, 1)} kWh${y.percent === null ? '' : ` (${n(y.percent, 1)} %)`}`));
+        const out = found.flatMap((/** @type {any} */ x) => [...x.years.map(own.leftText), own.aloneText(x.alone)].filter(Boolean).map((/** @type {string} */ text) => ({ x, text })));
+        return told({ columns: [{ name: 'galler', type: 'text' }, { name: 'slag', type: 'text' }, { name: 'period', type: 'text' }, { name: 'uppmatt_kwh', type: 'number' }, { name: 'simulerat_kwh', type: 'number' }, { name: 'skillnad_kwh', type: 'number' }, { name: 'skillnad_procent', type: 'number' }, { name: 'manader', type: 'integer' }], rows },
+          { summary: years.join('. ') || t('logbook.difference.noyear'), facts: [{ name: 'years', value: found.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + x.years.length, 0) }, { name: 'months', value: found.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + x.months.length, 0) }],
+            notes: [t('logbook.difference.help')], untried: out.map(({ x, text }) => left('unread', `${said(x)}: ${text}`)) });
+      })),
       building: ifc(async (ds, a) => {
         const words = given(a, { place: 'place', day: a.kind === 'cooling' ? 'coolDay' : 'sunDay', start: 'sunFrom', end: 'sunTo', use: 'use', occupancy: 'occupancy' }); const figures = given(a, { transmittance: 'tau', indoor: 'indoor', target: 'target', room_height: 'roomHeight', airflow: 'airflow', recovery: 'recovery' });
         const panel = need('ui/analysis/building-panel').create(Object.assign({ given: Object.assign(words, Object.fromEntries(Object.entries(figures).map(([k, v]) => [k, String(v)])), typeof a.sprinklers === 'boolean' ? { sprinkler: a.sprinklers } : {}) }, quiet));

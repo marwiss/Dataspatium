@@ -314,8 +314,8 @@
           attrs: { 'data-dataset-page': ds.id, 'data-item': ds.id },
           head: viewBar.head({
             icon: ui.datasetList.kindIcon(ds), title: ds.name, badges: kinds.badges(ds), fit: true, tabs: h('div', { class: 'dm-view-tabs-wrap' }, tabs),
-            // A dataset with a view of its own opens there: the reading view, the gallery, the model.
-            actions: [own && kinds.shown(ds) ? ui.button({ label: t(own.label), icon: own.icon, size: 'sm', variant: 'primary', title: t(own.hint), 'data-dataset-open': '', onClick: () => openView(ds) }) : null],
+            // A dataset with a view of its own opens there: the reading view, the gallery, the model. On the tabs where something is written, the form's own button is the coloured one (X6).
+            actions: [own && kinds.shown(ds) ? ui.button({ label: t(own.label), icon: own.icon, size: 'sm', variant: ['comments', 'describe'].includes(tab) ? 'default' : 'primary', title: t(own.hint), 'data-dataset-open': '', onClick: () => openView(ds) }) : null],
           }),
           body: scroll,
           bar: viewBar.create({ label: t('datasets.tools'), lead: tools }),

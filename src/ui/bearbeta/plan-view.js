@@ -1658,7 +1658,7 @@
           if (!slots || !ds) return;
           if (ai) ai.destroy();
           ai = D.require('ui/bearbeta/plan-ai').create(ctx, {
-            datasetId: ds.id, mode: opts.mode, brief: opts.brief,
+            datasetId: ds.id, mode: opts.mode, brief: opts.brief, second: () => toRita(),
             toDraw: (mode, question) => { if (mode === 'ask' || !toRita()) return false; options.onDraw({ keys: { openPlanAi: { datasetId: ds.id, mode, brief: question } } }); return true; }, rows: () => s.rows, sources: overlaySources,
             view: () => ({ picked: s.picked, marked: s.marked, feature: overlayFeature() }),
             map: () => handle, adapter: aiAdapter(),
