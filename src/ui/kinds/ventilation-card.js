@@ -72,9 +72,9 @@
           const facts = factsOf(guid); const r = ovk.judge(facts); entry.hide(!!r && r.needed === 'no');
           // What the choices leave without meaning is hidden: the days of a building without recurring controls.
           const recurring = !!r && r.needed === 'yes';
-          // A control in the logbook as late as the one said here is the one that counts, and is changed there.
-          const told = recurring && !!r && r.made;
-          fields.last.hidden = !recurring || told; fields.due.hidden = !recurring || told || !facts.last; fields.later.hidden = !recurring || !(told || facts.last);
+          // A control in the logbook as late as the one said here is the one that counts, and is changed there. One counted as too late by what was said here leaves that to be put right.
+          const told = recurring && !!r && r.made; const settled = told && !(facts.last && r.from === 'due');
+          fields.last.hidden = !recurring || settled; fields.due.hidden = !recurring || settled || !facts.last; fields.later.hidden = !recurring || !(told || facts.last);
           const badge = () => (r ? h('dm-badge', { kind: r.needed === 'no' ? null : r.overdue ? 'error' : 'ok', text: t(r.needed === 'no' ? 'ovk.is.no' : r.needed === 'first' ? 'ovk.is.first' : r.overdue ? 'ovk.is.overdue' : 'ovk.is.yes', { n: r.years || 0 }) }) : null);
           if (many) replace(mark, badge(), r && r.next ? ' ' + r.next : null);
           if (!r) { replace(answer, h('p', { class: 'dm-help dm-small', 'data-ovk-waiting': '', text: t('ovk.waiting') })); return r; }

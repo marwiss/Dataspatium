@@ -106,7 +106,7 @@
      * @returns {Array<{guid: string, name: string, parts: number[], groups: number[]}>} parts: its elements, those of the systems in it too; groups: itself and those systems
      */
     function systemsOf(log) {
-      const air = ((log && log.groups) || []).filter((g) => /^IFCDISTRIBUTION(SYSTEM|CIRCUIT)$/.test(g.cls) && AIR.includes(g.kind)); const by = new Map(log.groups.map((g) => [g.id, g])); const inside = new Set(); const under = new Map(); for (const [part, top] of log.wholes || []) if (by.has(part) && by.has(top)) under.set(top, (under.get(top) || []).concat(part));
+      const air = ((log && log.groups) || []).filter((g) => /^IFCDISTRIBUTION(SYSTEM|CIRCUIT)$/.test(g.cls) && AIR.includes(g.kind)); const by = new Map(((log && log.groups) || []).map((g) => [g.id, g])); const inside = new Set(); const under = new Map(); for (const [part, top] of (log && log.wholes) || []) if (by.has(part) && by.has(top)) under.set(top, (under.get(top) || []).concat(part));
       const whole = (g) => { const all = new Set([g.id]); for (const id of all) { for (const x of by.has(id) ? by.get(id).members : []) all.add(x); for (const x of under.get(id) || []) all.add(x); } all.delete(g.id); return all; };
       const rows = air.map((g) => ({ g, all: whole(g) })); for (const x of rows) for (const y of rows) if (x !== y && x.all.has(y.g.id) && !inside.has(x.g.id)) inside.add(y.g.id);
       return rows.filter((x) => !inside.has(x.g.id)).map(({ g, all }) => ({ guid: g.guid, name: g.name || g.guid, parts: Array.from(all).filter((id) => !by.has(id)), groups: [g.id, ...Array.from(all).filter((id) => by.has(id))] })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
