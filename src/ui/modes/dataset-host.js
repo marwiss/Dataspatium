@@ -470,10 +470,10 @@
             (ds.kind || 'table') === 'table' ? viewBar.tool({ label: t('bearbeta.row.add'), icon: 'plus', title: t('bearbeta.row.add.hint'), 'data-row-add': '', onClick: () => addRow(ds) }) : null,
             rowGoneBtn = (ds.kind || 'table') === 'table' ? viewBar.tool({ label: t('bearbeta.row.delete'), icon: 'trash-2', title: t('bearbeta.row.delete.none'), disabled: '', 'data-row-delete': '', onClick: () => { if (table && table.selectedIndex >= 0) deleteRow(ds, table.sourceIndex(table.selectedIndex)); } }) : null,
             undoBtn, redoBtn,
-            viewBar.tool({ label: t('bearbeta.profile'), icon: 'circle-check', title: t('bearbeta.profile.hint'), fold: true, 'data-table-tool': 'profile', onClick: about((c) => dialogs.profileDialog(c)) }),
-            viewBar.tool({ label: t('bearbeta.rules'), icon: 'circle-alert', title: t('bearbeta.rules.hint'), fold: true, 'data-table-tool': 'rules', onClick: about((c) => dialogs.rulesDialog(c)) }),
-            viewBar.tool({ label: t('bearbeta.versions'), icon: 'history', title: t('datasets.versions.hint'), fold: true, 'data-table-tool': 'versions', onClick: about((c) => dialogs.versionsDialog(c)) }),
-            viewBar.tool({ label: t('bearbeta.recipe'), icon: 'list', title: t('bearbeta.recipe.hint'), fold: true, 'data-table-tool': 'recipe', onClick: about((c) => dialogs.recipeDialog(c)) }),
+            viewBar.tool({ label: t('bearbeta.profile'), icon: 'circle-check', title: t('bearbeta.profile.hint'), fold: true, 'data-bar-word': '', 'data-table-tool': 'profile', onClick: about((c) => dialogs.profileDialog(c)) }),
+            viewBar.tool({ label: t('bearbeta.rules'), icon: 'circle-alert', title: t('bearbeta.rules.hint'), fold: true, 'data-bar-word': '', 'data-table-tool': 'rules', onClick: about((c) => dialogs.rulesDialog(c)) }),
+            viewBar.tool({ label: t('bearbeta.versions'), icon: 'history', title: t('datasets.versions.hint'), fold: true, 'data-bar-word': '', 'data-table-tool': 'versions', onClick: about((c) => dialogs.versionsDialog(c)) }),
+            viewBar.tool({ label: t('bearbeta.recipe'), icon: 'list', title: t('bearbeta.recipe.hint'), fold: true, 'data-bar-word': '', 'data-table-tool': 'recipe', onClick: about((c) => dialogs.recipeDialog(c)) }),
           ]),
         ].filter(Boolean);
         const own = ownView ? (viewId && viewId !== kinds.ownView(ds) && viewId === 'map' ? 'map' : ownView) : null;
