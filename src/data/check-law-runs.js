@@ -89,15 +89,15 @@
       },
       async ventilation(ds, args) {
         const m = need('data/ventilation-control'); for (const k of ['last', 'due', 'later']) if (args[k] && !/^\d{4}-\d\d-\d\d$/.test(args[k])) throw new Error(t('commands.check.day', { name: k }));
-        const [kept, all, hint] = [await m.read(ds.id), await m.systems(ds.id), await m.hint(ds.id)]; const asked = String(args.named || '').trim().toLowerCase(); const some = asked ? all.filter((/** @type {any} */ s) => [s.guid, s.name].some((x) => x.toLowerCase() === asked)) : all;
+        const { kept, systems: all, made } = await m.whole(ds.id); const hint = await m.hint(ds.id); const asked = String(args.named || '').trim().toLowerCase(); const some = asked ? all.filter((/** @type {any} */ s) => [s.guid, s.name].some((x) => x.toLowerCase() === asked)) : all;
         if (asked && !some.length) throw new Error(t('ovk.command.unknown', { name: args.named }));
         const many = some.length > 1; const notes = /** @type {string[]} */ ([]); const say = (/** @type {any} */ s, /** @type {string} */ x) => { const line = many && x ? `${s.name}: ${x}` : x; if (line && !notes.includes(line)) notes.push(line); }; const badges = /** @type {string[]} */ ([]);
         const checks = (some.length ? some : [null]).map((/** @type {any} */ s) => {
           const own = s ? s.parts.filter((/** @type {number} */ x) => hint.units.includes(x)).length : hint.recovery; say(s, own ? t(s ? 'ovk.hint.system' : 'ovk.hint.recovery', { n: own }) : '');
-          const r = m.judge(Object.assign(m.factsOf(kept, s ? s.guid : ''), given(args, { building: 'building', system: 'system', last: 'last', due: 'due', later: 'later' }))); const check = { id: s && many ? s.guid : 'control', title: s ? `${t('ovk.title')}: ${s.name}` : t('ovk.title'), severity: 'major' };
+          const r = m.judge(Object.assign(m.factsOf(kept, s ? s.guid : '', made), given(args, { building: 'building', system: 'system', last: 'last', due: 'due', later: 'later' }))); const check = { id: s && many ? s.guid : 'control', title: s ? `${t('ovk.title')}: ${s.name}` : t('ovk.title'), severity: 'major' };
           if (!r) return Object.assign(check, { status: 'unread', count: 0, why: t('ovk.waiting'), rows: [], bare: true });
           badges.push((many ? s.name + ': ' : '') + t(r.needed === 'no' ? 'ovk.is.no' : r.needed === 'first' ? 'ovk.is.first' : r.overdue ? 'ovk.is.overdue' : 'ovk.is.yes', { n: r.years || 0 })); const next = r.needed === 'yes' ? (r.next ? t('ovk.next.' + r.from, { date: r.next }) : t('ovk.next.none')) : '';
-          for (const x of [t('ovk.why.' + r.why), next, r.certificate ? t('ovk.certificate.' + r.certificate) : '']) say(s, x); if (r.needed !== 'no' && !notes.includes(t('ovk.duties'))) notes.push(t('ovk.duties'));
+          for (const x of [t('ovk.why.' + r.why), r.made ? t('ovk.made', { day: r.last }) : '', next, r.until > r.next ? t('ovk.made.until', { date: r.until, next: r.next }) : '', r.certificate ? t('ovk.certificate.' + r.certificate) : '']) say(s, x); if (r.needed !== 'no' && !notes.includes(t('ovk.duties'))) notes.push(t('ovk.duties'));
           return Object.assign(check, { status: r.overdue ? 'fail' : r.needed === 'no' || r.next ? 'pass' : 'unread', count: r.overdue ? 1 : 0, why: next || t('ovk.why.' + r.why), rows: r.overdue ? [[s ? 'IfcDistributionSystem' : 'IfcBuilding', s ? s.name : null, s ? s.guid : null, null, next]] : [] });
         });
         if (checks.every((/** @type {any} */ c) => c.bare)) return { absent: [t('ovk.waiting'), ...notes].join(' ') };

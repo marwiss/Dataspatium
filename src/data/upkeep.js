@@ -84,8 +84,10 @@
       const own = read.events.filter((e) => e.plan === PLAN && !ordered.has(e.guid)); const by = new Map(own.map((e) => [e.guid, e])); const rows = [];
       for (const e of own) {
         const top = by.get(e.parent); if (top && e.done) continue; // what was done of a task is told on it
-        const done = own.filter((x) => x.parent === e.guid && x.done); const made = done.map((x) => x.day).filter(Boolean).sort(); const last = made[made.length - 1] || (e.done && !e.repeat ? e.day : ''); const first = e.start || e.due;
-        const years = first && e.repeat && ventilation.isOvk(e.name) ? yearsOf(e.repeat) : 0; const due = years ? nextOvk(e.repeat, first, made, years) : e.repeat ? nextOf(e.repeat, first, last) : e.done || done.length ? '' : e.due || e.start; const left = due ? controlDue.stateOf({ due }, today) : { state: '', days: 0 };
+        const ovk = ventilation.isOvk(e.name); const done = own.filter((x) => x.parent === e.guid && x.done && !(ovk && ventilation.isAgain(x.name))); const start = e.start || e.due; const often = ovk && start && e.repeat ? yearsOf(e.repeat) : 0;
+        // An OVK entered in the diary, of the same system, is this one too, unless it was made an interval or more before the first day planned.
+        const beside = often ? read.events.filter((x) => !x.plan && x.done && x.day && x.kind === 'INSPECTION' && ventilation.isOvk(x.name) && !ventilation.isAgain(x.name) && ventilation.addYears(x.day, often) > start && x.elements.some((y) => e.elements.some((z) => z.id === y.id))) : [];
+        const made = Array.from(new Set(done.concat(beside).map((x) => x.day).filter(Boolean))).sort(); const last = made[made.length - 1] || (e.done && !e.repeat ? e.day : ''); const first = start; const years = often; const due = years ? nextOvk(e.repeat, first, made, years) : e.repeat ? nextOf(e.repeat, first, last) : e.done || done.length ? '' : e.due || e.start; const left = due ? controlDue.stateOf({ due }, today) : { state: '', days: 0 };
         rows.push({ guid: e.guid, name: e.name, about: e.about, kind: e.kind, repeat: e.repeat || null, first, due, last, days: left.days, state: /** @type {any} */ (left.state === 'later' && left.days <= SOON ? 'soon' : left.state), unread: !!e.repeat && !known(e.repeat),
           actors: e.actors.map((a) => a.name).filter(Boolean), skills: e.skills || [], elements: e.elements.map((x) => x.id), guids: e.elements.map((x) => x.guid), times: done.length });
       }

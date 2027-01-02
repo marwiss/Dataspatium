@@ -19,13 +19,13 @@
       ['permit', word('bygglov(?:et)?|rivningslov(?:et)?|startbesked(?:et)?|slutbesked(?:et)?|building permit|permits? and final clearance|lov och slutbesked')], ['structure', word('konstruktionsdokumentation(?:en)?|structural documentation')],
       ['fire', word('brandskyddsdokumentation(?:en)?|brandskyddsbeskrivning(?:en)?|fire safety documentation')], ['moisture', word('fuktsäkerhets\\p{L}*|fuktdokumentation(?:en)?|moisture documentation')], ['noise', word('buller\\p{L}*|ljuddokumentation(?:en)?|noise documentation')],
       ['drawing', word('relationsritning(?:ar|arna)?|ritning(?:ar|arna)?|as-built drawings?|drawings?')], ['safetyfile', word('arbetsmiljödokumentation(?:en)?|akt om säkerhet vid senare arbeten|health and safety file|safety file for later work')],
-      ['inspection', word('ovk(?:-?\\p{L}+)?|ventilationskontroll\\p{L}*|hissbesiktning\\p{L}*|besiktningsprotokoll(?:et)?|protokoll från återkommande kontroll|inspection (?:certificate|record|report)s?|records? of recurring inspection')],
+      ['ovk', word('ovk(?:-?\\p{L}+)?|ventilationskontroll\\p{L}*')], ['inspection', word('hissbesiktning\\p{L}*|besiktningsprotokoll(?:et)?|protokoll från återkommande kontroll|inspection (?:certificate|record|report)s?|records? of recurring inspection')],
     ];
     const COMMON = ['operation', 'drawing', 'permit'].map((kind) => ({ kind, source: '' }));
-    /** What is expected where, as read in the acts themselves. `free`: of one's own will. The names of the acts are their own and not translated. @type {Record<string, Array<{kind: string, source: string, free?: boolean}>>} */
+    /** What is expected where, as read in the acts themselves. `free`: of one's own will. The names of the acts are their own and not translated. @type {Record<string, Array<{kind: string, source: string, free?: boolean, of?: string}>>} of: only in a model with one of these */
     const EXPECTED = {
       SE: [{ kind: 'operation', source: 'BFS 2024:6, 2024:7, 2024:8, 2024:10, 2026:9' }, { kind: 'structure', source: 'BFS 2024:6, 2024:7, 2024:8, 2024:10, 2026:9' }, { kind: 'fire', source: 'BFS 2024:6, 2024:7, 2024:8, 2024:10, 2026:9' }, { kind: 'moisture', source: 'BFS 2024:6, 2024:7, 2024:8, 2024:10, 2026:9' }, { kind: 'noise', source: 'BFS 2024:6, 2024:7, 2024:8, 2024:10, 2026:9' },
-        { kind: 'safetyfile', source: 'AFS 2023:3 10 kap.' }, { kind: 'inspection', source: 'PBF (2011:338) 5 kap.' }, { kind: 'energy', source: 'lag (2006:985) om energideklaration för byggnader' }, { kind: 'wasteplan', source: 'PBL (2010:900) 10 kap. 8 a §' }, { kind: 'passport', source: 'SFS 2026:869', free: true }],
+        { kind: 'safetyfile', source: 'AFS 2023:3 10 kap.' }, { kind: 'ovk', source: 'PBF (2011:338) 5 kap.' }, { kind: 'inspection', source: 'PBF (2011:338) 5 kap.', of: 'IFCTRANSPORTELEMENT' }, { kind: 'energy', source: 'lag (2006:985) om energideklaration för byggnader' }, { kind: 'wasteplan', source: 'PBL (2010:900) 10 kap. 8 a §' }, { kind: 'passport', source: 'SFS 2026:869', free: true }],
       NO: [{ kind: 'operation', source: 'TEK17 § 4-1, § 4-2' }, { kind: 'safetyfile', source: 'Byggherreforskriften § 12' }],
       DK: [{ kind: 'operation', source: 'BR18' }, { kind: 'safetyfile', source: '92/57/EEG art. 5 c' }],
       FI: [{ kind: 'operation', source: 'Rakentamislaki (751/2023) 139 §' }, { kind: 'safetyfile', source: '92/57/EEG art. 5 c' }],
@@ -57,7 +57,8 @@
         if (had) { had.kinds = Array.from(new Set(had.kinds.concat(kinds))); had.count = Math.max(had.count, d.ids.length); } else papers.set(key, { name: d.name, number: /^sha256:/i.test(d.number) ? '' : d.number, location: d.link, sum: '', day: '', until: '', state: '', kinds: Array.from(new Set(kinds)), count: d.ids.length });
       }
       const list = Array.from(papers.values()).sort((a, b) => (a.until || '9999').localeCompare(b.until || '9999') || a.name.localeCompare(b.name)); const have = new Set(list.filter((p) => p.state !== 'ended').flatMap((p) => p.kinds)); const had = new Set(list.flatMap((p) => p.kinds));
-      return { papers: list, lacks: expected().filter((x) => !have.has(x.kind)).map((x) => Object.assign({ ended: had.has(x.kind) }, x)), country: country.current() };
+      const { engine } = await D.require('data/datasets').ensureOpen(id); const there = new Set(); for (const x of expected()) if (x.of) { const r = await engine.exec('select 1 from _entities where upper(typ) = ? limit 1', [x.of]).catch(() => []); if (r[0] && r[0].values.length) there.add(x.of); }
+      return { papers: list, lacks: expected().filter((x) => !have.has(x.kind) && (!x.of || there.has(x.of))).map((x) => Object.assign({ ended: had.has(x.kind) }, x)), country: country.current() };
     }
     /** Where it is expected, and that the one there is has ended. */
     const sourceText = (/** @type {any} */ x) => { const from = x.source ? t(x.free ? 'logbook.papers.source.free' : 'logbook.papers.source.act', { source: x.source }) : t('logbook.papers.source.common'); return x.ended ? `${from.replace(/\.$/, '')}. ${t('logbook.papers.source.ended')}` : from; };

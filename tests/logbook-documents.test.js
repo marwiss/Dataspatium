@@ -25,7 +25,7 @@
     for (const code of ['SE', 'NO', 'DK', 'FI', 'IS']) { const list = p.expected(code); assert.equal(new Set(list.map((x) => x.kind)).size, list.length, code + ': each kind once'); assert.ok(list.some((x) => x.source) && ['operation', 'drawing', 'permit'].every((k) => list.some((x) => x.kind === k)), code); }
     assert.ok(p.expected('XX').every((x) => !x.source), 'a country that has not been read has the common ones alone'); assert.ok(p.expected('SE').find((x) => x.kind === 'passport').free); assert.ok(!p.expected('NO').some((x) => x.kind === 'fire'), 'not another country\'s');
     for (const kind of p.KINDS) assert.ok(p.kindsOf([p.kindName(kind)]).includes(kind), `${kind}: ${p.kindName(kind)}`);
-    assert.deepEqual(['Avfallshanteringsplan rivning', 'OVK-protokoll 2026', 'slutbesked_2026.pdf', 'Digital product passport', 'Kvitto'].map((x) => p.kindsOf([x])), [['wasteplan'], ['inspection'], ['permit'], ['productpass'], []]);
+    assert.deepEqual(['Avfallshanteringsplan rivning', 'OVK-protokoll 2026', 'slutbesked_2026.pdf', 'Digital product passport', 'Kvitto', 'Hissbesiktning 2026'].map((x) => p.kindsOf([x])), [['wasteplan'], ['ovk'], ['permit'], ['productpass'], [], ['inspection']]);
     assert.ok(p.sourceText({ source: 'BR18' }).includes('BR18')); assert.ok(p.sourceText({ source: 'X', free: true }) !== p.sourceText({ source: 'X' })); return 'ok';
   });
 

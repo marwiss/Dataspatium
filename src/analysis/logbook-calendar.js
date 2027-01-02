@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/logbook-calendar', ['data/datasets', 'data/control-due', 'data/ventilation-control', 'data/upkeep', 'data/log-events', 'analysis/logbook-upkeep', 'analysis/logbook-documents', 'ui/i18n'], (datasets, controlDue, ventilation, upkeep, logEvents, logbookUpkeep, documents, i18n) => {
+  D.define('analysis/logbook-calendar', ['data/datasets', 'data/control-due', 'data/country', 'data/ventilation-control', 'data/upkeep', 'data/log-events', 'analysis/logbook-upkeep', 'analysis/logbook-documents', 'ui/i18n'], (datasets, controlDue, country, ventilation, upkeep, logEvents, logbookUpkeep, documents, i18n) => {
     const t = i18n.t; /** How many months before its day an OVK is to be ordered. */ const ORDER = 6; const DAY = 864e5;
     const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
     /** A day so many months before another, the month's last when it has no such day. @param {string} day @param {number} months */
@@ -65,9 +65,9 @@
     /** What the calendar is made of, from a saved model. @param {string} id @param {any} [read] data/log-events' @returns {Promise<CalendarFacts>} */
     async function gather(id, read) {
       const ds = await datasets.get(id); const got = read || (await D.require('data/model').original(id).then((f) => (f ? logEvents.load(f.bytes) : null)));
-      const rows = got ? upkeep.rowsOf(got) : []; const [ovk, warranties, papers] = await Promise.all([ventilation.nextDays(id), logbookUpkeep.warranties(id), documents.gather(id, got).then((x) => x.papers)]);
+      const rows = got ? upkeep.rowsOf(got) : []; const [ovk, warranties, papers] = await Promise.all([ventilation.nextDays(id, got || undefined), logbookUpkeep.warranties(id), documents.gather(id, got).then((x) => x.papers.filter((p) => !country.shows('card:ventilation') || !ventilation.isPaper(got)(p)))]);
       // An OVK told both on its card and as upkeep is one day, as in the top bar (data/log-due): the card's stands only when it is the earlier.
-      const planned = rows.filter((r) => r.due && upkeep.isOvk(r.name)).sort((a, b) => a.due.localeCompare(b.due)); const own = D.require('data/country').shows('card:ventilation') ? ovk.slice().sort((a, b) => a.day.localeCompare(b.day)) : [];
+      const planned = rows.filter((r) => r.due && upkeep.isOvk(r.name)).sort((a, b) => a.due.localeCompare(b.due)); const own = country.shows('card:ventilation') ? ovk.slice().sort((a, b) => a.day.localeCompare(b.day)) : [];
       const gone = new Set(own.map((x, i) => (planned[i] && x.day <= planned[i].due ? planned[i].guid : '')).filter(Boolean));
       return { id, name: ds ? ds.name : '', ovk: own.filter((x, i) => !planned[i] || x.day <= planned[i].due), rows: rows.filter((r) => !gone.has(r.guid)), warranties, papers };
     }
