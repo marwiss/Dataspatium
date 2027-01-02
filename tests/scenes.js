@@ -1027,10 +1027,15 @@
         const ds = await s.table(); const model = await s.house(); await s.mode('hantera', ds); D.shell.store.set({ selectedIds: [ds.id, model.id] }); await wait(500);
         await shot('menyn', { before: async () => { if (D.shell.el.getAttribute('data-left') === 'closed') { D.shell.panelToggles.left.querySelector('button').click(); await wait(400); } if (!q('.dm-menu')) q('.dm-left [data-course="batch"] button').click(); await until(() => q('.dm-menu [data-menu-item="organize"]'), 'the menu'); await wait(200); } });
       } },
+      // The table's filter, read as Söka reads it, and the tool row without a button of its own for it (B5).
+      { name: 'b5-filtret', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await set('[data-table-search]', 'kök "plan 2"'); await wait(900); await shot('tabellen');
+        await shot('faltet', { show: '.dm-right [data-table-search]' });
+      } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {
         const ds = await s.table(); const shut = async () => { for (const d of all('dialog[open]').reverse()) d.close(); await wait(300); }; const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
-        await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await shot('tabell'); all('.dm-center .dm-th').find((x) => /Area/.test(x.textContent)).click(); await wait(900); await shot('kolumn', { before: right }); await set('[data-table-search]', 'plan 2'); await wait(900); await shot('filtrerad', { before: right });
+        await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await shot('tabell'); all('.dm-center .dm-th').find((x) => /Area/.test(x.textContent)).click(); await wait(900); await shot('kolumn', { before: right }); await set('[data-table-search]', '"plan 2"'); await wait(900); await shot('filtrerad', { before: right });
         press('[data-course="actions"]'); await until(() => q('dialog[open] [data-op]'), 'the actions'); await shot('atgarder'); const find = q('dialog[open] [data-op-find]'); find.value = 'datum'; find.dispatchEvent(new Event('input')); await wait(300); await shot('atgarder-sokt'); q('dialog[open] [data-op]:not([hidden])').click(); await wait(900); await shot('en-atgard'); await shut();
         for (const tool of ['profile', 'rules', 'versions', 'recipe']) { press(`[data-table-tool="${tool}"]`); await wait(1200); await shot(tool); await shut(); }
       } },

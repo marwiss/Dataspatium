@@ -54,7 +54,7 @@
       if (themed === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', themed);
       // The filter in the window narrows its rows.
       const search = /** @type {any} */ (page().querySelector('[data-table-search]'));
-      search.value = 'A 2'; search.control.dispatchEvent(new Event('input', { bubbles: true }));
+      search.value = '"A 2"'; search.control.dispatchEvent(new Event('input', { bubbles: true }));
       await waitFor(() => rowOf('Fönster A 2') && !rowOf('Fönster A 1'), 5000, 'the row found');
       // An edit there is the dataset's own.
       const table = /** @type {any} */ (page().querySelector('dm-table'));

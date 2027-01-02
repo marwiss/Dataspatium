@@ -16,17 +16,17 @@
     /**
      * The other version's elements as rows of the table shown: a value for each column that the comparison read, the rest empty (its
      * STEP id is the other file's, and is left out). Narrowed by the table's search as its own rows are, on what the row shows.
-     * @param {any} changes compareChanges @param {string} datasetId @param {any[]} columns the table's own columns @param {string} [search]
+     * @param {any} changes compareChanges @param {string} datasetId @param {any[]} columns the table's own columns @param {string[]} [search] the words, each in some cell of the row
      * @returns {any[][]} rows with the change first, `readonly` and `other` set on each
      */
-    function rowsOf(changes, datasetId, columns, search = '', nulls = false) {
+    function rowsOf(changes, datasetId, columns, search = [], nulls = false) {
       if (!changes || changes.datasetId !== datasetId || !(changes.others || []).length) return [];
-      const needle = String(search || '').trim().toLocaleLowerCase('sv');
+      const needles = search.map((w) => w.toLocaleLowerCase('sv'));
       const out = [];
       for (const e of changes.others) {
         const values = Object.assign({ typ: e.typ, namn: e.namn, vaning: e.vaning }, e.values, { guid: e.guid });
         const own = columns.map((c) => (values[c.name] === undefined || values[c.name] === '' ? null : values[c.name]));
-        if (needle && !own.some((v) => (v === null ? nulls : String(v).toLocaleLowerCase('sv').includes(needle)))) continue;
+        if (!needles.every((w) => own.some((v) => (v === null ? nulls : String(v).toLocaleLowerCase('sv').includes(w))))) continue;
         const row = /** @type {any} */ ([t('compare.kind.label.' + e.kind)].concat(own));
         row.readonly = true; row.other = e;
         out.push(row);

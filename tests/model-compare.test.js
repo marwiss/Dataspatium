@@ -536,7 +536,7 @@
       assert.ok(!table.editing, 'not edited');
       assert.equal(await datasets.count(here.id, {}), here.rowCount, 'nothing of them in the dataset');
       const cols = await datasets.columns(here.id);
-      assert.equal(others.rowsOf(ch(), here.id, cols, 'ifcslab').length, 1, 'narrowed by the search');
+      assert.equal(others.rowsOf(ch(), here.id, cols, ['ifcslab']).length, 1, 'narrowed by the search');
       assert.equal(others.rowsOf(ch(), there.id, cols).length, 0, 'only for the dataset compared');
       return 'ok';
     } finally { root.remove(); for (const id of made) await datasets.remove(id); }

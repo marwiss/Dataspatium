@@ -62,6 +62,8 @@
       const filterNow = () => JSON.stringify([search, listWhere || null]);
       /** Whether what is written in the filter is the word an empty cell shows: the empty cells are hits too then. */
       const wantsEmpty = () => search.toLowerCase() === t('table.cell.empty').toLowerCase();
+      /** What the filter asks for, read as Söka reads it: every word somewhere in the row, and what stands within quotation marks as it is (B5). */
+      const wanted = () => services.datasets.words(search);
       /** Table or kind view for the current dataset; the kind view is created once per view id. */
       let showTable = true; let kindView = null; let kindViewFor = null; let lastUpdated = null; let viewId = null;
       /**
@@ -448,7 +450,7 @@
         // What the table now shows can follow to the other modes.
         const useSelection = async () => {
           let made = null;
-          try { const w = services.datasets.filterSql(await services.datasets.columns(ds.id), { search, nulls: wantsEmpty(), where: listWhere || undefined }); made = await selectionMod.setFromWhere(ds.id, w.sql, w.params); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); return; }
+          try { const w = services.datasets.filterSql(await services.datasets.columns(ds.id), { search: wanted(), nulls: wantsEmpty(), where: listWhere || undefined }); made = await selectionMod.setFromWhere(ds.id, w.sql, w.params); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); return; }
           ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
           drawTable(current());
         };
@@ -461,6 +463,7 @@
         undoBtn = linked ? null : viewBar.tool({ label: t('common.undo'), icon: 'undo-2', 'data-table-tool': 'undo', onClick: backOrOn(recipes.undo, 'bearbeta.undone') });
         redoBtn = linked ? null : viewBar.tool({ label: t('viewbar.redo'), icon: 'redo-2', 'data-table-tool': 'redo', onClick: backOrOn(recipes.redo, 'bearbeta.redone') });
         const tools = [
+          // Filtrera leads to the field in the inspector, and shows only while that is closed (shell.css): always one way in sight, never two (B5).
           viewBar.tool({ label: t('common.filter'), icon: 'filter', title: t('bearbeta.filter.hint'), 'data-table-tool': 'filter', onClick: () => viewBar.reveal(shell, searchInput) }),
           ...(linked ? [] : [
             // A plain table is filled in by hand too (Inhämta's Ny tabell): a new, empty row at the end, its cells edited in place.
@@ -637,7 +640,7 @@
       }
       /** The field that filters the table's rows, in the inspector or over the floating table. @param {Record<string, any>} attrs its label */
       function searchField(attrs) {
-        const el = /** @type {any} */ (h('dm-input', Object.assign({ type: 'search', placeholder: t('table.filter.placeholder'), 'data-table-search': '' }, attrs)));
+        const el = /** @type {any} */ (h('dm-input', Object.assign({ type: 'search', placeholder: t('soka.query.placeholder'), title: t('soka.help'), 'data-table-search': '' }, attrs)));
         el.value = search;
         el.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { search = el.value.trim(); refresh(current()); }, 300); });
         return el;
@@ -673,9 +676,9 @@
         // A list narrows the model's own rows only, not a linked model's (B-199).
         const list = src === ds.id ? listWhere : null;
         const narrowed = (op) => ({ sql: (list ? '(' + list.sql + ') and ' : '') + 'rowid ' + op + ' ?', params: (list ? list.params || [] : []).concat([rowid]) });
-        const shown = await services.datasets.count(src, { search, nulls: wantsEmpty(), where: narrowed('=') }).catch(() => 0);
+        const shown = await services.datasets.count(src, { search: wanted(), nulls: wantsEmpty(), where: narrowed('=') }).catch(() => 0);
         if (!shown) return;
-        const before = await services.datasets.count(src, { search, nulls: wantsEmpty(), where: narrowed('<') }).catch(() => null);
+        const before = await services.datasets.count(src, { search: wanted(), nulls: wantsEmpty(), where: narrowed('<') }).catch(() => null);
         if (before === null || !table || !markedRow() || markedRow().rowid !== rowid) return;
         table.selectRow(before, true);
       }
@@ -774,9 +777,9 @@
         // count is there, so that the table stays where it is.
         const target = table; const filter = JSON.stringify([search, where || null]);
         const rounds = (search || where) && all >= rowHits.tuning.from && target.filter !== filter;
-        const asked = { search, nulls: wantsEmpty(), where }; const listed = listWhere;
+        const asked = { search: wanted(), nulls: wantsEmpty(), where }; const listed = listWhere; const written = search;
         /** Another table, filter or list came while the counts were on their way. */
-        const passed = () => target !== table || asked.search !== search || listed !== listWhere;
+        const passed = () => target !== table || written !== search || listed !== listWhere;
         let cols; let total; let found = null;
         try {
           cols = await services.datasets.columns(src);
@@ -796,11 +799,11 @@
         if (!table || passed() || table.whenWritten(later)) return;
         rowIds = new Map();
         target.filter = found ? null : filter;
-        const badge = (n) => { target.countBadge.textContent = (asked.search || where) ? t('table.rows.shown', { shown: i18n.formatNumber(n), total: i18n.formatNumber(all || n) }) : t('common.rows', { n: i18n.formatNumber(n) }); };
+        const badge = (n) => { target.countBadge.textContent = (written || where) ? t('table.rows.shown', { shown: i18n.formatNumber(n), total: i18n.formatNumber(all || n) }) : t('common.rows', { n: i18n.formatNumber(n) }); };
         if (!found) badge(total);
         // What only the other version of a model has (compareChanges, P-282) stands after the rows, unless a list narrows them.
         const changes = store.get().compareChanges;
-        const others = where ? [] : compareOthers.rowsOf(changes, src, cols, search, asked.nulls);
+        const others = where ? [] : compareOthers.rowsOf(changes, src, cols, asked.search, asked.nulls);
         const ends = () => { target.setNote(others.length ? { text: t('compare.others.note', { n: i18n.formatNumber(others.length) }), label: t('compare.others.show'), stop: () => target.selectRow(target.rowCount - others.length, true) } : null); };
         if (!found) ends();
         /** A round of the count: the first hits are the table's rows, the later ones follow under them. */
@@ -914,7 +917,7 @@
             const said = t(out ? 'bearbeta.cell.isnot' : 'bearbeta.cell.is', { column: col.label, value: d.text ? `”${short}”` : t('table.cell.empty') });
             listWhere = { sql: `${listWhere ? `(${listWhere.sql}) and ` : ''}${out ? 'not ' : ''}(${own.sql})`, params: (listWhere ? listWhere.params || [] : []).concat(own.params) };
             cellWords = [before, said].filter(Boolean).join(', '); activeList = null; usingSelection = false; await renderTable(current());
-            const n = await services.datasets.count(ds.id, { search, nulls: wantsEmpty(), where: listWhere });
+            const n = await services.datasets.count(ds.id, { search: wanted(), nulls: wantsEmpty(), where: listWhere });
             ui.toast.show(t('bearbeta.cell.shown', { n: i18n.formatNumber(n), what: cellWords }), { kind: 'ok', timeout: 9000, action: { label: t('bearbeta.list.none'), onClick: () => { const now = current(); if (!now || now.id !== ds.id) return; cellWords = ''; activeList = null; usingSelection = false; listWhere = null; if (loose) refresh(now); else drawTable(now); } } });
           } catch (err) { fail(err); }
         };
@@ -971,7 +974,7 @@
           const cols = await services.datasets.columns(ds.id);
           const column = cols.find((c) => c.name === columnName);
           if (!column) { renderInspector(ds); return; }
-          const s = await services.datasets.columnStats(ds.id, columnName, { search, nulls: wantsEmpty(), where: listWhere || undefined });
+          const s = await services.datasets.columnStats(ds.id, columnName, { search: wanted(), nulls: wantsEmpty(), where: listWhere || undefined });
           const notes = (await D.require('data/comments').list(ds.id)).filter((c) => c.column === columnName);
           const fmt = (v) => (v === null || v === undefined ? '–' : (typeof v === 'number' ? i18n.formatNumber(v, { maximumFractionDigits: 4 }) : String(v)));
           // Codes are shown with their value label, as in "1 = Man".

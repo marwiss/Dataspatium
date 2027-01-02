@@ -29,7 +29,8 @@ rule can be saved as a table of their own. The rules follow the table.
 - *Pseudonymise* replaces personal identity numbers and the like with codes. Other columns can still reveal who the row is about, so read
   through the table before you share it.
 - Municipality and region can be found from coordinates, in the group *Geodata* among the actions.
-- A filter changes only what is shown. The rows are still there.
+- A filter changes only what is shown. The rows are still there. Each word must occur somewhere in the row, as in *Search*; quotation
+  marks keep a phrase together.
 
 ## More help
 

@@ -117,7 +117,7 @@
       await step('och åt andra hållet', () => head('v1').click(), (el) => cell(el, 'v1') === '99999');
       const el = await table();
       await step('bläddra till mitten', () => { el.scroller.scrollTop = el.scroller.scrollHeight / 2; }, (e) => { const td = e.querySelector('.dm-tr .dm-td:not(.dm-rownum)'); return !!td && Number(cell(e, 'v1')) < 60000 && Number(cell(e, 'v1')) > 40000; });
-      await step('filtrera på text', () => { const field = root.querySelector('[data-table-search]'); /** @type {any} */ (field).value = 'Kommun 007'; field.dispatchEvent(new Event('input', { bubbles: true })); }, (e) => cell(e, 'kommun') === 'Kommun007');
+      await step('filtrera på text', () => { const field = root.querySelector('[data-table-search]'); /** @type {any} */ (field).value = '"Kommun 007"'; field.dispatchEvent(new Event('input', { bubbles: true })); }, (e) => cell(e, 'kommun') === 'Kommun007');
       assert.ok(true);
       return told();
     } finally { if (observer) observer.disconnect(); root.remove(); }
