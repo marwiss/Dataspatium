@@ -24,6 +24,8 @@
   test('site status: the marked elements go to the phone with the person\'s own statuses, and come back to the model without a server (P-3335)', async (assert) => {
     await D.ensure(['bearbeta', 'kontrollera', 'mobile', 'field']); const lists = D.require('data/site-checklists'); const mobile = D.require('mobile/app'); const collect = D.require('data/field-collect'); const fieldForm = D.require('data/field-form'); const before = await idb.getSetting('site.statuses', null); const made = /** @type {string[]} */ ([]);
     const phone = document.createElement('div'); phone.style.cssText = 'position:fixed; left:0; top:0; width:360px; height:800px; z-index:9000; background:var(--dm-bg);'; let app = /** @type {any} */ (null); let form = /** @type {any} */ (null);
+    // The phone's own styles, which this page does not load.
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('../src/mobile/mobile.css', location.href).href; await new Promise((resolve) => { css.onload = css.onerror = resolve; document.head.append(css); });
     const ds = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 3, spaces: true }), { format: 'model' }, null, 'Huset utan server'); const ctx = { shell: { log() {}, activate() {} }, store: { set() {}, get: () => ({}) }, ui: { toast: { show() {} } } };
     try {
       await lists.keepStatuses(''); const ids = (await (await datasets.ensureOpen(ds.id)).engine.exec("select id from data where upper(typ) like 'IFCWALL%' order by id limit 2"))[0].values.map((/** @type {any[]} */ r) => Number(r[0]));
@@ -32,16 +34,17 @@
       words.value = 'Levererad\nMonterad'; words.dispatchEvent(new Event('input')); const go = /** @type {any} */ (Array.from(/** @type {any} */ (dialog.closest('dialog')).querySelectorAll('.dm-dialog-actions dm-button')).find((/** @type {any} */ b) => b.textContent.includes(t('field.review.go')) || b.getAttribute('label') === t('field.review.go'))); (go.querySelector('button') || go).click();
       const out = await going; made.push(out.tableId); form = out.form; assert.deepEqual([form.checklist.codes.map((/** @type {any} */ c) => c.code), form.checklist.elements.length], [['Levererad', 'Monterad'], 2]); assert.equal((await lists.statusList()).length, 2, 'the list is kept');
       document.body.append(phone); app = await mobile.start(phone, { hash: '' }); const kept = await mobile.keep(out.pack.blob, out.pack.name, 'Datorn'); app.state.bundles = await mobile.listBundles(); await app.field.adopt(kept); await app.field.open((await mobile.listBundles()).find((/** @type {any} */ x) => x.kind === 'form' && x.form.id === form.id));
-      const first = form.checklist.elements[0]; /** @type {any} */ (await until(() => phone.querySelector(`[data-site-element="${first.guid}"]`), 'the elements')).click(); const select = /** @type {any} */ (await until(() => phone.querySelector('[data-site-status]'), 'the status')); select.value = 'Monterad'; select.dispatchEvent(new Event('change'));
+      const first = form.checklist.elements[0]; /** @type {any} */ (await until(() => phone.querySelector(`[data-site-element="${first.guid}"]`), 'the elements')).click(); const select = /** @type {any} */ (await until(() => phone.querySelector('[data-site-status]'), 'the status'));
+      select.value = 'Monterad'; select.dispatchEvent(new Event('change'));
       await until(() => app.field.rows.some((/** @type {any} */ r) => r.values.status === 'Monterad'), 'the status kept'); const items = await app.field.packages(app.field.rows); await collect.apply(await collect.plan(await fieldForm.readPackage(new Blob([items[0].data]))));
-      const card = D.require('ui/kinds/site-checklist').create(ctx, ds); card.el.style.cssText = 'position:fixed; left:0; top:0; width:600px; z-index:9100;'; document.body.append(card.el);
+      phone.hidden = true; phone.style.display = 'none'; const card = D.require('ui/kinds/site-checklist').create(ctx, ds); card.el.style.cssText = 'position:fixed; left:0; top:0; width:600px; z-index:9100;'; document.body.append(card.el);
       try {
         await card.refresh(); const now = /** @type {any} */ (card.el.querySelector('[data-site-now="1"]')); assert.ok(now && now.textContent.includes('Monterad 1') && now.querySelector(`[data-site-now-of="${first.guid}"]`), card.el.textContent); now.open = true;
         assert.ok(!card.el.querySelector('[data-site-status-send]'), 'no server to send it to'); assert.equal(card.state.error, '');
       } finally { card.el.remove(); }
     } finally {
       if (app) { if (form) { await idb.setSetting('mobile.field.rows.' + form.id, []); await idb.setSetting('mobile.field.draft.' + form.id, null); } app.destroy(); for (const x of await mobile.listBundles()) await mobile.removeBundle(x.id); }
-      phone.remove(); for (const id of made.concat(ds.id)) await datasets.remove(id).catch(() => {}); if (before) await idb.setSetting('site.statuses', before); else await idb.deleteSetting('site.statuses');
+      phone.remove(); css.remove(); for (const id of made.concat(ds.id)) await datasets.remove(id).catch(() => {}); if (before) await idb.setSetting('site.statuses', before); else await idb.deleteSetting('site.statuses');
     }
     return 'ok';
   }, 120000);
