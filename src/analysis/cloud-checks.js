@@ -91,14 +91,14 @@
     /**
      * Measure a cloud against a model. @param {string} modelId @param {{cloudId: string, ok?: number, warn?: number, reach?: number}} o metres
      * @returns {Promise<any>} as analysis/model-health `run`, with `elements` (the core's, with class, name, storey and GlobalId),
-     *   `cloud`, `limits`, `points`, `inside`, `near`, `placed` (whether the cloud was laid by its coordinate system), `byHand` and `surface`
+     *   `cloud`, `cloudId`, `limits`, `points`, `inside`, `near`, `placed` (whether the cloud was laid by its coordinate system), `byHand` and `surface`
      */
     async function run(modelId, o) {
       const t0 = performance.now();
       const got = await gather(modelId, o); const { ds, cloud, rows, code, matrix, input } = got; const { ok, warn, reach } = input;
       const raw = await compute(input, got.transfer);
       if (!raw.inside) throw new Error(got.away);
-      return resultOf(raw, { datasetId: modelId, name: ds.name, seconds: Math.round((performance.now() - t0) / 100) / 10, rows, cloud: cloud.name, limits: { ok, warn, reach }, placed: !!code, byHand: !!matrix, surface: !!input.triangles,
+      return resultOf(raw, { datasetId: modelId, name: ds.name, seconds: Math.round((performance.now() - t0) / 100) / 10, rows, cloud: cloud.name, cloudId: cloud.id, limits: { ok, warn, reach }, placed: !!code, byHand: !!matrix, surface: !!input.triangles,
         thinned: Number(cloud.model.step) > 1 ? Number(cloud.model.step) : 0 });
     }
     /**
@@ -188,7 +188,7 @@
         checks[c.id] = { count: list.length, level: c.id === 'C03' ? 'info' : undefined, ids: list.map((e) => e.id),
           examples: list.slice(0, EXAMPLES).map((e) => ({ id: e.id, guid: e.guid, typ: e.typ, namn: [e.namn, e.storey].filter(Boolean).join(', '), n: e.n, p95: e.p95, shift: e.shift })) };
       }
-      return Object.assign(health.resultOf({ checks }, info, CHECKS), { elements, points: raw.points, inside: raw.inside, near: raw.near, cloud: info.cloud || '', limits: info.limits || LIMITS, placed: !!info.placed, byHand: !!info.byHand, surface: !!info.surface, thinned: info.thinned || 0,
+      return Object.assign(health.resultOf({ checks }, info, CHECKS), { elements, points: raw.points, inside: raw.inside, near: raw.near, cloud: info.cloud || '', cloudId: info.cloudId || '', limits: info.limits || LIMITS, placed: !!info.placed, byHand: !!info.byHand, surface: !!info.surface, thinned: info.thinned || 0,
         judged: elements.filter((e) => e.status !== 'none' && e.status !== 'few').length });
     }
     /** Every element as a row, distances in millimetres. @param {any} r run's answer */

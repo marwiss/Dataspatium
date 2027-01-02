@@ -12,6 +12,7 @@
   D.define('ui/kinds/cloud-card', ['ui/base', 'ui/collapsible', 'ui/kinds/check-list', 'analysis/cloud-checks', 'data/datasets'], (base, _collapsible, checkList, clouds, datasets) => {
     const { h, t, i18n } = base;
     const fmt = (n, d = 0) => i18n.formatNumber(Number(n) || 0, { maximumFractionDigits: d });
+    const KEYS = ['ok', 'warn', 'reach'];
     const mm = (v) => fmt(v * 1000, 1);
     /** What a check found, in words. @param {any} c @param {any} x @returns {string} */
     const detail = (c, x) => (c.id === 'C03' ? t('cloudcheck.found.few', { n: fmt(x.n) }) : t('cloudcheck.found', { p95: mm(x.p95), shift: mm(Math.hypot(x.shift[0], x.shift[1], x.shift[2])), n: fmt(x.n) }));
@@ -26,21 +27,25 @@
       // The cloud the person came from is the one chosen (ui/modes/kontrollera renderCloud).
       const from = ctx.store.get().openCheck; const chosen = from && from.datasetId === ds.id && list.find((/** @type {any} */ d) => d.id === from.cloudId);
       const s = Object.assign({ cloudId: (chosen || list[0]).id }, clouds.LIMITS);
-      let open = false;
+      let open = false; let touched = !!chosen; let answer = /** @type {any} */ (null);
+      /** What the answer is of, when that is not what is chosen now. */
+      const other = checkList.otherChoice({ 'data-cloud-other': '' }, t('cloudcheck.run'), () => (!answer || (answer.cloudId || s.cloudId) === s.cloudId && KEYS.every((k) => answer.limits[k] === s[k]) ? ''
+        : [answer.cloud].concat(KEYS.map((k) => `${t('cloudcheck.' + k)}: ${mm(answer.limits[k])}`)).join(' · ')));
       const pick = /** @type {any} */ (h('dm-select', { label: t('cloudcheck.cloud'), 'data-cloud-pick': '' }));
       pick.options = list.map((d) => ({ value: d.id, label: d.name })); pick.value = s.cloudId;
-      pick.addEventListener('change', () => { s.cloudId = pick.value; });
+      pick.addEventListener('change', () => { s.cloudId = pick.value; touched = true; other.look(); });
       // The limits in millimetres, each at least the one before.
-      const fields = ['ok', 'warn', 'reach'].map((key) => {
+      const fields = KEYS.map((key) => {
         const el = /** @type {any} */ (h('dm-input', { type: 'number', min: '1', max: '1000', step: '1', label: t('cloudcheck.' + key), help: t(`cloudcheck.${key}.help`), ['data-cloud-' + key]: '' }));
         el.value = String(Math.round(s[key] * 1000));
         el.addEventListener('change', () => {
           const v = Number(el.value); if (el.value !== '' && v > 0) s[key] = Math.min(1000, v) / 1000;
           s.warn = Math.max(s.warn, s.ok); s.reach = Math.max(s.reach, s.warn);
-          fields.forEach((f, i) => { f.value = String(Math.round(s[['ok', 'warn', 'reach'][i]] * 1000)); });
+          tell(); touched = true; other.look();
         });
         return el;
       });
+      const tell = () => fields.forEach((f, i) => { f.value = String(Math.round(s[KEYS[i]] * 1000)); });
       const table = (r) => checkList.saveTable(ctx, ds, { title: t('cloudcheck.title'), ...clouds.tableOf(r),
         description: t('cloudcheck.table.about', { cloud: r.cloud, ok: mm(r.limits.ok), warn: mm(r.limits.warn), reach: mm(r.limits.reach) }) });
       /** What the fit found, for the person to say yes or no to. @param {any} f analysis/cloud-checks `fit` */
@@ -72,10 +77,13 @@
       const card = checkList.create(ctx, ds, {
         name: 'cloud', key: 'cloudcheck', icon: 'scan-line', run: (id) => clouds.run(id, s), detail,
         summary: (r) => t('cloudcheck.summary', { judged: fmt(r.judged), all: fmt(r.elements.length), near: fmt(r.near), inside: fmt(r.inside), s: fmt(r.seconds, 1) }),
-        options: () => {
+        // An answer from before comes with the cloud and the limits it is of, unless others have been chosen since.
+        restored: (r) => { if (touched || !list.some((d) => d.id === r.cloudId)) return; Object.assign(s, r.limits, { cloudId: r.cloudId }); pick.value = s.cloudId; tell(); },
+        options: (r) => {
+          answer = r; other.look();
           const box = /** @type {any} */ (h('dm-collapsible', { heading: t('common.more'), closed: open ? null : '', 'data-cloud-options': '' }, h('div', { class: 'dm-row-wrap' }, fields)));
           box.addEventListener('dm-toggle', () => { open = box.open; });
-          return h('div', { class: 'dm-stack-sm' }, pick, h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('cloudcheck.fit'), icon: 'circle-dot', size: 'sm', variant: 'ghost', title: t('cloudcheck.fit.hint'), 'data-cloud-fit': '', onClick: fit })), box);
+          return h('div', { class: 'dm-stack-sm' }, pick, h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('cloudcheck.fit'), icon: 'circle-dot', size: 'sm', variant: 'ghost', title: t('cloudcheck.fit.hint'), 'data-cloud-fit': '', onClick: fit })), box, other.el);
         },
         note: (r) => h('div', { class: 'dm-stack-xs' },
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('text.create.dataset'), icon: 'table', size: 'sm', title: t('cloudcheck.table.hint'), 'data-cloud-table': '', onClick: () => table(r) })),

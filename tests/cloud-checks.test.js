@@ -205,6 +205,9 @@
       assert.deepEqual([count('C01'), count('C03')], ['1', '1'], card.textContent);
       assert.ok(card.querySelector(`[data-cloud-check="C01"] [data-cloud-example="${ids[1]}"]`) && card.querySelector('[data-cloud-placed="own"]'), 'the moved wall, in the model\'s own coordinates');
       assert.ok(!/cloudcheck\./.test(card.textContent), 'every text is there');
+      // Another limit than the answer's is told of, until it is the answer's again (P-3308).
+      { const other = /** @type {any} */ (card.querySelector('[data-cloud-other]')); const warn = /** @type {any} */ (card.querySelector('[data-cloud-warn]')); const set = (/** @type {string} */ v) => { warn.value = v; warn.dispatchEvent(new Event('change')); }; const was = warn.value;
+        assert.ok(other.hidden, 'the answer is of what is chosen'); set(String(Number(was) + 5)); assert.ok(!other.hidden && other.textContent.includes('Skanning') && other.textContent.includes(was), other.textContent); set(was); assert.ok(other.hidden); }
       // Passa in asks before anything is moved, and links the scan when it is (P-835).
       const { checks, links } = await D.ensure(['kontrollera', 'draw'], () => ({ checks: D.require('analysis/cloud-checks'), links: D.require('data/model-links') })); const real = checks.fit;
       const place = Object.assign({}, links.NO_PLACE, { y: 0.01 });

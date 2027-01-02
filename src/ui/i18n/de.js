@@ -34767,6 +34767,7 @@
     'checklist.checks': '{severity}: {n} Prüfungen',
     'checklist.checks.one': '{severity}: {n} Prüfung',
     'checklist.found': '{n} Befunde',
+    'checklist.other': 'Das Ergebnis gilt für eine andere Auswahl: {what}. Mit „{button}“ die jetzige prüfen.',
     'checklist.table.hint': 'Erstellt eine Tabelle mit einer Zeile je Befund',
     'checklist.found.one': '{n} Befund',
     'modelhealth.H01': 'Längeneinheit',

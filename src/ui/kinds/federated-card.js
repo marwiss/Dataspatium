@@ -24,7 +24,15 @@
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'federated' });
       const s = { with: new Set(), threshold: Math.round(federated.THRESHOLD * 100), busy: false, progress: '', error: '', result: /** @type {any} */ (null) };
-      let shown = '';
+      let shown = ''; let touched = false;
+      /** What the answer is of, when that is not what is chosen now. */
+      const other = checkList.otherChoice({ 'data-federated-other': '' }, t('kontrollera.federated.run'), () => {
+        const r = s.result; if (!r) return '';
+        const of = withOf(r); const pct = Math.round(r.spec.threshold * 100);
+        return of.length === s.with.size && of.every((m) => s.with.has(m.datasetId)) && pct === s.threshold ? '' : of.map((m) => m.name).concat(`${t('kontrollera.federated.threshold')}: ${fmt(pct)}`).join(' · ');
+      });
+      /** The models an answer tried this one against. @param {any} r */
+      const withOf = (r) => r.models.filter((m) => m.datasetId !== ds.id);
       const others = () => store.get().datasets.filter((d) => d.id !== ds.id && kinds.of(d) === kinds.PROFILES.model && !kinds.isDxf(d));
       // The only other model is the one meant.
       if (others().length === 1) s.with.add(others()[0].id);
@@ -38,12 +46,12 @@
         const switches = list.map((d) => {
           const sw = /** @type {any} */ (h('dm-switch', { label: d.name, 'data-federated-with': d.id }));
           sw.checked = s.with.has(d.id);
-          sw.addEventListener('change', () => { if (sw.checked) s.with.add(d.id); else s.with.delete(d.id); });
+          sw.addEventListener('change', () => { if (sw.checked) s.with.add(d.id); else s.with.delete(d.id); touched = true; other.look(); });
           return sw;
         });
         const amount = /** @type {any} */ (h('dm-input', { type: 'number', min: '50', max: '100', step: '1', label: t('kontrollera.federated.threshold'), help: t('kontrollera.federated.threshold.help'), 'data-federated-threshold': '' }));
         amount.value = String(s.threshold);
-        amount.addEventListener('change', () => { const v = Number(amount.value); if (Number.isFinite(v) && amount.value !== '') s.threshold = Math.min(100, Math.max(50, Math.round(v))); amount.value = String(s.threshold); });
+        amount.addEventListener('change', () => { const v = Number(amount.value); if (Number.isFinite(v) && amount.value !== '') s.threshold = Math.min(100, Math.max(50, Math.round(v))); amount.value = String(s.threshold); touched = true; other.look(); });
         replace(el,
           h('h3', { text: t('kontrollera.federated') }),
           h('p', { class: 'dm-help', text: t('kontrollera.federated.help') }),
@@ -52,7 +60,8 @@
           list.length ? h('div', { class: 'dm-row-wrap' }, amount, ui.button({ label: t('kontrollera.federated.run'), icon: 'copy', size: 'sm', loading: s.busy, title: t('kontrollera.federated.run.hint'), 'data-federated-run': '', onClick: run })) : null,
           s.busy ? h('dm-progress', { indeterminate: true, label: s.progress || t('kontrollera.federated.progress.start'), 'data-federated-progress': '' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-federated-error': '', text: s.error }) : null,
-          s.result && !s.busy ? resultView(s.result) : null);
+          s.result && !s.busy ? [other.el, resultView(s.result)] : null);
+        other.look();
       }
       /** The models in the workspace changed: the list of models to try against follows, unless a check is running. */
       function refresh() { if (!s.busy && others().map((d) => d.id).join('|') !== shown) draw(); }
@@ -171,6 +180,8 @@
             : p.total ? t('kontrollera.federated.progress.pairs', { done: fmt(p.done), total: fmt(p.total) }) : t('kontrollera.federated.progress.start')) });
         },
         told: (x) => { s.progress = x; const bar = el.querySelector('[data-federated-progress]'); if (bar) bar.setAttribute('label', x); },
+        // An answer from before comes with the models it is of, unless others have been chosen since.
+        kept: (r) => { if (!touched) { s.with = new Set(withOf(r).map((m) => m.datasetId)); s.threshold = Math.round(r.spec.threshold * 100); } return r; },
         show: (r) => { s.result = r; s.progress = ''; if (!r && el.isConnected) inspect(null); },
         done: (r) => shell.log(t('kontrollera.federated.done', { n: fmt(r.findings.length), models: fmt(r.models.length), s: fmt(r.seconds) }), 'ok') });
       return { el, state: s, run, refresh };
