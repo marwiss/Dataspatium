@@ -8,13 +8,16 @@
  * turns at right angles (BFS 2024:7 7 kap. 19 §), and four times the level difference of the stairs on the way, floor to floor, taken from the
  * longest distance allowed (22 §); the stair's own walking line is not counted.
  *
+ * The way between two places may also go by a lift, between the storeys the model shows that it reaches (P-3332, analysis/lifts); only the walk is
+ * counted, and a lift is never read for the way to an exit.
+ *
  * A preview's file may be measured in place of the saved one, and the linked models with it (P-976): their rooms where the model has none, and
  * their doors, stairs, walls and furniture where they lie in the model.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/ways', ['data/datasets', 'data/model', 'data/federation', 'engines/ifc-said', 'analysis/areas', 'analysis/design-checks', 'analysis/room-core', 'platform/worker-parts', 'platform/turns', 'data/rulesets', 'data/wall-parts'], (datasets, model, fed, ifc, areas, design, core, workerParts, turns, rulesets, wallParts) => {
+  D.define('analysis/ways', ['data/datasets', 'data/model', 'data/federation', 'engines/ifc-said', 'analysis/areas', 'analysis/design-checks', 'analysis/room-core', 'platform/worker-parts', 'platform/turns', 'data/rulesets', 'data/wall-parts', 'analysis/lifts'], (datasets, model, fed, ifc, areas, design, core, workerParts, turns, rulesets, wallParts, liftFile) => {
     /** How many times the level difference counts against the longest distance (22 §). */
     const STEEP = rulesets.valuesOf('se-fire-bfs2024').level;
     /** The least free width a way between two places is looked for with, in metres: the app's own value and no requirement. */
@@ -70,14 +73,16 @@
       const file = x.bytes ? { bytes: x.bytes } : await model.original(x.id); if (!file) { if (x.slot) return null; throw new Error(D.t('model.structure.nofile')); }
       const bytes = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
       const { listed, f, exits } = x.bytes ? await unsaved(bytes) : await saved(x.id); const to = (/** @type {any} */ id) => fed.idOf(x.slot, Number(id)); const m = x.matrix;
-      const bodies = (await wallParts.bodies(ifc, bytes, ['IFCSPACE', ...DOORS, ...HOLES, ...STAIRS].concat(all ? WALLS.concat(LOOSE) : []))).filter((b) => b.ix.length > 2); const pace = turns.pace();
+      const lifts = all ? await liftFile.read(bytes) : { lifts: [], under: [] };
+      const bodies = (await wallParts.bodies(ifc, bytes, ['IFCSPACE', ...DOORS, ...HOLES, ...STAIRS].concat(all ? WALLS.concat(LOOSE, liftFile.LIFT) : []))).filter((b) => b.ix.length > 2); const pace = turns.pace();
       for (const b of bodies) {
         b.id = to(b.id);
         // The matrix of a link has Y up, as the 3D view; a body Z up.
         if (m) for (let i = 0; i < b.pos.length; i += 3) { const [p, q, r] = [b.pos[i], b.pos[i + 2], -b.pos[i + 1]]; b.pos[i] = m[0] * p + m[4] * q + m[8] * r + m[12]; b.pos[i + 1] = -(m[2] * p + m[6] * q + m[10] * r + m[14]); b.pos[i + 2] = m[1] * p + m[5] * q + m[9] * r + m[13]; if (!(i & 4095) && pace.due()) await pace.rest(); }
       }
       return { bodies, rooms: listed.filter((r) => r.kind !== 'GFA' && !r.external).map((r) => Object.assign({}, r, { id: to(r.id) })), marked: exits.filter((r) => TRUE.test(String(r[1]))).map((r) => to(r[0])),
-        inside: Array.from(f.inside, ([a, b]) => [to(a), to(b)]), stairs: Array.from(f.stairs, to), voids: Array.from(f.voids, to), filled: Array.from(f.filled, to), external: Array.from(f.external, ([a, b]) => [to(a), b]) };
+        inside: Array.from(f.inside, ([a, b]) => [to(a), to(b)]), stairs: Array.from(f.stairs, to), voids: Array.from(f.voids, to), filled: Array.from(f.filled, to), external: Array.from(f.external, ([a, b]) => [to(a), b]),
+        lifts: lifts.lifts.map((l) => ({ id: to(l.id), name: l.name, parts: l.parts.map(to), storeys: l.storeys.map(to) })), under: lifts.under.map(([a, b]) => [to(a), to(b)]) };
     }
     async function read(id, all, o) {
       const own = /** @type {any} */ (await partOf({ slot: 0, id, bytes: o.bytes || null }, all)); const parts = [own]; const links = o.links || [];
@@ -109,7 +114,14 @@
       // A stair's flights are one stair, and so is a ramp's.
       const groups = new Map();
       for (const b of bodies) if (STAIRS.includes(b.type)) { const up = f.inside.get(b.id); const g = up !== undefined && f.stairs.has(up) ? up : b.id; if (!groups.has(g)) groups.set(g, { id: g, parts: [], lo: Infinity, hi: -Infinity }); const x = groups.get(g); const [lo, hi] = span.get(b); x.parts.push(b); x.lo = Math.min(x.lo, lo); x.hi = Math.max(x.hi, hi); }
-      return { rooms, without, floors, spaces, span, marked, f, stairs: Array.from(groups.values()), of: (types) => bodies.filter((b) => types.includes(b.type)) };
+      // The storeys a lift reaches: those the file says, else those its own body goes through from the floor to the height of a door. A body on one storey is a car and tells nothing of the others.
+      const under = new Map(parts.flatMap((p) => p.under));
+      const lifts = parts.flatMap((p) => p.lifts).map((l) => {
+        const own = bodies.filter((b) => b.type === liftFile.LIFT && l.parts.includes(b.id)); const said = floors.filter((x) => x.rooms.some((r) => l.storeys.includes(under.get(r.id))));
+        const lo = Math.min(...own.map((b) => span.get(b)[0])); const hi = Math.max(...own.map((b) => span.get(b)[1])); const at = said.length > 1 ? said : floors.filter((x) => lo < x.floor + 0.6 && hi > x.floor + 1.5);
+        return { id: l.id, name: l.name, bodies: own, floors: at, why: !own.length ? 'shape' : at.length < 2 ? 'storeys' : '' };
+      });
+      return { rooms, without, floors, lifts, spaces, span, marked, f, stairs: Array.from(groups.values()), of: (types) => bodies.filter((b) => types.includes(b.type)) };
     }
     /** The core's input: the storeys chosen (`floors`), each body with what it is where. @param {any} m @param {any[]} floors */
     function inputOf(m, floors) {
@@ -159,8 +171,8 @@
 
     /**
      * The shortest way between two places that is at least so wide, or the widest there is. @param {string} id
-     * @param {{at: number[], z: number}} a in the model's metres, z a floor's height @param {{at: number[], z: number}} b @param {number} [width] metres @param {Beside} [o]
-     * @returns {Promise<{why: string, wide?: boolean, length?: number, level?: number, cell?: number, legs?: any[], narrow?: any, obstacles: number}>} why: 'rooms', 'start', 'end' or 'none' when there is no way
+     * @param {{at: number[], z: number}} a in the model's metres, z a floor's height @param {{at: number[], z: number}} b @param {number} [width] metres @param {Beside & {lift?: boolean}} [o] lift: false keeps to the stairs
+     * @returns {Promise<{why: string, lifts?: {count: number, used: Array<{id: number, name: string, from: string, to: string}>, unknown: Array<{id: number, name: string, why: string}>}, wide?: boolean, length?: number, level?: number, cell?: number, legs?: any[], narrow?: any, obstacles: number}>} why: 'rooms', 'start', 'end' or 'none' when there is no way
      */
     async function between(id, a, b, width = WIDTH, o = {}) {
       const m = await readOf(id, true, o);
@@ -171,9 +183,13 @@
       const lo = Math.min(m.floors[i].floor, m.floors[j].floor); const hi = Math.max(m.floors[i].floor, m.floors[j].floor);
       const floors = m.floors.filter((x) => x.floor > lo - 0.01 && x.floor < hi + 0.01); const x = inputOf(m, floors); const seen = new Set();
       floors.forEach((s, at) => { for (const [types, role] of /** @type {Array<[string[], string]>} */ ([[WALLS, 'walls'], [LOOSE, 'blocks']])) for (const body of m.of(types)) { const [low, high] = m.span.get(body); if (low < s.floor + HEAD && high > s.floor + RUG) { x.put(body, at, role); if (role === 'blocks') seen.add(body.id); } } });
-      const got = await compute(Object.assign({ task: 'walk', a: { s: floors.indexOf(m.floors[i]), at: a.at }, b: { s: floors.indexOf(m.floors[j]), at: b.at }, need: width, frame: 0.05 }, x.input()));
+      const lifts = /** @type {any[]} */ ([]);
+      if (o.lift !== false) for (const l of m.lifts) { const at = l.why ? [] : l.floors.map((s) => floors.indexOf(s)).filter((n) => n >= 0); if (at.length > 1) { l.bodies.forEach((b) => x.put(b, lifts.length, 'lift')); lifts.push({ id: l.id, at }); } }
+      const got = await compute(Object.assign({ task: 'walk', lifts, a: { s: floors.indexOf(m.floors[i]), at: a.at }, b: { s: floors.indexOf(m.floors[j]), at: b.at }, need: width, frame: 0.05 }, x.input()));
       const on = (s) => ({ floor: floors[s].floor, name: floors[s].name });
-      return Object.assign(got, { obstacles: seen.size }, got.legs ? { legs: got.legs.map((l) => Object.assign(on(l.s), { pts: l.pts })) } : {}, got.narrow ? { narrow: Object.assign({}, got.narrow, on(got.narrow.s)) } : {});
+      // The lifts that are left out are told of where the way goes between storeys.
+      const nameOf = (id) => m.lifts.find((l) => l.id === id).name; const told = { count: m.lifts.length, used: (got.rides || []).map((r) => ({ id: r.id, name: nameOf(r.id), from: floors[r.from].name, to: floors[r.to].name })), unknown: i === j ? [] : m.lifts.filter((l) => l.why).map(({ id, name, why }) => ({ id, name, why })) };
+      return Object.assign(got, { obstacles: seen.size, lifts: told }, got.legs ? { legs: got.legs.map((l) => Object.assign({}, l, on(l.s))) } : {}, got.narrow ? { narrow: Object.assign({}, got.narrow, on(got.narrow.s)) } : {});
     }
     return { STEEP, WIDTH, unsaved, escape, between, longest, measured, forget: () => { last = null; } };
   });

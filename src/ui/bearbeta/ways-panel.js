@@ -23,7 +23,7 @@
      *   bytes: the preview's file, if one is shown; links: the linked models shown, as analysis/ways takes them; waiting: how many steps no preview has yet
      */
     function create(view) {
-      const fresh = () => ({ open: false, mode: 'exit', busy: false, error: '', id: '', stamp: '', exit: /** @type {any} */ (null), room: '', limit: '', a: /** @type {any} */ (null), b: /** @type {any} */ (null), width: '', way: /** @type {any} */ (null), picking: '', linked: true, bytes: /** @type {any} */ (null) });
+      const fresh = () => ({ open: false, mode: 'exit', busy: false, error: '', id: '', stamp: '', exit: /** @type {any} */ (null), room: '', limit: '', a: /** @type {any} */ (null), b: /** @type {any} */ (null), width: '', lift: true, way: /** @type {any} */ (null), picking: '', linked: true, bytes: /** @type {any} */ (null) });
       const s = fresh(); const el = h('div', { class: 'dm-stack-sm', 'data-model-ways': '' });
       let asked = 0; /** @type {any} */ let pick = null; /** @type {{view: any, layer: Promise<any>}|null} */ let drawn = null;
       const ways = () => D.require('analysis/ways');
@@ -45,7 +45,7 @@
       function measureBetween() {
         s.way = null; draw();
         if (!s.a || !s.b || wrong(s.width)) { asked++; s.busy = false; render(); return; }
-        run(() => ways().between(idOf(), s.a, s.b, lengthOf(s.width) || ways().WIDTH, beside()), (got) => { s.way = got; });
+        run(() => ways().between(idOf(), s.a, s.b, lengthOf(s.width) || ways().WIDTH, Object.assign({ lift: s.lift }, beside())), (got) => { s.way = got; });
       }
 
       // ---- on the plan ----
@@ -53,7 +53,7 @@
         if (!s.open) return null;
         if (s.mode === 'exit') { const r = roomNow(); return r ? { legs: r.way } : null; }
         const w = s.way && s.way.legs ? s.way : null;
-        return { legs: w ? w.legs : [], narrow: w ? w.narrow : null, label: w && w.narrow ? metres(w.narrow.width, 2) : '', places: [['A', s.a], ['B', s.b]].filter((x) => x[1]).map(([text, p]) => Object.assign({ text }, p)) };
+        return { legs: w ? w.legs : [], narrow: w ? w.narrow : null, lift: t('ways.lift'), label: w && w.narrow ? metres(w.narrow.width, 2) : '', places: [['A', s.a], ['B', s.b]].filter((x) => x[1]).map(([text, p]) => Object.assign({ text }, p)) };
       }
       function draw() {
         const p = view.plan(); const box = view.planHost();
@@ -118,11 +118,15 @@
         const out = [h('div', { class: 'dm-row-wrap' }, place('a'), place('b')), ...number('ways.width', s.width, (v) => { s.width = v; measureBetween(); }, 'data-ways-width')];
         if (s.picking) out.push(said(t('ways.pointing', { name: s.picking.toUpperCase() }), { role: 'status' }));
         if (!w) return out;
-        if (w.why) return out.concat([h('p', { class: 'dm-small', 'data-ways-why': w.why, text: t('ways.why.' + w.why) })]);
+        // Shown where the model has a lift; one whose storeys are not known is told of and never guessed at.
+        const lifts = w.lifts || { count: 0, used: [], unknown: [] }; const named = (x) => x.name || t('ways.lift');
+        if (lifts.count) out.push(h('label', { class: 'dm-check', 'data-tip': t('ways.lift.tip') }, h('input', { type: 'checkbox', checked: s.lift ? true : null, 'data-ways-lift': '', onchange: (/** @type {any} */ ev) => { s.lift = !!ev.target.checked; measureBetween(); } }), h('span', { text: t('ways.lift.may') })));
+        const unsure = lifts.unknown.length ? said(t('ways.lift.unknown', { names: i18n.listOf(lifts.unknown.map(named), 4) }), { 'data-ways-lift-unknown': '' }) : null;
+        if (w.why) return out.concat([h('p', { class: 'dm-small', 'data-ways-why': w.why, text: t('ways.why.' + w.why) }), unsure]);
         const n = w.narrow;
         const tight = w.wide ? null : h('p', { class: 'dm-warn dm-small', role: 'status', 'data-ways-tight': '', text: t('ways.tight', { width: metres(lengthOf(s.width) || ways().WIDTH, 2) }) });
-        return out.concat([tight, kv([{ label: t('ways.length'), value: metres(w.length) }, w.level ? { label: t('ways.level'), value: metres(w.level) } : null, { label: t('ways.narrow'), value: n ? metres(n.width, 2) : t('ways.narrow.none') }]),
-          storeysOf(w.legs), said(t('ways.nojudge'), { 'data-ways-nojudge': '' }), said(t('ways.between.how', { n: w.obstacles, cell: i18n.formatNumber(Math.round(w.cell * 100)) }))]);
+        return out.concat([tight, kv([{ label: t('ways.length'), value: metres(w.length) }, w.level ? { label: t('ways.level'), value: metres(w.level) } : null, ...lifts.used.map((x) => ({ label: t('ways.lift'), value: t('ways.lift.ride', { name: named(x), from: x.from, to: x.to }) })), { label: t('ways.narrow'), value: n ? metres(n.width, 2) : t('ways.narrow.none') }]),
+          storeysOf(w.legs), lifts.used.length ? said(t('ways.lift.how'), { 'data-ways-lift-how': '' }) : null, unsure, said(t('ways.nojudge'), { 'data-ways-nojudge': '' }), said(t('ways.between.how', { n: w.obstacles, cell: i18n.formatNumber(Math.round(w.cell * 100)) }))]);
       }
       function render() {
         if (!s.open) return;

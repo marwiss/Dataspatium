@@ -13,7 +13,8 @@
  *   of each part of the skin the room has, the area of its closed surfaces, and with `holds` (ids of elements that hold back heat) how much of each of them;
  * - `escape`: the way from the farthest point of each room to the nearest exit, turning at right angles (BFS 2024:7 7 kap. 19 §), over
  *   a grid laid along the building's walls and through the stairs, whose level difference counts four times (22 §);
- * - `walk`: the shortest way between two places on the same kind of grid, past furniture, with its narrowest point (P-914);
+ * - `walk`: the shortest way between two places on the same kind of grid, past furniture, with its narrowest point (P-914); with `lifts`
+ *   ([{id, at, parts}], the storeys each reaches) it may also take a lift, which the ways to an exit never do (P-3332);
  * - `roofs`: the roof surfaces seen from above, by direction and tilt.
  */
 (function () {
@@ -304,10 +305,12 @@
       // Fed in pieces (platform/worker-parts): each body says on which storeys it is what.
       input.storeys.forEach(function (st) { ['rooms', 'doors', 'exits', 'walls', 'blocks'].forEach(function (k) { st[k] = []; }); });
       (input.stairs || []).forEach(function (s) { s.parts = []; });
-      input.items.forEach(function (b) { b.as.forEach(function (w) { if (w[1] === 'stair') input.stairs[w[0]].parts.push(b); else input.storeys[w[0]][w[1]].push(b); }); });
+      (input.lifts || []).forEach(function (l) { l.parts = []; });
+      input.items.forEach(function (b) { b.as.forEach(function (w) { if (w[1] === 'stair') input.stairs[w[0]].parts.push(b); else if (w[1] === 'lift') input.lifts[w[0]].parts.push(b); else input.storeys[w[0]][w[1]].push(b); }); });
     }
     var storeys = input.storeys || []; var STEEP = input.steep || 4;
-    var layoutOf = function (want) {
+    /** The grid. @param {number} want its cell @param {any[]} [lifts] given by the walk alone: without them no way can take one. */
+    var layoutOf = function (want, lifts) {
       var rooms = []; storeys.forEach(function (st, s) { st.rooms.forEach(function (r) { rooms.push({ r: r, s: s }); }); });
       // The direction the rooms' level edges have most of, a quarter turn being the same.
       var turn = new Float64Array(90);
@@ -333,6 +336,9 @@
       };
       rooms.forEach(function (x, n) { cover(x.r, x.p, function (k) { room[x.s * N + k] = n; }); });
       for (i = 0; i < room.length; i++) if (room[i] >= 0) open[i] = 1;
+      // A lift is floor on every storey it reaches, also where its shaft is no room; the walls shut it in below, and its doors open to it.
+      var shaft = lifts && lifts.length ? new Uint8Array(room.length) : null;
+      if (shaft) lifts.forEach(function (l) { l.under = new Set(); l.parts.forEach(function (b) { cover(b, flat(b), function (k) { l.under.add(k); }); }); l.at.forEach(function (s) { l.under.forEach(function (k) { open[s * N + k] = 1; shaft[s * N + k] = 1; }); }); });
       /** What a body stands on: the cells under it and, for one thinner than a cell, those its edges go through, half a cell in from its outline. */
       var shut = function (s, b) {
         var p = flat(b); var x0 = Infinity; var y0 = Infinity; var x1 = -Infinity; var y1 = -Infinity;
@@ -352,7 +358,7 @@
         var co2 = Math.cos(dir * R); var si2 = Math.sin(dir * R); var cells = []; var in2 = Math.min(frame, (ext[1] - ext[0]) / 4);
         for (var t = ext[0] + in2; t <= ext[1] - in2 + 1e-9; t += cell / 2) for (var sgn = -1; sgn <= 1; sgn += 2) {
           var way = []; var met = false;
-          for (var d = 0; d <= ext[3] + 0.8; d += cell / 2) { var q = ext[2] + sgn * d; var k = at(t * co2 - q * si2, t * si2 + q * co2); if (k < 0) break; way.push(s * N + k); if (room[s * N + k] >= 0 && d >= ext[3]) { met = true; break; } }
+          for (var d = 0; d <= ext[3] + 0.8; d += cell / 2) { var q = ext[2] + sgn * d; var k = at(t * co2 - q * si2, t * si2 + q * co2); if (k < 0) break; way.push(s * N + k); if ((room[s * N + k] >= 0 || (shaft && shaft[s * N + k])) && d >= ext[3]) { met = true; break; } }
           if (met) for (i = 0; i < way.length; i++) cells.push(way[i]);
         }
         cells.wide = ext[1] - ext[0]; return cells;
@@ -395,6 +401,12 @@
         var floor = Array.from(ahead).some(function (q) { return room[q] >= 0 && !taken.has(q) && e.indexOf(q - l.s[n] * N) < 0; });
         return Array.from(floor ? ahead : beside);
       }); });
+      // From one storey to another in a lift: between the middles of its floor there, each pair of storeys by itself.
+      if (shaft) lifts.forEach(function (l) {
+        var mx = 0; var my = 0; l.under.forEach(function (k) { mx += k % W; my += Math.floor(k / W); }); mx /= l.under.size; my /= l.under.size;
+        var ends = l.at.map(function (s) { var free = Array.from(l.under).filter(function (k) { return open[s * N + k]; }); var mid = free.filter(function (k) { return Math.hypot(k % W - mx, Math.floor(k / W) - my) * cell <= 0.3; }); return (mid.length ? mid : free).map(function (k) { return s * N + k; }); });
+        for (var a = 0; a < l.at.length; a++) for (var b = a + 1; b < l.at.length; b++) if (ends[a].length && ends[b].length) links.push({ rise: 0, ends: [ends[a], ends[b]], s: [l.at[a], l.at[b]], lift: l.id });
+      });
       var spot = function (x, y) { return [o[0] + x * co - y * si, o[1] + x * si + y * co]; };
       return { rooms: rooms, room: room, open: open, links: links, W: W, H: H, N: N, cell: cell, pass: pass,
         at: function (s, p) { var q = turned(p[0], p[1]); var k = at(q[0], q[1]); return k < 0 ? -1 : s * N + k; },
@@ -471,7 +483,7 @@
 
     if (input.task === 'walk') {
       if (!storeys.some(function (st) { return st.rooms.length; })) return { why: 'rooms' };
-      var y = layoutOf(input.cell || 0.05); var free = y.open; var w = y.W; var nn = y.N; var c5 = y.cell / 5; var doors = endsOf(y.links);
+      var y = layoutOf(input.cell || 0.05, input.lifts); var free = y.open; var w = y.W; var nn = y.N; var c5 = y.cell / 5; var doors = endsOf(y.links);
       // How far each cell is from the nearest one that is taken, in fifths of a cell (chamfer 5, 7, 11).
       var room5 = new Int32Array(free.length); for (var q = 0; q < free.length; q++) { var col = (q % nn) % w; var row = Math.floor((q % nn) / w); room5[q] = !free[q] || col < 2 || row < 2 || col > w - 3 || row > y.H - 3 ? 0 : 1e6; }
       var half = [[-1, 5], [-w, 5], [-w - 1, 7], [-w + 1, 7], [-w - 2, 11], [-w + 2, 11], [-2 * w - 1, 11], [-2 * w + 1, 11]];
@@ -534,8 +546,13 @@
         }
         total += whole * y.cell;
       });
-      var climbed = 0; for (i = 1; i < part.length; i++) climbed += Math.abs(storeys[Math.floor(part[i][0] / nn)].floor - storeys[Math.floor(part[i - 1][0] / nn)].floor);
-      return { why: '', wide: wide, length: total, level: climbed, cell: y.cell, legs: legs, narrow: narrow ? { width: narrow.cells * y.cell, s: narrow.s, a: narrow.a, b: narrow.b } : null };
+      // Where the way goes on by a lift: the level is counted for the stairs alone.
+      var rides = []; var rode = part.map(function (list, n) {
+        if (!n) return false; var c = part[n - 1][part[n - 1].length - 1]; var up = (doors.get(c) || []).find(function (e) { return e[0].lift !== undefined && e[0].ends[1 - e[1]].indexOf(list[0]) >= 0; }); if (!up) return false;
+        rides.push({ id: up[0].lift, from: Math.floor(c / nn), to: Math.floor(list[0] / nn) }); legs[n - 1].goes = 'lift'; legs[n].comes = 'lift'; return true;
+      });
+      var climbed = 0; for (i = 1; i < part.length; i++) if (!rode[i]) climbed += Math.abs(storeys[Math.floor(part[i][0] / nn)].floor - storeys[Math.floor(part[i - 1][0] / nn)].floor);
+      return { why: '', wide: wide, length: total, level: climbed, rides: rides, cell: y.cell, legs: legs, narrow: narrow ? { width: narrow.cells * y.cell, s: narrow.s, a: narrow.a, b: narrow.b } : null };
     }
 
     // ---- the roofs from above: the highest surface in each cell counts, so a layer under another does not ----
