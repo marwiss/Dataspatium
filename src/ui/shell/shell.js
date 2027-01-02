@@ -1458,11 +1458,6 @@
           else if (e.key === 'F1' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); this.showHelp(); }
         }
 
-        toggleTheme() {
-          const next = theme.cycle();
-          this.toast(t('shell.theme.' + next));
-        }
-
         /** The text sizes as a menu's ticked items. */
         /**
          * Language chooser: the choice is saved and the page reloads, after pending saves are flushed.
@@ -1525,7 +1520,7 @@
           }
           cmds.push({ id: 'workspace', label: t('datasets.storage.title'), hint: t('datasets.backup'), group: t('palette.group.actions'), icon: 'hard-drive', run: () => this.openWorkspace() });
           cmds.push({ id: 'settings', label: t('shell.settings'), hint: t('settings.app.tip'), group: t('palette.group.actions'), icon: 'settings', run: () => this.openSettings() });
-          cmds.push({ id: 'theme', label: t('shell.theme'), group: t('palette.group.actions'), icon: THEME_ICON[theme.get()], run: () => this.toggleTheme() });
+          for (const look of ['light', 'dark', 'auto']) cmds.push({ id: 'theme:' + look, label: t('shell.theme.' + look), group: t('palette.group.actions'), icon: THEME_ICON[look], run: () => theme.set(look) });
           for (const size of theme.TEXT_SIZES) cmds.push({ id: 'text:' + size, label: t('shell.textsize') + ': ' + D.inline(t('shell.textsize.' + size)), group: t('palette.group.actions'), icon: 'text-size', keywords: [t('shell.textsize.words')], run: () => { theme.setTextSize(size); this.fitTopbar(); } });
           // A deep link to the current mode and dataset (#/<mode>/<short name>), for notes, QR codes and e-mails.
           cmds.push({

@@ -72,7 +72,7 @@
     ['mejla', 'email', 'E-Mail', 'share:share'],
     ['telefon', 'phone', 'Handy', 'source:mobile'],
     ['språk', 'language', 'Sprache', 'lang'],
-    ['mörkt', 'dark', 'dunkel', 'theme'],
+    ['mörkt', 'dark', 'dunkel', 'theme:dark'],
     ['textstorlek', 'text size', 'Textgröße', 'text:'],
     ['hjälp', 'help', 'Hilfe', 'help'],
     ['kurs', 'course', 'Kurs', 'course'],
