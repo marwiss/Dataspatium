@@ -68,6 +68,9 @@
       await ovk.keep(model.id, { building: 'other', system: 'FTX', last: '1980-01-01', due: '' }); // Earlier than any other day in this browser.
       const shell = await D.require('app').start(root); const row = /** @type {any} */ (await wait(() => { const x = root.querySelector('.dm-tb-logdue'); return x && !(/** @type {any} */ (x).hidden) ? x : null; }, 'the notice')); assert.ok(/1/.test(row.textContent), row.textContent); row.click();
       await wait(() => root.querySelector('[data-card="ventilation"] [data-ovk-next="1983-01-01"]'), 'the card with its day'); assert.deepEqual([shell.store.get().selectedId, shell.store.get().mode], [model.id, 'kontrollera']);
+      // The card is in sight, in a narrow window too, where the inspector starts folded away.
+      const card = /** @type {HTMLElement} */ (root.querySelector('[data-card="ventilation"]')); await wait(() => { const r = card.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.left < innerWidth && r.top < innerHeight && card.checkVisibility({ visibilityProperty: true }); }, 'the card in sight');
+      const side = /** @type {any} */ (root.querySelector('[data-right]')).getAttribute('data-right'); await new Promise((r) => setTimeout(r, 500)); assert.ok(side !== 'closed' && /** @type {any} */ (root.querySelector('[data-right]')).getAttribute('data-right') === side, 'the inspector stays open: ' + side);
     } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); root.remove(); await D.require('platform/storage/idb').deleteSetting(due.PREFIX + model.id); await D.require('data/datasets').remove(model.id).catch(() => null); }
     return 'ok';
   }, 90000);
