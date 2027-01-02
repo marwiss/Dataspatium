@@ -600,6 +600,25 @@
     return seen.join(', ');
   }, 90000);
 
+  test('inspector: in Exportera its column makes way while it says only what the tree says, is there for the help of a template, and stays as the person turns it (N2)', async (assert) => {
+    const datasets = D.require('data/datasets'); const meta = await datasets.create({ name: 'Smalprov', columns: [{ name: 'a', type: 'integer' }], rows: [[1]] }); const wide = !matchMedia('(max-width: 1099px)').matches; const KEY = 'dataspatium.document.template'; localStorage.removeItem(KEY);
+    try {
+      await withApp(async (shell, root) => {
+        const at = () => shell.el.getAttribute('data-right'); const was = at(); const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { for (let i = 0; i < 400; i++) { if (fn()) return; await wait(30); } throw new Error('timeout: ' + what); };
+        shell.store.set({ selectedId: meta.id }); await shell.activate('exportera'); assert.equal(at(), 'closed', 'rows, columns and size stand in the tree'); assert.ok(root.querySelector('.dm-right dm-kv'), 'and in the panel for who opens it');
+        if (wide) {
+          shell.togglePanel('right'); shell.store.set({ datasets: shell.store.get().datasets.slice() }); await wait(100); assert.equal(at(), 'open', 'turned on by the person it stands, also when the page is drawn again');
+          await shell.activate('hantera'); assert.equal(at(), 'open'); await shell.activate('exportera'); assert.equal(at(), 'closed', 'and makes way at the next visit');
+          const tab = (/** @type {number} */ n) => /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center dm-tabs [role="tab"]')[n]).click(); tab(2); await until(() => root.querySelector('[data-doc-edit] button'), 'the documents'); assert.equal(at(), 'closed');
+          /** @type {HTMLElement} */ (root.querySelector('[data-doc-edit] button')).click(); await until(() => root.querySelector('.dm-right [data-pane-section="doc-vars"]'), 'the help'); assert.equal(at(), 'open', 'how a template is written stands nowhere else');
+          /** @type {HTMLElement} */ (root.querySelector('[data-doc-edit] button')).click(); await until(() => at() === 'closed', 'closed with the template');
+        }
+        await shell.activate('hantera'); assert.equal(at(), was, 'another mode has its panel as it was');
+      });
+    } finally { localStorage.removeItem(KEY); await datasets.remove(meta.id); }
+    return 'ok';
+  }, 90000);
+
   test('inspector: its sections keep their folds per mode, and a heading\'s tip says what the section is (B-151)', async (assert) => {
     const datasets = D.require('data/datasets');
     const tree = D.require('ui/tree');

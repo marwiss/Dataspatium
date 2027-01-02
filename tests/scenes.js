@@ -633,6 +633,20 @@
         const el = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson')); el.value = 'model-cityjson'; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(1200); console.error(`E6 | height | ${innerWidth} | ${el.options.find((o) => o.value === 'model-cityjson').label} | ${q('[data-export-lacks]') ? q('[data-export-lacks]').textContent.trim() : '-'}`); await shot('exportera');
         press('[data-export-lacks] dm-button'); await until(() => q('[data-place-map-field="height"]'), 'the form', 60000); await wait(2500); await shot('hojden');
       } },
+      // The side panels closed by the person, at the next start (N1).
+      { name: 'n1-paneler', widths: [768], async run() {
+        const idb = D.require('platform/storage/idb'); await s.app(); const ds = await s.table(); await s.mode('bearbeta', ds); await shot('oppna'); for (const k of ['left', 'right']) await idb.setSetting(`ui.panel.${k}.closed`, true);
+        await D.require('app').start(q('#app')); await wait(600); await s.mode('bearbeta', ds); await shot('nasta-start'); for (const k of ['left', 'right']) await idb.deleteSetting(`ui.panel.${k}.closed`);
+      } },
+      // Exportera with the inspector closed while it has nothing of its own (N2).
+      { name: 'n2-exportera', widths: [768], async run() {
+        const ds = await s.table(); await s.mode('exportera', ds); await wait(500); await shot('data'); q('[data-panel-toggle="right"] button').click(); await wait(300); await shot('oppnad');
+      } },
+      // Databas in Inhämta: a kind the browser reaches itself, one through the bridge, and Neo4j (I4).
+      { name: 'i4-databas', widths: [768, 390], async run() {
+        await s.app(); await s.mode('inhamta'); const kind = async (v, name) => { const x = q('.dm-center [data-database-type]'); x.value = v; x.dispatchEvent(new Event('change')); await wait(600); await shot(name); };
+        D.shell.store.set({ pendingImportSource: 'database' }); await until(() => q('.dm-center [data-database-type]'), 'the page'); await wait(600); await shot('sidan'); await kind('bridge:mysql', 'mysql'); await kind('neo4j', 'neo4j');
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());

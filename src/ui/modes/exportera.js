@@ -44,7 +44,9 @@
       const { ui, services, store, shell } = ctx;
       let slots = null; let unsubscribe = null; let unsubCharts = null;
       /** The inspector as sections (ui/pane-sections, B-154): one part alone without a heading, several that fold. */
-      const inspect = (sections) => paneSections.render(slots.right, 'pane.right.exportera', sections);
+      /** Whether the inspector has been closed for having nothing of its own (N2), null before the first page. @type {boolean|null} */ let rests = null;
+      /** @param {any[]} sections @param {boolean} [own] they say what stands nowhere else; one line, or the facts the tree has, do not: the column is closed meanwhile, unless the person has turned it on */
+      const inspect = (sections, own = false) => { paneSections.render(slots.right, 'pane.right.exportera', sections); if (sections.length && rests !== !own) { rests = !own; shell.restInspector(rests); } };
       const form = { format: 'xlsx', profile: 'excel-sv', filename: '', nameFor: '', personal: { choice: 'keep' } };
       let chartList = []; /** Null until they have been read. @type {any[]|null} */ let dashList = null; let unsubDash = null; /** The group of scripts a tab waits for. */ let waiting = '';
       let tab = 'data';
@@ -95,7 +97,7 @@
         const ds = (store.get().datasets || []).find((/** @type {any} */ d) => d.id === asked.datasetId); if (!ds) return;
         tab = 'data'; form.kindFor = ds.kind; form.format = asked.format; form.filename = '';
       }
-      function deactivate() { slots = null; if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); unsubDash = null; if (docPanel) { docPanel.destroy(); docPanel = null; } dropSheet(); lost = null; }
+      function deactivate() { slots = null; rests = null; shell.restInspector(false); if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); unsubDash = null; if (docPanel) { docPanel.destroy(); docPanel = null; } dropSheet(); lost = null; }
       function dropSheet() { if (sheet) { sheet.form.dispose(); sheet = null; } }
 
       function tabs() {
@@ -148,7 +150,7 @@
       /** Beside a document: how a template is written while it is open (E1), else the dataset's facts. */
       function inspectDocument() {
         if (!slots || !docPanel) return; const help = docPanel.helpSections(); const st = store.get(); const ds = st.datasets.find((/** @type {any} */ d) => d.id === st.selectedId);
-        inspect(help.length ? help : [ds ? { id: 'facts', content: factsOf(ds) } : { id: 'hint', content: paneSections.hint(t('mode.exportera.desc')) }]);
+        inspect(help.length ? help : [ds ? { id: 'facts', content: factsOf(ds) } : { id: 'hint', content: paneSections.hint(t('mode.exportera.desc')) }], help.length > 0);
       }
 
       /** Saved charts with export and batch actions. */

@@ -64,7 +64,7 @@ tabellen, på kartan och i modellen.
 
 - Styrningen är av varje gång du öppnar appen. Slå av den tidigare med *Låt program på datorn styra appen via bryggan* i *Hantera*,
   under *Internetåtkomst*. Där ser du också vilka program som är anslutna.
-- *Koppla från* i *Inhämta*, under *Databas via bryggan*, släpper bryggan helt.
+- *Koppla från* i *Inhämta*, under *Databas*, släpper bryggan helt.
 - Stäng bryggans fönster, eller stäng av tillägget i Claude, så kan inget ansluta.
 
 ## Vad som skickas

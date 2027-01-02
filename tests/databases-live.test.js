@@ -169,9 +169,9 @@
         const s = c.http[service]; if (!s) { notes.push(service + ' is not here'); continue; }
         let source = '';
         try {
-          await P.mode('inhamta'); await P.press('.dm-left [data-source="database"]', 'Extern databas');
+          await P.mode('inhamta'); await P.press('.dm-left [data-source="database"]', 'Databas');
           const form = '.dm-center [data-source-form="database"] ';
-          await P.choose(form + '[data-family-form] > dm-select', s.family, 'the kind ' + s.family);
+          await P.choose('.dm-center [data-database-type]', s.family, 'the kind ' + s.family);
           const own1 = async () => (await D.require('api/connectors').list()).filter((/** @type {any} */ x) => !x.preset && x.id.startsWith(s.family + '-')); for (const x of await own1()) await D.require('api/connectors').remove(x.id); // left by the tests before: the same address gives the same id
           const fill = async (/** @type {any} */ values) => { for (const [k, v] of Object.entries(values)) await P.write(`${form}[data-family-field="${k}"]`, v, k); };
           const secret = s.values.password ? 'password' : s.values.token ? 'token' : '';

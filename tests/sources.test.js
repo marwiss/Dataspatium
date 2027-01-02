@@ -67,7 +67,7 @@
         assert.equal(pane.querySelector('[data-new-forms] .dm-tree-label').textContent, t('newdataset.inhantera'));
         for (const id of ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved']) assert.ok(!pane.querySelector(`[data-source="${id}"]`), 'not a source: ' + id);
         assert.deepEqual(groups.common, ['file', 'opencde', 'mobile'], 'Vanliga källor: a file, an address and a text are one page (I1)');
-        assert.deepEqual(groups.databases, ['database', 'bridge', 'neo4j'], 'Databaskällor');
+        assert.deepEqual(groups.databases, ['database'], 'Databaskällor: one page with every kind (I4)');
         assert.deepEqual(groups.apis, ['catalog', 'apifile'], 'API-källor');
         assert.deepEqual(groups.geodata, ['geodata'], 'Geodatakällor: one page with one search for the ready-made services, Geodataportalen, an address of one\'s own and the boundaries (I5)');
         assert.deepEqual(groups.other, ['examples', 'samplemodels', 'guides'], 'Övriga källor: Exempelmodeller beside Exempeldata (F580); Insamling i fält is a part of Mobilen, Sparade hämtningar is in Hantera');
@@ -75,7 +75,7 @@
         const all = await connectors.list();
         const other = all.find((c) => c.preset && !connectors.DEFAULT_ADDED.includes(c.id));
         assert.ok(other && !groups.added.includes('api:' + other.id), 'the other presets wait in the catalogue: ' + (other && other.id));
-        assert.equal(pane.querySelector('[data-source="database"] .dm-tree-label').textContent, t('families.add.short'), 'Extern databas');
+        assert.equal(pane.querySelector('[data-source="database"] .dm-tree-label').textContent, t('families.add.short'), 'Databas');
         assert.ok(!pane.querySelector('h4'), 'the groups are the tree\'s headings');
         assert.ok(!Array.from(pane.querySelectorAll('.dm-pane-body dm-button')).some((b) => !b.closest('[data-added]')), 'no separate add button: the only buttons in the column take an added source out');
         // No pane head (B-152); the column is named Källor for screen readers, as every mode names its column (B-81.2).
@@ -111,7 +111,7 @@
         toggleOf(pane, 'common').click();
         /** @type {HTMLElement} */ (pane.querySelector('[data-source-group="databases"]')).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
         assert.deepEqual(groupsOf(shell).common, ['file', 'opencde', 'mobile'], 'unfolded with the arrow');
-        assert.deepEqual(groupsOf(shell).databases, ['database', 'bridge', 'neo4j'], 'and with Right');
+        assert.deepEqual(groupsOf(shell).databases, ['database'], 'and with Right');
         // A tap on a source opens it and marks it.
         /** @type {HTMLElement} */ (pane.querySelector('[data-source="examples"]')).click();
         await waitFor(() => root.querySelector('.dm-center [data-examples]'), 3000, 'Exempeldata opened');
@@ -152,22 +152,24 @@
       const center = root.querySelector('.dm-center');
       await waitFor(() => pane.querySelector('[data-source="database"]'), 5000, 'the tree');
       for (const id of ['database', 'opencde', 'neo4j', 'geodata', 'owngeodata', 'apifile', 'boundaries']) {
-        // An address of one's own and the boundaries are parts of the page Geodata: their links and commands open it there (I5).
-        if (['owngeodata', 'boundaries'].includes(id)) assert.ok(shell.modes.get('inhamta').openSource(id)); else /** @type {HTMLElement} */ (pane.querySelector(`[data-source="${id}"]`)).click();
+        // An address of one's own and the boundaries are parts of the page Geodata, and Neo4j of Databas: their links and commands open it there (I4, I5).
+        if (['neo4j', 'owngeodata', 'boundaries'].includes(id)) assert.ok(shell.modes.get('inhamta').openSource(id)); else /** @type {HTMLElement} */ (pane.querySelector(`[data-source="${id}"]`)).click();
         const form = await waitFor(() => center.querySelector(`[data-source-form="${id}"]`), 8000, 'the form ' + id);
         assert.ok(!document.querySelector('dialog[open]'), id + ': no dialog');
-        assert.ok(center.querySelector(`[data-source-lead="${id}"]`).textContent.trim().length > 20, id + ': the help above the form');
+        if (!['database', 'neo4j'].includes(id)) assert.ok(center.querySelector(`[data-source-lead="${id}"]`).textContent.trim().length > 20, id + ': the help above the form');
         assert.ok(form.children.length, id + ': the form itself');
         assert.ok(root.querySelector('.dm-right').textContent.trim(), id + ': and a word in the inspector');
       }
-      // Extern databas: the families over HTTP, says that MySQL, MariaDB and PostgreSQL go through the bridge, and leads there.
+      // Databas (I4): every kind in one list, those the browser reaches itself and those through the bridge; the form of the kind chosen stands under it.
       /** @type {HTMLElement} */ (pane.querySelector('[data-source="database"]')).click();
-      const db = await waitFor(() => center.querySelector('[data-source-form="database"]'), 5000, 'Extern databas');
-      const kinds = /** @type {any} */ (db.querySelector('dm-select')).options.map((o) => o.value);
-      assert.ok(kinds.includes('postgrest') && !kinds.includes('opencde') && !kinds.includes('neo4j'), 'OpenCDE and Neo4j have their own entries: ' + kinds.join(','));
-      assert.ok(center.querySelector('[data-source-lead="database"]').textContent.includes('MySQL'), 'MySQL, MariaDB and PostgreSQL through the bridge (F125)');
-      /** @type {HTMLElement} */ (center.querySelector('[data-open-source="bridge"] button')).click();
-      await waitFor(() => center.querySelector('.dm-bridge'), 5000, 'the bridge opened from there');
+      const typeOf = () => /** @type {any} */ (center.querySelector('[data-database-type]')); await waitFor(() => typeOf(), 5000, 'Databas'); const kinds = typeOf().options.map((o) => o.value);
+      assert.equal(typeOf().value, 'neo4j', 'the kind chosen last stands'); assert.ok(['postgrest', 'sparql', 'neo4j', 'bridge:access', 'bridge:mysql', 'bridge:mongodb'].every((k) => kinds.includes(k)) && !kinds.includes('opencde'), 'every kind: ' + kinds.join(','));
+      assert.deepEqual(Array.from(typeOf().querySelectorAll('optgroup')).map((g) => g.label), [t('import.database.direct'), t('import.database.bridge')]);
+      const pick = async (/** @type {string} */ kind, /** @type {string} */ sel) => { const s = typeOf(); s.value = kind; s.dispatchEvent(new Event('change')); await waitFor(() => center.querySelector(sel), 5000, kind); assert.equal(typeOf().value, kind); };
+      await pick('bridge:mysql', '.dm-bridge'); assert.equal(center.querySelector('[data-bridge-why]').textContent, t('bridge.why'), 'that the kind needs the bridge is said there'); assert.ok(!center.querySelector('[data-source-form]'), 'one form at a time');
+      const mode = shell.modes.get('inhamta'); assert.equal(mode.bridgeView.state.source.kind, 'mysql', 'and the bridge is told the kind'); assert.equal(center.querySelectorAll('h1').length, 1);
+      await pick('postgrest', '[data-source-form="database"] [data-family-field="baseUrl"]'); assert.ok(!center.querySelector('.dm-bridge') && !center.querySelector('[data-family-form] > dm-select'), 'no second list of kinds');
+      assert.ok(mode.openSource('bridge')); await waitFor(() => center.querySelector('.dm-bridge'), 5000, 'the old link to the bridge'); assert.equal(typeOf().value, 'bridge:mysql', 'at its kind chosen last'); assert.equal(pane.querySelector('[data-source="database"]').getAttribute('aria-current'), 'true', 'the row Databas is marked');
       // OpenCDE: its own form without a choice of family.
       /** @type {HTMLElement} */ (pane.querySelector('[data-source="opencde"]')).click();
       const cde = await waitFor(() => center.querySelector('[data-source-form="opencde"] [data-family-form="opencde"]'), 5000, 'the OpenCDE form');
@@ -385,7 +387,7 @@
       const row = await waitFor(rowOf, 5000, 'the remembered database');
       assert.ok(row.textContent.includes('prov.accdb') && row.textContent.includes(t('bridge.added.sub')), row.textContent);
       /** @type {HTMLElement} */ (row.querySelector('.dm-list-item')).click();
-      await waitFor(() => root.querySelector('.dm-bridge'), 5000, 'the bridge view opened');
+      await waitFor(() => root.querySelector('.dm-bridge'), 5000, 'the bridge view opened'); assert.equal(/** @type {any} */ (root.querySelector('.dm-center [data-database-type]')).value, 'bridge:access', 'with its kind in the list');
       await wait(300);
       /** @type {HTMLElement} */ (rowOf().querySelector('[data-remove-source] button')).click();
       const dlg = await waitFor(() => document.querySelector('dialog[open]'), 3000, 'the confirmation');
