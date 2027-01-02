@@ -26,6 +26,10 @@ FOLDERS = ("src/", "tests/", "tools/", "r/", "python/", "m/")
 SUFFIXES = (".js", ".py", ".ps1", ".R", ".css")
 GENERATED = re.compile(r"(\.json\.js|\.R\.js|\.py\.js)$|^presets/help/")
 ROBOTS = re.compile(r'<meta name="robots" content="noindex, nofollow[^"]*noai[^>]*>\s*<meta name="tdm-reservation" content="1">')
+# The author and the licence's address, for who reads the files on the web and not on GitHub (F896 a): every page, the scripts that load
+# first and what tools/wrap_local.py makes.
+ADDRESS = "© Dataspatium"; LICENCE = "https://github.com/marwiss/Dataspatium/blob/main/LICENSE"
+FIRST = ("src/boot.js", "build.js", "sw-coi.js", "src/platform/registry.js", "presets/local-assets.js")
 LINE = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
 
 
@@ -55,6 +59,13 @@ def main() -> int:
         if path.endswith(".html") and not path.startswith(("vendor/", "tests/fixtures/")):
             if not ROBOTS.search((root / path).read_text(encoding="utf-8", errors="replace")):
                 wrong.append(f"{path}: does not ask robots to stay out and reserve text and data mining")
+    for path in files:
+        page = path.endswith(".html") and not path.startswith(("vendor/", "tests/fixtures/"))
+        if page or path in FIRST or (path.endswith(".js") and GENERATED.search(path) and not path.startswith("vendor/")):
+            with open(root / path, encoding="utf-8", errors="replace") as f:
+                head = f.read(900)
+            if not (ADDRESS in head and LICENCE in head) and (page or path in FIRST or "tools/wrap_local.py" in head):
+                wrong.append(f"{path}: does not say at the top whose it is and where the licence stands")
     for line in wrong:
         print(line)
     print(f"spdx: {checked} files, {len(wrong)} wrong")

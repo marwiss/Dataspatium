@@ -1,4 +1,5 @@
 // @ts-check
+// © Dataspatium. PolyForm Strict License 1.0.0, with the terms in full: https://github.com/marwiss/Dataspatium/blob/main/LICENSE
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Dataspatium boot loader.
@@ -1989,7 +1990,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-1412';
+  const BUILD = 'dataspatium-0.9.5-20270102-1447';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
