@@ -369,6 +369,10 @@
       const sel = /** @type {any} */ (root.querySelector('.dm-doc-head dm-select'));
       assert.ok(sel.options.length >= 3, 'templates listed: ' + sel.options.length);
       assert.ok(Array.from(root.querySelectorAll('dm-button')).some((b) => b.getAttribute('label') === t('doc.create')), 'create button');
+      // A template that names its group is shown with the first one as an example, and says so; the others are shown as they are (E5).
+      const example = () => root.querySelector('.dm-doc-preview [data-doc-example]'); assert.ok(!example(), 'no group in this one'); sel.value = 'builtin-grupp'; sel.dispatchEvent(new Event('change'));
+      await waitFor(() => example() && root.querySelector('.dm-doc-preview h1'), 20000, 'the example'); const shown = root.querySelector('.dm-doc-preview').textContent;
+      assert.ok(shown.includes('kommun = Göteborg') && !shown.includes(' = .') && !shown.includes('Malmö'), 'the first group alone: ' + shown.slice(0, 300)); assert.equal(example().textContent, t('doc.preview.group', { group: 'Göteborg', column: 'kommun', many: t('doc.batch'), one: t('doc.create') })); assert.equal(t('viz.batch'), t('doc.batch'), 'one name in Diagram and in Dokument');
       /** @type {HTMLElement} */ (root.querySelectorAll('.dm-center dm-tabs [role="tab"]')[1]).click();
       await waitFor(() => Array.from(root.querySelectorAll('.dm-list-item')).some((b) => b.textContent.includes('Doktest-diagram')), 5000, 'chart listed');
       return 'ok';

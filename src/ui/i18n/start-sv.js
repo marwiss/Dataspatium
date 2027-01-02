@@ -1041,7 +1041,7 @@
     'doc.builtin.kodbok.name': 'Kodbok',
     'doc.builtin.kodbok.description': 'En sektion per kolumn med typ, saknade och unika värden, intervall och anmärkningar.',
     'doc.builtin.grupp.name': 'Sammanställning per grupp',
-    'doc.builtin.grupp.description': 'Avsedd för batch per grupp: rubrik med gruppens värde och en tabell med gruppens rader.',
+    'doc.builtin.grupp.description': 'Avsedd för En fil per grupp: rubrik med gruppens värde och en tabell med gruppens rader.',
     'doc.builtin.besiktning.name': 'Besiktningsrapport',
     'doc.builtin.besiktning.description': 'För en tabell med fynd från Kontrollera med AI: byggnadens uppgifter och fynden per byggdel med foto, skick, prioritet och rekommenderad åtgärd.',
     'doc.builtin.underhall.name': 'Underhållsplan',

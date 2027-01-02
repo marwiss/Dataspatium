@@ -1798,6 +1798,10 @@
         const ds = await s.model(adding(F, [...say(90001, s.ids(F, 'IFCWINDOW')[0], 'Pset_WindowCommon', 'DEMOLISH'), ...say(90011, s.ids(F, 'IFCWALL')[4], 'Pset_WallCommon', 'TEMPORARY')]), 'Kvarnen A-modell'); const plan = (phase) => ({ kind: 'plan', storey: 'Plan 1', cut: 1.2, phase });
         await D.require('data/model-drawings').write(ds.id, { drawings: [plan(''), plan('demolition'), plan('new'), { kind: 'elevation', side: '-y', phase: 'new' }, { kind: 'elevation', side: '-y', phase: 'demolition' }] }); await onPaper(ds, [['allt', 0], ['rivning', 1], ['det-som-blir', 2], ['fasad-blir', 3], ['fasad-rivning', 4]]);
       } },
+      // A document per group: the template met with its first group, and the charts' button with the same name (E5).
+      { name: 'e5-grupp', widths: [768, 390], async run() {
+        const ds = await s.table(); D.shell.store.set({ selectedId: ds.id, pendingDocument: { templateId: 'builtin-grupp', datasetId: ds.id, at: Date.now() } }); await s.mode('exportera'); await until(() => q('.dm-doc-preview [data-doc-example]'), 'the example'); await wait(400); await shot('mallen');
+      } },
       // P-2421: ways over a building's life that are tried one by one.
       { name: 'p2421-dokument-per-rum', async run() {
         const ds = await s.drawn(); const schedule = await D.ensure(['model'], () => D.require('analysis/schedule')); const list = await (await D.ensure(['draw'], () => D.require('analysis/quantity-list'))).create(ds.id, schedule.template('rooms'), 'Rumsförteckning Kvarnen', schedule.TOOL); await s.listed(list.id);

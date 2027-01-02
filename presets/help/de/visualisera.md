@@ -16,7 +16,7 @@ In *Visualisieren* erstellen Sie Diagramme, Kartenansichten und Dashboards. Sie 
 - **Karte mit mehreren Ebenen**: Wählen Sie *Karte (Ebenen, Hintergrundkarte)*, oder klicken Sie in einer Karte auf *Als Kartenansicht speichern*.
 - **Modell**: Eine Ansicht eines Gebäudemodells wird als Bild mit demselben Blickwinkel und Filter gespeichert.
 - **R oder Python**: Schreiben Sie ein eigenes Diagramm mit ggplot2, matplotlib oder plotly.
-- **Ein Diagramm je Gruppe**: *Serie je Gruppe* erstellt zum Beispiel eines je Gemeinde und packt sie in eine ZIP-Datei.
+- **Ein Diagramm je Gruppe**: *Eine Datei je Gruppe* erstellt zum Beispiel eines je Gemeinde und packt sie in eine ZIP-Datei.
 
 ## Dashboards
 
