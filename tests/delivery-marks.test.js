@@ -122,7 +122,7 @@
    */
   async function realCode(/** @type {any} */ assert, /** @type {string} */ name, /** @type {{anew: (day: boolean, name: string) => string, again: (from: string, name: string) => string, list: string, put: string}} */ code) {
     await D.ensure(['recipes', 'issues', 'flows', 'engines', 'draw']); const commands = D.require('data/commands'); const marks = D.require('data/delivery-marks'); const engines = D.require('data/ai-engines');
-    const sizes = D.require('data/model-size'); const beside = sizes.roomBeside; sizes.roomBeside = () => true;
+    const sizes = D.require('data/model-size'); const beside = sizes.roomBeside; sizes.roomBeside = () => true; const calls = D.require('data/code-commands');
     const before = new Set((await datasets.list('all')).map((/** @type {any} */ x) => x.id)); const made = async () => (await datasets.list('all')).filter((/** @type {any} */ x) => !before.has(x.id)).map((/** @type {any} */ x) => x.name).sort(); const ai = { ai: true, approve: async () => true };
     try {
       const d = await plan('Förlagan'); await marks.mark(d.id, (await marks.read(d.id))[0], 'godkand', '2027-03-05'); assert.ok(await marks.approvals(d.id));
@@ -130,10 +130,11 @@
       for (const [what, text] of [['Ny', code.anew(true, 'Ny')], ['Avskrift', code.again('Förlagan', 'Avskrift')], ['Före', code.anew(true, 'Före') + '\n' + code.list]]) {
         const got = await run(text); assert.ok(got.ok ? String(got.result.output).includes(refused(what)) && !got.result.datasets.length : String(got.error).includes(refused(what)) || got.error === t('commands.err.person'), what + ': ' + JSON.stringify(got)); assert.deepEqual(await made(), ['Förlagan'], what + ' is not there');
       }
-      const put = await run(code.put); assert.ok(put.ok && String(put.result.output).includes('NEJ') && String(put.result.output).includes(t('commands.err.person').slice(0, 30)), 'a command of the code: ' + JSON.stringify(put)); assert.deepEqual(await made(), ['Förlagan']);
+      // Approved by the person too, the command in the code makes none.
+      let asked = 0; calls.setAsker({ approve: async () => { asked++; return true; } }); const put = await run(code.put); assert.equal(asked, 1, 'the person was asked'); assert.ok(put.ok && String(put.result.output).includes('NEJ') && String(put.result.output).includes(t('commands.err.person').slice(0, 30)), 'a command of the code: ' + JSON.stringify(put)); assert.deepEqual(await made(), ['Förlagan']);
       const open = await run(code.anew(false, 'Utan')); assert.ok(open.ok && open.result.datasets.length === 1, JSON.stringify(open)); assert.deepEqual(await made(), ['Förlagan', 'Utan']); assert.ok(await marks.approvals(d.id), 'the plan it read is as it was');
       await engines.end(); const own = await run(code.anew(true, 'Personens'), { trusted: true }); assert.ok(own.ok && own.result.datasets.length === 1, JSON.stringify(own)); assert.ok(await marks.approvals(own.result.datasets[0].id), 'the person\'s own code leaves what it says');
-    } finally { sizes.roomBeside = beside; await engines.end(); await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
+    } finally { calls.setAsker({ approve: (/** @type {any[]} */ ...a) => D.require('ui/approve').approve(...a) }); sizes.roomBeside = beside; await engines.end(); await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
     return 'ok';
   }
 
