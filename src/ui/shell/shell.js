@@ -156,7 +156,7 @@
           this.watchEl = row({ class: 'dm-pop-row dm-tb-watch', hidden: true, title: t('shell.watch.hint'), onclick: () => { this.noticePop.close(false); this.openFlows('watches'); } }, icons.icon('eye', 16), h('span'));
           // The control plans' days (P-389, data/control-due): past or near; opens the plan with the earliest one.
           this.dueEl = row({ class: 'dm-pop-row dm-tb-due', hidden: true, title: t('shell.due.hint'), onclick: () => { this.noticePop.close(false); this.openDue(); } }, icons.icon('list-checks', 16), h('span'));
-          // The logbooks' days (P-2004, data/log-due): upkeep, warranties and documents that end; opens Loggbok on the model with the earliest.
+          // The logbooks' days (P-2004, data/log-due): upkeep, warranties, documents that end and the ventilation control; opens the earliest.
           this.logDueEl = row({ class: 'dm-pop-row dm-tb-logdue', hidden: true, title: t('shell.logdue.hint'), onclick: () => { this.noticePop.close(false); this.openLogDue(); } }, icons.icon('book-open', 16), h('span'));
           // A new version or an answer on a server the person has asked to be told about (data/server-watch); opens the page Servrar.
           this.serverEl = row({ class: 'dm-pop-row dm-tb-server', hidden: true, title: t('shell.server.hint'), onclick: () => { this.noticePop.close(false); this.activate('hantera'); this.store.set({ selectedId: '__servers' }); } }, icons.icon('network', 16), h('span'));
@@ -1049,8 +1049,8 @@
             this.logDueEl.lastChild.textContent = t('shell.logdue', { list: dueList(got, 'shell.logdue') }); this.setNotice('logbook', n);
           } catch (err) { D.log('log-due', err); }
         }
-        /** Loggbok under the view of the model with the earliest day, at the section it is in. */
-        openLogDue() { const { first: id, part } = this.logDueFirst || {}; if (id) { this.store.set({ selectedId: id, openModelStrip: { datasetId: id, kind: 'logbook', part } }); this.activate('rita'); } }
+        /** Loggbok under the view of the model with the earliest day, at the section it is in; the ventilation control on its card in Kontrollera. */
+        openLogDue() { const { first: id, part } = this.logDueFirst || {}; if (id && part === 'ovk') { this.store.set({ selectedId: id, openCheck: { datasetId: id, check: 'ventilation' } }); this.activate('kontrollera'); } else if (id) { this.store.set({ selectedId: id, openModelStrip: { datasetId: id, kind: 'logbook', part } }); this.activate('rita'); } }
         /** The plan with the earliest day, on its card in Kontrollera. */
         openDue() { if (this.dueFirst) { this.store.set({ selectedId: this.dueFirst }); this.activate('kontrollera'); } }
         /** The first dataset with comments not yet looked at, on its tab for them. */

@@ -37,6 +37,41 @@
     return 'ok';
   });
 
+  test('ventilation control: today is the person\'s own day, as in the rest of the app', (assert) => {
+    const due = D.require('data/control-due'); const real = due.today; const facts = { building: 'other', system: 'FTX', last: '1998-06-15' };
+    try { due.today = () => '2001-06-15'; assert.equal(ovk.judge(facts).overdue, false, 'its last day'); due.today = () => '2001-06-16'; assert.equal(ovk.judge(facts).overdue, true); } finally { due.today = real; }
+    return 'ok';
+  });
+
+  test('ventilation control: the day counted stands among the logbooks\' days in the top bar, once also when the logbook has an OVK, and only where the card is shown', async (assert) => {
+    const due = D.require('data/log-due'); const country = D.require('data/country'); const shows = country.shows; const day = '2001-06-15';
+    const model = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kontorshuset'); const id = model.id;
+    const keep = (last, building = 'other') => ovk.keep(id, { building, system: 'FTX', last, due: '' });
+    try {
+      const before = await due.pending(day); const now = async () => { const n = await due.pending(day); return [n.overdue - before.overdue, n.near - before.near, n.first === id ? n.part : '']; };
+      await keep('1998-06-20'); assert.deepEqual(await now(), [0, 1, 'ovk'], 'five days left');
+      await keep('1998-06-01'); assert.deepEqual(await now(), [1, 0, 'ovk'], 'past');
+      await due.keep(id, 'upkeep-ovk', ['2001-06-10']); assert.deepEqual(await now(), [1, 0, 'ovk'], 'one control, one day: the earlier, here the card\'s');
+      await due.keep(id, 'upkeep-ovk', ['2001-05-01', '2001-06-30']); assert.deepEqual(await now(), [1, 1, 'upkeep'], 'the logbook\'s are earlier, and its second system has its own');
+      country.shows = (entry) => entry !== 'card:ventilation' && shows(entry); await due.keep(id, 'upkeep-ovk', []); assert.deepEqual(await now(), [0, 0, ''], 'no day of a card that is not shown'); country.shows = shows;
+      await keep('1998-06-01', 'small'); assert.deepEqual(await now(), [0, 0, ''], 'a small house has no control that comes back');
+      await keep('2000-06-01'); assert.deepEqual(await now(), [0, 0, ''], 'far off');
+    } finally { country.shows = shows; await D.require('platform/storage/idb').deleteSetting(due.PREFIX + id); await D.require('data/datasets').remove(id); }
+    return 'ok';
+  }, 60000);
+
+  test('ventilation control: a click on the day in the top bar opens the card in Kontrollera', async (assert) => {
+    const model = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kontorshuset'); const due = D.require('data/log-due');
+    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.append(root);
+    const wait = async (fn, label) => { for (let i = 0; i < 1000; i++) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 30)); } throw new Error('timeout waiting for ' + label); };
+    try {
+      await ovk.keep(model.id, { building: 'other', system: 'FTX', last: '1980-01-01', due: '' }); // Earlier than any other day in this browser.
+      const shell = await D.require('app').start(root); const row = /** @type {any} */ (await wait(() => { const x = root.querySelector('.dm-tb-logdue'); return x && !(/** @type {any} */ (x).hidden) ? x : null; }, 'the notice')); assert.ok(/1/.test(row.textContent), row.textContent); row.click();
+      await wait(() => root.querySelector('[data-card="ventilation"] [data-ovk-next="1983-01-01"]'), 'the card with its day'); assert.deepEqual([shell.store.get().selectedId, shell.store.get().mode], [model.id, 'kontrollera']);
+    } finally { for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); root.remove(); await D.require('platform/storage/idb').deleteSetting(due.PREFIX + model.id); await D.require('data/datasets').remove(model.id).catch(() => null); }
+    return 'ok';
+  }, 90000);
+
   test('ventilation control: the card answers as the person chooses, and the answers stay with the model', async (assert) => {
     const waitFor = async (fn, what) => { const end = Date.now() + 8000; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) throw new Error('timeout: ' + what); await new Promise((r) => setTimeout(r, 20)); } };
     const datasets = D.require('data/datasets');

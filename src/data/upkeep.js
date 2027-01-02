@@ -7,12 +7,12 @@
  * What has been done is a task nested under it (data/log-steps `event`), and the next day is counted from the pattern and the last time it was done.
  *
  * A day that a month does not have, such as the 31st or 29 February, is that month's last. Something done shortly before its day, within a quarter of the time
- * between two, counts as that day's. A pattern of another kind is said not to be read, never guessed. Pure: no DOM.
+ * between two, counts as that day's. An OVK that comes back by the year is counted by its regulation instead (data/ventilation-control, P-3334). A pattern of another kind is said not to be read, never guessed. Pure: no DOM.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/upkeep', ['data/log-steps', 'data/log-events', 'data/control-due'], (logSteps, logEvents, controlDue) => {
+  D.define('data/upkeep', ['data/log-steps', 'data/log-events', 'data/control-due', 'data/ventilation-control'], (logSteps, logEvents, controlDue, ventilation) => {
     const PLAN = 'MAINTENANCE'; const YEARLY = 'YEARLY_BY_DAY_OF_MONTH'; const MONTHLY = 'MONTHLY_BY_DAY_OF_MONTH'; const PLACED = { MONTHLY_BY_POSITION: 1, YEARLY_BY_POSITION: 12 };
     /** What may be planned. */ const KINDS = ['MAINTENANCE', 'INSPECTION', 'OPERATION'];
     /** How many days ahead upkeep counts as near. */ const SOON = 30;
@@ -55,6 +55,15 @@
       }
       return '';
     }
+    /** Whether a thing to do is the mandatory ventilation control, by its name. @param {string} name */
+    const isOvk = (name) => /(?<!\p{L})ovk(?!\p{L})|ventilationskontroll/iu.test(name);
+    /** How many whole years are between two times of a pattern with one day a turn, 0 for any other. @param {any} p */
+    const yearsOf = (p) => { const n = p.interval || 1; if (p.months.length > 1 || p.days.length > 1) return 0; return p.type === YEARLY ? n : p.type === MONTHLY && n % 12 === 0 ? n / 12 : 0; };
+    /** The next day of an OVK, each one made counted from the one before (BFS 2011:16 3 §). @param {Repeat} p @param {string} first @param {string[]} made @param {number} years */
+    function nextOvk(p, first, made, years) {
+      if (p.occurrences && made.length >= p.occurrences) return '';
+      return made.reduce((due, day) => ventilation.nextOf(day, due, years).next, daysOf(p, first).next().value || '');
+    }
     /** A weekday's name; 5 January 2026 is a Monday. @param {number} d */
     const dayName = (d) => new Intl.DateTimeFormat(D.require('ui/i18n').locale(), { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, 0, 4 + d));
     /** How often, in words. @param {any} p @returns {string} */
@@ -77,8 +86,8 @@
       const own = read.events.filter((e) => e.plan === PLAN && !ordered.has(e.guid)); const by = new Map(own.map((e) => [e.guid, e])); const rows = [];
       for (const e of own) {
         const top = by.get(e.parent); if (top && e.done) continue; // what was done of a task is told on it
-        const done = own.filter((x) => x.parent === e.guid && x.done); const last = done.map((x) => x.day).filter(Boolean).sort().pop() || (e.done && !e.repeat ? e.day : ''); const first = e.start || e.due;
-        const due = e.repeat ? nextOf(e.repeat, first, last) : e.done || done.length ? '' : e.due || e.start; const left = due ? controlDue.stateOf({ due }, today) : { state: '', days: 0 };
+        const done = own.filter((x) => x.parent === e.guid && x.done); const made = done.map((x) => x.day).filter(Boolean).sort(); const last = made[made.length - 1] || (e.done && !e.repeat ? e.day : ''); const first = e.start || e.due;
+        const years = first && e.repeat && isOvk(e.name) ? yearsOf(e.repeat) : 0; const due = years ? nextOvk(e.repeat, first, made, years) : e.repeat ? nextOf(e.repeat, first, last) : e.done || done.length ? '' : e.due || e.start; const left = due ? controlDue.stateOf({ due }, today) : { state: '', days: 0 };
         rows.push({ guid: e.guid, name: e.name, about: e.about, kind: e.kind, repeat: e.repeat || null, first, due, last, days: left.days, state: /** @type {any} */ (left.state === 'later' && left.days <= SOON ? 'soon' : left.state), unread: !!e.repeat && !known(e.repeat),
           actors: e.actors.map((a) => a.name).filter(Boolean), skills: e.skills || [], elements: e.elements.map((x) => x.id), guids: e.elements.map((x) => x.guid), times: done.length });
       }
@@ -127,6 +136,6 @@
       for (let i = 0; i < ids.length; i += logSteps.MOST_IDS) steps.push({ tool: 'set_properties', args: { ids: ids.slice(i, i + logSteps.MOST_IDS), pset: 'Pset_Warranty', properties: [{ name: 'WarrantyStartDate', value: start }, late] } });
       return steps;
     }
-    return { PLAN, KINDS, SOON, plainOf, known, daysOf, nextOf, everyText, rowsOf, planSteps, moveSteps, warrantyEnd, warrantySteps };
+    return { PLAN, KINDS, SOON, plainOf, known, daysOf, nextOf, isOvk, everyText, rowsOf, planSteps, moveSteps, warrantyEnd, warrantySteps };
   });
 })();
