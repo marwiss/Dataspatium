@@ -1636,6 +1636,7 @@
       'src/docgen/finding-compare.js',
       'src/ui/kinds/inspection-compare.js',
       'src/data/site-checklists.js',
+      'src/data/air-flow-list.js', 'src/ui/kinds/air-flow-list.js',
       'src/ui/kinds/site-checklist.js',
       'src/data/remark-form.js',
       'src/data/fault-form.js',

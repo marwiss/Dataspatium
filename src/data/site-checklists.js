@@ -128,9 +128,9 @@
       };
     }
 
-    /** The tables the phone's answers for a model come back into. @param {string} modelId */
+    /** The tables the phone's answers for a model come back into; measurements have their own (data/air-flow-list). @param {string} modelId */
     async function tablesOf(modelId) {
-      return (await datasets.list()).filter((d) => d.field && d.field.form && d.field.form.checklist && d.field.form.checklist.modelId === modelId);
+      return (await datasets.list()).filter((d) => d.field && d.field.form && d.field.form.checklist && !d.field.form.checklist.measure && d.field.form.checklist.modelId === modelId);
     }
     /**
      * The form for the phone and its package; the table the answers come back into is made the first time.
@@ -220,6 +220,6 @@
       }
       return bcfXml.write(items, { projectName: ds.name, author });
     }
-    return { placesOf, MAX_ELEMENTS, MAX_QUESTIONS, DEFAULTS, RESULTS, COLUMNS, questionsOf, isClass, lists, setList, reset, statusList, keepStatuses, latest, listFor, classesOf, elementsOf, tablesOf, formOf, results, statuses, deviations, markIssued, issuesFile };
+    return { placesOf, marksOf, timeOf, MAX_ELEMENTS, MAX_QUESTIONS, DEFAULTS, RESULTS, COLUMNS, questionsOf, isClass, lists, setList, reset, statusList, keepStatuses, latest, listFor, classesOf, elementsOf, tablesOf, formOf, results, statuses, deviations, markIssued, issuesFile };
   });
 })();
