@@ -1000,10 +1000,15 @@
         const write = (word) => { const f = q('dialog[open] textarea'); f.focus(); f.value = word; f.dispatchEvent(new Event('input', { bubbles: true })); }; const said = (what) => console.error(`G3 | ${what} | ${all('dialog[open]').map((x) => x.querySelector('h2').textContent).join(' over ') || 'no box'} | ${q('dialog[open] textarea') ? 'the text is there: ' + q('dialog[open] textarea').value.length : 'the text is gone'}`);
         write('Listan hoppar när jag ändrar bredden på fönstret, och raden jag hade valt syns inte längre.'); await shot('skriven'); q('dialog[open] .dm-dialog-close button').click(); await wait(400); said('the cross pressed'); await shot('krysset');
       } },
+      // The table's filter, read as Söka reads it, and the tool row without a button of its own for it (B5).
+      { name: 'b5-filtret', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await set('[data-table-search]', 'kök "plan 2"'); await wait(900); await shot('tabellen');
+        await shot('faltet', { before: async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (D.shell.el.getAttribute('data-right') === 'closed') b.click(); await wait(400); } });
+      } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {
         const ds = await s.table(); const shut = async () => { for (const d of all('dialog[open]').reverse()) d.close(); await wait(300); }; const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
-        await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await shot('tabell'); all('.dm-center .dm-th').find((x) => /Area/.test(x.textContent)).click(); await wait(900); await shot('kolumn', { before: right }); await set('[data-table-search]', 'plan 2'); await wait(900); await shot('filtrerad', { before: right });
+        await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await shot('tabell'); all('.dm-center .dm-th').find((x) => /Area/.test(x.textContent)).click(); await wait(900); await shot('kolumn', { before: right }); await set('[data-table-search]', '"plan 2"'); await wait(900); await shot('filtrerad', { before: right });
         press('[data-course="actions"]'); await until(() => q('dialog[open] [data-op]'), 'the actions'); await shot('atgarder'); const find = q('dialog[open] [data-op-find]'); find.value = 'datum'; find.dispatchEvent(new Event('input')); await wait(300); await shot('atgarder-sokt'); q('dialog[open] [data-op]:not([hidden])').click(); await wait(900); await shot('en-atgard'); await shut();
         for (const tool of ['profile', 'rules', 'versions', 'recipe']) { press(`[data-table-tool="${tool}"]`); await wait(1200); await shot(tool); await shut(); }
       } },

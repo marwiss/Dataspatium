@@ -321,11 +321,10 @@
         await shell.activate('bearbeta');
         const count = () => root.querySelectorAll('.dm-center dm-table .dm-tr').length;
         await waitFor(() => count() === 3 && barOf(root), 10000, 'the table');
-        const tools = ['common.filter', 'bearbeta.row.add', 'common.undo', 'bearbeta.profile', 'bearbeta.rules', 'bearbeta.versions', 'bearbeta.recipe', 'selection.use'].map((k) => t(k));
+        const tools = ['bearbeta.row.add', 'common.undo', 'bearbeta.profile', 'bearbeta.rules', 'bearbeta.versions', 'bearbeta.recipe', 'selection.use'].map((k) => t(k));
         await rule(assert, root, 'Huvudprov ren tabell', { views: [], action: t('bearbeta.actions'), tools });
-        // Filtrera goes to the field in the inspector, and the badge says how much shows.
-        /** @type {HTMLElement} */ (root.querySelector('.dm-toolrow [data-table-tool="filter"] button')).click();
-        const field = /** @type {any} */ (await waitFor(() => { const f = root.querySelector('.dm-right [data-table-search]'); return f && f.contains(document.activeElement) && f; }, 3000, 'the field with the focus'));
+        // Filtrera is the field in the inspector (B5), and the badge says how much shows.
+        const field = /** @type {any} */ (await waitFor(() => { const f = root.querySelector('.dm-right [data-table-search]'); return f; }, 3000, 'the field'));
         field.value = 'c'; field.dispatchEvent(new Event('input', { bubbles: true }));
         await waitFor(() => count() === 1, 5000, 'filtered');
         const badge = () => /** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-view-head dm-badge')).textContent;

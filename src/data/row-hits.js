@@ -20,7 +20,7 @@
      * Start a count. `onRound(found)` hears of every round, the last with `found.done`; `found.stop()` ends it after the round in
      * hand, and what was found until then stays.
      * @param {string} id
-     * @param {{search?: string, nulls?: boolean, where?: {sql: string, params?: any[]}}} filter
+     * @param {{search?: string|string[], nulls?: boolean, where?: {sql: string, params?: any[]}}} filter
      * @param {(found: any) => void} [onRound]
      * @returns {{total: number, read: number, done: boolean, stopped: boolean, error: any, finished: Promise<any>, stop: () => void,
      *   page: (start: number, count: number, withRowId?: boolean) => Promise<any[][]>}}

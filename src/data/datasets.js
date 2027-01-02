@@ -749,14 +749,17 @@
       const kept = /^[-+]?\d{1,3}([\s\u202f]\d{3})*(,\d+)?$|^[-+]?\d+,\d+$/.test(text) ? text.replace(/\s/g, '').replace(',', '.') : text;
       return kept === text ? [text] : [text, kept];
     }
+    /** The words asked for in Söka and in a table's filter; what stands within quotation marks is one, searched as it is written. @param {string} text @returns {string[]} */
+    const words = (text) => Array.from(String(text || '').matchAll(/"([^"]+)"|[”“]([^”“]+)[”“]|(\S+)/g), (m) => (m[1] || m[2] || m[3]).trim()).filter(Boolean);
+    /** `options.search`: a text that a cell holds as it stands, or a list of words that each are in some cell of the row (`words`). */
     function buildWhere(columns, options) {
       const clauses = []; const params = [];
-      if (options.search) {
+      for (const wanted of Array.isArray(options.search) ? options.search : options.search ? [options.search] : []) {
         // A search with a letter no number is written with cannot be in one: a column of numbers is then only looked at where a value
         // is a text after all (texts sort after numbers in SQLite, so that is a comparison, not a conversion).
-        const texts = writings(String(options.search)); const numeric = texts.some((x) => /^[-+.\dEeINFinf]*$/.test(x));
+        const texts = writings(String(wanted)); const numeric = texts.some((x) => /^[-+.\dEeINFinf]*$/.test(x));
         // Yes and no are found by the words the table shows them in, from their first letters (B6).
-        const word = String(options.search).trim().toLowerCase(); const shown = (c) => (c.type !== 'boolean' || !word ? '' : ['common.no', 'common.yes'].map((key, i) => (D.t(key).toLowerCase().startsWith(word) ? ` or ${q(c.name)} = ${i}` : '')).join(''));
+        const word = String(wanted).trim().toLowerCase(); const shown = (c) => (c.type !== 'boolean' || !word ? '' : ['common.no', 'common.yes'].map((key, i) => (D.t(key).toLowerCase().startsWith(word) ? ` or ${q(c.name)} = ${i}` : '')).join(''));
         const has = (c) => (numeric || (c.type !== 'integer' && c.type !== 'number') ? '' : `${q(c.name)} >= '' and `) + `(${texts.map((x) => holdsText(`cast(${q(c.name)} as text)`, x, 'contains', (v) => { params.push(v); return '?'; })).join(' or ')}${shown(c)})`;
         // `nulls`: the empty cells count as holding the word written, the one the table shows in them (P-2375).
         clauses.push('(' + columns.map(has).concat(options.nulls ? columns.map((c) => `${q(c.name)} is null`) : []).join(' or ') + ')');
@@ -791,7 +794,7 @@
     /**
      * Page through rows. A sorted page is found by its rowids alone, in the index when there is one, and only its own rows are read.
      * @param {string} id
-     * @param {{orderBy?: string, dir?: 'asc'|'desc', search?: string, nulls?: boolean, where?: {sql: string, params?: any[]}, limit?: number, offset?: number, withRowId?: boolean}} [options]
+     * @param {{orderBy?: string, dir?: 'asc'|'desc', search?: string|string[], nulls?: boolean, where?: {sql: string, params?: any[]}, limit?: number, offset?: number, withRowId?: boolean}} [options]
      * @returns {Promise<any[][]>} rows in column order; with `withRowId` the SQLite rowid comes first
      */
     const query = anew(async (/** @type {string} */ id, /** @type {any} */ options = {}) => {
@@ -835,7 +838,7 @@
 
     /**
      * Summary statistics for one column, over all rows or those a filter leaves (as in `query`).
-     * @param {string} id @param {string} columnName @param {{search?: string, nulls?: boolean, where?: {sql: string, params?: any[]}}} [options]
+     * @param {string} id @param {string} columnName @param {{search?: string|string[], nulls?: boolean, where?: {sql: string, params?: any[]}}} [options]
      */
     const columnStats = anew(async (/** @type {string} */ id, /** @type {string} */ columnName, /** @type {any} */ options = {}) => {
       const handle = await ensureOpen(id);
@@ -1839,7 +1842,7 @@
       /** Whether something is being done in a dataset, or waits to be saved. @param {string} id */ busy: (id) => { const h = openHandles.get(id); return !!h && (changing(id) || !!h.stepping || saveTimers.has(id)); },
       /** @param {(id: string) => Promise<any>} fn */ provedBy: (fn) => { prove = fn; }, /** @param {(id: string) => (() => Promise<any>)|null} fn */ undoBy: (fn) => { undoOf = fn; },
       /** The whole file is written at the next save, not the rows. @param {string} id */ saveWhole: async (id) => { const h = openHandles.get(id); if (!h) return; if (h.watching && h.stepping) h.watching.clean = false; else if (h.watching) { h.watching = null; await h.engine.unwatch(); } scheduleSave(id, 0); },
-      contentMarker, notify, unlessRemoved, holdsText, filterSql: (/** @type {any[]} */ columns, /** @type {any} */ options) => { const w = buildWhere(columns, options); return { sql: w.sql.replace(/^ where /, ''), params: w.params }; }, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
+      contentMarker, notify, unlessRemoved, words, holdsText, filterSql: (/** @type {any[]} */ columns, /** @type {any} */ options) => { const w = buildWhere(columns, options); return { sql: w.sql.replace(/^ where /, ''), params: w.params }; }, anew, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSheets, changedAt, saveSteps, settle, scheduleSave, saveNow, flushSaves, hasPendingSaves, refusals, writing: () => going.size > 0, holds, changing, during, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,

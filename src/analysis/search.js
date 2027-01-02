@@ -21,8 +21,8 @@
     const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     /** A word as a pattern: a number is kept with a point, and may be asked for with the comma it is shown with. @param {string} w */
     const patternOf = (w) => (/^[-+]?\d+,\d+$/.test(w) ? escapeRegex(w).replace(',', '[.,]') : escapeRegex(w));
-    /** The words asked for; what stands within quotation marks is one, searched as it is written. @param {string} text @returns {string[]} */
-    const words = (text) => Array.from(String(text || '').matchAll(/"([^"]+)"|[”“]([^”“]+)[”“]|(\S+)/g), (m) => (m[1] || m[2] || m[3]).trim()).filter(Boolean);
+    /** The words asked for; what stands within quotation marks is one (data/datasets, as the table's filter reads them). */
+    const words = datasets.words;
 
     /** The row as one text: every column cast to text, nulls empty, space-separated. */
     function rowText(columns) { return columns.map((c) => `coalesce(cast(${q(c.name)} as text), '')`).join(" || ' ' || "); }
