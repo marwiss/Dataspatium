@@ -14240,6 +14240,8 @@
     'commands.do.read_flat_sources': 'See whether the source of a fetched flat has changed',
     'commands.do.read_library_information': 'Read what the library says of itself',
     'commands.do.compare_saved_version': 'Compare {name} with a saved version',
+    'commands.do.list_deliveries': 'List the deliveries in {name}',
+    'commands.do.change_delivery': 'Tick off a delivery in {name}',
     'commands.do.list_quantities': 'List the quantities in {name}',
     'commands.do.list_costs': 'List the costs in {name}',
     'commands.do.create_quantity_list': 'Save a quantity list from {name}',

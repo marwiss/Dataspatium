@@ -35,7 +35,7 @@
         const day = /** @type {any} */ (h('dm-input', { label: t('delivery.day'), type: 'date', inline: '', title: t('delivery.day.tip'), 'data-delivery-day': '' })); day.value = s.day; day.addEventListener('change', () => { s.day = String(day.value || '').trim(); });
         const counts = ORDER.concat('').map((m) => [m, list.filter((x) => x.state === m).length]).filter(([, n]) => n).map(([m, n]) => `${m ? t('delivery.mark.' + m) : t('delivery.open')}: ${i18n.formatNumber(Number(n))}`);
         replace(el, h('h3', { text: t('delivery.card') }), h('p', { class: 'dm-help', text: t('delivery.help') }), list.length ? h('p', { class: 'dm-small', 'data-delivery-counts': '', text: counts.join(' · ') }) : h('p', { class: 'dm-help dm-small', text: t('delivery.none') }), list.length ? h('div', { class: 'dm-form-grid' }, day) : null,
-          list.length ? h('ul', { class: 'dm-layer-items dm-stack-sm' }, (s.all ? list : list.slice(0, SHOWN)).map(row)) : null,
+          list.length ? h('ul', { class: 'dm-stack' }, (s.all ? list : list.slice(0, SHOWN)).map(row)) : null,
           !s.all && list.length > SHOWN ? ctx.ui.button({ label: t('delivery.all', { n: i18n.formatNumber(list.length) }), size: 'sm', variant: 'ghost', title: t('delivery.all.tip'), 'data-delivery-all': '', onClick: () => { s.all = true; draw(); } }) : null,
           error ? h('p', { class: 'dm-error dm-small', role: 'alert', text: error }) : null);
       }

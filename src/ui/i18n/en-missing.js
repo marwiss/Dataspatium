@@ -10,6 +10,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'commands.do.list_deliveries': 'List the deliveries in {name}',
+    'commands.do.change_delivery': 'Tick off a delivery in {name}',
     'delivery.card': 'Deliveries',
     'delivery.help': 'Tick off each delivery. Press the button again to take the mark away. Only you approve, never an AI.',
     'delivery.none': 'The delivery plan has no deliveries.',

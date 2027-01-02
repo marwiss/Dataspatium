@@ -3389,6 +3389,8 @@
     'commands.do.read_flat_sources': 'Se om källan till en hämtad lägenhet har ändrats',
     'commands.do.read_library_information': 'Läs vad biblioteket säger om sig självt',
     'commands.do.compare_saved_version': 'Jämför {name} med en sparad version',
+    'commands.do.list_deliveries': 'Lista leveranserna i {name}',
+    'commands.do.change_delivery': 'Pricka av en leverans i {name}',
     'commands.do.list_quantities': 'Lista mängderna i {name}',
     'commands.do.list_costs': 'Lista kostnaderna i {name}',
     'commands.do.create_quantity_list': 'Spara en mängdlista ur {name}',
