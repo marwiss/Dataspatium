@@ -4175,6 +4175,8 @@
     'github.branch': 'Branch',
     'github.path': 'Ordner im Repository',
     'github.path.help': 'Leer bedeutet die oberste Ebene des Repositorys.',
+    'github.key.there': 'Schlüssel vorhanden',
+    'github.edit.tip': 'Repository, Branch, Ordner und Schlüssel ändern',
     'github.token.help': 'Das Token wird nur an api.github.com gesendet. Auf GitHub unter Settings › Developer settings › Fine-grained tokens erstellen.',
     'github.push': 'An GitHub senden',
     'github.pull': 'Von GitHub abrufen',

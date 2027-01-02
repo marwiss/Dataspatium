@@ -4289,6 +4289,8 @@
     'github.branch': 'Branch',
     'github.path': 'Folder in the repository',
     'github.path.help': 'Empty means the top of the repository.',
+    'github.key.there': 'key in place',
+    'github.edit.tip': 'Change the repository, branch, folder and key',
     'github.token.help': 'The token is only sent to api.github.com. Create it on GitHub under Settings › Developer settings › Fine-grained tokens.',
     'github.push': 'Push to GitHub',
     'github.pull': 'Fetch from GitHub',

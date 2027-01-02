@@ -700,6 +700,11 @@
         await shot('borjan', { before: async () => { await wait(200); said('borjan'); } });
         const folds = all('.dm-center dm-collapsible > details > summary'); for (const x of folds) x.click(); if (folds.length) { await wait(300); await shot('allt-oppet', { before: async () => { await wait(200); said('allt oppet'); } }); for (const x of all('.dm-center dm-collapsible > details > summary')) x.click(); }
       } },
+      // GitHub in Dela, before and after the repository and the key are there (D5).
+      { name: 'd5-github', widths: [768, 390], async run() {
+        const ds = await s.table(); const secrets = D.require('api/secrets'); await s.mode('dela', ds); D.shell.store.set({ delaTab: 'github' }); D.shell.redrawMode(); await until(() => q('[data-github-line]'), 'the card'); await wait(600); await shot('utan');
+        await D.shell.ctx.services.workspace.setGithubConfig({ repo: 'konto/repo', branch: 'main', path: '' }); secrets.set('workspace.github', { token: 'x' }); D.shell.redrawMode(); await wait(1000); await shot('med');
+      } },
       // Dela as it is met: every tab with a table chosen, what a model adds, and the package's dialog.
       // Dela's ways in: how many there are to choose among, their words, and where what was chosen begins (X5).
       { name: 'dela-fragan', widths: [768, 390], async run() {
