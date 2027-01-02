@@ -186,13 +186,17 @@
       if (!(await kept(null, bytes, sources))) throw refused();
     }
     /**
-     * A dataset that an AI's code left as a file of its own, with a model's file in it: one that may not be is taken away again.
+     * A dataset that an AI's code left as a file of its own, with a model's file or a delivery plan in it: one that may not be is taken away again.
      * @param {any} meta @param {(string|null|undefined)[]} ids as for `made` @returns {Promise<boolean>} whether it stays
      */
     async function stays(meta, ids) {
+      // A delivery plan says in its table what is approved.
+      if (meta.kind !== 'model' && await D.ensure(['recipes'], () => D.require('data/delivery-marks').approvals(meta.id))) { await D.require('data/datasets').remove(meta.id); return false; }
       const file = await model.original(meta.id); if (!file || !/^\s*ISO-10303-21/.test(new TextDecoder('latin1').decode(file.bytes.slice(0, 64)))) return true;
       try { await made(file.bytes, ids); return true; } catch (_err) { await D.require('data/datasets').remove(meta.id); return false; }
     }
-    return { kept, version, made, stays, facts, read };
+    /** What the person and the AI read of what was not taken. @param {any} meta */
+    const words = (meta) => D.t(meta.kind === 'model' ? 'python.model.person' : 'python.table.person', { name: meta.name });
+    return { kept, version, made, stays, words, facts, read };
   });
 })();

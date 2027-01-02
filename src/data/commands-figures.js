@@ -62,8 +62,10 @@
           if (ctx.ai && (!d.kind || d.kind === 'table') && await D.require('data/delivery-marks').approvals(d.id)) throw new Error(t('commands.err.person'));
           const waiting = d.kind === 'model' && D.has('data/model-drafts') ? await D.require('data/model-drafts').count(d.id).catch(() => 0) : 0;
           // What it was is kept as a version: going back is no step of the recipe, and undo does not take it back.
-          const kept = ownHistory(d) ? null : about(await datasets.snapshot(d.id, t('commands.version.before', { label: about(v).label })));
+          const was = ownHistory(d) ? null : await datasets.snapshot(d.id, t('commands.version.before', { label: about(v).label })); const kept = was && about(was);
           await datasets.restoreVersion(d.id, v.n);
+          // Nor does an AI bring back approvals that the person has taken away since.
+          if (ctx.ai && was && (!d.kind || d.kind === 'table') && await D.require('data/delivery-marks').approvals(d.id)) { await datasets.restoreVersion(d.id, was.n); await datasets.deleteVersion(d.id, was.n); throw new Error(t('commands.err.person')); }
           return { dataset: d.name, version: holding(v), kept, waiting_steps: waiting };
         },
       });

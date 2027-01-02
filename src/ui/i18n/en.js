@@ -14191,6 +14191,7 @@
     'approve.code.approves': 'The code speaks of approving or signing on line {lines}. Only you approve: read the lines before you answer. Once the code runs the app does not stop it.',
     'approve.steps.approve': 'Code in step {steps} speaks of approving or signing. Only you approve: read the steps before you answer. Once the code runs the app does not stop it.',
     'python.changeset.person': 'The change set for {name} was not taken: it approves or signs, and only you do that.',
+    'python.table.person': 'The table {name} was not taken: it is a delivery plan with approvals, and only you approve.',
     'python.model.person': 'The model {name} was not taken: it has an approval that the code made, changed or tied, and only you do that.',
     'commands.do.create_model_dashboard': 'Make a ready dashboard of {name}',
     'commands.do.create_height_profile': 'Make a height profile along the lines of {name}',

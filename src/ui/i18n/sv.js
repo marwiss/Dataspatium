@@ -14213,6 +14213,7 @@
     'approve.code.approves': 'Koden nämner godkännande eller signering på rad {lines}. Bara du godkänner: läs raderna innan du svarar. När koden körs hindrar appen den inte.',
     'approve.steps.approve': 'Kod i steg {steps} nämner godkännande eller signering. Bara du godkänner: läs stegen innan du svarar. När koden körs hindrar appen den inte.',
     'python.changeset.person': 'Ändringssetet för {name} togs inte emot: det godkänner eller signerar, och det gör bara du själv.',
+    'python.table.person': 'Tabellen {name} togs inte emot: den är en leveransplan med godkännanden, och godkänner gör bara du själv.',
     'python.model.person': 'Modellen {name} togs inte emot: den har ett godkännande som koden har skapat, ändrat eller kopplat, och det gör bara du själv.',
     'commands.do.create_model_dashboard': 'Gör en färdig översikt av {name}',
     'commands.do.create_height_profile': 'Gör en höjdprofil längs linjerna i {name}',
