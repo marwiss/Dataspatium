@@ -241,6 +241,8 @@
         if (ds.source && ds.source.format === 'kontrollplan') parts.push(controlPlan.committeeCard(ctx, ds));
         // A table that is a matrix of the information need (P-434): what its rows lack.
         if (result && D.require('data/loin-matrix').isMatrix(result.columns.map((c) => c.name))) parts.push(D.require('ui/kinds/loin-card').create(ctx, ds).el, qualityCards.matrixCard(ds));
+        // A delivery plan is ticked off as the deliveries come (P-3336).
+        if (kinds.shown('model') && result && D.require('data/delivery-plan').isPlan(result.columns.map((c) => c.name))) parts.push(D.require('ui/kinds/delivery-card').create(ctx, ds).el);
         // A delivery plan or such a matrix as a document for a procurement (P-1095).
         if (kinds.shown('model') && result && [D.require('data/loin-matrix').isMatrix, D.require('data/delivery-plan').isPlan].some((is) => is(result.columns.map((c) => c.name)))) parts.push(handoverCards.requirementsCard(ctx, ds).el);
         const findings = D.require('docgen/findings');

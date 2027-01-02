@@ -210,6 +210,31 @@
       "example": {"dataset": "Befolkning", "rule": "rule_1", "name": null}
     },
     {
+      "name": "list_deliveries",
+      "group": "datasets",
+      "tier": "bim-gis",
+      "since": "0.9.4",
+      "writes": false,
+      "summary": {"sv": "Listar leveranserna i en leveransplan och vad som är mottaget, godkänt eller saknas.", "en": "Lists the deliveries of a delivery plan and what is received, approved or missing.", "de": "Listet die Lieferungen eines Lieferplans auf und was eingegangen, genehmigt oder ausstehend ist."},
+      "description": "The deliveries of a delivery plan, a table with the columns leverans, datum and format, each with its number, its day in the plan and what it is: approved, received, missing or open when nothing is said, with the day of each mark. Nothing is concluded from the plan's day.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "deliveries": {"type": "array", "items": {"type": "object", "properties": {"number": {"type": "integer"}, "delivery": {"type": "string"}, "due": {"type": ["string", "null"], "description": "the day in the plan"}, "state": {"type": "string", "enum": ["approved", "received", "missing", "open"]}, "received": {"type": ["string", "null"]}, "approved": {"type": ["string", "null"]}, "missing": {"type": ["string", "null"]}}, "required": ["number", "delivery", "due", "state", "received", "approved", "missing"], "additionalProperties": false}}}, "required": ["dataset", "deliveries"], "additionalProperties": false},
+      "example": {"dataset": "Leveransplan"}
+    },
+    {
+      "name": "change_delivery",
+      "group": "datasets",
+      "tier": "bim-gis",
+      "since": "0.9.4",
+      "writes": true,
+      "summary": {"sv": "Prickar av en leverans som mottagen eller saknad.", "en": "Marks a delivery as received or missing.", "de": "Markiert eine Lieferung als eingegangen oder ausstehend."},
+      "description": "Marks a delivery of a delivery plan as received or missing on a day, or takes the mark away (open), as a step that undo takes back. Approving a delivery is the person's own and is done in the app under Kontrollera; an approved delivery is refused here.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "number": {"type": "integer", "minimum": 1, "description": "the delivery's number, from list_deliveries"}, "state": {"type": "string", "enum": ["received", "missing", "open"], "description": "what the delivery is; open takes the mark away"}, "day": {"type": ["string", "null"], "description": "the day as YYYY-MM-DD; null for today"}}, "required": ["dataset", "number", "state", "day"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "number": {"type": "integer"}, "delivery": {"type": "string"}, "due": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["approved", "received", "missing", "open"]}, "received": {"type": ["string", "null"]}, "approved": {"type": ["string", "null"]}, "missing": {"type": ["string", "null"]}}, "required": ["dataset", "number", "delivery", "due", "state", "received", "approved", "missing"], "additionalProperties": false},
+      "example": {"dataset": "Leveransplan", "number": 1, "state": "received", "day": "2027-03-01"},
+      "covers": ["internal:delivery_mark"]
+    },
+    {
       "name": "list_items",
       "group": "datasets",
       "tier": "documents",

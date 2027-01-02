@@ -430,6 +430,61 @@ await dm_run("create_failing_rows_table", dataset="Befolkning", rule="rule_1", n
 dm_run("create_failing_rows_table", dataset = "Befolkning", rule = "rule_1", name = NULL)
 ```
 
+### list_deliveries
+
+Lists the deliveries of a delivery plan and what is received, approved or missing.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `dataset`, `deliveries`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_deliveries --args '{"dataset": "Leveransplan"}'
+```
+
+```python
+await dm_run("list_deliveries", dataset="Leveransplan")
+```
+
+```r
+dm_run("list_deliveries", dataset = "Leveransplan")
+```
+
+### change_delivery
+
+Marks a delivery as received or missing.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `number` (whole number): the delivery's number, from list_deliveries.
+- `state` (text): what the delivery is; open takes the mark away: `received`, `missing`, `open`.
+- `day` (text, may be left out): the day as YYYY-MM-DD; null for today.
+
+Answer: `dataset`, `number`, `delivery`, `due`, `state`, `received`, `approved`, `missing`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_delivery --args '{"dataset": "Leveransplan", "number": 1, "state": "received", "day": "2027-03-01"}'
+```
+
+```python
+await dm_run("change_delivery", dataset="Leveransplan", number=1, state="received", day="2027-03-01")
+```
+
+```r
+dm_run("change_delivery", dataset = "Leveransplan", number = 1, state = "received", day = "2027-03-01")
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.

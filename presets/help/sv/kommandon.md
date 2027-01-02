@@ -430,6 +430,61 @@ await dm_run("create_failing_rows_table", dataset="Befolkning", rule="rule_1", n
 dm_run("create_failing_rows_table", dataset = "Befolkning", rule = "rule_1", name = NULL)
 ```
 
+### list_deliveries
+
+Listar leveranserna i en leveransplan och vad som är mottaget, godkänt eller saknas.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+
+Svar: `dataset`, `deliveries`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_deliveries --args '{"dataset": "Leveransplan"}'
+```
+
+```python
+await dm_run("list_deliveries", dataset="Leveransplan")
+```
+
+```r
+dm_run("list_deliveries", dataset = "Leveransplan")
+```
+
+### change_delivery
+
+Prickar av en leverans som mottagen eller saknad.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `number` (heltal): leveransens nummer, från list_deliveries.
+- `state` (text): vad leveransen är: received är mottagen, missing saknas, open tar bort markeringen: `received`, `missing`, `open`.
+- `day` (text, får utelämnas): dagen som ÅÅÅÅ-MM-DD; null för i dag.
+
+Svar: `dataset`, `number`, `delivery`, `due`, `state`, `received`, `approved`, `missing`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_delivery --args '{"dataset": "Leveransplan", "number": 1, "state": "received", "day": "2027-03-01"}'
+```
+
+```python
+await dm_run("change_delivery", dataset="Leveransplan", number=1, state="received", day="2027-03-01")
+```
+
+```r
+dm_run("change_delivery", dataset = "Leveransplan", number = 1, state = "received", day = "2027-03-01")
+```
+
 ### list_items
 
 Listar det sparade: flöden, diagram, dashboards, mallar, skript eller listor.

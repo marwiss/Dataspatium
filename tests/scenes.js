@@ -1792,6 +1792,12 @@
         await s.mode('kontrollera', ds); await until(() => q('[data-requirements-gap]'), 'the gaps'); await shot('kort', { show: '[data-card="requirements-doc"]' });
         press(q('[data-requirements-make]')); await until(() => q('[data-review-document]'), 'the review'); await shot('granskning'); press(q('dialog[open] .dm-dialog-actions dm-button')); await until(() => !q('dialog[open]'), 'the review closed'); await onPage('builtin-kravdokument', ds, {}, ['leveranser', 'krav']);
       } },
+      { name: 'leveranser', async run() { await s.app();
+        const plan = D.require('data/delivery-plan'); const rows = [['A-modell', 'Väggar, dörrar och fönster', 'Bygghandling', '2027-03-01', 'IFC4', 'Arkitekt', 'Beställare', '', ''], ['Ritningar', 'Planer, sektioner och fasader', 'Bygghandling', '2027-03-15', 'PDF/A', 'Arkitekt', 'Beställare', '', ''], ['K-modell', 'Stommen', 'Bygghandling', '2027-03-20', 'IFC4', 'Konstruktör', 'Beställare', '', ''], ['Driftinstruktioner', 'Ventilation och värme', 'Relationshandling', null, 'PDF/A', 'Installatör', 'Beställare', '', '']];
+        const ds = await D.require('data/datasets').create({ name: 'Leveransplan Kvarnen', columns: plan.tableOf([]).columns, rows }); await s.listed(ds.id); await s.mode('kontrollera', ds); await until(() => q('[data-delivery="4"]'), 'the deliveries'); await shot('fore', { show: '[data-card="deliveries"]' });
+        for (const [n, mark] of [[1, 'mottagen'], [1, 'godkand'], [2, 'mottagen'], [3, 'saknas']]) { press(q(`[data-delivery="${n}"] [data-delivery-mark="${mark}"]`)); await until(() => q(`[data-delivery="${n}"][data-delivery-state="${mark}"]`), mark); await wait(300); }
+        await shot('efter', { show: '[data-card="deliveries"]' });
+      } },
       { name: 'p2443-materialpass', async run() {
         const ds = await s.model(D.require('tests/fixtures/logbook').passportText(), 'Kvarnen A-modell'); D.shell.store.set({ selectedId: ds.id, pendingDocument: { templateId: 'builtin-materialpass', datasetId: ds.id, at: Date.now() } }); await s.mode('exportera');
         await until(() => q('.dm-doc-preview table'), 'the preview'); await shot('exportera'); await shot('format', { show: '.dm-doc-actions' });

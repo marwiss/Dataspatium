@@ -664,6 +664,7 @@
     'model-health.test.js': 0.3,
     'model-quality.test.js': 0.2,
     'handover-docs.test.js': 10.2,
+    'delivery-marks.test.js': 4,
     'material-passport.test.js': 1.7,
     'design-checks.test.js': 2.6,
     'furniture-checks.test.js': 0.8,
