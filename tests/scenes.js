@@ -633,6 +633,10 @@
         const el = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson')); el.value = 'model-cityjson'; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(1200); console.error(`E6 | height | ${innerWidth} | ${el.options.find((o) => o.value === 'model-cityjson').label} | ${q('[data-export-lacks]') ? q('[data-export-lacks]').textContent.trim() : '-'}`); await shot('exportera');
         press('[data-export-lacks] dm-button'); await until(() => q('[data-place-map-field="height"]'), 'the form', 60000); await wait(2500); await shot('hojden');
       } },
+      // Exportera with the inspector closed while it has nothing of its own (N2).
+      { name: 'n2-exportera', widths: [768], async run() {
+        const ds = await s.table(); await s.mode('exportera', ds); await wait(500); await shot('data'); q('[data-panel-toggle="right"] button').click(); await wait(300); await shot('oppnad');
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());
