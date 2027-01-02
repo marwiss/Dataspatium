@@ -58,12 +58,12 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
         model += [("perf-app", b, one_part[1]) for b in (BOTH if one_part[1] != "heap" else ("edge",))]
     # [perf-large] measures every size, [perf-large=change-300,mb-400] only these; +trace after a size ([perf-large=linked-150+trace])
     # follows the opening of the linked models and says what held the page. [perf-large=linked=150] is read too.
-    # work-100, compare-350, upgrade-40, house-10 and block-10 are tests/perf-work.js, direct-10 tests/perf-direct.js. mb-75+open opens a model of walls without Python. change-400+jobs, +rest, +checks, +schema, +dense and +text choose the changes and the file (tests/perf-large.js).
-    one = r"(?:linked|mb|change|read|work|compare|upgrade|house|block|direct)[-=]\d{1,4}(?:\+(?:trace|jobs|rest|checks|schema|open|dense|text))*"
+    # work-100, compare-350, upgrade-40, house-10 and block-10 are tests/perf-work.js, direct-10 tests/perf-direct.js, direct-10+row tests/perf-row.js. mb-75+open opens a model of walls without Python. change-400+jobs, +rest, +checks, +schema, +dense and +text choose the changes and the file (tests/perf-large.js).
+    one = r"(?:linked|mb|change|read|work|compare|upgrade|house|block|direct)[-=]\d{1,4}(?:\+(?:trace|jobs|rest|checks|schema|open|row|dense|text))*"
     if has("perf-large"):
         model += [("perf-large", "edge", size) for size in ("linked=40", "linked=150", "mb=290", "mb=400", "mb=740", "mb=990", "change=300", "change=400", "read=400")]
     for sizes in re.findall(r"\[perf-large=(" + one + "(?:," + one + r")*)\]", message):
-        model += [("perf-large", b, re.sub(r"\+(dense|text)", r"&file=\1", re.sub(r"\+(jobs|rest|checks|schema|open)", r"&do=\1", size.replace("-", "=").replace("+trace", "&trace=1")))) for size in sizes.split(",") for b in (BOTH if has("firefox") else ("edge",))]
+        model += [("perf-large", b, re.sub(r"\+(dense|text)", r"&file=\1", re.sub(r"\+(jobs|rest|checks|schema|open|row)", r"&do=\1", size.replace("-", "=").replace("+trace", "&trace=1")))) for size in sizes.split(",") for b in (BOTH if has("firefox") else ("edge",))]
     # [before=<full hash>] measures each of the large and the app's at that commit too, in turn on the same machine; not what is held after
     # a removal, which has ceilings that an earlier commit may not meet.
     before = re.search(r"\[before=([0-9a-f]{40})\]", message)
