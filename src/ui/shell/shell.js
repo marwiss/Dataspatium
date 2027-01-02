@@ -36,6 +36,8 @@
       const LET_GO = 3000;
       /** Settings keys for the panel widths set with the splitters. */
       const WIDTH_SETTINGS = { left: 'ui.panel.left', right: 'ui.panel.right', drawer: 'ui.panel.drawer' };
+      /** And for a side panel the person has closed on a wide window (N1). */
+      const CLOSED_SETTINGS = { left: 'ui.panel.left.closed', right: 'ui.panel.right.closed' };
       /** Below these widths a side panel is a sheet over the workspace instead of a column (shell.css). */
       const SHEET_BREAKPOINT = { right: '(max-width: 1099px)', left: '(max-width: 759px)' };
 
@@ -404,7 +406,7 @@
         }
         /** The left panel open, with a row of it in view and in focus. @param {string} selector @returns {HTMLElement|null} */
         showLeft(selector) {
-          if (this.el.getAttribute('data-left') === 'closed') this.toggle('left');
+          if (this.el.getAttribute('data-left') === 'closed') this.showPanel('left');
           const row = /** @type {HTMLElement|null} */ (this.slots.left.querySelector(selector)); if (!row) return null;
           const main = /** @type {HTMLElement} */ (row.querySelector('button') || row); row.scrollIntoView({ block: 'center' }); main.focus({ preventScroll: true }); return main;
         }
@@ -716,6 +718,16 @@
               if (typeof w === 'number' && w > 0) this.el.style.setProperty(side === 'drawer' ? '--dm-drawer-h' : side === 'left' ? '--dm-panel-w' : '--dm-inspector-w', w + 'px');
             } catch (_err) { /* defaults */ }
           }
+          // A narrow window starts with its sheets closed; the panel is then hidden once the window is wide.
+          for (const side of /** @type {Array<'left'|'right'>} */ (['left', 'right'])) {
+            if (!(await idb.getSetting(CLOSED_SETTINGS[side], false).catch(() => false))) continue;
+            if (matchMedia(SHEET_BREAKPOINT[side]).matches) this.hiddenWide[side] = true; else this.el.setAttribute('data-' + side, 'closed');
+          }
+        }
+        /** The person has closed or opened a side panel: kept to the next start, as its width is; a sheet is not. @param {'left'|'right'} side */
+        keepClosed(side) {
+          const now = this.el.getAttribute('data-' + side); if (now === 'sheet' || matchMedia(SHEET_BREAKPOINT[side]).matches) return;
+          (now === 'closed' ? idb.setSetting(CLOSED_SETTINGS[side], true) : idb.deleteSetting(CLOSED_SETTINGS[side])).catch((err) => D.log('shell', 'panel closed', err));
         }
 
         onPanelResize(detail) {
@@ -1404,7 +1416,7 @@
          * @param {'left'|'right'|'drawer'} which
          */
         toggle(which) {
-          this.togglePanel(which);
+          this.togglePanel(which); if (which !== 'drawer') this.keepClosed(which);
           if (which === 'drawer' && this.aiLogView) this.aiLogView.setShown(this.el.getAttribute('data-drawer') === 'open' && this.logTabs.active === 'ai').catch((/** @type {any} */ err) => this.partFailed(err));
         }
         /** What the log shows: what has happened, or what an AI has done (ui/ai/ai-log-view, with the flows' group). @param {string} id */
