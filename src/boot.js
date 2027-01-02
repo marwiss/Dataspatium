@@ -789,6 +789,7 @@
       'src/analysis/furniture-rules.js',
       'src/analysis/furniture-checks.js',
       'src/analysis/room-core.js',
+      'src/analysis/lifts.js',
       'src/analysis/ways.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/ventilation-control.js', 'src/data/upkeep.js',
       'src/data/fault-report.js', 'src/data/faults.js',
@@ -1976,7 +1977,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-0923';
+  const BUILD = 'dataspatium-0.9.4-20270102-0935';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

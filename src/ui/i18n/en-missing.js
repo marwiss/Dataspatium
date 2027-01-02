@@ -10,6 +10,14 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'ways.lift': 'Lift',
+    'ways.lift.may': 'The way may go by lift',
+    'ways.lift.tip': 'Only for the way between two places. The way to an exit never goes by lift.',
+    'ways.lift.ride': '{name}, {from} to {to}',
+    'ways.lift.how': 'The way goes by lift. Only the walk to and from the lift is counted, not the wait or the ride.',
+    'ways.lift.unknown': 'Not counted: {names}. The model does not show which storeys with rooms the lift reaches. It needs a shape, and either to go through the storeys or to be referenced in them (IfcRelReferencedInSpatialStructure).',
+    'ways.stair': 'Stair or ramp',
+    'commands.err.place3': 'A place is three numbers: [x, y, z] in metres.',
     'import.database.type': 'Type',
     'import.database.direct': 'Straight from the browser',
     'import.database.bridge': 'Through the bridge',

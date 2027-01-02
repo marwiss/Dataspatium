@@ -67,6 +67,16 @@
         panel.setKind(a.kind); const out = await panel.compute(ds); if (!out.rows.length) return { absent: out.note };
         return told(out, { summary: out.lead || out.note, notes: out.how || [], untried: [lacks(out.without, 'shape', 'commands.check.shapeless', { n: out.without }), gaps(out, ['df_medel', 'avstand_m', 'behov_ls', 'efterklang_s', 'varde', 'soltimmar'])] });
       }),
+      way: ifc((ds, a) => D.ensure(['draw'], async () => {
+        const ways = need('analysis/ways'); const place = (/** @type {number[]} */ p) => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) throw new Error(t('commands.err.place3')); return { at: p.slice(0, 2), z: p[2] }; };
+        const w = await ways.between(ds.id, place(a.start), place(a.end), a.width || ways.WIDTH, { lift: a.lift !== false }); const lifts = w.lifts || { used: [], unknown: [] }; const named = (/** @type {any} */ x) => x.name || t('ways.lift');
+        const untried = [lacks(lifts.unknown.length, 'unread', 'ways.lift.unknown', { names: i18n.listOf(lifts.unknown.map(named), 20) })]; if (w.why) return { absent: [t('ways.why.' + w.why), ...untried.filter(Boolean).map((/** @type {any} */ x) => x.reason)].join(' ') };
+        const legs = /** @type {any[]} */ (w.legs); const long = (/** @type {number[][]} */ pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0); const width = a.width || ways.WIDTH;
+        return told({ columns: [{ name: 'vaning', type: 'text' }, { name: 'langd_m', type: 'number' }, { name: 'vidare', type: 'text' }], rows: legs.map((l, i) => [l.name, Math.round(long(l.pts) * 100) / 100, i === legs.length - 1 ? '' : t(l.goes === 'lift' ? 'ways.lift' : 'ways.stair')]) },
+          { summary: [`${t('ways.length')}: ${n(w.length, 1)} m`, ...lifts.used.map((/** @type {any} */ x) => `${t('ways.lift')}: ${t('ways.lift.ride', { name: named(x), from: x.from, to: x.to })}`)].join('. '),
+            facts: [{ name: 'length_m', value: w.length }, { name: 'stair_level_m', value: w.level }, { name: 'narrowest_m', value: w.narrow ? w.narrow.width : null }, { name: 'wide_enough', value: w.wide }, { name: 'lifts', value: lifts.used.map(named) }],
+            notes: [w.wide ? '' : t('ways.tight', { width: n(width, 2) + ' m' }), lifts.used.length ? t('ways.lift.how') : '', t('ways.nojudge')].filter(Boolean), untried });
+      })),
       quantity_list: ifc(async (ds) => { const out = await tables.listTable(ds.id); return out.rows.length ? told(out) : { absent: out.note }; }),
       schedule: ifc(async (ds, a) => {
         const { TEMPLATES } = need('analysis/schedule'); if (a.template && !TEMPLATES[a.template]) throw new Error(t('commands.err.missing', { what: t('model.tool.schedule'), ref: a.template }));

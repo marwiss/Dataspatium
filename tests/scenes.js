@@ -2902,6 +2902,7 @@
       { name: 'p808-krock', take: ['ifcx-merge', 'ifcx merge: a change saved'], at: [['val', "const fire = choices()"], ['kvar', "press(t('common.cancel'));"]] },
       // P-913, P-914, P-916, P-909: the ways on the plan, the colours of a property and the marks of the other sheets
       { name: 'vagar-utgang', take: ['ways', 'ways: Gångvägar in the model view'], show: '[data-model-ways]', at: [['uppe', "$('[data-ways-storey=\"Plan 1\"] button').click()"], ['nere', "const limit = $('[data-ways-limit]')"], ['grans', "const mode = $('[data-ways-mode]')"], ['mellan', "const width = $('[data-ways-width]')"], ['trangt']] },
+      { name: 'vagar-hiss', take: ['ways-lift', 'lift: Gångvägar says when the way goes'], show: '[data-model-ways]', at: [['med', "const may = $('[data-ways-lift]')"], ['utan']] },
       { name: 'vagar-egenskap', take: ['model-head', 'model head: only the name and the tabs'], show: '[data-model-color-legend]', at: [['lista', "const one = props.options.find"], ['farger', "assert.equal(color.value, 'property', 'the choice stands')"]] },
       { name: 'vagar-ritning', take: ['model-sheets', 'model sheets: an IFC model gives a plan per storey'], at: [['blad', "assert.equal(head, '%PDF-', 'a PDF')", PDF_PAGE.replace('740', '1360')]] },
       // P-964, P-937, P-942: walls to fit again, a room to divide and the severities of the findings in the view (a graph's edges: the scene of the graph)

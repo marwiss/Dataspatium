@@ -5834,6 +5834,17 @@ For the kinds: `model`.
 - `airflow` (number, may be left out): the air exchanged (l/s), for heat.
 - `recovery` (number, may be left out): the heat recovered from the air (%), for heat.
 
+### analysis.way
+
+Measures the shortest walk between two places, by stairs or lift, and its narrowest point (Walking routes).
+
+For the kinds: `model`.
+
+- `start` (list): where the way begins in the model, [x, y, z] with z the floor's height (m).
+- `end` (list): where the way ends, in the same way.
+- `width` (number, may be left out): the least free width looked for (0.6 m, the app's own value).
+- `lift` (yes or no, may be left out): false keeps to the stairs (true).
+
 ### analysis.quantity_list
 
 Lists every quantity the file states, summed by class (Quantity list).

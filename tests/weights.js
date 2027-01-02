@@ -273,6 +273,7 @@
     'building-analysis.test.js': 1.9,
     'cooling.test.js': 5.7,
     'ways.test.js': 1.8,
+    'ways-lift.test.js': 2.5,
     'model-status.test.js': 0.2,
     'model-approvals.test.js': 0.1,
     'kind-checks.test.js': 1.4,
