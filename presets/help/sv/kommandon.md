@@ -1871,6 +1871,133 @@ await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000
 dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
 ```
 
+### list_control_points
+
+Listar kontrollplanens punkter i en modell.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `dataset`, `points`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_control_points --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_control_points", dataset="Huset")
+```
+
+```r
+dm_run("list_control_points", dataset = "Huset")
+```
+
+### add_control_point
+
+Lägger till en kontrollpunkt i en modells kontrollplan.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `title` (text): vad som kontrolleras.
+- `requirement` (text, får utelämnas): kravet som den kontrolleras mot, så som det ska anges; null när det inte är sagt.
+- `basis` (text, får utelämnas): underlaget, till exempel en ritning eller en anvisning; null när det inte är sagt.
+- `method` (text, får utelämnas): hur den kontrolleras; null när det inte är sagt: `visual`, `measure`, `test`, `pressure`, `photo`, `inspection`, `standard`, `self`, `ids`.
+- `who` (text, får utelämnas): vem som kontrollerar; null när det inte är sagt.
+- `role` (text, får utelämnas): den personens roll; ka är kontrollansvarig; null när det inte är sagt: `client`, `ka`, `designer`, `contractor`, `expert`, `ventilation`, `body`, `assessor`.
+- `stage` (text, får utelämnas): när i arbetet, till exempel före gjutning; null när det inte är sagt.
+- `due` (text, får utelämnas): dagen, som 2027-03-01; null när det inte är sagt.
+- `documentation` (text, får utelämnas): vad som ska visa att den är kontrollerad; null när det inte är sagt: `photo`, `self`, `inspection`, `certificate`, `test`, `measure`, `protocol`.
+- `properties` (lista, får utelämnas): de tekniska egenskapskraven i PBL 8 kap. 4 § som den gäller, med nummer; bara i Sverige; null för inga.
+- `elements` (lista, får utelämnas): GlobalId för elementen den gäller; null för inga.
+
+Svar: `dataset`, `point`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run add_control_point --args '{"dataset": "Huset", "title": "Brandtätning runt rör genom vägg", "requirement": "Brandskyddsbeskrivningen, avsnitt 5", "method": "visual", "who": "Entreprenören", "role": "contractor", "stage": "Före inklädnad", "documentation": "photo", "properties": [2]}'
+```
+
+```python
+await dm_run("add_control_point", dataset="Huset", title="Brandtätning runt rör genom vägg", requirement="Brandskyddsbeskrivningen, avsnitt 5", method="visual", who="Entreprenören", role="contractor", stage="Före inklädnad", documentation="photo", properties=[2])
+```
+
+```r
+dm_run("add_control_point", dataset = "Huset", title = "Brandtätning runt rör genom vägg", requirement = "Brandskyddsbeskrivningen, avsnitt 5", method = "visual", who = "Entreprenören", role = "contractor", stage = "Före inklädnad", documentation = "photo", properties = list(2))
+```
+
+### change_control_point
+
+Ändrar en kontrollpunkt som inte är kontrollerad än.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `point` (text): kontrollpunkten: dess id eller exakta titel, från list_control_points.
+- `title` (text, får utelämnas): vad som kontrolleras; null låter den vara.
+- `requirement` (text, får utelämnas): kravet som den kontrolleras mot, så som det ska anges; null låter den vara, tomt tar bort den.
+- `basis` (text, får utelämnas): underlaget, till exempel en ritning eller en anvisning; null låter den vara, tomt tar bort den.
+- `method` (text, får utelämnas): hur den kontrolleras; null låter den vara, tomt tar bort den: `visual`, `measure`, `test`, `pressure`, `photo`, `inspection`, `standard`, `self`, `ids`, ``.
+- `who` (text, får utelämnas): vem som kontrollerar; null låter den vara, tomt tar bort den.
+- `role` (text, får utelämnas): den personens roll; ka är kontrollansvarig; null låter den vara, tomt tar bort den: `client`, `ka`, `designer`, `contractor`, `expert`, `ventilation`, `body`, `assessor`, ``.
+- `stage` (text, får utelämnas): när i arbetet, till exempel före gjutning; null låter den vara, tomt tar bort den.
+- `due` (text, får utelämnas): dagen, som 2027-03-01; null låter den vara, tomt tar bort den.
+- `documentation` (text, får utelämnas): vad som ska visa att den är kontrollerad; null låter den vara, tomt tar bort den: `photo`, `self`, `inspection`, `certificate`, `test`, `measure`, `protocol`, ``.
+- `properties` (lista, får utelämnas): de tekniska egenskapskraven i PBL 8 kap. 4 § som den gäller, med nummer; bara i Sverige; null låter dem vara, en tom lista tar bort dem.
+
+Svar: `dataset`, `changed`, `point`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_control_point --args '{"dataset": "Huset", "point": "Brandtätning runt rör genom vägg", "due": "2027-03-01"}'
+```
+
+```python
+await dm_run("change_control_point", dataset="Huset", point="Brandtätning runt rör genom vägg", due="2027-03-01")
+```
+
+```r
+dm_run("change_control_point", dataset = "Huset", point = "Brandtätning runt rör genom vägg", due = "2027-03-01")
+```
+
+### delete_control_point
+
+Tar bort en kontrollpunkt som inte är kontrollerad än.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `point` (text): kontrollpunkten: dess id eller exakta titel, från list_control_points.
+
+Svar: `dataset`, `deleted`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_control_point --args '{"dataset": "Huset", "point": "Brandtätning runt rör genom vägg"}'
+```
+
+```python
+await dm_run("delete_control_point", dataset="Huset", point="Brandtätning runt rör genom vägg")
+```
+
+```r
+dm_run("delete_control_point", dataset = "Huset", point = "Brandtätning runt rör genom vägg")
+```
+
 ### list_coordination_models
 
 Listar samordningsmodellerna och hur deras filer står sig mot nu.

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests of the commands for what is kept beside a model: the rules that give a schedule's tasks their elements, what they take and the
- * steps they give (P-2879); the files of the building's diary (P-2877); coordination models (P-2871); design alternatives (P-2873). Made-up houses. No network.
+ * steps they give (P-2879); the files of the building's diary (P-2877); control points (P-3356); coordination models (P-2871); design alternatives (P-2873). Made-up houses. No network.
  */
 (function () {
   'use strict';
@@ -57,6 +57,40 @@
     } finally { await clean(before); }
     return 'ok';
   }, 60000);
+  test('commands-models: a control point is added, changed and deleted, and never approved nor changed once it has been checked', async (assert) => {
+    const before = await there(); const country = D.require('data/country'); const was = country.choice();
+    try {
+      await country.set('SE'); const d = await house(2, 'Kontrollhuset'); const plan = await D.ensure(['issues'], () => D.require('data/control-plan')); const { engine } = await datasets.ensureOpen(d.id); const wall = (await engine.exec("select guid, id from data where typ like 'IfcWall%' limit 1"))[0].values[0];
+      const at = (await datasets.get(d.id)).rowCount; assert.deepEqual((await run(assert, 'list_control_points', { dataset: d.id })).points, []);
+      const base = { dataset: 'Kontrollhuset', title: 'Brandtätning runt rör', requirement: 'Brandskyddsbeskrivningen, avsnitt 5', basis: null, method: 'visual', who: 'Entreprenören', role: 'contractor', stage: 'Före inklädnad', due: null, documentation: 'photo', properties: [3, 2, 2], elements: [String(wall[0])] };
+      const no = await commands.run('add_control_point', base); assert.ok(!no.ok && no.refused, 'never without the person'); assert.equal((await plan.list(d.id)).length, 0);
+
+      // What is wrong is told before the person is asked.
+      let asked = 0; const wrong = async (name, args, text) => { const got = await commands.run(name, args, { approve: async () => { asked += 1; return true; } }); assert.ok(!got.ok && (!text || got.error === text), JSON.stringify([name, got, text])); };
+      await wrong('add_control_point', Object.assign({}, base, { title: ' ' }), t('controlplan.err.title')); for (const due of ['i mars', '2027-02-30']) await wrong('add_control_point', Object.assign({}, base, { due }), t('controlplan.err.due'));
+      await wrong('add_control_point', Object.assign({}, base, { elements: ['0Finns0inte00000000000'] }), t('commands.issue.err.elements', { name: 'Kontrollhuset', list: '0Finns0inte00000000000' })); await wrong('add_control_point', Object.assign({}, base, { properties: [12] })); await wrong('add_control_point', Object.assign({}, base, { method: 'gissning' }));
+      for (const more of [{ status: 'done' }, { result: 'pass' }]) { await wrong('add_control_point', Object.assign({}, base, more)); await wrong('change_control_point', Object.assign({ dataset: d.id, point: 'x' }, more)); }
+      await country.set('NO'); await wrong('add_control_point', base, t('commands.control.sweden')); await country.set('SE'); assert.deepEqual([asked, (await plan.list(d.id)).length], [0, 0], 'nobody was asked');
+
+      const made = (await run(assert, 'add_control_point', base)).point; const kept = await plan.get(d.id, made.id);
+      assert.deepEqual([made.status, made.checks, made.locked, made.properties, made.elements, made.basis], ['open', 0, false, [2, 3], [String(wall[0])], null]); assert.deepEqual([kept.kind, kept.requirement, kept.method, kept.role, kept.documentation, kept.elementIds], ['point', base.requirement, 'visual', 'contractor', 'photo', [Number(wall[1])]]);
+      assert.deepEqual((await run(assert, 'list_control_points', { dataset: d.id })).points, [made]); assert.equal((await datasets.get(d.id)).rowCount, at, 'the model is as it was');
+
+      const next = await run(assert, 'change_control_point', { dataset: d.id, point: 'brandtätning runt rör', title: null, due: '2027-03-01', stage: '', role: '', properties: [2] });
+      assert.deepEqual(next.changed, [{ field: 'role', was: 'contractor', now: null }, { field: 'stage', was: 'Före inklädnad', now: null }, { field: 'due', was: null, now: '2027-03-01' }, { field: 'properties', was: '2, 3', now: '2' }]); assert.deepEqual([next.point.who, next.point.requirement, next.point.elements.length], ['Entreprenören', base.requirement, 1]);
+      await wrong('change_control_point', { dataset: d.id, point: made.id, due: '2027-03-01' }, t('commands.control.nothing')); await wrong('change_control_point', { dataset: d.id, point: made.id, title: '' }, t('controlplan.err.title'));
+      await wrong('delete_control_point', { dataset: d.id, point: 'Riva' }, t('commands.err.missing', { what: t('controlplan.new'), ref: 'Riva (Kontrollhuset)' })); const visit = await plan.add(d.id, { kind: 'visit', title: 'Arbetsplatsbesök' }); await wrong('delete_control_point', { dataset: d.id, point: visit.guid });
+      const twin = (await run(assert, 'add_control_point', Object.assign({}, base, { elements: null }))).point; await wrong('delete_control_point', { dataset: d.id, point: base.title }, t('commands.err.ambiguous', { what: t('controlplan.new'), ref: base.title + ' (Kontrollhuset)' }));
+      const gone = await run(assert, 'delete_control_point', { dataset: d.id, point: twin.id }); assert.deepEqual([gone.deleted.id, gone.deleted.requirement], [twin.id, base.requirement]); assert.deepEqual((await plan.list(d.id)).map((p) => p.guid), [made.id, visit.guid]);
+
+      // Once the person has checked it, set its status or given it a deviation, no command changes or deletes it.
+      const held = async (id, title, why) => { const one = async () => { const p = await plan.get(d.id, id); return JSON.stringify([p.title, p.status, p.requirement, p.verifications.length]); }; const as = await one(); assert.ok((await run(assert, 'list_control_points', { dataset: d.id })).points.find((p) => p.id === id).locked, why); asked = 0;
+        await wrong('change_control_point', { dataset: d.id, point: id, requirement: 'Ett lägre krav' }, t('commands.control.locked', { title })); await wrong('delete_control_point', { dataset: d.id, point: id }, t('commands.control.locked', { title })); assert.deepEqual([asked, await one()], [0, as], why); };
+      await plan.addVerification(d.id, made.id, { result: 'pass', who: 'Entreprenören' }); await held(made.id, base.title, 'approved'); await plan.setStatus(d.id, made.id, 'open'); await held(made.id, base.title, 'opened again with its result');
+      const void_ = await plan.add(d.id, { kind: 'point', title: 'Makulerad' }); await plan.setStatus(d.id, void_.guid, 'void'); await held(void_.guid, 'Makulerad', 'cancelled'); const off = await plan.add(d.id, { kind: 'point', title: 'Avviker' }); await plan.addDeviation(d.id, off.guid, {}); await plan.setStatus(d.id, off.guid, 'open'); await held(off.guid, 'Avviker', 'with a deviation');
+    } finally { await country.set(was); await clean(before); }
+    return 'ok';
+  }, 120000);
   test('commands-models: a coordination model says which files, which versions and who, and links them again', async (assert) => {
     const before = await there();
     try {
