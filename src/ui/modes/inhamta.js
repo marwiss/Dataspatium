@@ -116,6 +116,7 @@
       /** The form in the workspace that adds a source: {id, el, title}, built once per opening. @type {any} */ let formUi = null;
       /** What a deep link asks of the next form: {id, values, after(connector)}. @type {any} */ let formWanted = null;
       /** The tree of the left column (ui/tree), kept while the mode is active. @type {any} */ let leftTree = null;
+      /** The source was opened by another way than its row, which is brought into sight (I3). */ let seek = false;
       /** The importers' modules, set once the group 'import' has loaded (importersReady). @type {any} */
       let csv = null; /** @type {any} */ let qgis = null; /** @type {any} */ let fileSense = null; /** @type {any} */ let leaflet = null;
 
@@ -249,7 +250,7 @@
         if (!itemOf(wanted) || !shownItem(itemOf(wanted))) return false;
         if (id === 'field') mobileTab = 'field';
         const page = pageOf(wanted); askPart(page, wanted);
-        if (store.get().mode !== 'inhamta' || !slots) { source = page; shell.activate('inhamta'); return true; }
+        if (store.get().mode !== 'inhamta' || !slots) { source = page; seek = true; shell.activate('inhamta'); return true; }
         choose(page);
         return true;
       }
@@ -365,6 +366,16 @@
           leftTree.el.classList.add('dm-source-tree');
         } else leftTree.update({ nodes, activeId: source });
         if (leftTree.el.parentNode !== slots.left) replace(slots.left, leftTree.el);
+        if (seek && nodes.some((n) => n.children.some((/** @type {any} */ c) => c.id === source))) { seek = false; void showRow(source); }
+      }
+      /** The row of a source in sight: its group unfolded, and the column rolled as little as it takes, also while it is out of the window as a sheet. @param {string} id */
+      async function showRow(id) {
+        await treeMod.memory(GROUPS_KEY).ready; // the groups folded before
+        if (!slots || !leftTree || source !== id) return;
+        leftTree.reveal(id); const row = leftTree.el.querySelector(`[data-key="${CSS.escape(id)}"]`); let box = leftTree.el.parentElement;
+        while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+        if (!row || !box) return; const r = row.getBoundingClientRect(); const b = box.getBoundingClientRect();
+        if (r.top < b.top) box.scrollTop -= b.top - r.top; else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
       }
       /** A tap on a group folds it; one on a source opens it (and closes the column when it is a sheet). */
       function activateNode(node) {
@@ -372,12 +383,13 @@
         if (node.id === 'added:none') return true;
         if (node.id.startsWith(NEW)) { openSource(node.id.slice(NEW.length)); return true; }
         if (node.id === 'geodata') geodataWanted = { part: '' };
-        choose(node.id);
+        choose(node.id, true);
         if (slots) slots.left.dispatchEvent(new CustomEvent('dm-choose', { bubbles: true }));
         return true;
       }
-      /** @param {string} id */
-      function choose(id) {
+      /** @param {string} id @param {boolean} [pressed] on its row in the column */
+      function choose(id, pressed = false) {
+        if (!pressed) seek = true;
         const other = source !== id;
         source = id; if (other || id === 'file') leaveLink();
         // What went wrong with one source says nothing about the next.
@@ -411,7 +423,7 @@
         await connectors.setAdded(c.id, true);
         shell.log(t('api.added', { name: c.name }), 'ok');
         await reloadConnectors();
-        source = 'api:' + c.id; render();
+        source = 'api:' + c.id; seek = true; render();
       }
 
       // ---- the catalogue of open APIs, in the workspace: country chips, a search, and Lägg till per preset ----
@@ -599,12 +611,12 @@
         const id = FAMILY_FORMS[family] ? family : 'database';
         formWanted = { id, values: { baseUrl: p.baseUrl }, family, after: then };
         formUi = null;
-        if (slots) choose(id); else source = id;
+        if (slots) choose(id); else { source = id; seek = true; }
       }
       /** Show a connector that was just created or added. */
       async function openConnector(connector) {
         await reloadConnectors();
-        source = 'api:' + connector.id;
+        source = 'api:' + connector.id; seek = true;
         render();
         // The button that added it went with its form: the keys go on from the source's page.
         if (slots && (!document.activeElement || document.activeElement === document.body)) slots.center.focus({ preventScroll: true });
