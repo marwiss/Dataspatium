@@ -37,6 +37,8 @@
         if (!off && this.back) { this.back = false; if (base.nowhere() && this.isConnected) this.btn.focus({ preventScroll: true }); }
         this.btn.type = this.attr('type', 'button');
         if (this.hasAttribute('pressed')) this.btn.setAttribute('aria-pressed', this.getAttribute('pressed') === 'true' ? 'true' : 'false'); else this.btn.removeAttribute('aria-pressed');
+        // `haspopup`: its press opens a menu that is made then (dm-menu-button has its items at hand).
+        if (this.hasAttribute('haspopup')) this.btn.setAttribute('aria-haspopup', this.getAttribute('haspopup') || 'menu');
         const iconName = loading ? 'loader-circle' : this.getAttribute('icon');
         if (iconName) {
           if (!this.iconEl) { this.iconEl = icons.icon(iconName); this.btn.insertBefore(this.iconEl, this.labelEl); }

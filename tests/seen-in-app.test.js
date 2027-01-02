@@ -78,7 +78,7 @@
       press(/** @type {any} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button'))); assert.equal(await asked, null, 'cancelled');
       // The two tables with places on one map, from the choices Hantera gives for them.
       const both = batch.open(shell.ctx, [made[2].id, made[3].id]);
-      press(await until(() => Array.from(document.querySelectorAll('dialog[open] dm-button')).find((b) => (b.textContent || '').trim() === t('datasets.batch.map')), 10000, 'Visa på samma karta')); await both;
+      press(await until(() => Array.from(document.querySelectorAll('.dm-menu [data-menu-item]')).find((b) => (b.textContent || '').trim() === t('datasets.batch.map')), 10000, 'Visa på samma karta')); await both;
       const said = await until(() => Array.from(document.querySelectorAll('.dm-right dm-kv')).map((e) => e.textContent).find((x) => x.includes('Parker prov')), 30000, 'the map\'s datasets');
       assert.ok(said.includes('Skolor prov'), said);
       return labels.join(' | ');

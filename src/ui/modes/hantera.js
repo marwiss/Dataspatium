@@ -136,7 +136,7 @@
           // Ny datamängd beside Ny mapp: the forms that make an empty dataset in the folder chosen.
           lead: newMenu(),
           tools: selectedIds.length ? [
-            ui.button({ title: t('tip.batch.open'), label: t('datasets.batch.button', { n: selectedIds.length }), icon: 'list-checks', variant: 'primary', 'data-course': 'batch', onClick: () => batch.open(ctx, selectedIds) }),
+            ui.button({ title: `${t('tip.batch.open')}: ${i18n.listOf(state.datasets.filter((d) => selectedIds.includes(d.id)).map((d) => d.name), 5)}`, label: t('datasets.batch.button'), icon: 'chevron-down', size: 'sm', haspopup: 'menu', 'data-course': 'batch', onClick: () => batch.open(ctx, selectedIds, () => slots && slots.left.querySelector('[data-course="batch"] button')) }),
             batch.togetherButton(ctx, selectedIds),
             ui.button({ label: t('datasets.batch.clear'), variant: 'ghost', size: 'sm', title: t('datasets.batch.clear.tip'), onClick: () => store.set({ selectedIds: [] }) }),
           ] : [],

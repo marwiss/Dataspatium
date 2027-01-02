@@ -1009,6 +1009,11 @@
         const write = (word) => { const f = q('dialog[open] textarea'); f.focus(); f.value = word; f.dispatchEvent(new Event('input', { bubbles: true })); }; const said = (what) => console.error(`G3 | ${what} | ${all('dialog[open]').map((x) => x.querySelector('h2').textContent).join(' over ') || 'no box'} | ${q('dialog[open] textarea') ? 'the text is there: ' + q('dialog[open] textarea').value.length : 'the text is gone'}`);
         write('Listan hoppar när jag ändrar bredden på fönstret, och raden jag hade valt syns inte längre.'); await shot('skriven'); q('dialog[open] .dm-dialog-close button').click(); await wait(400); said('the cross pressed'); await shot('krysset');
       } },
+      // The menu Åtgärder for the datasets checked in Hantera (H3).
+      { name: 'h3-markerade', widths: [768, 390], async run() {
+        const ds = await s.table(); const model = await s.house(); await s.mode('hantera', ds); D.shell.store.set({ selectedIds: [ds.id, model.id] }); await wait(500);
+        await shot('menyn', { before: async () => { if (D.shell.el.getAttribute('data-left') === 'closed') { D.shell.panelToggles.left.querySelector('button').click(); await wait(400); } if (!q('.dm-menu')) q('.dm-left [data-course="batch"] button').click(); await until(() => q('.dm-menu [data-menu-item="organize"]'), 'the menu'); await wait(200); } });
+      } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {
         const ds = await s.table(); const shut = async () => { for (const d of all('dialog[open]').reverse()) d.close(); await wait(300); }; const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
