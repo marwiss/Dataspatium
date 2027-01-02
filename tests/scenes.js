@@ -1009,6 +1009,8 @@
         const write = (word) => { const f = q('dialog[open] textarea'); f.focus(); f.value = word; f.dispatchEvent(new Event('input', { bubbles: true })); }; const said = (what) => console.error(`G3 | ${what} | ${all('dialog[open]').map((x) => x.querySelector('h2').textContent).join(' over ') || 'no box'} | ${q('dialog[open] textarea') ? 'the text is there: ' + q('dialog[open] textarea').value.length : 'the text is gone'}`);
         write('Listan hoppar när jag ändrar bredden på fönstret, och raden jag hade valt syns inte längre.'); await shot('skriven'); q('dialog[open] .dm-dialog-close button').click(); await wait(400); said('the cross pressed'); await shot('krysset');
       } },
+      // The table's tool row with words on the four about the data (B2).
+      { name: 'b2-orden', widths: [768, 390], async run() { const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await wait(600); await shot('tabellen'); } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {
         const ds = await s.table(); const shut = async () => { for (const d of all('dialog[open]').reverse()) d.close(); await wait(300); }; const right = async () => { const b = D.shell.panelToggles.right.querySelector('button'); if (innerWidth < 1100 && D.shell.el.getAttribute('data-right') === 'closed') { b.click(); await wait(300); } };
