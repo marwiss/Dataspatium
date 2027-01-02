@@ -4277,6 +4277,8 @@
     'github.branch': 'Gren',
     'github.path': 'Mapp i repot',
     'github.path.help': 'Tomt betyder repots översta nivå.',
+    'github.key.there': 'nyckel finns',
+    'github.edit.tip': 'Ändra repo, gren, mapp och nyckel',
     'github.token.help': 'Nyckeln skickas bara till api.github.com. Skapa den på GitHub under Settings › Developer settings › Fine-grained tokens.',
     'github.push': 'Skicka till GitHub',
     'github.pull': 'Hämta från GitHub',
