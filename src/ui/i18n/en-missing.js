@@ -34,6 +34,7 @@
     'ways.lift.unknown': 'Not counted: {names}. The model does not show which storeys with rooms the lift reaches. It needs a shape, and either to go through the storeys or to be referenced in them (IfcRelReferencedInSpatialStructure).',
     'ways.stair': 'Stair or ramp',
     'commands.err.place3': 'A place is three numbers: [x, y, z] in metres.',
+    'python.table.person': 'The table {name} was not taken: it is a delivery plan with approvals, and only you approve.',
     'commands.do.list_deliveries': 'List the deliveries in {name}',
     'commands.do.change_delivery': 'Tick off a delivery in {name}',
     'delivery.card': 'Deliveries',

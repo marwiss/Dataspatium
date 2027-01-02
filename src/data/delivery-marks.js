@@ -6,7 +6,9 @@
  * from them: approved before received before missing. Missing takes the other two days away; a day given anew replaces the old.
  *
  * Approving is the person's (B-402): only the card in Kontrollera does it. The commands' step writes the other two and leaves an approved
- * delivery alone, and any other step for an AI that leaves the approvals otherwise than they were is rolled back (data/recipes).
+ * delivery alone, and any other step for an AI that leaves the approvals otherwise than they were is rolled back (data/recipes). A plan that
+ * is made for an AI with approvals in it is taken away again (`guarded`, run around every command that writes; the bridges to Python and R
+ * ask data/approval-guard), but for a whole copy of a plan, which says what the plan says.
  */
 (function () {
   'use strict';
@@ -40,6 +42,20 @@
     }
     /** @param {string} id */
     const approvals = async (id) => { const { engine } = await datasets.ensureOpen(id); return approvalsIn(engine); };
+    /** The copies an AI may have, for a flow or code around the command that made one. @type {Set<string>} */ const copies = new Set();
+    /**
+     * Runs a command for an AI: what it made is taken away again when a delivery plan among it holds approvals. Only what the answer names was
+     * made by the command, since the person may make something of their own meanwhile. @template T @param {() => Promise<T>} fn @param {boolean} [copy] the command copies a dataset whole @returns {Promise<T>}
+     */
+    async function guarded(fn, copy = false) {
+      const made = /** @type {string[]} */ ([]); const stop = datasets.subscribe((/** @type {string} */ type, /** @type {any} */ x) => { if (type === 'created' && x && x.id) made.push(x.id); });
+      let out; try { out = await fn(); } finally { stop(); } if (!made.length) return out;
+      const said = JSON.stringify(out === undefined ? null : out); const mine = made.filter((id) => !copies.has(id) && said.includes(id)); let hit = false;
+      for (const id of mine) { const d = await datasets.get(id); if (!d || (d.kind && d.kind !== 'table') || !(await approvals(id))) continue; if (copy) copies.add(id); else hit = true; }
+      if (!hit) return out;
+      for (const id of mine) if (await datasets.get(id)) await datasets.remove(id);
+      throw new Error(D.t('commands.err.person'));
+    }
     ops.define({
       id: OP, group: 'rows', manualPreview: true, internal: true,
       params: [{ name: 'rowid', type: 'number', required: true }, { name: 'mark', type: 'text', required: true }, { name: 'day', type: 'text' }],
@@ -60,6 +76,6 @@
       const words = D.t(day ? 'delivery.step' : 'delivery.step.off', { name: one.leverans || String(one.rowid), mark: D.t('delivery.mark.' + mark), day });
       return D.require('data/recipes').apply(id, OP, { rowid: one.rowid, mark, day }, Object.assign({ description: words, undoLabel: words }, options));
     }
-    return { NEEDED, MARKS, APPROVED, OP, isPlan, isDay, stateOf, read, mark, approvals, approvalsIn };
+    return { NEEDED, MARKS, APPROVED, OP, isPlan, isDay, stateOf, read, mark, approvals, approvalsIn, guarded };
   });
 })();

@@ -68,4 +68,51 @@
     } finally { card.el.remove(); await datasets.remove(d.id); }
     return 'ok';
   }, 60000);
+
+  test('deliveries: no delivery plan is made for an AI with approvals in it, whichever way, but for a whole copy of one (P-3336)', async (assert) => {
+    await D.ensure(['recipes', 'issues', 'flows', 'families', 'draw', 'engines']); const marks = D.require('data/delivery-marks'); const commands = D.require('data/commands'); const flows = D.require('data/flows'); const lists = D.require('data/lists'); const person = t('commands.err.person'); const personal = new RegExp(person.slice(0, 20)); const ai = { ai: true, approve: async () => true };
+    const before = new Set((await datasets.list('all')).map((/** @type {any} */ x) => x.id)); const lately = async () => (await datasets.list('all')).filter((/** @type {any} */ x) => !before.has(x.id)).map((/** @type {any} */ x) => x.id).sort();
+    const d = await plan('Planen'); const open = await plan('Öppen plan'); const kept = /** @type {string[]} */ ([]); let list = /** @type {any} */ (null); let flow = /** @type {any} */ (null);
+    try {
+      await marks.mark(d.id, (await marks.read(d.id))[0], 'godkand', '2027-03-05'); const stood = await marks.approvals(d.id); assert.ok(stood.includes('A-modell')); const there = await lately();
+      /** Refused with the same words, and nothing is left. */
+      const no = async (/** @type {string} */ what, /** @type {any} */ got) => { assert.ok(!got.ok && got.error === person, `${what}: ${JSON.stringify(got)}`); assert.deepEqual(await lately(), there, what + ' leaves nothing'); };
+      const run = (/** @type {string} */ name, /** @type {any} */ args, /** @type {any} */ ctx = ai) => commands.run(name, args, ctx);
+      const csv = 'leverans,datum,format,godkand\nA-modell,2027-03-01,IFC4,2027-03-05\n'; const file = (/** @type {string} */ text) => ({ name: 'plan.csv', address: null, text, content_base64: null }); const sql = (/** @type {string} */ q) => ({ kind: 'sql', name: 'Ur en fråga', values: JSON.stringify({ dataset: open.id, sql: q }) });
+      await no('a file', await run('import_file', file(csv))); await no('a query', await run('create_dataset', sql("select leverans, datum, format, '2027-03-05' as godkand from data where leverans is not null")));
+      await no('tables after one another', await run('create_combined_table', { datasets: [open.id, d.id], name: 'Hop', source_column: null }));
+      await no('a flow', await run('run_plan', { name: 'Planen', steps: JSON.stringify([{ type: 'command', params: { command: 'import_file', args: file(csv) } }]) }).then((r) => (r.ok ? { ok: false, error: JSON.stringify(r.result).includes(person.slice(0, 40)) ? person : JSON.stringify(r.result) } : r.error.includes(person) ? { ok: false, error: person } : r)));
+      // A list's rows as a table of their own, and into the table that an earlier run made.
+      list = await lists.save({ name: 'Alla', datasetId: d.id, kind: 'rows', rowids: [1] }); const step = flows.STEPS.list; const ctx = { ai: true, step: /** @type {any} */ ({}) }; await assert.throws(() => step.run({ listId: list.id, name: 'Ur listan' }, ctx), personal); assert.deepEqual(await lately(), there);
+      await assert.throws(() => step.run({ listId: list.id, name: 'Ur listan' }, { ai: true, step: { targetId: open.id } }), personal); assert.deepEqual([await marks.approvals(open.id), await lately()], ['', there], 'the table it goes into is as it was');
+      // What code leaves, in R and in Python: a dataset's own file.
+      const bytes = new Uint8Array(await datasets.exportBytes(d.id)); const plain = new Uint8Array(await datasets.exportBytes(open.id)); const r = D.require('data/r-bridge'); const python = D.require('data/python-bridge');
+      const left = async (/** @type {string} */ language, /** @type {Uint8Array} */ content, /** @type {boolean} */ byAi) => {
+        const b = language === 'r' ? new r.RBridge() : new python.PythonBridge(); b.ai = byAi; b.refused = []; const readFile = async () => content.slice();
+        b.engine = language === 'r' ? { readFile, webR: { FS: { lookupPath: async () => ({ contents: { 'a.sqlite': {} } }), unlink: async () => {} } } } : { readFile, listdir: async () => ['a.sqlite'], unlink: async () => {} };
+        const made = await b.collectOutputs(); for (const m of made) await datasets.remove(m.id); return [made.length, b.refused.join()];
+      };
+      for (const language of ['r', 'python']) assert.deepEqual([await left(language, bytes, true), await left(language, plain, true), await left(language, bytes, false)], [[0, t('python.table.person', { name: 'Planen' })], [1, ''], [1, '']], language); assert.deepEqual(await lately(), there);
+      // A source fetched again: neither new approvals nor the person's gone.
+      const runner = D.require('api/runner'); const from = async (/** @type {string} */ id, /** @type {any[][]} */ rows, /** @type {boolean} */ byAi) => { await datasets.updateMeta(id, { source: { kind: 'api', connectorId: 'x', endpointId: 'y' } }); return runner.refreshDataset(id, { ai: byAi, fetch: async () => ({ columns: ['leverans', 'datum', 'format', 'godkand'], rows }) }); };
+      await assert.throws(() => from(open.id, [['A-modell', '2027-03-01', 'IFC4', '2027-03-05']], true), personal); assert.equal((await marks.read(open.id)).length, 3, 'as it was');
+      // A version from when it was approved, once the person has taken the approval away.
+      const v = await datasets.snapshot(d.id, 'Godkänd'); await marks.mark(d.id, (await marks.read(d.id))[0], 'godkand', ''); const versions = (await datasets.listVersions(d.id)).length; const back = await run('restore_version', { dataset: d.id, version: v.n }); assert.ok(!back.ok && back.error === person, JSON.stringify(back)); assert.deepEqual([await marks.approvals(d.id), (await datasets.listVersions(d.id)).length], ['', versions]);
+      await marks.mark(d.id, (await marks.read(d.id))[0], 'godkand', '2027-03-05');
+      // A whole copy says what the plan says, also out of a flow; and a plan without approvals is made as before.
+      const copy = await run('copy_dataset', { dataset: d.id, name: 'Kopian' }); assert.ok(copy.ok, copy.error); kept.push(copy.result.id); assert.equal(await marks.approvals(copy.result.id), stood);
+      flow = await run('run_plan', { name: 'Planen', steps: JSON.stringify([{ type: 'command', params: { command: 'copy_dataset', args: { dataset: d.id, name: 'Kopian i en plan' } } }]) }); assert.ok(flow.ok, flow.error); const second = (await datasets.list('all')).find((/** @type {any} */ x) => x.name === 'Kopian i en plan'); assert.ok(second, JSON.stringify(flow)); assert.equal(await marks.approvals(second.id), stood);
+      const fine = await run('import_file', file('leverans,datum,format\nA-modell,2027-03-01,IFC4\n')); assert.ok(fine.ok, fine.error); const late = await run('apply_operation', { dataset: fine.result.datasets[0].id, operation: 'add_column', params: JSON.stringify({ name: 'godkand', type: 'text', expression: "'2027-03-05'" }) }); assert.ok(!late.ok, 'nor afterwards: ' + JSON.stringify(late)); assert.equal(await marks.approvals(fine.result.datasets[0].id), '');
+      // The person's own way is as open as before.
+      const own = await run('import_file', file(csv), { trusted: true }); assert.ok(own.ok, own.error); assert.ok(await marks.approvals(own.result.datasets[0].id));
+    } finally { if (list) await lists.remove(list.id).catch(() => {}); await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
+    return 'ok';
+  }, 120000);
+
+  test('deliveries: one that is not ticked off is no empty cell in Kontrollera (P-3336)', async (assert) => {
+    await D.ensure(['kontrollera']); const { checkTable } = D.require('ui/modes/kontrollera'); const marks = D.require('data/delivery-marks'); const d = await plan('Tomma rutor'); const empty = async () => (await checkTable(datasets, d.id)).columns.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.empty, 0);
+    const other = await datasets.create({ name: 'Ingen plan', columns: [{ name: 'godkand', type: 'text' }], rows: [[''], ['x']] });
+    try { const was = await empty(); assert.ok(was > 0); await marks.mark(d.id, (await marks.read(d.id))[0], 'mottagen', '2027-03-02'); assert.equal(await empty(), was, 'the three days are not counted'); assert.equal((await checkTable(datasets, other.id)).columns[0].empty, 1, 'in any other table they are'); } finally { await datasets.remove(d.id); await datasets.remove(other.id); }
+    return 'ok';
+  }, 60000);
 })();

@@ -39,7 +39,7 @@
         /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
         /** What the session's code has read (data/code-origin). */ this.origin = codeOrigin.session();
         /** Only what an AI's run named is mirrored; the next run of a person's brings the rest (data/code-origin). */ this.narrow = false;
-        /** An AI started the code that runs, and the models of its that were refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
+        /** An AI started the code that runs, and what is said of each of its that was refused. */ this.ai = false; this.refused = /** @type {string[]} */ ([]);
         /**
          * Images of the current run, one array per device page. webR's canvas device sends one
          * incremental ImageBitmap (transparent except for the newly drawn marks) per drawing batch and a
@@ -285,7 +285,7 @@
         try {
           await this.collectPages(entries);
           for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
-          for (const name of this.refused) entries.push({ kind: 'stderr', text: D.t('python.model.person', { name }) + '\n' });
+          for (const text of this.refused) entries.push({ kind: 'stderr', text: text + '\n' });
         } finally { if (this.engine === engine) this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
         return { entries, ms: performance.now() - t0 };
       }
@@ -416,7 +416,7 @@
           try {
             const bytes = await this.engine.readFile(path);
             const meta = await datasets.importBytes(bytes);
-            if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(meta.name); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
+            const guard = this.ai ? await D.ensure(['draw'], () => D.require('data/approval-guard')) : null; if (guard && !(await guard.stays(meta, [...this.mirrored.keys()]))) this.refused.push(guard.words(meta)); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
           } catch (err) { D.log('r', 'import from R failed', err); }
           try { await this.engine.webR.FS.unlink(path); } catch (_err) { /* ignore */ }
         }

@@ -422,7 +422,9 @@
           // A picture goes in the answer after the person's yes: what it is of in their words, and the row it has in the log.
           const show = (/** @type {Blob|null} */ blob, /** @type {any} */ about) => pictures.show(blob, Object.assign({ shows: [D.require('data/step-words').title(cmd.name, Object.assign({}, given, about.datasets[0] ? { dataset: about.datasets[0].name } : {})), about.more].filter(Boolean).join(': ') }, about), options.pictures, { signal: options.signal, entry: options.entry });
           const progress = (/** @type {{done: number, total: number}} */ how) => { if (options.entry) aiLog.far(options.entry, how); };
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, who: options.who, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show }));
+          // A delivery plan with approvals in it is not made for an AI (data/delivery-marks).
+          const held = (/** @type {() => Promise<any>} */ fn) => (options.ai && cmd.writes ? D.require('data/delivery-marks').guarded(fn, cmd.name === 'copy_dataset') : fn());
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await held(() => besides(cmd, given, () => cmd.run(present(given), { signal: options.signal, progress, unattended: !!options.unattended, ai: !!options.ai, who: options.who, trusted: !!options.trusted, approve: options.approve, closed: options.closed, approved: shownAs, show })));
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
