@@ -130,6 +130,7 @@
     'logbook-follow.test.js': 1.2,
     'logbook-values.test.js': 7.2,
     'logbook-check.test.js': 3.2,
+    'ids-templates.test.js': 2,
     'demolition-materials.test.js': 0.3,
     'ifc-needed.test.js': 0.0,
     'devices.test.js': 5.4,
