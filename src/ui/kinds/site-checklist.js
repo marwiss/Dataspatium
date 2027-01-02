@@ -36,10 +36,11 @@
 
     /**
      * Till telefonen: what leaves is shown, then the form waits in Enheter in Dela. A model from a server may ask each element's status,
-     * for which the server is asked for its statuses only when the person switches it on.
-     * @param {any} ctx @param {any} ds the model @param {any[]} [marked] elements chosen already @returns {Promise<any|null>}
+     * for which the server is asked for its statuses only when the person switches it on; one without a server asks with the person's own
+     * list, which is changed here (P-3335).
+     * @param {any} ctx @param {any} ds the model @param {any[]} [marked] elements chosen already @param {boolean} [own] the person's own statuses asked for from the start @returns {Promise<any|null>}
      */
-    async function toPhone(ctx, ds, marked) {
+    async function toPhone(ctx, ds, marked, own = false) {
       const classes = marked ? [] : await checklists.classesOf(ds.id);
       if (!marked && !classes.length) { toast.show(t('sitecheck.err.noclass'), { kind: 'warn' }); return null; }
       const all = await checklists.lists();
@@ -63,14 +64,18 @@
         if (!on) return;
         try { s.codes = (await statusView.connected(ds)).codes; } catch (err) { el.checked = false; statusError.textContent = status.refusal(err); statusError.hidden = false; }
       };
+      // Without a server the statuses are the person's own, one a line.
+      const server = !!status.from(await datasets.get(ds.id)); let asks = own && !server; const words = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '6', label: t('sitecheck.statuses'), help: t('sitecheck.statuses.help'), 'data-site-statuses': '' }));
+      if (!server) { words.value = (await checklists.statusList()).map((x) => x.title).join('\n'); words.hidden = !asks; }
       await count();
       const ok = await dialog.open({ title: t('sitecheck.phone'), size: 'md',
         body: h('div', { class: 'dm-stack', 'data-site-phone': '' }, h('p', { class: 'dm-help', text: t('sitecheck.phone.hint') }),
           marked ? null : h('div', { class: 'dm-stack-xs' }, types.map((x) => box(`${x} (${i18n.formatNumber(classes.filter((c) => c.typ === x).reduce((n, c) => n + c.n, 0))})`, true, (on) => { if (on) s.types.add(x); else s.types.delete(x); count(); }, { 'data-site-type': x }))),
           marked || storeys.length < 2 ? null : basic.select(t('sitecheck.storey'), [{ value: '', label: t('sitecheck.storey.all') }].concat(storeys.map((x) => ({ value: x, label: x }))), '', (v) => { s.storey = v; count(); }, { 'data-site-storey': '' }),
-          status.from(await datasets.get(ds.id)) ? box(t('sitecheck.askstatus'), false, askStatus, { 'data-site-askstatus': '' }) : null, statusError, says),
+          server ? box(t('sitecheck.askstatus'), false, askStatus, { 'data-site-askstatus': '' }) : box(t('sitecheck.askstatus.own'), asks, (on) => { asks = on; words.hidden = !on; }, { 'data-site-askstatus-own': '' }), server ? null : words, statusError, says),
         actions: [{ label: t('common.cancel'), value: false }, { label: t('field.review.go'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
+      if (asks) { await checklists.keepStatuses(String(words.value || '')); s.codes = await checklists.statusList(); }
       const made = await checklists.formOf(ds, s.chosen, s.codes);
       ctx.store.set({ devicesPending: { name: made.pack.name, label: made.form.title, blob: made.pack.blob, kind: 'field-form' } });
       ctx.shell.log(t('sitecheck.sent', { name: made.form.title }), 'ok');
@@ -82,13 +87,13 @@
     /** @param {any} ctx shell context @param {any} ds the chosen model @returns {{el: HTMLElement, state: any, refresh: () => Promise<void>}} */
     function create(ctx, ds) {
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'site-checklist' });
-      const s = { rows: /** @type {any[]} */ ([]), statuses: /** @type {any[]} */ ([]), open: /** @type {any[]} */ ([]), busy: '', said: '', error: '' };
+      const s = { rows: /** @type {any[]} */ ([]), statuses: /** @type {any[]} */ ([]), open: /** @type {any[]} */ ([]), server: false, busy: '', said: '', error: '' };
       const work = async (what, fn) => {
         if (s.busy) return;
         s.busy = what; s.said = ''; s.error = ''; draw();
         try { await fn(); } catch (err) { s.error = status.refusal(err); ctx.shell.log(s.error, 'error'); } finally { s.busy = ''; draw(); }
       };
-      async function read() { s.rows = await checklists.results(ds.id); s.statuses = await checklists.statuses(s.rows); s.open = await checklists.deviations(s.rows); }
+      async function read() { s.server = !!status.from(await datasets.get(ds.id)); s.rows = await checklists.results(ds.id); s.statuses = await checklists.statuses(s.rows); s.open = await checklists.deviations(s.rows); }
       const refresh = () => read().then(() => draw(), (err) => D.log('site-checklist', err));
       /** Skicka status: what the server's journal lacks, one by one. */
       const sendStatuses = () => work('status', async () => {
@@ -118,6 +123,14 @@
         s.said = t('sitecheck.issues.done', { n: rows.length, name: meta.name });
         ctx.shell.log(s.said, 'ok');
       });
+      /** What each element is now, by the phone's own statuses. */
+      function nowPart() {
+        const list = checklists.latest(s.rows); if (!list.length) return null; const said = (/** @type {string} */ x) => (i18n.has('elstatus.code.' + x) ? t('elstatus.code.' + x) : x);
+        const by = new Map(); for (const r of list) by.set(said(r.status), (by.get(said(r.status)) || 0) + 1); const day = (/** @type {any} */ r) => String(r.insamlad || '').slice(0, 10);
+        return h('details', { class: 'dm-more', 'data-site-now': String(list.length) }, h('summary', { text: t('sitecheck.now', { n: list.length, by: Array.from(by, ([x, n]) => `${x} ${i18n.formatNumber(n)}`).join(', ') }) }),
+          h('div', { class: 'dm-stack-xs' }, h('ul', { class: 'dm-stack-xs' }, list.slice(0, 100).map((r) => h('li', { class: 'dm-row-wrap', 'data-site-now-of': r.globalid }, h('span', { class: 'dm-grow dm-small', text: [r.objekt || r.klass, r.plan].filter(Boolean).join(' · ') }), h('span', { class: 'dm-help dm-xs', text: [said(r.status), day(r), r.anmarkning].filter(Boolean).join(' · ') })))),
+          list.length > 100 ? h('p', { class: 'dm-help dm-small', text: t('elstatus.more', { n: list.length - 100 }) }) : null));
+      }
       function draw() {
         const n = (r) => i18n.formatNumber(s.rows.filter((x) => x.resultat === r).length);
         const answers = s.rows.filter((x) => x.resultat).length;
@@ -125,10 +138,11 @@
         replace(el, h('h3', { text: t('sitecheck.title') }), h('p', { class: 'dm-help', text: t('sitecheck.help') }),
           h('div', { class: 'dm-row-wrap' }, button({ label: t('sitecheck.phone'), icon: 'smartphone', title: t('sitecheck.phone.tip'), 'data-site-tophone': '', onClick: () => work('phone', () => toPhone(ctx, ds)) }),
             button({ label: t('sitecheck.edit'), icon: 'list-checks', variant: 'ghost', title: t('sitecheck.edit.tip'), 'data-site-editlists': '', onClick: () => edit().catch((err) => D.require('ui/overlays').failed(ctx.shell, err)) })),
-          s.rows.length ? h('p', { 'data-site-summary': '', text: t('sitecheck.summary', { n: answers, ok: n('ok'), bad: n('avvikelse'), none: n('ej_aktuellt') }) }) : null,
+          answers ? h('p', { 'data-site-summary': '', text: t('sitecheck.summary', { n: answers, ok: n('ok'), bad: n('avvikelse'), none: n('ej_aktuellt') }) }) : null,
           s.rows.length ? h('div', { class: 'dm-row-wrap' }, button({ label: t('sitecheck.answers'), icon: 'table', variant: 'ghost', title: t('sitecheck.answers.tip'), 'data-site-answers': '', onClick: () => { D.require('data/open-in').open(ctx, s.rows[0].tableId); } }),
             s.open.length ? button({ label: t('sitecheck.issues', { n: s.open.length }), icon: 'message-square', title: t('sitecheck.issues.tip'), loading: s.busy === 'issues', 'data-site-issues': '', onClick: issues }) : null,
-            s.statuses.length ? button({ label: t('sitecheck.status.send', { n: s.statuses.length }), icon: 'upload', title: t('sitecheck.status.tip'), loading: s.busy === 'status', 'data-site-status-send': '', onClick: sendStatuses }) : null) : null,
+            s.server && s.statuses.length ? button({ label: t('sitecheck.status.send', { n: s.statuses.length }), icon: 'upload', title: t('sitecheck.status.tip'), loading: s.busy === 'status', 'data-site-status-send': '', onClick: sendStatuses }) : null) : null,
+          nowPart(),
           s.said ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-site-said': '', text: s.said }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', role: 'alert', 'data-site-error': '', text: s.error }) : null);
       }
