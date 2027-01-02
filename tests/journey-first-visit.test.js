@@ -423,7 +423,6 @@
       await tidy();
       if (b.closest('[data-panel-toggle]') || b.getAttribute('aria-expanded') === 'true') { /** @type {HTMLElement} */ (b).click(); await wait(30); }
     }
-    for (let i = 0; i < 3 && theme.get() !== was; i++) p.shell.toggleTheme();
     assert.equal(theme.get(), was, 'the theme as it was');
   });
 

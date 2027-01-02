@@ -28,7 +28,6 @@
       try { localStorage.setItem(KEY, theme); } catch (_e) { /* ignore */ }
       apply(theme);
     }
-    function cycle() { set(ORDER[(ORDER.indexOf(get()) + 1) % ORDER.length]); return get(); }
     /** Effective theme after resolving "auto". */
     function effective() {
       const t = get();
@@ -61,6 +60,6 @@
       for (const el of Array.from(document.querySelectorAll('.dm-tree'))) el.dispatchEvent(new Event('dm-textsize'));
     }
     applyText(textSize());
-    return { get, set, cycle, effective, onChange, ORDER, TEXT_SIZES, textSize, setTextSize };
+    return { get, set, effective, onChange, ORDER, TEXT_SIZES, textSize, setTextSize };
   });
 })();

@@ -78,16 +78,29 @@
       return row({ name: 'language', title: t('lang.title'), value: now ? now.label : '' }, h('p', { class: 'dm-help', text: t('lang.hint') }), shell.languageList((/** @type {string} */ code) => shell.applyLanguage(code)));
     }
 
-    /** Utseende: the theme and the text size, the same as in the top bar and following it. @param {any} shell */
+    /** The theme as three choices in a row, the one that holds marked (T2). @returns {{el: HTMLElement, sync: () => void}} */
+    function themeChoice() {
+      const ids = ['light', 'dark', 'auto'];
+      const buttons = ids.map((id) => h('button', { type: 'button', class: 'dm-chip', role: 'radio', 'data-theme-choice': id, text: t('settings.theme.' + id), onclick: () => theme.set(id),
+        onkeydown: (/** @type {KeyboardEvent} */ e) => {
+          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!step) return;
+          e.preventDefault(); const next = (ids.indexOf(id) + step + ids.length) % ids.length; theme.set(ids[next]); buttons[next].focus();
+        } }));
+      const sync = () => { buttons.forEach((b, i) => { const on = ids[i] === theme.get(); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); };
+      sync();
+      return { el: h('div', { class: 'dm-stack-xs' }, h('span', { class: 'dm-label', text: t('settings.theme') }), h('div', { class: 'dm-chips dm-scope-ways', role: 'radiogroup', 'aria-label': t('settings.theme'), 'data-settings-theme': '' }, buttons)), sync };
+    }
+
+    /** Utseende: the theme and the text size, the same as in the command palette and following it. @param {any} shell */
     function lookRow(shell) {
       const value = () => t('settings.look.now', { theme: t('settings.theme.' + theme.get()), text: t('settings.text.' + theme.textSize()) });
-      const themes = basic.select(t('settings.theme'), theme.ORDER.map((/** @type {string} */ x) => ({ value: x, label: t('settings.theme.' + x) })), theme.get(), (/** @type {string} */ v) => theme.set(v), { 'data-settings-theme': '' });
+      const themes = themeChoice();
       const sizes = basic.select(t('shell.textsize'), theme.TEXT_SIZES.map((/** @type {string} */ x) => ({ value: x, label: t('shell.textsize.' + x) })), theme.textSize(), (/** @type {string} */ v) => { theme.setTextSize(v); shell.fitTopbar(); }, { 'data-settings-text': '' });
-      const el = row({ name: 'look', title: t('settings.look'), value: value() }, h('div', { class: 'dm-form-grid' }, themes, sizes));
+      const el = row({ name: 'look', title: t('settings.look'), value: value() }, h('div', { class: 'dm-form-grid' }, themes.el, sizes));
       let stood = false;
       const follow = () => {
         if (el.isConnected) stood = true; else if (stood) { off(); window.removeEventListener('resize', follow); return; }
-        el.setAttribute('count', value()); /** @type {any} */ (themes).value = theme.get(); /** @type {any} */ (sizes).value = theme.textSize();
+        el.setAttribute('count', value()); themes.sync(); /** @type {any} */ (sizes).value = theme.textSize();
       };
       // A text size chosen elsewhere is told as a change of the window's size (ui/theme).
       const off = theme.onChange(follow); window.addEventListener('resize', follow);
