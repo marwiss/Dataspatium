@@ -1003,7 +1003,7 @@
       // The table's filter, read as Söka reads it, and the tool row without a button of its own for it (B5).
       { name: 'b5-filtret', widths: [768, 390], async run() {
         const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await set('[data-table-search]', 'kök "plan 2"'); await wait(900); await shot('tabellen');
-        await shot('faltet', { before: async () => { await wait(600); if (D.shell.el.getAttribute('data-right') === 'closed') press('[data-table-tool="filter"]'); await wait(600); } });
+        await shot('faltet', { show: '.dm-right [data-table-search]' });
       } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.
       { name: 'gang-bearbeta', widths: [390], async run() {
