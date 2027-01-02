@@ -18,7 +18,7 @@
         { id: 'rows', ops: ['delete_rows', 'remove_duplicates', 'remove_empty', 'sort_rows', 'keep_top', 'sample_rows'] },
         { id: 'structure', ops: ['add_column', 'combine_columns', 'split_column', 'substring', 'pivot_longer', 'pivot_wider', 'sql'] },
         { id: 'code', ops: ['python_step', 'r_step'] },
-        { id: 'calc', ops: ['share_of_total', 'rank_values', 'running_total', 'change_previous', 'bin_numeric', 'standardize', 'date_part', 'date_diff', 'predict_model'] },
+        { id: 'calc', ops: ['share_of_total', 'rank_values', 'running_total', 'change_previous', 'bin_numeric', 'standardize', 'date_part', 'date_diff', 'ovk_next', 'predict_model'] },
         { id: 'timeseries', ops: ['ts_period', 'ts_aggregate', 'ts_change', 'ts_index', 'ts_moving', 'ts_seasonal'] },
         { id: 'regex', ops: ['regex_filter', 'regex_extract', 'regex_flag', 'regex_count', 'regex_split'] },
         { id: 'geo', ops: ['geo_centroid', 'geo_area', 'geo_length', 'geo_reproject', 'geo_region', 'geo_height', 'geo_height_along', 'geo_repair', 'geo_from_system'] },
@@ -37,7 +37,7 @@
        */
       function shownGroups(kind) {
         return GROUPS.filter((g) => !g.kinds || (g.kinds.includes(kind) && kinds.shown(kind)))
-          .map((g) => Object.assign({}, g, { ops: g.ops.filter((id) => tier.shows('op:' + id)) })).filter((g) => g.ops.length);
+          .map((g) => Object.assign({}, g, { ops: g.ops.filter((id) => tier.shows('op:' + id) && (id !== 'ovk_next' || D.require('data/country').shows('card:ventilation'))) })).filter((g) => g.ops.length);
       }
 
       /**

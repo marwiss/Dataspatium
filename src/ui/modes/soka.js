@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/soka', ['ui/base', 'analysis/search', 'data/lists', 'ui/soka/query', 'data/kinds', 'ui/pane-sections', 'ui/tree', 'data/column-names', 'ui/search-scope', 'ui/soka/hits'], (base, search, lists, queryTabMod, kinds, paneSections, tree, colNames, scopes, hits) => {
+  D.define('ui/modes/soka', ['ui/base', 'analysis/search', 'data/lists', 'ui/soka/query', 'data/kinds', 'ui/pane-sections', 'ui/tree', 'data/column-names', 'ui/search-scope', 'ui/soka/hits', 'ui/soka/ovk-list', 'data/country'], (base, search, lists, queryTabMod, kinds, paneSections, tree, colNames, scopes, hits, ovkList, country) => {
     const { h, t, i18n, replace } = base;
     const TABS = ['sok', 'fraga'];
     const TAB_ICONS = { sok: 'text-search', fraga: 'filter' };
@@ -36,6 +36,8 @@
       /** The saved lists, the one used last first; null until they are read. @type {any[]|null} */
       let kept = null;
       let allLists = false; let listsEl = /** @type {HTMLElement|null} */ (null);
+      /** The ventilation controls of all the models, kept while the mode is open. */
+      let ovkEl = /** @type {any} */ (null);
       let running = false;
       /** The search begun last: an earlier one that ends after it says nothing. */
       let run = 0;
@@ -79,7 +81,7 @@
         render();
         runSearch();
       }
-      function deactivate() { slots = null; if (unsubscribe) { unsubscribe(); unsubscribe = null; } if (unsubLists) { unsubLists(); unsubLists = null; } }
+      function deactivate() { slots = null; if (ovkEl) { ovkEl.destroy(); ovkEl = null; } if (unsubscribe) { unsubscribe(); unsubscribe = null; } if (unsubLists) { unsubLists(); unsubLists = null; } }
 
       function render() {
         if (!slots) return;
@@ -133,7 +135,8 @@
       /** The lists in their place alone, so that what is open or typed above them stays: shown while the field is empty, after the hits of a search for a place. */
       function showLists() {
         if (!listsEl) return; const none = !searched && store.get().datasets.length && kept && !kept.length;
-        replace(listsEl, !searched || !text ? listsCard() : null, none ? h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('soka.empty.query') }) : null); listsEl.hidden = !listsEl.firstChild;
+        const ovk = country.shows('card:ventilation') && store.get().datasets.some((d) => d.kind === 'model'); if (ovk && !ovkEl) ovkEl = ovkList.card({ store, shell });
+        replace(listsEl, !searched || !text ? listsCard() : null, ovk && !searched ? ovkEl : null, none ? h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('soka.empty.query') }) : null); listsEl.hidden = !listsEl.firstChild;
       }
       /** As before anything was asked, with the lists: a search that goes on says nothing. */
       function begin() { run++; running = searched = false; results = []; skipped = []; hit = null; render(); }

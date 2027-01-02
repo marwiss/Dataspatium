@@ -221,6 +221,14 @@
         },
       });
 
+      define({
+        name: 'list_ventilation_controls',
+        async run(_a, ctx = {}) {
+          const own = await D.ensure(['draw', 'analysera'], () => D.require('data/ventilation-list')); const got = await own.list({ signal: ctx.signal }); if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+          return { controls: got.rows.map((/** @type {any} */ r) => ({ dataset: r.datasetId, model: r.model, building: r.building, system: r.system, last: r.last || null, next: r.next || null, state: r.state })), unread: got.unread };
+        },
+      });
+
       // ---------------------------------------------------------------------------- the lookups of modelling, and a model's pictures
       /** One of the AI's read tools (ai/model-tools), its error as an error. */
       async function tool(id, name, args, options) {
