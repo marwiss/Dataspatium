@@ -166,7 +166,7 @@
       q(`[data-log-upkeep-move="${g(1)}"] button`).click(); Object.assign(view.form().state.values, { first: '2027-01-06', unit: 'week', every: '1' }); assert.equal(await view.form().go(), true); assert.deepEqual(last()[0].args.recurrence, { type: 'WEEKLY', interval: 1, weekdays: [3] }, 'by the week from the new day');
       q('[data-log-upkeep-warranty] button').click(); v = view.form().state.values; v.from = '2026-05-01'; picked = []; assert.equal(await view.form().go(), false); assert.equal(view.form().state.error, t('logbook.upkeep.err.pick')); picked = [h.walls[1]]; assert.equal(await view.form().go(), true); assert.equal(last()[0].args.pset, 'Pset_Warranty');
       assert.equal(Array.from(view.el.querySelectorAll('dm-button')).filter((b) => !(b.getAttribute('title') || b.querySelector('button[data-tip]'))).length, 0, 'every button has a tip');
-      await view.show(Object.assign(NONE(), { old: true })); assert.ok(!q('dm-button'), 'IFC2X3 is shown, not changed');
+      await view.show(Object.assign(NONE(), { old: true })); assert.ok(!q('dm-button:not([data-log-upkeep-calendar])'), 'IFC2X3 is shown, not changed');
     } finally { view.destroy(); view.el.remove(); await due.keep(h.id, 'upkeep', []); await datasets.remove(h.id).catch(() => null); }
     return 'ok';
   }, 120000);

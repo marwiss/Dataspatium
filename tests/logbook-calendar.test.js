@@ -59,7 +59,7 @@
       answer = true; press(); await wait(() => got.length, 'the file'); const events = parse(await got[0].blob.text()); assert.ok(/\.ics$/.test(got[0].name) && got[0].blob.type.startsWith('text/calendar'), got[0].name);
       assert.deepEqual(events.map((e) => e['DTSTART;VALUE=DATE']), [`${year}0501`, `${year}0601`, `${year + 1}0630`, `${year + 1}1231`]); assert.equal(events[0].SUMMARY, 'Takbrunnar'); assert.ok(!/070-123/.test(JSON.stringify(events)), 'the number is masked'); assert.equal(events[3].SUMMARY, t('logbook.calendar.ovk', { name: model.name }));
       await wait(() => view.el.querySelector('[data-log-upkeep-said]'), 'what was saved'); assert.ok(view.el.querySelector('[data-log-upkeep-said]').textContent.includes(t('logbook.calendar.saved.past', { n: 1 })));
-      const made = await D.require('data/commands').run('export_logbook_calendar', { dataset: model.id }, { ask: async () => true }); assert.ok(made.ok, made.error); assert.deepEqual([made.result.days, made.result.past, made.result.files.length], [4, 1, 1]);
+      const made = await D.require('data/commands').run('export_logbook_calendar', { dataset: model.id }, { approve: async () => true }); assert.ok(made.ok, made.error); assert.deepEqual([made.result.days, made.result.past, made.result.files.length], [4, 1, 1]);
     } finally { country.shows = shows; overlays.dialog.open = open; files.download = download; view.destroy(); view.el.remove(); await D.require('platform/storage/idb').deleteSetting(D.require('data/log-due').PREFIX + model.id); await datasets.remove(model.id).catch(() => null); }
     return 'ok';
   }, 90000);
