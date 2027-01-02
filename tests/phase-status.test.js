@@ -38,7 +38,7 @@
     await D.ensure(['engines', 'ai', 'model-new']); const datasets = D.require('data/datasets'); const { bridge } = D.require('data/python-bridge'); const { waitFor } = D.require('tests/person');
     // Six walls: four in the demolition, one in the building phase and one in none.
     const s = D.require('tests/fixtures/small-ifc').start({ name: 'faser.ifc' }); const guids = /** @type {Record<string, string>} */ ({}); const walls = /** @type {Record<string, number>} */ ({});
-    for (const [i, name] of ['Utan', 'Befintlig', 'Befintlig av typen', 'Rivs av typen', 'Byggs', 'Utanför'].entries()) { guids[name] = s.G(); walls[name] = s.add(`IFCWALL('${guids[name]}',$,'${name}',$,$,#${s.place(0, i * 2, 0)},#${s.box(4, 0.2, 2.5)},$,.SOLIDWALL.)`); }
+    for (const [i, name] of ['Utan', 'Befintlig', 'Befintlig av typen', 'Rivs av typen', 'Byggs', 'Ingen fas'].entries()) { guids[name] = s.G(); walls[name] = s.add(`IFCWALL('${guids[name]}',$,'${name}',$,$,#${s.place(0, i * 2, 0)},#${s.box(4, 0.2, 2.5)},$,.SOLIDWALL.)`); }
     const status = (/** @type {string} */ v) => s.add(`IFCPROPERTYSET('${s.G()}',$,'Pset_WallCommon',$,(#${s.add(`IFCPROPERTYENUMERATEDVALUE('Status',$,(IFCLABEL('${v}')),$)`)}))`);
     s.add(`IFCRELDEFINESBYPROPERTIES('${s.G()}',$,$,$,(#${walls.Befintlig}),#${status('EXISTING')})`);
     for (const [name, v] of [['Befintlig av typen', 'EXISTING'], ['Rivs av typen', 'DEMOLISH']]) s.add(`IFCRELDEFINESBYTYPE('${s.G()}',$,$,$,(#${walls[name]}),#${s.add(`IFCWALLTYPE('${s.G()}',$,'Typ ${v}',$,$,(#${status(v)}),$,$,$,.SOLIDWALL.)`)})`);
@@ -55,7 +55,7 @@ one = lambda v: v[0] if isinstance(v, (list, tuple)) and v else v
 print("SAID " + json.dumps({w.Name: [one(said(w, should_inherit=False)), one(said(el.get_type(w)))] for w in m.by_type("IfcWall")}))`);
       const text = out.entries.filter((/** @type {any} */ e) => e.kind !== 'input').map((/** @type {any} */ e) => e.text || '').join('\n'); const got = /SAID (.*)/.exec(text); assert.ok(got, text.slice(0, 900)); return JSON.parse(/** @type {RegExpExecArray} */ (got)[1]);
     };
-    const before = { Utan: [null, null], Befintlig: ['EXISTING', null], 'Befintlig av typen': [null, 'EXISTING'], 'Rivs av typen': [null, 'DEMOLISH'], Byggs: [null, null], 'Utanför': [null, null] };
+    const before = { Utan: [null, null], Befintlig: ['EXISTING', null], 'Befintlig av typen': [null, 'EXISTING'], 'Rivs av typen': [null, 'DEMOLISH'], Byggs: [null, null], 'Ingen fas': [null, null] };
     const root = document.createElement('div'); root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`; document.body.appendChild(root); let id = '';
     const q = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel)); const press = (/** @type {any} */ x) => (x.querySelector('button') || x).click(); const error = () => { const e = q('.dm-right [data-changes-error], .dm-right [data-ai-error], .dm-right [data-model-phases-error]'); if (e) throw new Error(String(e.textContent)); };
     try {
