@@ -485,7 +485,7 @@
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {
               const meta = await datasets.importBytes(bytes);
-              if (this.ai && !(await D.ensure(['draw'], () => D.require('data/approval-guard').stays(meta, [...this.mirrored.keys()])))) this.refused.push(D.require('data/approval-guard').words(meta)); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
+              const guard = this.ai ? await D.ensure(['draw'], () => D.require('data/approval-guard')) : null; if (guard && !(await guard.stays(meta, [...this.mirrored.keys()]))) this.refused.push(guard.words(meta)); else created.push(await datasets.tieTo(meta.id, this.origin.wrote([...this.mirrored.keys()])));
             }
           } catch (err) { D.log('python', 'import from Python failed', err); }
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
