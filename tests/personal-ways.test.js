@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.require('tests/harness').restores('github.sync');
+  D.require('tests/harness').restores('github.sync', 'dataspatium.export.formats');
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
   const datasets = D.require('data/datasets');
@@ -238,7 +238,7 @@
   }, 60000);
 
   test('personal ways: the export card names what the file gets, asks nothing, and writes it as chosen from a copy (K32)', async (assert) => {
-    await group('share', 'export'); const note = D.require('ui/share/personal-note'); const exporter = D.require('io/export');
+    localStorage.removeItem('dataspatium.export.formats'); await group('share', 'export'); const note = D.require('ui/share/personal-note'); const exporter = D.require('io/export');
     const ds = await datasets.create({ name: 'Kontakter', columns: [{ name: 'Namn', type: 'text' }, { name: 'epost', type: 'text' }, { name: 'notis', type: 'text' }, { name: 'antal', type: 'integer' }], rows: [['Anna Lind', 'anna@example.se', 'Ring 070-123 45 67', 1], ['Erik Berg', 'erik@example.se', 'Klart', 2], ['Karin Ek', 'karin@example.se', 'Klart', 3]] });
     const plain = await datasets.create({ name: 'Mått', columns: [{ name: 'antal', type: 'integer' }], rows: [[1]] }); const csv = exporter.FORMATS.find((f) => f.id === 'csv');
     const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
