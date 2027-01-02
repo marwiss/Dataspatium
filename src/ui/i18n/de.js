@@ -13522,6 +13522,7 @@
     'commands.do.export_package': 'Paket {name} erstellen',
     'commands.do.export_logbook': 'Gebäudelogbuch für {name} erstellen',
     'commands.do.export_logbook_calendar': 'Kalenderdatei mit den Tagen im Logbuch von {name} erstellen',
+    'commands.do.export_ventilation_basis': 'Unterlagen für die Lüftungskontrolle (OVK) von {name} erstellen',
     'commands.logbook.box': 'Andere Datensätze kommen nur in den Container: icdd in formats aufnehmen oder with_datasets weglassen.',
     'commands.do.list_type_libraries': 'Typbibliotheken auflisten',
     'commands.do.read_section': 'Abschnitt {name} der Bauvorschriften lesen',

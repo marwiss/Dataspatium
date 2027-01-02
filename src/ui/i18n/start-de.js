@@ -3268,6 +3268,7 @@
     'commands.do.export_package': 'Paket {name} erstellen',
     'commands.do.export_logbook': 'Gebäudelogbuch für {name} erstellen',
     'commands.do.export_logbook_calendar': 'Kalenderdatei mit den Tagen im Logbuch von {name} erstellen',
+    'commands.do.export_ventilation_basis': 'Unterlagen für die Lüftungskontrolle (OVK) von {name} erstellen',
     'commands.do.list_type_libraries': 'Typbibliotheken auflisten',
     'commands.do.read_section': 'Abschnitt {name} der Bauvorschriften lesen',
     'commands.do.search_bsdd': 'In bSDD nach {name} suchen',

@@ -268,8 +268,10 @@ def main():
 
     # a, d, e: the texts, the examples and the names
     old = [o for c in commands.values() for o in c.get("replaces", [])]
+    said = {lang: source(f"src/ui/i18n/{lang}.js") for lang in ("sv", "en", "de")}
     for name, c in commands.items():
         wrong += [f"a: {name}: {p}" for p in text_problems(c)]
+        wrong += [f"a: {name}: no sentence for the approval (commands.do.{name}) in {lang}" for lang, text in said.items() if name != "apply_operation" and f"'commands.do.{name}'" not in text]
         wrong += [f"d: the example of {name}: {p}" for p in fits(c["parameters"], c.get("example") or {}, loose=c.get("json", []))]
         if not named(name):
             wrong.append(f"e: {name} breaks the rule for names (snake_case, a verb first; the verbs are in tools/check_ways.py)")

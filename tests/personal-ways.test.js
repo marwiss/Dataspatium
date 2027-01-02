@@ -249,7 +249,8 @@
       files.download = (blob, name) => { saved.push({ blob, name }); };
       shell.store.set({ selectedId: ds.id }); shell.activate('exportera');
       const item = () => Array.from(root.querySelectorAll('[data-export-personal-item]')).map((x) => x.getAttribute('data-export-personal-item'));
-      await waitFor(() => item().length === 3, 15000, 'what the file gets'); assert.deepEqual(item().sort(), ['Namn', 'epost', 'text:notis']);
+      const seen = () => { const card = root.querySelector('[data-export-personal]'); return JSON.stringify([item(), card && card.getAttribute('data-export-personal'), D.require('ui/share/format-used').get('table'), shell.store.get().selectedId === ds.id, location.hash]); };
+      await waitFor(() => item().length === 3, 15000, 'what the file gets').catch((e) => { throw new Error(e.message + ': ' + seen()); }); assert.deepEqual(item().sort(), ['Namn', 'epost', 'text:notis']);
       const run = async (choice) => {
         if (choice) pick(root, '[data-export-personal-choice]', choice); const n = saved.length;
         /** @type {HTMLElement} */ (root.querySelector('[data-course="export"] button')).click();
