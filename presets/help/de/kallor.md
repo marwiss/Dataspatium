@@ -24,8 +24,7 @@ Offene Daten einer Behörde rufen Sie so ab:
 | *Offene APIs* | Statistiken und Register von Behörden in den nordischen Ländern und der EU |
 | *Geodatenquelle*, *Geodataportalen* | Kartenebenen aus offenen Diensten |
 | *Grenzen für Karten* | Gemeinden und Regionen, die mit der App kommen |
-| *Externe Datenbank* | Eine Datenbank, die unter einer Webadresse antwortet |
-| *Datenbank über die Brücke* | Access, Excel, SQL Server, PostgreSQL und andere Datenbanken auf Ihrem Computer |
+| *Datenbank* | Eine Datenbank, die unter einer Webadresse antwortet, oder über die Brücke Access, Excel, SQL Server, PostgreSQL und andere auf Ihrem Computer |
 | *OpenCDE* | Modelle, Dokumente und Issues auf einem Projektserver, siehe [Der Server](server.md) |
 | *Telefon* | Was Sie mit dem Telefon erhoben haben, siehe [Vor Ort erheben](insamling.md) |
 

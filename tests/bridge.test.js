@@ -474,7 +474,7 @@
       srv.windows = true;
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');
       const sel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-database-type]'), 3000, 'the kind of source'));
-      sel.value = 'mongodb'; sel.dispatchEvent(new Event('change'));
+      sel.value = 'bridge:mongodb'; sel.dispatchEvent(new Event('change'));
       const note = await waitFor(() => view.state.source.kind === 'mongodb' && center.querySelector('[data-bridge-driver]'), 2000, 'the note');
       assert.ok(note.getAttribute('data-bridge-driver') === 'missing' && note.textContent === t('bridge.driver.python', { name: 'PyMongo', command: 'pip install pymongo' }), 'the Python bridge named: ' + note.textContent);
       return 'ok';
