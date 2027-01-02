@@ -658,8 +658,17 @@
       } },
       // Inhämta's list with the row of a source opened by a link, far down; on a phone the list is opened afterwards (I3).
       { name: 'i3-raden', widths: [768, 390], async run() {
-        await s.app(); await s.mode('inhamta'); D.shell.store.set({ pendingImportSource: 'examples' }); await until(() => q('.dm-center [data-examples]'), 'Exempeldata'); await wait(600);
-        if (q('.dm-shell').getAttribute('data-left') === 'closed') D.shell.toggle('left'); await wait(600); await shot('oppnad');
+        await s.app(); await s.mode('inhamta'); const mode = D.shell.modes.get('inhamta');
+        // Opened anew in every width: the picture's window is given its size after the scene has been built.
+        await shot('oppnad', { before: async () => { mode.openSource('file'); await wait(300); mode.openSource('examples'); await until(() => q('.dm-center [data-examples]'), 'Exempeldata'); D.shell.showPanel('left'); await wait(600); } });
+      } },
+      // The themes as one choice in Inställningar (T2), and Söka with its help in the field's tip and where nothing is found (S7).
+      { name: 't2-utseende', widths: [768, 390], async run() {
+        await s.app(); await D.shell.openSetting('look'); await until(() => q('[data-settings-theme]'), 'the themes'); await wait(600); await shot('valet', { show: '[data-settings="look"]' });
+      } },
+      { name: 's7-soka', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('soka', ds); const ask = async (/** @type {string} */ words) => { const f = await until(() => q('.dm-center [data-course="search"]'), 'the field'); f.value = words; f.dispatchEvent(new Event('input')); q('.dm-center dm-button[variant="primary"] button').click(); await wait(1500); };
+        await wait(600); await shot('tom'); await ask('kök'); await shot('traffar'); await ask('finnsinte'); await until(() => q('[data-soka-nohits]'), 'nothing found'); await shot('inget');
       } },
       // Analysera: how many rows of tabs stand over the first field, and how far down it is (A1).
       { name: 'matt-analysera', widths: [390], async run() {

@@ -116,10 +116,12 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 3000, 'dataset in store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('soka');
-      const input = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-input'), 3000, 'search field'));
-      input.value = 'län';
-      const run = /** @type {any} */ (Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.getAttribute('label') === t('soka.run')));
-      run.querySelector('button').click();
+      const field = () => /** @type {any} */ (root.querySelector('.dm-center dm-input')); await waitFor(field, 3000, 'search field');
+      const ask = (/** @type {string} */ words) => { field().value = words; field().dispatchEvent(new Event('input')); /** @type {any} */ (Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.getAttribute('label') === t('soka.run'))).querySelector('button').click(); };
+      // How the words are read is the field's tip, and is said where nothing is found (S7).
+      const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center')); assert.ok(!center.textContent.includes(t('soka.help')), 'not under the field'); assert.equal(field().getAttribute('title') || field().getAttribute('data-tip'), t('soka.help'));
+      ask('finnsinte'); const none = await waitFor(() => root.querySelector('[data-soka-nohits]'), 8000, 'nothing found'); assert.ok(none.textContent.includes(t('soka.nohits')) && none.textContent.includes(t('soka.help')), none.textContent);
+      ask('län');
       const card = await waitFor(() => root.querySelector(`.dm-search-result[data-dataset="${meta.id}"]`), 8000, 'result card');
       assert.ok(card.querySelector('dm-badge').textContent.includes('3'), 'three hits: ' + card.querySelector('dm-badge').textContent);
       const chip = /** @type {HTMLElement} */ (Array.from(card.querySelectorAll('.dm-chip')).find((c) => c.textContent.startsWith('ort')));

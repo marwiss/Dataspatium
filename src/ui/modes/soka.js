@@ -111,7 +111,7 @@
       function renderSearch(body) {
         // An answer of a dataset that has gone to the trash since has no name and nothing to open.
         const gone = results.filter((r) => r.count && !datasetById(r.id)).length; const left = results.filter((r) => r.count && datasetById(r.id));
-        queryInput = /** @type {any} */ (h('dm-input', { label: t('soka.query'), placeholder: t('soka.query.placeholder'), value: text, 'data-course': 'search' }));
+        queryInput = /** @type {any} */ (h('dm-input', { label: t('soka.query'), placeholder: t('soka.query.placeholder'), title: t('soka.help'), value: text, 'data-course': 'search' }));
         // What is typed stays when the view is drawn again, as when a dataset is chosen in the list.
         queryInput.addEventListener('input', () => { text = String(queryInput.value || ''); if (!text && searched) begin(); });
         queryInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
@@ -121,7 +121,7 @@
         const form = h('div', { class: 'dm-card dm-stack' },
           queryInput, scopeView.el,
           placeForm(),
-          h('div', { class: 'dm-row-wrap' }, runBtn, h('span', { class: 'dm-help', text: t('soka.help') })));
+          h('div', { class: 'dm-row-wrap' }, runBtn));
         const out = [];
         if (!store.get().datasets.length) out.push(h('dm-empty-state', { icon: 'text-search', heading: t('soka.empty.title'), text: t('shell.no.datasets.hint'), 'data-soka-nothing': '' }, ui.button({ title: t('tip.goto.import'), label: t('mode.inhamta'), icon: 'download', onClick: () => shell.activate('inhamta') })));
         else if (searched && !left.length && !gone) out.push(noHits());
@@ -142,7 +142,7 @@
       function noHits() {
         const on = Object.entries(filters).filter(([id, list]) => list && list.length && datasetById(id));
         return h('div', { class: 'dm-stack-sm', 'data-soka-nohits': '' },
-          h('p', { class: 'dm-help', text: t('soka.nohits') }),
+          h('p', { class: 'dm-help', text: t('soka.nohits') + ' ' + t('soka.help') }),
           on.length ? h('div', { class: 'dm-chips' }, on.flatMap(([id, list]) => filterChips(id, list))) : null,
           on.length ? h('div', null, ui.button({ title: t('tip.soka.clear'), label: t('dash.filter.clear'), icon: 'x', size: 'sm', 'data-soka-clear': '', onClick: () => { filters = {}; if (search.words(text).length || D.require('ui/soka/place-form').complete(place)) runSearch(); else begin(); } })) : null);
       }
