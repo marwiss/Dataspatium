@@ -6,11 +6,12 @@ for example a download.
 
 ## How to start
 
-1. Follow *Beginner's course*, which shows you where to click. It is opened from the help with *Open the beginner's course* and takes
+1. Follow *Beginner's course*, which shows you where to click. It is opened at the foot of the help and takes
    about ten minutes.
 2. Hold the pointer over a button to see what it does. On a touch screen, keep your finger on it.
 3. Press Ctrl+K and write what you want to do. *Command palette* reaches every mode, dataset and action.
 4. Press F1 for help on the mode you are in.
+5. Alt+1, Alt+2 and so on switch mode in the order the modes stand at the top; Alt+0 is the tenth.
 
 ## Save and back up
 

@@ -328,24 +328,26 @@
       };
       searchInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => runSearch(searchInput.value), 150); });
       // The update check: only on this click, and with the consent for GitHub (platform/updates).
-      const result = h('span', { class: 'dm-help dm-small' });
-      const checkBtn = basic.button({ title: t('tip.update.check'), label: t('update.check'), icon: 'refresh-cw', size: 'sm', onClick: async () => {
-        checkBtn.loading = true; result.textContent = t('update.checking');
+      const result = h('span', { class: 'dm-help dm-small', role: 'status', 'data-help-update': '' }); let asking = false;
+      const checkUpdate = async () => {
+        if (asking) return; asking = true; result.textContent = t('update.checking');
         try {
           const res = await D.require('platform/updates').check();
           result.textContent = res.newer ? t('update.available', { version: res.latest }) + ' ' : t('update.latest', { version: res.current });
           if (res.newer) result.appendChild(h('a', { href: res.url, target: '_blank', rel: 'noopener', text: t('update.download') }));
         } catch (err) { result.textContent = String((err && err.message) || err); }
-        checkBtn.loading = false;
-      } });
+        asking = false;
+      };
+      const version = /** @type {any} */ (h('dm-menu-button', { label: t('app.version', { version: D.version }), title: t('help.version.tip'), icon: 'chevron-down', size: 'sm', variant: 'ghost', 'data-help-version': '' }));
+      version.items = () => [{ id: 'update', label: t('update.check'), icon: 'refresh-cw', hint: t('tip.update.check'), onSelect: checkUpdate },
+        { id: 'docs', label: t('shell.help.docs.link'), icon: 'external-link', onSelect: () => { window.open(i18n.docsUrl(bundle.lang), '_blank', 'noopener'); } }];
       const body = h('div', { class: 'dm-help-body' }, whereBtn, nav, content);
       const el = h('div', { class: 'dm-help-panel' },
         searchInput, body,
         h('div', { class: 'dm-help-foot dm-row-wrap' },
-          h('span', { class: 'dm-help', text: t('app.version', { version: D.version }) + '. ' + t('shell.shortcuts', { last: D.require('ui/shell').shownModes().length % 10 }) }),
-          checkBtn, result,
-          basic.button({ label: t('feedback.title'), title: t('feedback.tip'), size: 'sm', icon: 'external-link', 'data-help-feedback': '', onClick: () => feedback.open() }),
-          h('a', { href: i18n.docsUrl(bundle.lang), target: '_blank', rel: 'noopener', text: t('shell.help.docs.link') })));
+          D.shell && D.shell.course ? basic.button({ label: t('course.title'), title: t('course.open.hint'), size: 'sm', variant: 'ghost', icon: 'graduation-cap', 'data-help-course': '', onClick: () => { panel.close(); D.shell.course.open(); } }) : null,
+          basic.button({ label: t('feedback.title'), title: t('feedback.tip'), size: 'sm', variant: 'ghost', icon: 'external-link', 'data-help-feedback': '', onClick: () => feedback.open() }),
+          version, result));
 
       function renderNav() {
         const nodes = bundle.docs.map((d) => {
@@ -402,9 +404,9 @@
         const list = matching(state.query);
         replace(box, list.length ? [h('span', { class: 'dm-help', text: t('help.actions') }), h('div', { class: 'dm-row-wrap' }, list.map((c) => basic.button({ label: c.label, title: t('help.actions.tip'), icon: c.icon || 'chevron-right', size: 'sm', 'data-help-action': c.id, onClick: () => { panel.close(); D.shell.palette.run(c); } })))] : null);
       }
-      panel = { el, state, show, search: runSearch, checkUpdate: () => checkBtn.querySelector('button').click(), close: () => { const dlg = el.closest('dialog'); if (dlg) dlg.close(); } };
-      overlays.dialog.open({ title: t('help.title'), size: 'lg', body: el, actions: [{ label: t('course.open'), value: 'course' }, { label: t('common.close'), variant: 'primary', value: true }] })
-        .then((choice) => { panel = null; if (choice === 'course' && D.shell && D.shell.course) D.shell.course.open(); });
+      panel = { el, state, show, search: runSearch, checkUpdate, close: () => { const dlg = el.closest('dialog'); if (dlg) dlg.close(); } };
+      overlays.dialog.open({ title: t('help.title'), size: 'lg', body: el, actions: [] })
+        .then(() => { panel = null; });
       await show(where.doc || bundle.docs[0].id, where.section, where.query);
       return panel;
     }

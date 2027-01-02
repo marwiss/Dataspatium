@@ -714,6 +714,11 @@
         const said = (what) => async () => { await wait(300); const nav = at('.dm-help-nav'); const text = at('.dm-help-content'); console.error(`T1 | hjalpen ${what} | ${innerWidth} | text ${Math.round((100 * text.clientHeight) / innerHeight)} % of the window | contents ${nav.clientHeight ? (nav.scrollHeight / nav.clientHeight).toFixed(1) + ' windows of ' + nav.clientHeight + ' px' : 'away'} | row ${row && row.getClientRects().length ? row.textContent : '-'}`); };
         await shot('text', { before: said('the text') }); if (row) { row.click(); await shot('innehall', { before: said('the contents') }); }
       } },
+      // The handbook's foot, and the version's menu (J3).
+      { name: 'j3-foten', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const p = await D.shell.showHelp(); await p.show('anvandarguide'); await wait(900); await shot('foten');
+        await shot('versionen', { before: async () => { if (!document.querySelector('[role="menuitem"]')) p.el.querySelector('[data-help-version] button').click(); await wait(400); } });
+      } },
       { name: 'hjalp-traffar', widths: [390], async run() {
         const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const cost = D.require('tests/task-cost'); const p = await D.shell.showHelp(); const box = p.el.querySelector('.dm-help-content');
         const said = (what) => console.error(`J2 | ${what} | ${innerWidth} | windows ${(box.scrollHeight / box.clientHeight).toFixed(2)} | height ${box.scrollHeight} of ${box.clientHeight} px | hits ${box.querySelectorAll('.dm-help-hit').length} | words ${cost.wordsIn(box.innerText).length}`);
