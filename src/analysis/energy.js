@@ -24,7 +24,7 @@
     const AREA = { wall: ['NetSideArea', 'GrossSideArea'], curtainwall: ['GrossSideArea', 'NetSideArea', 'Area'], window: ['Area'], door: ['Area'], roof: ['NetArea', 'GrossArea'], floor: ['NetArea', 'GrossArea'] };
     const r2 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
     const r3 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
-    const bool = (v) => (/^(true|\.?t\.?|1|ja|yes|sant)$/i.test(String(v).trim()) ? true : /^(false|\.?f\.?|0|nej|no|falskt)$/i.test(String(v).trim()) ? false : null);
+    const bool = (v) => (/^(true|\.?t\.?|1|ja|yes|sant)$/i.test(String(v).trim()) ? true : /^(false|\.?f\.?|0|nej|nein|no|falskt)$/i.test(String(v).trim()) ? false : null);
     const text = (v) => { const p = v && typeof v === 'object' ? (v.e !== undefined ? v.e : (v.t !== undefined ? v.v : null)) : v; return typeof p === 'string' || typeof p === 'number' ? String(p) : ''; };
 
     async function exec(engine, sql) {

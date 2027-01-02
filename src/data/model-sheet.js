@@ -35,7 +35,7 @@
     /** The words a cell may say a boolean with, in any case. */
     const BOOLEANS = new Map([['true', true], ['false', false], ['sant', true], ['falskt', false]]);
     /** The words that say one only where the property is a boolean, as schedules write them. */
-    const YES_NO = new Map([['ja', true], ['nej', false], ['yes', true], ['no', false]]);
+    const YES_NO = new Map([['ja', true], ['nej', false], ['nein', false], ['yes', true], ['no', false]]);
     const NUMBER = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i;
     const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
     /** A read-only column's header: in square brackets. @param {string} name */

@@ -836,6 +836,8 @@
       return res[0] ? Number(res[0].values[0][0]) : 0;
     });
 
+    /** SQL condition of a value that is missing: none, or only blanks, as the rule Ifylld, Kontrollera and a column's figures count them (P-3329). @param {string} name the column's */
+    const missing = (name) => `(${q(name)} is null or trim(cast(${q(name)} as text), char(9, 10, 13, 32, 160)) = '')`;
     /**
      * Summary statistics for one column, over all rows or those a filter leaves (as in `query`).
      * @param {string} id @param {string} columnName @param {{search?: string|string[], nulls?: boolean, where?: {sql: string, params?: any[]}}} [options]
@@ -845,14 +847,15 @@
       const col = handle.columns.find((c) => c.name === columnName);
       if (!col) throw new Error('Unknown column: ' + columnName);
       const numeric = col.type === 'integer' || col.type === 'number';
-      const c = q(col.name);
+      // A cell of blanks is an empty one.
+      const c = !numeric ? `case when ${missing(col.name)} then null else ${q(col.name)} end` : q(col.name);
       const where = buildWhere(handle.columns, options);
       const sql = numeric
         ? `select count(*), count(${c}), count(distinct ${c}), min(${c}), max(${c}), avg(${c}), sum(${c}) from data${where.sql}`
         : `select count(*), count(${c}), count(distinct ${c}), min(${c}), max(${c}), null, null from data${where.sql}`;
       const res = await handle.engine.exec(sql, where.params);
       const [total, nonNull, distinct, min, max, mean, sum] = res[0].values[0];
-      const top = await handle.engine.exec(`select ${c}, count(*) as n from data${where.sql ? where.sql + ' and' : ' where'} ${c} is not null group by ${c} order by n desc, ${c} limit 5`, where.params);
+      const top = await handle.engine.exec(`select ${q(col.name)}, count(*) as n from data${where.sql ? where.sql + ' and' : ' where'} ${!numeric ? `not ${missing(col.name)}` : `${c} is not null`} group by ${q(col.name)} order by n desc, ${q(col.name)} limit 5`, where.params);
       return { column: col, total, nonNull, nulls: total - nonNull, distinct, min, max, mean, sum, top: top[0] ? top[0].values : [] };
     });
 
@@ -1839,6 +1842,7 @@
     return {
       /** How long a dataset rests before the rows beside its file are put into it. @param {number} ms */ restFor: (ms) => { const was = rest; rest = ms; return was; }, follow,
       /** What is open of a dataset, for those who work beside it. @param {string} id */ handleOf: (id) => openHandles.get(id) || null,
+      missing,
       /** Whether something is being done in a dataset, or waits to be saved. @param {string} id */ busy: (id) => { const h = openHandles.get(id); return !!h && (changing(id) || !!h.stepping || saveTimers.has(id)); },
       /** @param {(id: string) => Promise<any>} fn */ provedBy: (fn) => { prove = fn; }, /** @param {(id: string) => (() => Promise<any>)|null} fn */ undoBy: (fn) => { undoOf = fn; },
       /** The whole file is written at the next save, not the rows. @param {string} id */ saveWhole: async (id) => { const h = openHandles.get(id); if (!h) return; if (h.watching && h.stepping) h.watching.clean = false; else if (h.watching) { h.watching = null; await h.engine.unwatch(); } scheduleSave(id, 0); },

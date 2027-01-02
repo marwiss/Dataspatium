@@ -213,7 +213,7 @@
         : said.length || s.height === 'RH 2000' ? [finding('ok', said.length ? 'height.file' : 'height.said')]
           : s.height === '' ? [finding('warn', 'height.unknown')] : s.height === 'none' ? [finding('info', 'height.none')] : [finding('fail', s.height === 'local' ? 'height.local' : 'height.other', { name: s.height })];
       // Each object's facts.
-      const important = (o) => s.important.includes(o.layer) || (!!s.flag && !/^(|0|false|nej|no|n)$/i.test(str(o.facts[s.flag])));
+      const important = (o) => s.important.includes(o.layer) || (!!s.flag && !/^(|0|false|nej|nein|no|n)$/i.test(str(o.facts[s.flag])));
       const main = map.objects.filter(important); const rest = map.objects.filter((o) => !important(o)); const k = UNITS[s.unit] || 1;
       const read = valueOf('uncertainty', NAMES.uncertainty); const of = (o) => { const n = number(read(o)); return n === null ? null : n * k; };
       // The uncertainty in height: what is told, and against the limit agreed on, when there is one.

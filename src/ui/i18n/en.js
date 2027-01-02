@@ -35835,6 +35835,7 @@
     'checklist.checks': '{severity}: {n} checks',
     'checklist.checks.one': '{severity}: {n} check',
     'checklist.found': '{n} findings',
+    'checklist.other': 'The answer is for another choice: {what}. Press {button} to check what is chosen now.',
     'checklist.table.hint': 'Makes a table with a row per finding',
     'checklist.found.one': '{n} finding',
     'modelhealth.H01': 'Length unit',

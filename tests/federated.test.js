@@ -283,6 +283,10 @@
         assert.ok(finding.textContent.includes('Fed K') && finding.textContent.includes(G.k(10)), finding.textContent);
         assert.ok(finding.querySelector('[data-federated-show="a"]') && finding.querySelector('[data-federated-show="b"]'), 'a button per model');
         { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-federated-dataset]'), ark, { name: 'Dubbletterna', title: D.t('kontrollera.federated'), rows: 3, columns: 19, beside: true }); await datasets.remove(kept.id); }
+        // Another choice than the answer's is told of, and the line goes when the choice is the answer's again (P-3308).
+        const other = card.querySelector('[data-federated-other]'); const level = (/** @type {string} */ v) => { const a = card.querySelector('[data-federated-threshold]'); a.value = v; a.dispatchEvent(new Event('change')); };
+        assert.ok(other.hidden, 'the answer is of what is chosen'); pick(card, false); assert.ok(!other.hidden && other.textContent.includes('Fed K') && other.textContent.includes(t('kontrollera.federated.run')), other.textContent);
+        pick(card, true); assert.ok(other.hidden); const was = card.querySelector('[data-federated-threshold]').value; level('95'); assert.ok(!other.hidden && other.textContent.includes(was), other.textContent); level(was); assert.ok(other.hidden);
         press('[data-federated-bcf]');
         const file = await waitFor(() => saved[0], 5000, 'the BCF file');
         assert.ok(/\.bcfzip$/.test(file.name), file.name);
@@ -297,7 +301,7 @@
         // Back in Kontrollera, a finding opens the other model with its element chosen.
         shell.activate('kontrollera');
         const again = await D.require('tests/open-check').open(root, 'federated');
-        await waitFor(() => again.querySelector(`[data-federated-with="${kon.id}"] input`), 3000, 'the switch'); pick(again, true);
+        await waitFor(() => again.querySelector(`[data-federated-with="${kon.id}"] input`), 3000, 'the switch'); await waitFor(() => again.querySelector('[data-federated-summary]'), 5000, 'the answer kept'); assert.ok(again.querySelector(`[data-federated-with="${kon.id}"] input`).checked && again.querySelector('[data-federated-other]').hidden, 'with the model it is of');
         /** @type {any} */ (again.querySelector('[data-federated-run]').querySelector('button') || again.querySelector('[data-federated-run]')).click();
         const t2 = await waitFor(() => again.querySelector('dm-table[data-federated-table]'), 60000, 'the table again');
         await waitFor(() => t2.querySelectorAll('.dm-tr').length === 3, 5000, 'its rows');

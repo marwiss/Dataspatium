@@ -50,7 +50,7 @@
       const at = ll ? geo.wgs84ToSweref(ll[0], ll[1]) : null;
       const { engine } = await datasets.ensureOpen(id);
       const got = await engine.exec("select e.id, max(p.varde) from _entities e left join _properties p on p.id = e.id and p.uppsattning = 'Pset_BuildingStoreyCommon' and p.namn = 'AboveGround' where upper(e.typ) = 'IFCBUILDINGSTOREY' group by e.id");
-      const said = (got[0] ? got[0].values : []).map((r) => (/^(1|true|\.?t\.?|ja|sant)$/i.test(String(r[1])) ? true : /^(0|false|\.?f\.?|nej|falskt)$/i.test(String(r[1])) ? false : null));
+      const said = (got[0] ? got[0].values : []).map((r) => (/^(1|true|\.?t\.?|ja|sant)$/i.test(String(r[1])) ? true : /^(0|false|\.?f\.?|nej|nein|falskt)$/i.test(String(r[1])) ? false : null));
       return { place: at && at.every(finite) ? { north: Math.round(at[1]), east: Math.round(at[0]) } : null,
         storeys: said.length && said.every((v) => v !== null) ? { storeys: said.filter((v) => v).length, basements: said.filter((v) => !v).length } : null };
     }

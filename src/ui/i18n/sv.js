@@ -35857,6 +35857,7 @@
     'checklist.checks': '{severity}: {n} kontroller',
     'checklist.checks.one': '{severity}: {n} kontroll',
     'checklist.found': '{n} fynd',
+    'checklist.other': 'Svaret gäller ett annat val: {what}. Tryck på {button} för att pröva det som är valt nu.',
     'checklist.table.hint': 'Skapar en tabell med en rad per fynd',
     'checklist.found.one': '{n} fynd',
     'modelhealth.H01': 'Längdenhet',

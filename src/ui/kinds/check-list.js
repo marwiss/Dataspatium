@@ -80,7 +80,7 @@
         replace(el,
           h('h3', { text: t(o.key + '.title') }),
           h('p', { class: 'dm-help', text: t(o.key + '.help') }),
-          o.options ? o.options() : null,
+          o.options ? o.options(r) : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t(o.key + '.run'), icon: o.icon, size: 'sm', loading: s.busy, title: t(o.key + '.run.hint'), ...at('run'), onClick: run })),
           s.error ? h('p', { class: 'dm-error dm-small', ...at('error'), text: s.error }) : null, consentWay.button(s.error, run),
           r ? h('p', { class: 'dm-help dm-small', ...at('summary'), text: o.summary(r) }) : null,
@@ -100,6 +100,16 @@
       return { el, state: s, run };
     }
 
-    return { create, saveTable };
+    /**
+     * A line that says what the answer is for when it is not what is chosen now (P-3308). @param {Record<string, string>} attrs @param {string} button the run's label
+     * @param {() => string} of what the answer is for, '' when that is what is chosen @returns {{el: HTMLElement, look: () => void}} `look` when a choice changes
+     */
+    function otherChoice(attrs, button, of) {
+      const el = h('p', { class: 'dm-warn dm-small', role: 'status', ...attrs });
+      const look = () => { const what = of(); el.hidden = !what; el.textContent = what ? t('checklist.other', { what, button }) : ''; };
+      look(); return { el, look };
+    }
+
+    return { create, saveTable, otherChoice };
   });
 })();
