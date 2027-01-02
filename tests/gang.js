@@ -24,7 +24,8 @@
       const python = new URLSearchParams(location.search).get('python') === '1'; const pinned = (/** @type {string} */ url) => python && /^https:\/\/(cdn\.jsdelivr\.net\/pyodide|files\.pythonhosted\.org|ifcopenshell\.github\.io)\//.test(url);
       const stopped = /** @type {string[]} */ ([]); const real = globalThis.fetch;
       globalThis.fetch = /** @type {any} */ ((/** @type {any} */ input, /** @type {any} */ init) => { const url = String((input && input.url) || input); if (/^(https?|wss?):/i.test(url) && !url.startsWith(location.origin + '/') && !pinned(url)) { stopped.push(url); say('NETWORK refused: ' + url); return Promise.reject(new TypeError('no network in this walk')); } return real(input, init); });
-      const leaveFirst = p.leave; p.leave = async () => { globalThis.fetch = real; folds(); return leaveFirst(); };
+      // An error stands until it is closed, and is kept off the rows of the app it was told in only: one left here would lie over those of the next test's app.
+      const leaveFirst = p.leave; p.leave = async () => { for (const m of Array.from(document.querySelectorAll('.dm-toasts > .dm-toast'))) { const cross = Array.from(m.querySelectorAll('button')).pop(); if (cross) cross.click(); } globalThis.fetch = real; folds(); return leaveFirst(); };
       p.root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:50; background:var(--dm-bg, #fff);`;
       window.dispatchEvent(new Event('resize')); await wait(50);
       const top = () => /** @type {any} */ (Array.from(document.querySelectorAll('dialog[open]')).pop() || null);
