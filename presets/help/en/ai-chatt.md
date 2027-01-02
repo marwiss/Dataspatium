@@ -63,7 +63,7 @@ when possible, and what it has changed is marked in the table, on the map and in
 
 - Remote control is off every time you open the app. Turn it off earlier with *Let programs on this computer control the app through the
   bridge* in *Manage*, under *Internet access*. There you also see which programs are connected.
-- *Disconnect* in *Import*, under *Database through the bridge*, lets go of the bridge altogether.
+- *Disconnect* in *Import*, under *Database*, lets go of the bridge altogether.
 - Close the bridge's window, or turn off the extension in Claude, and nothing can connect.
 
 ## What is sent

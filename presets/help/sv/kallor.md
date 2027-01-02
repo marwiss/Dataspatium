@@ -22,8 +22,7 @@ I *Inhämta* öppnar du filer och hämtar data från myndigheter, databaser och 
 | *Öppna API:er* | Statistik och register från myndigheter i Norden och EU |
 | *Geodatakälla*, *Geodataportalen* | Kartlager från öppna tjänster |
 | *Gränser för kartor* | Kommuner och regioner, som följer med appen |
-| *Extern databas* | En databas som svarar på en webbadress |
-| *Databas via bryggan* | Access, Excel, SQL Server, PostgreSQL och andra databaser på din dator |
+| *Databas* | En databas som svarar på en webbadress, eller genom bryggan Access, Excel, SQL Server, PostgreSQL och andra på din dator |
 | *OpenCDE* | Modeller, dokument och ärenden på en projektserver, se [Servern](server.md) |
 | *Mobilen* | Det du har samlat in i telefonen, se [Samla in i fält](insamling.md) |
 

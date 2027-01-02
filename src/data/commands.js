@@ -899,18 +899,22 @@
             // The steps are checked whether Python may start or not; only the copy waits for it.
             if (!(await python.ready(ctx, titleOf('check_model_changes', a, d)))) out.preview = { error: t('commands.err.python.read') };
             else {
-              const got = await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id, near: true });
+              const got = await preview(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), cs.id);
               out.preview = Object.assign(await reportOf(d.id, got.report), { warnings: await reachIn(d.id, got, cs.ops) });
             }
           }
           return out;
         },
       });
+      /** The steps tried on a copy; what the core refuses is said in the app's words, without Python's traceback. @param {string} id @param {string} changes @param {string} changesetId */
+      async function preview(id, changes, changesetId) {
+        try { return await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId, near: true }); } catch (err) { throw Object.assign(new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err))), { cause: err }); }
+      }
       /** The steps of change_model tried on a copy. @param {string} id @param {string} text */
       async function tryModel(id, text) {
         const { cs, steps, wrong } = await changeSetOf(id, text); if (wrong) return { cs, steps, wrong };
         const changes = JSON.stringify((await writeToolsOf()).toModel(cs));
-        const got = await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id, near: true });
+        const got = await preview(id, changes, cs.id);
         return { cs, steps, wrong, changes, got, reach: reachIn(id, got, cs.ops) };
       }
       const tryKey = (/** @type {string} */ id, /** @type {string} */ text) => id + ':' + datasets.contentMarker(id) + ':' + text;

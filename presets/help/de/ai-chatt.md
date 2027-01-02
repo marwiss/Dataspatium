@@ -68,7 +68,7 @@ Möglichkeit die Ansicht hinter der Frage, und was sie geändert hat, ist in der
 
 - Die Fernsteuerung ist bei jedem Öffnen der App aus. Früher schalten Sie sie mit *Programmen auf diesem Computer erlauben, die App über die
   Brücke zu steuern* in *Verwalten* unter *Internetzugriff* aus. Dort sehen Sie auch, welche Programme verbunden sind.
-- *Verbindung trennen* in *Importieren* unter *Datenbank über die Brücke* löst die Brücke ganz.
+- *Verbindung trennen* in *Importieren* unter *Datenbank* löst die Brücke ganz.
 - Schließen Sie das Fenster der Brücke oder schalten Sie die Erweiterung in Claude ab, dann kann sich nichts verbinden.
 
 ## Was gesendet wird

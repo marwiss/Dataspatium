@@ -75,7 +75,9 @@
         const now = src(); const got = chosen(); const file = basic.select(t('model.edit.copyin.library'), files.map((x) => ({ value: x.id, label: x.name })), st.library, (/** @type {string} */ v) => { st.library = v; st.rooms = []; s.error = ''; void read(); }, Object.assign({ inline: '' }, attr('library')));
         if (!now) return [file, held.error ? line('failed', held.error, true) : line('busy', t('flatin.reading'))];
         if (!now.zones.length && !storeys().length) return [file, line('norooms', t('flatin.norooms'), true)];
-        return [file, ...(now.zones.length ? [basic.select(t('flatin.zone'), now.zones.map((/** @type {any} */ z) => ({ value: z.guid, label: t('flatin.zone.row', { name: z.name || t('flat.name'), n: z.rooms.length, storey: Array.from(new Set(z.rooms.map((/** @type {string} */ g) => (now.rooms.get(g) || {}).storey).filter(Boolean))).join(', ') }) })), st.zone, (/** @type {string} */ v) => { st.zone = v; s.error = ''; kit.render(); }, Object.assign({ inline: '' }, attr('zone')))] : roomFields(now)),
+        // The storey is said only where the file's flats lie in several: the field is narrow.
+        const on = (/** @type {any} */ z) => Array.from(new Set(z.rooms.map((/** @type {string} */ g) => (now.rooms.get(g) || {}).storey).filter(Boolean))).join(', '); const many = new Set(now.zones.map(on)).size > 1;
+        return [file, ...(now.zones.length ? [basic.select(t('flatin.zone'), now.zones.map((/** @type {any} */ z) => ({ value: z.guid, label: t(many ? 'flatin.zone.row' : 'flatin.zone.short', { name: z.name || t('flat.name'), n: z.rooms.length, storey: on(z) }) })), st.zone, (/** @type {string} */ v) => { st.zone = v; s.error = ''; kit.render(); }, Object.assign({ inline: '' }, attr('zone')))] : roomFields(now)),
           got && got.error ? line('wrong', got.error, true) : null,
           kit.num(t('flat.angle'), st.rotation, attr('rotation', { step: '90', signed: true }), (/** @type {number} */ v) => { st.rotation = v; kit.render(); }, 'signed'),
           basic.button({ label: t('flatin.same'), icon: 'log-in', size: 'sm', title: t('flatin.same.tip'), disabled: got && !got.error ? null : '', 'data-model-tools-build': 'flatin.same', onClick: () => { s.error = ''; lay(null); kit.render(); } })].filter(Boolean);
@@ -91,7 +93,7 @@
         if (!src()) return [];
         return [basic.select(t('flat.corner'), Object.keys(CORNERS).map((v) => ({ value: v, label: t('flat.corner.' + v) })), st.corner, (/** @type {string} */ v) => { st.corner = v; kit.render(); }, Object.assign({ inline: '' }, attr('corner'))), kit.textField(t('flatin.name'), st, 'name', attr('name'))];
       }
-      return { state: st, place: lay, sketch, fields, more, load, step: () => (files && !files.length ? 'flatin.none' : !src() ? 'flatin.reading' : 'flatin.pick'), choices: () => { const got = chosen(); return [got && got.rooms.length ? source().nameOf({ library: st.library, rooms: given() }) : '', st.rotation ? `${fmt(st.rotation)}°` : '']; } };
+      return { state: st, place: lay, sketch, fields, more, load, step: () => (files && !files.length ? 'flatin.none' : !src() ? 'flatin.reading' : 'model.edit.flatin.pick'), choices: () => { const got = chosen(); return [got && got.rooms.length ? source().nameOf({ library: st.library, rooms: given() }) : '', st.rotation ? `${fmt(st.rotation)}°` : '']; } };
     }
     return { create };
   });

@@ -1,12 +1,12 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * "Databas via bryggan" in Inhämta: connect to the local database bridge (address and token from its window),
+ * The kinds of the page Databas in Inhämta that go through the bridge (I4): connect to the local database bridge (address and token from its window),
  * describe a source (Access or Excel file, SQL Server, ODBC DSN or connection string, SQLite file, MySQL, MariaDB,
  * PostgreSQL and Oracle with host, port, database, user, password and encryption, or MongoDB with its address and database), list
  * its tables, preview one and import it with types, or run own SQL (for MongoDB a JSON command) and import the result. The bridge
  * tells which of its drivers are installed, and the form says how to install one that is missing. Writes through the bridge are
- * shown and approved statement by statement when the bridge was started with write access.
+ * shown and approved statement by statement when the bridge was started with write access. The page has the list of kinds (`choose`).
  */
 (function () {
   'use strict';
@@ -53,7 +53,7 @@
 
     /**
      * @param {any} ctx the mode context
-     * @returns {{el: HTMLElement, state: any, start: () => Promise<void>, destroy: () => void, render: () => void, connect: (url: string, token: string) => Promise<void>, loadTables: () => Promise<void>, selectTable: (name: string) => Promise<void>, importSelected: (name?: string) => Promise<any>, runSql: (sql: string) => Promise<void>, importSql: (name?: string) => Promise<any>}}
+     * @returns {{el: HTMLElement, state: any, choose: (kind: string) => void, kinds: () => string[], start: () => Promise<void>, destroy: () => void, render: () => void, connect: (url: string, token: string) => Promise<void>, loadTables: () => Promise<void>, selectTable: (name: string) => Promise<void>, importSelected: (name?: string) => Promise<any>, runSql: (sql: string) => Promise<void>, importSql: (name?: string) => Promise<any>}}
      */
     function create(ctx, options = {}) {
       const { shell, store } = ctx;
@@ -92,6 +92,13 @@
         if (ready) await ready;
         state.source = Object.assign({}, source);
         if (bridge.isConnected()) await loadTables(false); else render();
+      }
+      /** Another kind of database, chosen in the page's list. @param {string} kind */
+      function choose(kind) {
+        if (kind === state.source.kind) return;
+        // SQL does not carry over into a JSON command, nor the other way.
+        if ((QUERY[kind] || SQL_QUERY) !== (QUERY[state.source.kind] || SQL_QUERY)) { state.sql = ''; state.sqlResult = null; }
+        state.source = blank(kind); state.tables = null; state.preview = null; render();
       }
       function destroy() { destroyed = true; if (unsub) unsub(); }
 
@@ -253,14 +260,6 @@
       }
       function sourceCard() {
         const src = state.source;
-        const kindSel = /** @type {any} */ (h('dm-select', { label: t('bridge.kind'), 'data-bridge-kind': '' }));
-        kindSel.options = kinds().map((k) => ({ value: k, label: t('bridge.kind.' + k) }));
-        kindSel.value = src.kind;
-        kindSel.addEventListener('change', () => {
-          // SQL does not carry over into a JSON command, nor the other way.
-          if ((QUERY[kindSel.value] || SQL_QUERY) !== (QUERY[src.kind] || SQL_QUERY)) { state.sql = ''; state.sqlResult = null; }
-          state.source = blank(kindSel.value); state.tables = null; state.preview = null; render();
-        });
         const inputs = (FIELDS[src.kind] || []).map(([name, labelKey, placeholder, options]) => {
           if (name === 'dsn' && state.sources && state.sources.dsns && state.sources.dsns.length) {
             const sel = /** @type {any} */ (h('dm-select', { label: t(labelKey) }));
@@ -273,7 +272,7 @@
         });
         return h('div', { class: 'dm-card dm-stack' },
           h('h2', { text: t('bridge.source.title') }),
-          h('div', { class: 'dm-form-grid' }, kindSel, inputs),
+          h('div', { class: 'dm-form-grid' }, inputs),
           driverNote(src.kind),
           src.kind === 'sqlserver' && state.info && state.info.platform === 'windows' ? h('p', { class: 'dm-help', text: t('bridge.field.user.hint') }) : null,
           // A bridge from before 2.17 pays no heed to the choice.
@@ -335,18 +334,17 @@
           h('div', null, basic.button({ title: t('tip.bridge.sql'), label: t('bridge.sql.run'), icon: 'play', loading: state.busy === 'sql', onClick: () => runSql(editor.value) })),
           out);
       }
-      /** Whether the last drawing was of a bridge that is connected. */ let was = false;
+      /** Whether the last drawing was of a bridge that is connected. */ let was = false; /** The kind and the kinds last told. */ let told = '';
       function render() {
         if (destroyed) return;
         const connected = bridge.isConnected() && state.info;
         // The extension for Claude Desktop (extension/) is a way in for an AI chat and opens no databases.
         const databases = connected && !connected.extension;
         if (!!connected !== was) { was = !!connected; if (options.onConnected) options.onConnected(); }
+        // The bridge that answered may have other kinds than those known before, and a remembered database has its own.
+        const now = [state.source.kind].concat(kinds()).join(); if (now !== told) { told = now; if (options.onKinds) options.onKinds(); }
         replace(el,
-          h('div', { class: 'dm-page-head' }, h('h1', null, icons.icon('database', 20), t('bridge.title'))),
-          // Why the bridge is needed first, then what it is for (PLAN 12 b).
           h('p', { class: 'dm-help', 'data-bridge-why': '', text: t('bridge.why') }),
-          h('p', { class: 'dm-help', 'data-bridge-uses': '', text: t('bridge.uses') }),
           connectionCard(),
           state.error ? h('p', { class: 'dm-error', text: state.error }) : null, consentWay.button(state.error, () => again()),
           connected && !databases ? h('p', { 'data-bridge-chat-only': '', text: t('bridge.chat.only') }) : null,
@@ -356,7 +354,7 @@
           databases ? sqlCard() : null);
       }
 
-      return { el, state, start, select, destroy, render, connect, loadTables, selectTable, importSelected, runSql, importSql };
+      return { el, state, start, select, choose, kinds: () => (kinds().length ? kinds() : Object.keys(FIELDS)), destroy, render, connect, loadTables, selectTable, importSelected, runSql, importSql };
     }
     /** Whether a statement that is not a SELECT may be run in the source. @param {string} name @param {string} sql @returns {Promise<any>} */
     function askSql(name, sql) {

@@ -469,8 +469,8 @@
     test('lazy: each source of Inhämta opens its view in the workspace, loading the groups it needs', async (assert) => {
       await shell.activate('inhamta');
       const seen = [];
-      for (const [id, sel] of [['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['neo4j', '[data-source-form="neo4j"]'], ['database', '[data-source-form="database"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
-        if (['owngeodata', 'boundaries', 'url'].includes(id)) shell.modes.get('inhamta').openSource(id); else click(await sourceButton(id));
+      for (const [id, sel] of [['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['database', '[data-source-form="database"]'], ['neo4j', '[data-source-form="neo4j"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
+        if (['neo4j', 'owngeodata', 'boundaries', 'url'].includes(id)) shell.modes.get('inhamta').openSource(id); else click(await sourceButton(id));
         await waitFor(() => root.querySelector('.dm-center ' + sel), 15000, 'the view of ' + id);
         seen.push(id);
       }

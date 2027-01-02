@@ -34,8 +34,8 @@
     var STRUCTURE = /^IFC(SITE|BUILDING|BUILDINGSTOREY|FACILITY|FACILITYPART|FACILITYPARTCOMMON|BRIDGE|BRIDGEPART|ROAD|ROADPART|RAILWAY|RAILWAYPART|MARINEFACILITY|MARINEPART|SPATIALZONE)$/;
     var ROOMS = /^IFC(SPACE|EXTERNALSPATIALELEMENT)$/;
     // The documents (IfcDocumentInformation and its references) too, for the title blocks of the drawings (viz/model-sheets, K7), and
-    // IFC2X3's dates, which are entities of their own (P-1759).
-    var KEPT = /^IFC(PROPERTY|QUANTITY|PHYSICALCOMPLEXQUANTITY|COMPLEXPROPERTY|MATERIAL|CLASSIFICATION|SIUNIT|CONVERSIONBASEDUNIT|UNITASSIGNMENT|MEASUREWITHUNIT|DOCUMENT|CALENDARDATE|DATEANDTIME)/;
+    // IFC2X3's dates, which are entities of their own (P-1759). The libraries too, for what was fetched from another file (data/flat-source).
+    var KEPT = /^IFC(PROPERTY|QUANTITY|PHYSICALCOMPLEXQUANTITY|COMPLEXPROPERTY|MATERIAL|CLASSIFICATION|SIUNIT|CONVERSIONBASEDUNIT|UNITASSIGNMENT|MEASUREWITHUNIT|DOCUMENT|LIBRARY(REFERENCE|INFORMATION)|CALENDARDATE|DATEANDTIME)/;
 
     var pretty = {};
     /** A class's name as IFC writes it (data/ifc-names, whose source comes before this one); a class no schema has is split into the words known here. */

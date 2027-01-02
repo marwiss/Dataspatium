@@ -65,8 +65,10 @@
       return !(o.tool === 'create_spaces' || (o.library !== undefined && o.library !== null) || named.some((n) => Number.isInteger(n) || (typeof n === 'string' && GUID.test(n) && !REF.test(n))));
     };
     const examples = json.operations.flatMap((op) => op.examples.map((example) => ({ name: op.name, example })));
+    // The library of append_flat's example is no file here: its rooms are taken as they are named.
+    const source = D.require('data/flat-source'); const { resolve } = source; source.resolve = (_id, given) => ({ named: given, rooms: [] });
     const steps = []; let count = 0;
-    for (const [i, { name, example }] of examples.entries()) {
+    try { for (const [i, { name, example }] of examples.entries()) {
       const own = inChangeSet(example.operation);
       const target = own ? cs : Object.assign({}, cs, { ops: cs.ops.slice() });
       const out = writeTools.call(target, name, JSON.parse(JSON.stringify(example.tool)));
@@ -75,7 +77,7 @@
       // The examples are more than a change set holds (max_steps); a step that gives no ref and says nothing of another's is taken out when read.
       const last = cs.ops[cs.ops.length - 1];
       if (own) { count++; if (!last.ref && !last.refs && last.tool !== 'change_class') cs.ops.pop(); }
-    }
+    } } finally { source.resolve = resolve; }
     assert.ok(count < examples.length, 'some examples are not of the change set');
     // The words the wheel gives the parts and rooms are in the person's language, the catalogue's in English; a dormer's parts have the app's words also where the example names none.
     // A field given as null is one not given, as the core reads it (op.get), and the catalogue's newer examples leave such fields out

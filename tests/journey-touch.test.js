@@ -355,6 +355,32 @@
     return 'ok';
   }, 180000);
 
+  test('touch: a flat of another file is fetched with a finger: its tool, its fields, a tap where it is to lie, and at the place it has in its file (P-3340)', async (assert) => {
+    if (!tablet()) return SKIPPED;
+    await start();
+    const p = part('lägenhet från annan fil'); const house = D.require('tests/fixtures/flat-house').start;
+    const steps = () => { const el = j.root.querySelector('dm-collapsible[data-model-inspector-section="changes"]'); return el ? Number(String(el.getAttribute('count') || '0').replace(/\D/g, '')) : 0; };
+    try {
+      await p.step('modellerna', async () => {
+        for (const name of ['Typlägenheter', 'Lägenhetshuset']) { const ds = await D.require('io/import').run(new File([house], name + '.ifc'), { format: 'model' }, null, name); j.made.push(ds.id); await until(() => j.shell.store.get().datasets.some((d) => d.id === ds.id), 5000, name); j.shell.store.set({ selectedId: ds.id }); }
+        if (j.shell.store.get().mode !== 'rita') await mode('rita'); await wait(600); await click(t('model.tab.2d'), undefined, false, 60000); await until(plan, 30000, 'the plan'); await wait(600);
+      }, true);
+      await p.step('verktyget', async () => {
+        await menu(t('model.edit.group.build'), t('model.edit.tool.flatin')); await until(() => inside('[data-model-tools-build="flatin.zone"]').find(seen), 20000, 'the flats of the file'); await wait(300); look('Lägenhet från annan fil');
+        assert.deepEqual(small(inside('.dm-model-tool-dock')[0], 'button, select, input, summary'), [], 'every field is for a finger');
+      }, true);
+      await p.step('tryck i planen', async () => {
+        const before = steps(); const el = plan(); const view = el._dmStorey; view.map.renderSync(); const px = view.pixelOf([9, 1]); const r = el.getBoundingClientRect(); const x = r.left + px[0]; const y = r.top + px[1]; assert.ok(el.contains(under(x, y)), 'the place is in sight');
+        await tap(x, y); await until(() => steps() === before + 1, 5000, 'the flat as one step'); await rowTool(t('model.edit.undo')); await until(() => steps() === before, 5000, 'and taken back whole');
+      });
+      await p.step('samma plats', async () => {
+        const before = steps(); await click(t('flatin.same')); await until(() => steps() === before + 1, 5000, 'the flat as one step'); await rowTool(t('model.edit.undo')); await until(() => steps() === before, 5000, 'and taken back whole');
+      });
+      p.end();
+    } finally { j.shell.store.set({ selectedId: j.id }); }
+    return 'ok';
+  }, 180000);
+
   test('touch 5: a line drawn on the map with taps, a pinch, and the line chosen again', async (assert) => {
     if (!tablet()) return SKIPPED;
     await start();
