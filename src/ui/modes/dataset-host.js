@@ -463,6 +463,8 @@
         undoBtn = linked ? null : viewBar.tool({ label: t('common.undo'), icon: 'undo-2', 'data-table-tool': 'undo', onClick: backOrOn(recipes.undo, 'bearbeta.undone') });
         redoBtn = linked ? null : viewBar.tool({ label: t('viewbar.redo'), icon: 'redo-2', 'data-table-tool': 'redo', onClick: backOrOn(recipes.redo, 'bearbeta.redone') });
         const tools = [
+          // Filtrera leads to the field in the inspector, and shows only while that is closed (shell.css): always one way in sight, never two (B5).
+          viewBar.tool({ label: t('common.filter'), icon: 'filter', title: t('bearbeta.filter.hint'), 'data-table-tool': 'filter', onClick: () => viewBar.reveal(shell, searchInput) }),
           ...(linked ? [] : [
             // A plain table is filled in by hand too (Inhämta's Ny tabell): a new, empty row at the end, its cells edited in place.
             (ds.kind || 'table') === 'table' ? viewBar.tool({ label: t('bearbeta.row.add'), icon: 'plus', title: t('bearbeta.row.add.hint'), 'data-row-add': '', onClick: () => addRow(ds) }) : null,

@@ -2224,6 +2224,7 @@
     'bearbeta.column': 'The column',
     'bearbeta.tools': 'The table\'s tools',
     'bearbeta.filter': 'Rows',
+    'bearbeta.filter.hint': 'Show only the rows with certain words, or the rows of a saved list',
     'bearbeta.actions.find': 'Find an action',
     'bearbeta.actions.none': 'No action has those words in its name or explanation.',
     'bearbeta.actions.hint': 'Clean, correct, join and recalculate the table; every action becomes a step in the recipe',

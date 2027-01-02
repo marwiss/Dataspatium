@@ -2126,6 +2126,7 @@
     'bearbeta.column': 'Die Spalte',
     'bearbeta.tools': 'Die Werkzeuge der Tabelle',
     'bearbeta.filter': 'Zeilen',
+    'bearbeta.filter.hint': 'Nur die Zeilen mit bestimmten Wörtern oder die Zeilen einer gespeicherten Liste zeigen',
     'bearbeta.actions.find': 'Aktion suchen',
     'bearbeta.actions.none': 'Keine Aktion hat diese Wörter im Namen oder in der Erklärung.',
     'bearbeta.actions.hint': 'Die Tabelle bereinigen, korrigieren, verknüpfen und umrechnen; jede Aktion wird ein Schritt im Rezept',

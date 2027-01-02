@@ -2232,6 +2232,7 @@
     'bearbeta.column': 'Kolumnen',
     'bearbeta.tools': 'Tabellens verktyg',
     'bearbeta.filter': 'Rader',
+    'bearbeta.filter.hint': 'Visa bara raderna med vissa ord, eller raderna i en sparad lista',
     'bearbeta.actions.find': 'Sök åtgärd',
     'bearbeta.actions.none': 'Ingen åtgärd har de orden i namnet eller förklaringen.',
     'bearbeta.actions.hint': 'Rensa, rätta, koppla och räkna om tabellen; varje åtgärd blir ett steg i receptet',
