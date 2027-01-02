@@ -381,6 +381,9 @@
         if (!yes || signal.aborted) return { error: `the person made ${theirs} of these steps and keeps them; add your own steps after them, mend yours with revise_step, or remove_last only a step you made` };
         return writeTools.call(cs, call.name, call.args);
       }
+      // A flat's rooms are read out of its file before the step is made, which cannot wait (data/flat-source).
+      const a = call.args || {}; let given = a; if (call.name === 'revise_step') { given = a.arguments; if (typeof given === 'string') { try { given = JSON.parse(given); } catch (_err) { given = null; } } }
+      if (call.name === 'append_flat' || (call.name === 'revise_step' && given && given.rooms && given.library)) await D.ensure(['model-new'], () => D.require('data/flat-source').ready([{ tool: 'append_flat', library: given && given.library }]));
       return stepWriter.call(cs, call.name, call.args);
     }
     /** A kit's tool call; a tool that throws is an error the AI can read, and an unknown tool is refused. */

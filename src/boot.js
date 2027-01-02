@@ -666,9 +666,12 @@
       'src/ui/kinds/ifc5-saved.js',
       'src/ui/kinds/model-browser.js',
     ] },
+    // A STEP record's values read and written, and the schema behind them (F612 a): STEP-kod, and the bridge list's try copy (P-1134).
+    { name: 'step-values', needs: [], scripts: ['src/data/step-attr.js'] },
     // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use,
     // with ifc-model-ops's catalogue they take their tools and limits from.
-    { name: 'model-new', needs: ['model'], scripts: [
+    { name: 'model-new', needs: ['model', 'step-values'], scripts: [
+      'src/data/flat-source.js',
       'src/ai/model-ops.js',
       'src/data/run-steps.js', 'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
       'src/ai/ref-paths.js',
@@ -1116,8 +1119,6 @@
       'src/engines/raster.js',
       'src/data/raster.js',
     ] },
-    // A STEP record's values read and written, and the schema behind them (F612 a): STEP-kod, and the bridge list's try copy (P-1134).
-    { name: 'step-values', needs: [], scripts: ['src/data/step-attr.js'] },
     // The choice of a background map and what it is drawn from, for every mode that shows a map (P-3171).
     { name: 'basemap', needs: ['maps', 'api'], scripts: [
       'src/api/orthophoto-cog.js',
@@ -1360,7 +1361,7 @@
       // Hus ur mått (P-905): a simple house's steps from its sizes, and its form.
       'src/ui/bearbeta/house-tool.js',
       // Upprepa lägenhet (P-2446): what a flat takes along, its steps, and the copies compared.
-      'src/data/flat-copy.js', 'src/ui/bearbeta/flat-tool.js', 'src/ui/bearbeta/alike-dialog.js',
+      'src/data/flat-copy.js', 'src/ui/bearbeta/flat-tool.js', 'src/ui/bearbeta/alike-dialog.js', 'src/ui/bearbeta/flat-in-tool.js', 'src/ui/bearbeta/flat-origin.js',
       // Måttsätt vägg (P-907): a wall's openings and its full length as two dimensions.
       'src/ui/bearbeta/wall-dims-tool.js',
       // Rakt framifrån (P-921): a wall seen face-on, with its openings dragged and written.
@@ -1976,7 +1977,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-0225';
+  const BUILD = 'dataspatium-0.9.4-20270102-0336';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

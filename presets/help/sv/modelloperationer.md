@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.144.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.145.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -152,6 +152,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`set_run_fall`](#setrunfall) | Ger rör ett fall mot det ställe dit de rinner. | ändrar | – |
 | [`set_port_sizes`](#setportsizes) | Ger portarna på rör, kanaler och rördelar de mått som de saknar, så som de är ritade. | ändrar | – |
 | [`append_element`](#appendelement) | Kopierar ett element ur en annan öppen fil till modellen, med sin egen form. | skapar | en |
+| [`append_flat`](#appendflat) | Hämtar en lägenhet med rum, väggar, dörrar, fönster och inredning ur en annan öppen fil, och behåller väggar som redan står där. | skapar | en per angiven post |
 | [`create_wall_framing`](#createwallframing) | Gör en väggs reglar, syll, hammarband och avväxlingar som en sammansatt byggdel. | skapar | en |
 | [`layers_to_parts`](#layerstoparts) | Bygger upp väggar, bjälklag och tak med skikt i reglar eller bjälkar, isolering, skivor och de andra delar som skikten är. | ändrar | – |
 | [`parts_to_layers`](#partstolayers) | Gör väggar, bjälklag och tak som är uppbyggda i delar till en kropp med sina skikt igen. | ändrar | – |
@@ -1315,6 +1316,14 @@ Gränser: `max_ids` 500.
 Kopierar ett element ur en annan öppen fil till modellen, med sin egen form.
 
 Argument: `library` (text), `element` (text), `storey` (text | null), `at` ([x, y] | null), `z` (tal | null), `rotation` (tal | null), `name` (text | null).
+
+Gränser: `text_length` 200 tecken, `max_ids` 500.
+
+## append_flat
+
+Hämtar en lägenhet med rum, väggar, dörrar, fönster och inredning ur en annan öppen fil, och behåller väggar som redan står där.
+
+Argument: `library` (text), `rooms` (lista med text), `storey` (text | null), `at` ([x, y] | null), `anchor` ([x, y] | null), `rotation` (tal | null), `name` (text | null).
 
 Gränser: `text_length` 200 tecken, `max_ids` 500.
 

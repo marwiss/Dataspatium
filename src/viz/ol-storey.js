@@ -129,6 +129,8 @@
         const side = (/** @type {number[]} */ a, /** @type {number[]} */ b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); const n = l > 0 ? [-(b[1] - a[1]) / l * off, (b[0] - a[0]) / l * off] : [0, 0]; return [a, b].map((c) => [c[0] + n[0], c[1] + n[1]]); };
         return p.slice(1).map((q, i) => { const [a, b] = side(p[i], q); return band(a, b, w); }).filter(Boolean).map((b) => ({ part: b, ref }));
       }
+      // A flat of another file (P-3340): its rooms' outlines, each with its number in its middle.
+      if (op.tool === 'append_flat') return D.has('data/flat-source') ? D.require('data/flat-source').drawn(op, plane).flatMap((/** @type {any} */ x) => [{ outline: x.outline, ref: x.ref }, { point: planTrack.centreOf([x.outline]), label: x.label, ref: x.ref }].filter((/** @type {any} */ y) => y.outline || y.point)) : [];
       // A room copied (data/draft-moves) as one of create_spaces: its number in its middle.
       if (op.tool === 'create_element' && op.ifc_class === 'IfcSpace') { const ring = partOutline(op); const point = ring && planTrack.centreOf([ring]); return point ? [{ point, label: String(op.name || ''), ref }] : []; }
       if (op.tool === 'create_element' && !op.part_of) { const part = partOutline(op); return part ? [Object.assign({ part, ref }, planTrack.centred(op.class || op.ifc_class) ? { centre: planTrack.centreOf([part]) } : {}, markOf(op))] : []; }

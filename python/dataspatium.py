@@ -44,7 +44,7 @@ from ifc_model_ops import (
     _topo_outward, _topo_pairs, _topo_plan, _topo_point, _topo_settings, _topo_snap, _topo_thickness, CS_COMPOUND,
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
     TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, __version__ as _CORE_VERSION, facts, georeference_report, named_in, new_model, _kernel_scale, header_facts, migrate_schema, set_header, to_view,
-    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, compare_versions, find_elements, list_rooms, read_element, read_library_information, suspect_classes, volumes_along, _read_place,
+    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, compare_versions, find_elements, list_rooms, read_element, read_flat_sources, read_library_information, suspect_classes, volumes_along, _read_place,
     Known, Touched, _packed_value as _ifc_packed, _there as _ifc_there, _named_by as _ifc_named_by,
 )
 
@@ -238,6 +238,7 @@ MESSAGES = {
         "run.await": "Kommandot har inte körts. Skriv await framför: await %s",
         "run.args": "Ge kommandots argument med namn, till exempel await dm_run(\"read_rows\", dataset=\"Namn\", limit=10).",
         "cs.tool": "Ändringssetet har inget steg som heter %s. Stegen är %s.",
+        "cs.after": "inget nummer: lägg append_flat sist, eller hämta lägenheten i ett eget ändringsset först",
         "cs.args": "Ge stegets argument med namn, till exempel cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
         "cs.empty": "Ändringssetet har inga steg att förhandsvisa.",
         "cs.many": "Ändringssetet har %d steg; som mest %d kan förhandsvisas och godkännas på en gång.",
@@ -278,6 +279,7 @@ MESSAGES = {
         "run.await": "The command has not been run. Write await before it: await %s",
         "run.args": "Give the command's arguments by name, for example await dm_run(\"read_rows\", dataset=\"Name\", limit=10).",
         "cs.tool": "The change set has no step called %s. The steps are %s.",
+        "cs.after": "no number: put append_flat last, or fetch the flat in a change set of its own first",
         "cs.args": "Give the step's arguments by name, for example cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
         "cs.empty": "The change set has no steps to preview.",
         "cs.many": "The change set has %d steps; at most %d can be previewed and approved at once.",
@@ -2628,6 +2630,12 @@ class _DmChangeSet:
         """A step as the AI's tools take it; the ref of what it creates, as the app numbers them (new-1, new-2 …), counted from
         this change set's first step."""
         self.steps.append({"tool": tool, "args": kwargs})
+        if self._refs is None:
+            return _msg("cs.after") if tool in _CoreChangeSet.CREATES else None
+        if tool == "append_flat":
+            # How many rooms the flat has the app reads from the file: what is made after it has a number that is not known here.
+            first, self._refs = self._refs + 1, None
+            return "new-%d" % first
         if tool == "create_spaces":
             rooms = kwargs.get("rooms") or []
             refs = ["new-%d" % (self._refs + i + 1) for i in range(len(rooms))]
@@ -3457,6 +3465,18 @@ class _ChangeSet(_CoreChangeSet):
     """The core's change set with the app's proposal: the changed elements in Dataregium's form of a change proposal."""
 
     MAX_PROPOSAL = 10000
+
+    def apply(self, ops):
+        """The steps; append_flat's planned_refs is the app's own (ai/write-tools toModel) and is taken out before the core reads them."""
+        self._planned = [op.get("planned_refs") for op in ops if isinstance(op, dict) and op.get("tool") == "append_flat"] if isinstance(ops, list) else []
+        return super().apply([{k: v for k, v in op.items() if k != "planned_refs"} if isinstance(op, dict) else op for op in ops] if isinstance(ops, list) else ops)
+
+    def op_append_flat(self, op):
+        """The core's, which gives a ref for the flat and one for each room it finds: another number than the steps after it were counted by is refused."""
+        planned, before = (getattr(self, "_planned", None) or [None]).pop(0), self.n_created
+        super().op_append_flat(op)
+        if planned and self.n_created - before != planned:
+            raise DataspatiumError("the flat has %d rooms in the library now and had %d when the step was made; make the step again" % (self.n_created - before - 1, planned - 1))
 
     def proposal(self, touched):
         """The changed elements against the base, in the form Dataregium takes as a change proposal (see _Proposal). A comparison (_ifc_against);
@@ -7609,15 +7629,18 @@ def _ifc_compare(a, b, **given):
     return compare_versions(a, b, **given)
 
 
-_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions, read_library_information)}
+_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions, read_library_information, read_flat_sources)}
 
 
 def _ifc_read_files(name, in_files, args):
-    """One of the core's reads (the catalogue's reads) of the model kept in a dataset file, or of two for compare_versions, for the
-    command of the same name. An argument that is None takes the core's own value. Returns the JSON text."""
+    """One of the core's reads (the catalogue's reads) of the model kept in a dataset file, of two for compare_versions, or of it and
+    the files its flats came from for read_flat_sources, for the command of the same name. An argument that is None takes the core's own value. Returns the JSON text."""
     given = {k: v for k, v in args.items() if v is not None}
     if name == "compare_versions":
         out = _ifc_compare(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
+    elif name == "read_flat_sources":  # the model first, then the files its flats came from, by the names given
+        model, *files = [_ifc_given_model(p, p + ".ifc")[1] for p in in_files]
+        out = read_flat_sources(model, {n: {"file": f, "name": n} for n, f in zip(given.get("names") or [], files)})
     else:
         out = _CORE_READS[name](_ifc_given_model(in_files[0], in_files[0] + ".ifc")[1], **given)
     return json.dumps(out, ensure_ascii=False, default=str)

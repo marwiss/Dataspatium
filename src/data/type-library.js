@@ -57,7 +57,7 @@
       return out.sort((a, b) => collator.compare(a.name, b.name));
     }
 
-    /** The IFC models of the workspace other than the model itself, by name: what an element can be copied from (append_element). @param {string} [currentId] */
+    /** The IFC models of the workspace other than the model itself, by name: what an element or a flat can be copied from (append_element, append_flat). @param {string} [currentId] */
     async function models(currentId) {
       const out = (await datasets.list()).filter((r) => r && r.id !== currentId && r.model && r.model.format === 'ifc').map((r) => ({ id: String(r.id), name: String(r.name || r.id) }));
       for (const x of out) names.set(x.id, x.name);
@@ -255,7 +255,7 @@
      * @returns {Promise<Array<{key: string, bytes: Uint8Array, name: string, uri: string|null, version: string|null, date: string|null, terms?: string|null}>>}
      */
     async function forChanges(changes, check = () => {}) {
-      const keys = Array.from(new Set((changes || []).filter((op) => op && ['append_type', 'update_type', 'lift_type', 'append_element'].includes(op.tool) && op.library).map((op) => String(op.library))));
+      const keys = Array.from(new Set((changes || []).filter((op) => op && ['append_type', 'update_type', 'lift_type', 'append_element', 'append_flat'].includes(op.tool) && op.library).map((op) => String(op.library))));
       const out = []; let size = 0; const files = D.require('data/dataset-files');
       for (const key of keys) if (!isRemote(key) && await datasets.get(key).catch(() => null)) { const [file] = await files.list(key, 'original'); size += file ? file.size : 0; }
       check(size);

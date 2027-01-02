@@ -4339,7 +4339,7 @@
           case 'curtain_wall': type('curtain_wall', ''); // falls through
           case 'join': case 'clip': case 'ground': case 'repair': case 'reseat': case 'turn': case 'refit': case 'symbols': case 'fitting': case 'framing': case 'stirrups': case 'insulate': case 'servicespace': case 'layerparts': out.push(...forms.choices()); break;
           case 'guideline': out.push(...helpLines.choices()); break;
-          case 'ramp': case 'dormer': case 'portal': case 'pipe': case 'trim': case 'fitout': case 'rebar': case 'roomoutline': case 'copyin': case 'placetype': case 'alignment': case 'sweep': case 'along': case 'swept': case 'spaceline': case 'survey': case 'roadmark': case 'sleepers': case 'turnout': case 'splitalong': case 'lineredraw': case 'roadsign': case 'junction': case 'analysis': case 'house': case 'flat': case 'walldims': case 'devices': out.push(...extra.choices(choice)); break;
+          case 'ramp': case 'dormer': case 'portal': case 'pipe': case 'trim': case 'fitout': case 'rebar': case 'roomoutline': case 'copyin': case 'placetype': case 'alignment': case 'sweep': case 'along': case 'swept': case 'spaceline': case 'survey': case 'roadmark': case 'sleepers': case 'turnout': case 'splitalong': case 'lineredraw': case 'roadsign': case 'junction': case 'analysis': case 'house': case 'flat': case 'flatin': case 'walldims': case 'devices': out.push(...extra.choices(choice)); break;
           default: break;
         }
         return out.filter(Boolean);

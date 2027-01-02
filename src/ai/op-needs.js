@@ -65,8 +65,17 @@
     }
     /** The places of the steps that a server with this catalogue refuses. @param {any[]} ops @param {any} has its catalogue @param {Map<string, Form>|null} [forms] @returns {number[]} */
     const beyond = (ops, has, forms) => ops.map((op, i) => { const v = needs(op, ops.slice(0, i), forms); return v && older(has, v) ? i : -1; }).filter((i) => i >= 0);
+    /**
+     * The places of the steps that name what append_flat made beside the flat itself, or what was made after it: how many refs a flat gives is known
+     * first when it is made, and a server tells them in its trial (`created`). @param {any[]} ops @param {(v: any, f: (ref: string) => string) => any} throughRefs ai/write-tools' @returns {number[]}
+     */
+    function afterFlat(ops, throughRefs) {
+      const first = ops.findIndex((op) => op.tool === 'append_flat'); if (first < 0) return []; const loose = new Set((ops[first].refs || []).slice(1)); const out = [];
+      ops.slice(first + 1).forEach((op, k) => { let leans = false; throughRefs(op, (ref) => { if (loose.has(ref)) leans = true; return ref; }); if (leans) out.push(first + 1 + k); for (const ref of op.refs || (op.ref ? [op.ref] : [])) loose.add(ref); });
+      return out;
+    }
     /** Whether the server's catalogue is an older one than the app's. @param {any} has */
     const behind = (has) => older(has, String(catalogue.VERSION));
-    return { SINCE, older, formOf, formsOf, needs, beyond, behind };
+    return { SINCE, older, formOf, formsOf, needs, beyond, afterFlat, behind };
   });
 })();

@@ -780,6 +780,7 @@
         const writeTools = await writeToolsOf();
         if (list.length > writeTools.MAX_OPS) throw new Error(t('commands.err.steps.many', { n: writeTools.MAX_OPS }));
         const cs = writeTools.create(datasetId);
+        if (list.some((s) => /^(model\.)?append_flat$/.test(s.tool))) await D.ensure(['model-new'], () => D.require('data/flat-source').ready(list.map((s) => ({ tool: s.tool, library: stepArgs(s).library }))));
         const words = await answerWords(); const steps = []; const storeys = await storeyNames(datasetId); const known = new Set((storeys || []).map((s) => s.toLowerCase()));
         let wrong = 0;
         list.forEach((s, i) => {
@@ -880,6 +881,14 @@
       });
       for (const name of ['find_elements', 'read_element', 'list_rooms', 'suspect_classes', 'read_library_information']) defineRead(name, ['dataset']);
       defineRead('compare_versions', ['a', 'b'], { entries: MAX_ROWS });
+      // The files the flats came from are found among the workspace's models by the names the steps gave them (P-3340).
+      define({
+        name: 'read_flat_sources',
+        async run(a, ctx = {}) {
+          const d = await modelDataset(a.dataset); await python.need(ctx, titleOf('read_flat_sources', a, d));
+          try { return await D.ensure(['model-new'], () => D.require('data/flat-source').stateOf(d.id)); } catch (err) { throw new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err))); }
+        },
+      });
       define({
         name: 'check_model_changes',
         async run(a, ctx = {}) {
@@ -890,18 +899,22 @@
             // The steps are checked whether Python may start or not; only the copy waits for it.
             if (!(await python.ready(ctx, titleOf('check_model_changes', a, d)))) out.preview = { error: t('commands.err.python.read') };
             else {
-              const got = await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), { changesetId: cs.id, near: true });
+              const got = await preview(d.id, JSON.stringify((await writeToolsOf()).toModel(cs)), cs.id);
               out.preview = Object.assign(await reportOf(d.id, got.report), { warnings: await reachIn(d.id, got, cs.ops) });
             }
           }
           return out;
         },
       });
+      /** The steps tried on a copy; what the core refuses is said in the app's words, without Python's traceback. @param {string} id @param {string} changes @param {string} changesetId */
+      async function preview(id, changes, changesetId) {
+        try { return await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId, near: true }); } catch (err) { throw Object.assign(new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err))), { cause: err }); }
+      }
       /** The steps of change_model tried on a copy. @param {string} id @param {string} text */
       async function tryModel(id, text) {
         const { cs, steps, wrong } = await changeSetOf(id, text); if (wrong) return { cs, steps, wrong };
         const changes = JSON.stringify((await writeToolsOf()).toModel(cs));
-        const got = await D.require('data/ifc-ops').previewChangeset(id, changes, { changesetId: cs.id, near: true });
+        const got = await preview(id, changes, cs.id);
         return { cs, steps, wrong, changes, got, reach: reachIn(id, got, cs.ops) };
       }
       const tryKey = (/** @type {string} */ id, /** @type {string} */ text) => id + ':' + datasets.contentMarker(id) + ':' + text;

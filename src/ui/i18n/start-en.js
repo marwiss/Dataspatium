@@ -3386,6 +3386,7 @@
     'commands.do.read_element': 'Read an object in the model',
     'commands.do.list_rooms': 'List the rooms in the model',
     'commands.do.suspect_classes': 'Look for wrong classes in the model',
+    'commands.do.read_flat_sources': 'See whether the source of a fetched flat has changed',
     'commands.do.read_library_information': 'Read what the library says of itself',
     'commands.do.compare_saved_version': 'Compare {name} with a saved version',
     'commands.do.list_quantities': 'List the quantities in {name}',

@@ -219,6 +219,13 @@
           const op = put({ tool: 'append_element', library: h.libraryOf(a), element: text(a, 'element', { required: true }).trim() }, { storey: text(a, 'storey'), at: given(a.at) ? point(a.at, 'at') : null });
           return put(op, { z: number(a, 'z'), rotation: number(a, 'rotation', { unit: 'degrees' }), name: label(a, 'name') });
         },
+        // Catalogue 1.145.0 (P-3340): the rooms are found here (data/flat-source), since each of them gets a ref.
+        append_flat(_cs, a) {
+          const library = h.libraryOf(a); const rooms = (Array.isArray(a.rooms) ? a.rooms : given(a.rooms) ? [a.rooms] : []).map((/** @type {any} */ x) => String(x).trim()).filter(Boolean);
+          if (!rooms.length) throw new Error('rooms must list the rooms of the flat in the library, or its zone, each by its GlobalId or its name');
+          const op = put({ tool: 'append_flat', library, rooms: D.require('data/flat-source').resolve(library, rooms).named }, { storey: text(a, 'storey'), at: given(a.at) ? point(a.at, 'at') : null });
+          return put(op, { anchor: given(a.anchor) ? point(a.anchor, 'anchor') : null, rotation: number(a, 'rotation', { unit: 'degrees' }), name: label(a, 'name') });
+        },
         create_wall_framing(cs, a) {
           if (!given(a.id)) throw new Error('id is required: the wall to frame');
           const id = h.idOrRef(cs, a.id, 'id'); const made = h.stepOf(cs, id);
@@ -321,6 +328,8 @@
         set_port_sizes: (op) => t(op.ids ? 'ai.change.set_port_sizes' : 'ai.change.set_port_sizes.all', { ids: op.ids ? h.idsText(op.ids) : '' }),
         append_element: (op) => t('ai.change.append_element', { ref: op.ref || '', element: op.element, library: h.libraryName(op.library), storey: op.storey || t('ai.change.storey.lowest') }) + (op.name ? t('ai.change.append_element.name', { name: op.name }) : '')
           + (op.at ? t('ai.change.at', { x: fmt(op.at[0]), y: fmt(op.at[1]) }) : t('ai.change.append_element.same')) + facts('append_element', op, ['z', 'rotation']),
+        append_flat: (op) => t('ai.change.append_flat', { ref: (op.refs || [])[0] || '', flat: D.require('data/flat-source').nameOf(op), n: Math.max(0, (op.planned_refs || (op.refs || []).length) - 1), library: h.libraryName(op.library), storey: op.storey || t('ai.change.storey.lowest') }) + (op.name ? t('ai.change.append_element.name', { name: op.name }) : '')
+          + (op.at ? t('ai.change.at', { x: fmt(op.at[0]), y: fmt(op.at[1]) }) : t('ai.change.append_element.same')) + facts('append_element', op, ['rotation']),
         create_wall_framing: (op) => t('ai.change.create_wall_framing', { ref: op.ref || '', name: named(op), wall: one(op.id), spacing: fmt(has(op.spacing) ? op.spacing : 0.6), thickness: mm(has(op.thickness) ? op.thickness : 0.045) }) + facts('create_wall_framing', op, ['layer', 'top_plates', 'material']) + t('ai.change.create_wall_framing.follow'),
         layers_to_parts: (op) => !op.layers ? t('ai.change.layers_to_parts.again', { ids: h.idsText(op.ids) }) : t('ai.change.layers_to_parts', { ids: h.idsText(op.ids), layers: op.layers.map((/** @type {any} */ r) => t('ai.change.layers_to_parts.layer', { n: r.layer, as: t('ai.change.layers_to_parts.as.' + r.as) }) + (r.as === 'frame' ? t('ai.change.layers_to_parts.frame', { thickness: mm(has(r.thickness) ? r.thickness : 0.045), spacing: fmt(has(r.spacing) ? r.spacing : 0.6) }) + (r.material ? ' ' + r.material : '') + (has(r.direction) ? t('ai.change.layers_to_parts.direction', { angle: fmt(r.direction) }) : '') + (r.fill ? t('ai.change.layers_to_parts.fill') : '') : r.width ? t('ai.change.layers_to_parts.width', { width: mm(r.width) }) : '') + (r.taper ? t('ai.change.layers_to_parts.taper') : '')).join('; ') }),
         fill_to_parts: (op) => t('ai.change.fill_to_parts', { type: one(op.type) }),
@@ -340,6 +349,6 @@
         isRun, bend, ports, outline, elementText, spatialText,
       };
     }
-    return { KINDS, CREATES: ['split_segment', 'create_fitting', 'create_run', 'insert_in_segment', 'append_element', 'create_wall_framing', 'create_reinforcing_bar', 'create_stirrups'], create };
+    return { KINDS, CREATES: ['split_segment', 'create_fitting', 'create_run', 'insert_in_segment', 'append_element', 'append_flat', 'create_wall_framing', 'create_reinforcing_bar', 'create_stirrups'], create };
   });
 })();

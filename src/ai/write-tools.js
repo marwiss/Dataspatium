@@ -3644,6 +3644,8 @@
       // array_elements one per copy: the first copies of all the elements given, then the second ones, and so on.
       else if (name === 'array_elements') op.refs = Array.from({ length: (op.count - 1) * op.ids.length }, () => `new-${++cs.refs}`);
       else if (name === 'array_along') op.refs = Array.from({ length: op.count - 1 }, () => `new-${++cs.refs}`);
+      // append_flat: the flat, then each of its rooms.
+      else if (name === 'append_flat') op.refs = Array.from({ length: D.require('data/flat-source').refsOf(op) }, () => `new-${++cs.refs}`);
       else if (name === 'create_run') op.refs = Array.from({ length: D.require('data/run-steps').count(op) }, () => `new-${++cs.refs}`);
       // create_elements one per item, in the items' order, and none for the ports it connects.
       else if (name === 'create_elements') { if (many.gives(op.operation)) op.refs = op.items.map(() => `new-${++cs.refs}`); }
@@ -3966,7 +3968,7 @@
         return stepNames.mark(named.push(got) - 1);
       });
       if (marked.ref) marked.ref = '';
-      if (marked.refs) marked.refs = [];
+      if (marked.refs) { if (marked.tool === 'append_flat') marked.planned_refs = marked.refs.length; marked.refs = []; } // how many rooms is said all the same
       // A word of the app's in the place of IFC's own name has that as its tip.
       const own = new Set(); people = (word, tip) => { if (named.length >= stepNames.MOST) return word; const x = { text: word, tip }; own.add(x); return stepNames.mark(named.push(/** @type {any} */ (x)) - 1); };
       let text = ''; try { text = describe(marked, typeOf && ((key) => { const i = stepNames.MARKS.test(key) ? key.charCodeAt(0) - 0xE000 : -1; const fact = typeOf(i < 0 ? key : String(ids[i])); return fact && i >= 0 ? Object.assign({}, fact, { name: key }) : fact; })); } finally { people = null; }
@@ -4393,7 +4395,8 @@
      */
     function toModel(cs) {
       const named = (op, whole) => { const name = String(whole.name || '').trim() ? '' : defaultName(whole); return name ? Object.assign({}, op, { name }) : op; };
-      return toWheel(cs).map((op) => (op.tool === many.TOOL && Array.isArray(op.items)
+      // append_flat tells how many refs the steps after it were numbered by; a file with more or fewer rooms since then is refused (python/dataspatium.py).
+      return toWheel(cs).map((op, i) => (op.tool === 'append_flat' ? Object.assign({}, op, { planned_refs: (cs.ops[i].refs || []).length }) : op)).map((op) => (op.tool === many.TOOL && Array.isArray(op.items)
         ? Object.assign({}, op, { items: op.items.map((x) => named(x, Object.assign({}, op.common, x, { tool: op.operation, name: x.name || (op.common || {}).name }))) }) : named(op, op)));
     }
     return { takesPerson, giveRefs, forServer, nameless, toModel, withGuids, TOOLS, AI_TOOLS, CREATES, DELETES, MAX_OPS, USAGE_TYPES, MATERIAL_CATEGORIES, LAYER_ROLES, STATUSES, ROLES, EDITS, TYPE_KINDS, ELEMENT_CLASSES, DOOR_OPERATIONS, WINDOW_PARTITIONS, CURTAIN_SIZES, NOT_ELEMENTS, has, create, restore, call, rebase, without, throughRefs, describe, describeParts, madeAs, summary, toWheel, unitIn, partyOp, partyRole };

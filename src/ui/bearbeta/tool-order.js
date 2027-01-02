@@ -31,7 +31,7 @@
       ['site', ['terrain', 'ground', 'cutterrain', 'propertyline', 'boreholes']],
       ['rebar', ['rebar', 'stirrups']],
       ['lines', ['alignment', 'sweep', 'junction', 'along', 'swept', 'sleepers', 'turnout', 'roadsign', 'splitalong', 'lineredraw', 'roadmark', 'spaceline', 'survey']],
-      ['any', ['anyclass', 'placetype', 'copyin']],
+      ['any', ['anyclass', 'placetype', 'copyin', 'flatin']],
     ];
     /** Lägg till's two tabs (F878 a): the roads and the ground, and all the rest, which are the buildings. */
     const LAND = ['site', 'lines'];

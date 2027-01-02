@@ -3276,6 +3276,7 @@
     'commands.do.read_element': 'Ein Objekt im Modell lesen',
     'commands.do.list_rooms': 'Räume im Modell auflisten',
     'commands.do.suspect_classes': 'Im Modell nach falschen Klassen suchen',
+    'commands.do.read_flat_sources': 'Prüfen, ob sich die Quelle einer geholten Wohnung geändert hat',
     'commands.do.read_library_information': 'Lesen, was die Bibliothek über sich selbst sagt',
     'commands.do.compare_versions': 'Zwei Versionen des Modells vergleichen',
     'commands.do.find_place': 'Ort {name} suchen',
