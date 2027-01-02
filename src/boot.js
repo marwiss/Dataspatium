@@ -577,7 +577,7 @@
       'src/data/models.js',
       'src/data/plan-edit.js',
       'src/data/geo-edit.js',
-      'src/data/map-changeset.js', 'src/data/climate-ops.js',
+      'src/data/map-changeset.js', 'src/data/climate-ops.js', 'src/data/ventilation-ops.js',
       'src/data/table-merge.js',
       'src/data/undo-keep.js', 'src/data/recipes.js', 'src/data/version-words.js',
       'src/data/derive.js',
@@ -792,7 +792,7 @@
       'src/analysis/lifts.js',
       'src/analysis/ways.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/ventilation-control.js', 'src/data/upkeep.js',
-      'src/data/fault-report.js', 'src/data/faults.js', 'src/data/ventilation-record.js',
+      'src/data/fault-report.js', 'src/data/faults.js', 'src/data/ventilation-record.js', 'src/data/ventilation-list.js',
       'src/data/model-basis.js',
       'src/analysis/building-model.js',
       'src/analysis/heat-storage.js',
@@ -1460,7 +1460,7 @@
     { name: 'junction', needs: ['road', 'bearbeta'], scripts: ['src/data/junction.js', 'src/data/junction-steps.js', 'src/data/junction-redraw.js', 'src/ui/bearbeta/junction-form.js'] },
     { name: 'soka', needs: ['maps'], scripts: [
       'src/ui/soka/query-tab.js',
-      'src/ui/soka/hits.js',
+      'src/ui/soka/hits.js', 'src/ui/soka/ovk-list.js',
       'src/ui/modes/soka.js',
     ] },
     { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share', 'engines'], scripts: [
@@ -1977,7 +1977,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-1216';
+  const BUILD = 'dataspatium-0.9.4-20270102-1226';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

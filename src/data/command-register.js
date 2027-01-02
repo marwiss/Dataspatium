@@ -2119,6 +2119,18 @@
       "example": {"dataset": "Huset"}
     },
     {
+      "name": "list_ventilation_controls",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.9.4",
+      "writes": false,
+      "summary": {"sv": "Listar senaste och nästa ventilationskontroll (OVK) för alla modeller.", "en": "Lists the last and the next ventilation control (OVK) of all the models.", "de": "Listet die letzte und die nächste Lüftungskontrolle (OVK) aller Modelle auf."},
+      "description": "The Swedish ventilation controls (OVK) of every model in the workspace, a row for each ventilation system: the last control, the day the next is due by and where it stands, by the answers on the card Ventilationskontroll and the model's logbook. Those whose day has passed come first. state: late (the day has passed), ahead, noday (no control is known), unsaid (the kind of building or ventilation is not chosen), first (only the first control is needed) or exempt. It tells what the models hold: a control that has not been entered is not seen, and nothing here says that a system is approved. unread names the models that could not be read.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"controls": {"type": "array", "items": {"type": "object", "properties": {"dataset": {"type": "string"}, "model": {"type": "string"}, "building": {"type": "string"}, "system": {"type": "string"}, "last": {"type": ["string", "null"]}, "next": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["late", "ahead", "noday", "unsaid", "first", "exempt"]}}, "required": ["dataset", "model", "building", "system", "last", "next", "state"], "additionalProperties": false}}, "unread": {"type": "array", "items": {"type": "string"}}}, "required": ["controls", "unread"], "additionalProperties": false},
+      "example": {}
+    },
+    {
       "name": "list_type_libraries",
       "group": "model",
       "tier": "bim-gis",

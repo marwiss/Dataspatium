@@ -2947,6 +2947,30 @@ await dm_run("change_drawing_look", dataset="Huset", look={"cut": 0.35, "fill": 
 dm_run("change_drawing_look", dataset = "Huset", look = list(cut = 0.35, fill = "solid", fill_color = "#808080"))
 ```
 
+### list_ventilation_controls
+
+Lists the last and the next ventilation control (OVK) of all the models.
+
+Reads; from the tier BIM and GIS.
+
+No arguments.
+
+Answer: `controls`, `unread`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_ventilation_controls
+```
+
+```python
+await dm_run("list_ventilation_controls")
+```
+
+```r
+dm_run("list_ventilation_controls")
+```
+
 ### list_type_libraries
 
 Lists the type libraries and the types in them.
