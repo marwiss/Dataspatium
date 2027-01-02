@@ -16,7 +16,7 @@ I *Visualisera* gör du diagram, kartvyer och paneler. De sparas och ritas om n�
 - **Karta med flera lager**: välj *Karta (lager, bakgrundskarta)*, eller tryck på *Spara som kartvy* i en karta.
 - **Modell**: en vy av en byggnadsmodell sparas som bild med samma vinkel och filter.
 - **R eller Python**: skriv ett eget diagram med ggplot2, matplotlib eller plotly.
-- **Ett diagram per grupp**: *Batch per grupp* gör till exempel ett per kommun och packar dem i en ZIP-fil.
+- **Ett diagram per grupp**: *En fil per grupp* gör till exempel ett per kommun och packar dem i en ZIP-fil.
 
 ## Dashboards
 

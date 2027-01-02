@@ -1010,7 +1010,7 @@
     'doc.builtin.kodbok.name': 'Codebuch',
     'doc.builtin.kodbok.description': 'Ein Abschnitt je Spalte mit Typ, fehlenden und verschiedenen Werten, Wertebereich und Anmerkungen.',
     'doc.builtin.grupp.name': 'Zusammenfassung je Gruppe',
-    'doc.builtin.grupp.description': 'Für die Serienausgabe je Gruppe gedacht: eine Überschrift mit dem Gruppenwert und eine Tabelle mit den Zeilen der Gruppe.',
+    'doc.builtin.grupp.description': 'Für „Eine Datei je Gruppe“ gedacht: eine Überschrift mit dem Gruppenwert und eine Tabelle mit den Zeilen der Gruppe.',
     'doc.builtin.besiktning.name': 'Besichtigungsbericht',
     'doc.builtin.besiktning.description': 'Für eine Tabelle mit Befunden aus „Mit KI prüfen“: die Angaben zum Gebäude und die Befunde je Bauteil mit Foto, Zustand, Priorität und empfohlener Maßnahme.',
     'doc.builtin.underhall.name': 'Instandhaltungsplan',

@@ -1041,7 +1041,7 @@
     'doc.builtin.kodbok.name': 'Codebook',
     'doc.builtin.kodbok.description': 'One section per column with type, missing and distinct values, range and remarks.',
     'doc.builtin.grupp.name': 'Summary per group',
-    'doc.builtin.grupp.description': 'Intended for batch per group: a heading with the group value and a table with the group\'s rows.',
+    'doc.builtin.grupp.description': 'Intended for One file per group: a heading with the group value and a table with the group\'s rows.',
     'doc.builtin.besiktning.name': 'Inspection report',
     'doc.builtin.besiktning.description': 'For a table of findings from Check with AI: the building\'s facts and the findings by building part with photo, condition, priority and recommended action.',
     'doc.builtin.underhall.name': 'Maintenance plan',
