@@ -13,7 +13,7 @@
     const a = D.require('analysis/building-analysis'); const t = D.require('ui/i18n').t; const ds = await D.require('io/import').run(file, { format: 'model' }, null, 'Donhuset');
     try {
       const got = await a.run(ds.id, 'air', Object.assign({}, a.DEFAULTS)); const made = a.tableOf(got, t); const names = made.columns.map((/** @type {any} */ c) => c.name); const col = names.indexOf('tilluft_ls');
-      return { names, labels: made.columns.map((/** @type {any} */ c) => c.label), rows: made.rows.map((/** @type {any[]} */ r) => [String(r.find((x) => /^10\d/.test(String(x)))).slice(0, 3), ...(col < 0 ? [] : r.slice(col, col + 3))]).sort((/** @type {any[]} */ x, /** @type {any[]} */ y) => x[0].localeCompare(y[0])), note: a.noteOf(got, t, (/** @type {any} */ x) => String(x)), t };
+      return { names, labels: made.columns.map((/** @type {any} */ c) => c.label), rows: made.rows.map((/** @type {any[]} */ r) => [String(r.find((x) => /^10\d/.test(String(x)))).slice(0, 3), ...(col < 0 ? [] : r.slice(col, col + 3))]).sort((/** @type {any[]} */ x, /** @type {any[]} */ y) => x[0].localeCompare(y[0])), note: a.noteOf(got, t, (/** @type {any} */ x) => String(x)), parts: a.partsOf(got, t, (/** @type {any} */ x) => String(x)), t };
     } finally { await D.require('data/datasets').remove(ds.id); }
   }
 
@@ -23,6 +23,22 @@
     assert.deepEqual(Array.from(got.rooms, ([id, r]) => [id, round(r.supply), round(r.exhaust), round(r.transfer)]), [[1, 15, 5, 0], [2, 0, 15, 15], [3, null, 10, null], [4, null, null, null], [5, 0, 0, 0]]);
     assert.deepEqual([got.silent, got.roomless], [3, 2]); return 'ok';
   });
+
+  test('building analysis: the result and what is missing stand above the table, short, and everything said is there or folded, for each kind and by the command', async (assert) => {
+    await load(); const a = D.require('analysis/building-analysis'); const datasets = D.require('data/datasets'); const { t } = D.require('ui/i18n'); const n = (/** @type {any} */ x) => String(x === null ? '–' : Math.round(x * 100) / 100);
+    const ds = await D.require('io/import').run(D.require('tests/fixtures/ventilated-rooms').make({ silent: true }).file, { format: 'model' }, null, 'Donhuset');
+    try {
+      for (const kind of a.KINDS.filter((/** @type {string} */ x) => x !== 'cooling')) {
+        const got = await a.run(ds.id, kind, Object.assign({}, a.DEFAULTS)); const note = a.noteOf(got, t, n); const { lead, rest } = a.partsOf(got, t, n); assert.ok(lead && lead.length < 420, `${kind}: ${lead}`); for (const x of rest) assert.ok(note.includes(x), `${kind}: ${x}`);
+        // All of the note is there: what is left when the folded lines and the one above are taken away is nothing.
+        let left = note; for (const x of rest) left = left.replace(x, ''); for (const x of lead.split(/(?<=[.!?]) /)) left = left.replace(x, ''); assert.ok(!left.trim(), `${kind} lost: ${left}`); assert.ok(!/banalys\.|undefined|\{/.test(lead + rest.join()), lead + rest.join());
+      }
+      const got = await a.run(ds.id, 'air', Object.assign({}, a.DEFAULTS)); const { lead, rest } = a.partsOf(got, t, n); assert.equal(lead, [t('banalys.air.total.dwelling', { need: '21', area: '60' }), t('banalys.nopeople.short', { n: '3' }), t('banalys.air.ends.silent.short', { n: '1' })].join(' '));
+      const panel = D.require('ui/analysis/building-panel').create({ redraw: () => {}, change: null, place: null }); panel.setKind('air'); const out = await panel.compute(await datasets.get(ds.id)); assert.ok(out.lead.length < 220 && out.how.length === rest.length, out.lead);
+      const told = await D.require('data/commands').run('run_analysis', { dataset: ds.id, analysis: 'building', arguments: { kind: 'air' } }, { approve: async () => true }); assert.ok(told.ok, told.error); const text = JSON.stringify(told.result); for (const x of [out.lead, ...out.how]) assert.ok(text.includes(JSON.stringify(x).slice(1, -1)), x);
+    } finally { await datasets.remove(ds.id); }
+    return 'ok';
+  }, 90000);
 
   test('room flows: Uteluft has the supply air, the difference to the need and the transfer air for a model with terminals, and no such columns for one without', async (assert) => {
     await load(); const fixture = D.require('tests/fixtures/ventilated-rooms'); const first = await table(fixture.make().file);

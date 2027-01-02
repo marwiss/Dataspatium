@@ -61,12 +61,12 @@
         const asked = kind; const got = await analysis.run(ds.id, asked, Object.assign({}, await values(ds)));
         const out = /** @type {any} */ (got.rooms.length || got.kind === 'heat' || (got.kind === 'cooling' && got.without && got.without.length) || (got.surfaces && got.surfaces.length) ? analysis.tableOf(got, t) : { columns: [], rows: [] });
         const say = (/** @type {any} */ x, d = 1) => (x === null || x === undefined ? '–' : i18n.formatNumber(x, { maximumFractionDigits: d })); out.note = analysis.noteOf(got, t, say);
-        if (got.kind === 'solar' && rules.ruledBy('energy', 'SE') && got.surfaces.length && (await dates.dayOf(ds.id)).day >= number.SOLAR.from) out.note += ' ' + t('banalys.solar.section10');
-        // The result comes first: how the sun is counted is folded under a line, and a model without a place gets the way to one.
-        if (got.kind === 'sun' && got.place && got.rooms.length) { const part = analysis.sunParts(got, t, say); out.lead = part.lead; out.how = part.rest; }
+        const part = analysis.partsOf(got, t, say); if (out.columns.length) { out.lead = part.lead; out.how = part.rest; }
+        // The result comes first: how it is counted is folded under a line, and a model without a place gets the way to one.
+        if (got.kind === 'solar' && rules.ruledBy('energy', 'SE') && got.surfaces.length && (await dates.dayOf(ds.id)).day >= number.SOLAR.from) { const more = t('banalys.solar.section10'); out.note += ' ' + more; out.how = (out.how || []).concat(more); }
         if (got.kind === 'sun' && !got.place && options.place) out.issues = basic.button({ label: t('place.button'), icon: 'map-pin', size: 'sm', title: t('banalys.sun.place.tip'), 'data-building-place-model': '', onClick: () => options.place(ds) });
         if (got.kind === 'cooling' && out.columns.length) {
-          const part = cooling.partsOf(got, t, say); out.lead = part.lead; out.how = part.rest; const steps = await cooling.steps(ds.id, got);
+          const steps = await cooling.steps(ds.id, got);
           out.issues = h('div', { class: 'dm-row-wrap' }, !got.place && options.place ? basic.button({ label: t('place.button'), icon: 'map-pin', size: 'sm', title: t('banalys.sun.place.tip'), 'data-building-place-model': '', onClick: () => options.place(ds) }) : null,
             options.change ? basic.button({ label: t('banalys.cool.write'), icon: 'save', size: 'sm', disabled: !steps.length, title: t(steps.length ? 'banalys.cool.write.tip' : 'banalys.cool.write.none'), 'data-building-write': '', onClick: () => options.change(ds, steps) }) : null);
         }
