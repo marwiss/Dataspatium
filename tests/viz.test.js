@@ -191,6 +191,20 @@
     assert.ok(hsvg.includes('<rect') || hsvg.includes('<path'), 'heatmap marks');
   }, 30000);
 
+  test('viz: the names under the bars do not run into each other in a narrow card, and lie down in a wide one (P-3235)', async (assert) => {
+    const cols = [{ name: 'a', type: 'text' }, { name: 'v', type: 'number' }];
+    const names = async (/** @type {string[]} */ list, /** @type {number} */ width) => {
+      const spec = builder.toSpec(builder.defaultState('bar', cols), cols, { values: list.map((a, i) => ({ a, v: i + 1 })), height: 200 }); assert.equal(spec.width, 'container');
+      const view = await vegaRender.headless(spec, { width }); const seen = /** @type {any[]} */ ([]);
+      (function walk(/** @type {any} */ items, /** @type {any} */ of) { for (const it of items) { if (it.items) walk(it.items, it.marktype ? it : of); else if (of && of.marktype === 'text' && of.role === 'axis-label' && it.opacity !== 0 && list.includes(it.text)) seen.push(it); } })([view.scenegraph().root], null);
+      seen.sort((p, q) => p.bounds.x1 - q.bounds.x1);
+      return { n: seen.length, angle: seen[0].angle, align: seen[0].align, meet: seen.filter((it, i) => i && it.bounds.x1 < seen[i - 1].bounds.x2 - 0.5).length };
+    };
+    const rooms = ['Bostadsrum söder', 'Bostadsrum norr', 'Trapphus entré', 'Cykelrum källare'];
+    assert.deepEqual(await names(rooms, 240), { n: 4, angle: 270, align: 'right', meet: 0 }); assert.deepEqual(await names(rooms, 900), { n: 4, angle: 0, align: 'center', meet: 0 });
+    const many = await names(Array.from({ length: 60 }, (_x, i) => 'Lägenhet ' + i), 240); assert.ok(many.meet === 0 && many.n > 5 && many.n < 60, JSON.stringify(many));
+  }, 30000);
+
   test('viz: D3 templates render SVG from rows', async (assert) => {
     const holder = document.createElement('div');
     const data = await vizData.fetchRows(id, { fields: ['kommun', 'befolkning', 'ar', 'kon'] });

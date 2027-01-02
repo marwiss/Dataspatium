@@ -430,11 +430,14 @@
     }
 
     const isNum = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
-    /** Vega-Lite stands the names under a chart on end, however few they are: they lie down when all have room beside each other. */
+    /** Vega-Lite stands the names under a chart on end, however few they are: they lie down when all have room beside each other.
+     * A chart as wide as its card asks by the width it is drawn in, and of names that meet even on end some are left out (P-3235). */
     function lieDown(x, rows, width) {
       if (!x || !x.field || x.bin || x.timeUnit || !['nominal', 'ordinal'].includes(x.type) || !rows || !rows.length) return;
       const names = new Set(rows.map((r) => String(r[plain(x.field)]))); const longest = Array.from(names).reduce((n, s) => Math.max(n, s.length), 0);
-      if (names.size * (longest * 6.5 + 10) <= (Number(width) || 480)) x.axis = Object.assign({ labelAngle: 0 }, x.axis || {});
+      const needs = Math.ceil(names.size * (longest * 6.5 + 10)); const lies = (down, up) => ({ expr: `width >= ${needs} ? ${down} : ${up}` }); // Vega-Lite gives no alignment of its own at an angle that is asked for.
+      const angle = !Number(width) ? { labelAngle: lies(0, 270), labelAlign: lies("'center'", "'right'") } : needs <= Number(width) ? { labelAngle: 0 } : {};
+      x.axis = Object.assign({ labelOverlap: 'greedy' }, angle, x.axis || {});
     }
     /**
      * Axis settings from the builder: limits (domainMin/domainMax), scale type, zero baseline, label angle,
