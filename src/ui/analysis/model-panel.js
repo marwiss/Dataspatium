@@ -374,7 +374,7 @@
             out.saveLabel = t('schedule.save');
           } else if (s.tool === 'areas') {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
-            if (s.areasBy === 'living' && !choice.ruledBy('area', 'DE')) { s.areasBy = 'measured'; renderFields(); }
+            if (!tables.areaWays().includes(s.areasBy)) { s.areasBy = 'measured'; renderFields(); }
             out = await tables.areasTable(ds.id, s.areasBy, s.areasWarm);
           } else if (s.tool === 'energy' && s.energyBy === 'number' && energy.ruled()) {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));

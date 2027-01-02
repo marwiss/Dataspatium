@@ -13,10 +13,14 @@
     /** The columns of issues with a list of the project's, whose default values are shown in words while the rows keep them as they are (P-2473). */
     const BCF_LISTS = ['topic_status', 'topic_type', 'priority'];
 
-    /** The ways to sum the areas in the country in effect: the German living area only where its rules hold. */
-    const areaWays = () => ['storeys', 'rooms', 'measured', 'measuredRooms'].concat(choice.ruledBy('area', 'DE') ? ['living'] : []);
+    /** The ways to sum the areas in the country in effect: the site plan's summary only where the Swedish rules hold, the German living area only where its do. */
+    const areaWays = () => ['storeys', 'rooms', 'measured', 'measuredRooms'].concat(choice.ruledBy('area', 'SE') ? ['summary'] : [], choice.ruledBy('area', 'DE') ? ['living'] : []);
     /** @param {string} id @param {string} by one of areaWays() @param {string} [assume] 'warm' or 'none': what a room without a temperature is, when measured */
     async function areasTable(id, by, assume = 'warm') {
+      if (by === 'summary') {
+        const list = await D.require('data/datasets').list(); const out = await D.ensure(['kontrollera'], () => D.require('ui/kinds/site-plan-sheet').areasFor({ id }, list));
+        return Object.assign(out, { note: t('areas.sum.note'), rules: choice.stamp(['area']) });
+      }
       if (by === 'living') {
         const living = D.require('analysis/living-area'); const got = living.reckon((await areaMeasure.measure(id, { living: true })).rooms);
         return Object.assign(living.tableOf(got, t), { note: living.noteOf(got, t, n) });

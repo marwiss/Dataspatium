@@ -83,6 +83,23 @@
         opa: open && open.count ? Math.round(open.value * 10) / 10 : null, opaSpaces: open ? open.count : 0,
       };
     }
+    /**
+     * The area summary as rows, whole square metres each: what the sheet's box writes and what Areor in Analysera shows, so that the two
+     * never say different numbers (P-225). @param {ReturnType<typeof areasOf>} areas
+     * @returns {Array<{key: 'bya'|'bta'|'above'|'storey'|'low'|'roof'|'opa', storey: string, value: number|null, whole: number|null, n: number}>} low and roof: a storey that is not counted
+     */
+    function summaryOf(areas) {
+      const row = (key, value, storey = '', whole = null, n = 0) => ({ key, storey, value: value === null || value === undefined ? null : Math.round(value), whole: whole === null ? null : Math.round(whole), n });
+      return [row('bya', areas.bya), row('bta', areas.bta), ...(areas.bta === null ? [] : [row('above', areas.above)]), ...areas.storeys.map((s) => row('storey', s.gross, s.name, s.whole - s.gross >= 0.5 ? s.whole : null)),
+        ...areas.left.map((s) => row(s.why, null, s.name)), row('opa', areas.opa, '', null, areas.opaSpaces)];
+    }
+    /** The summary as a table that says where each number is from. @param {ReturnType<typeof areasOf>} areas @param {string} ground 'terrain' or 'model', what the ground is (data/plan-check.buildingOf) */
+    function tableOf(areas, ground) {
+      const from = (r) => (r.key === 'bta' && r.value === null ? t('areas.sum.from.bta.none') : r.key === 'above' ? t('areas.sum.from.above.' + (ground === 'terrain' ? 'terrain' : 'model')) : r.key === 'storey' && r.whole !== null ? t('areas.sum.from.part', { whole: num(r.whole, 0) })
+        : r.key === 'opa' ? (r.value === null ? t('areas.sum.from.opa.none') : t('areas.sum.from.opa', { n: r.n })) : t('areas.sum.from.' + r.key));
+      return { columns: [['matt', 'text'], ['vaning', 'text'], ['area_m2', 'integer'], ['area_ur', 'text']].map(([name, type]) => ({ name, type, label: t('areas.col.' + name) })),
+        rows: summaryOf(areas).map((r) => [t('areas.sum.' + (r.key === 'low' || r.key === 'roof' ? 'storey' : r.key)), r.storey, r.value, from(r)]) };
+    }
     /** Less of the building than this outside the plan is the drawing's inaccuracy, as in data/plan-check. */
     const TOUCH = 0.01;
     /**
@@ -113,7 +130,7 @@
       const b = o.building;
       const ring = b.ring;
       const dims = boundaryDistances(ring, o.parcels || null);
-      const areas = areasOf(b, o.open || null);
+      const areas = areasOf(b, o.open || null); const summary = summaryOf(areas); const of = (/** @type {string} */ key) => summary.filter((r) => r.key === key); const [bta] = of('bta'); const [opa] = of('opa');
       const heights = [];
       if (Number.isFinite(b.baseAbs) && Number.isFinite(b.topAbs)) {
         heights.push(t('siteplan.height.base', { value: signed(b.baseAbs) }));
@@ -123,11 +140,11 @@
       const accuracy = o.parcels && o.parcels.accuracy !== null && o.parcels.accuracy !== undefined ? num(o.parcels.accuracy) : '';
       const sections = [
         { heading: t('siteplan.areas'), lines: [
-          t('siteplan.bya', { value: num(areas.bya, 0) }),
-          areas.bta === null ? t('siteplan.bta.none') : t('siteplan.bta', { value: num(areas.bta, 0), above: num(areas.above, 0) }),
-          ...areas.storeys.map((s) => t(s.whole - s.gross >= 0.5 ? 'siteplan.storey.part' : 'siteplan.storey', { name: s.name, value: num(s.gross, 0), whole: num(s.whole, 0) })),
-          ...['low', 'roof'].map((why) => ({ why, names: areas.left.filter((s) => s.why === why).map((s) => s.name) })).filter((x) => x.names.length).map((x) => t('siteplan.storey.' + x.why, { names: x.names.join(', ') })),
-          areas.opa === null ? t('siteplan.opa') : t('siteplan.opa.value', { value: num(areas.opa, 0), n: areas.opaSpaces }),
+          t('siteplan.bya', { value: num(of('bya')[0].value, 0) }),
+          bta.value === null ? t('siteplan.bta.none') : t('siteplan.bta', { value: num(bta.value, 0), above: num(of('above')[0].value, 0) }),
+          ...of('storey').map((r) => t(r.whole === null ? 'siteplan.storey' : 'siteplan.storey.part', { name: r.storey, value: num(r.value, 0), whole: num(r.whole, 0) })),
+          ...['low', 'roof'].map((why) => ({ why, names: of(why).map((r) => r.storey) })).filter((x) => x.names.length).map((x) => t('siteplan.storey.' + x.why, { names: x.names.join(', ') })),
+          opa.value === null ? t('siteplan.opa') : t('siteplan.opa.value', { value: num(opa.value, 0), n: opa.n }),
         ], note: t('siteplan.areas.note') },
         { heading: t('siteplan.heights'), lines: heights },
         { heading: t('siteplan.distances'), lines: [
@@ -182,6 +199,6 @@
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
 
-    return { REACH, MAX_DIMENSIONS, MARGIN, shareIn, boundaryDistances, areasOf, sheetOf };
+    return { REACH, MAX_DIMENSIONS, MARGIN, shareIn, boundaryDistances, areasOf, summaryOf, tableOf, sheetOf };
   });
 })();

@@ -43,11 +43,21 @@
      * can act on when the model has no place or no elements. @param {{id: string, name: string}} ds @param {any[]} list
      */
     async function forModel(ds, list) {
+      const { building, planId } = await siteOf(ds, list);
+      return make(ds, building, { list, planId });
+    }
+    /** The building with the detailed plan that holds its place. @param {{id: string}} ds @param {any[]} list @param {{own?: boolean}} [o] own: a model without a place is measured too, in its own coordinates */
+    async function siteOf(ds, list, o = {}) {
       const site = await siteFacts.forModel(ds.id, list).catch((err) => { D.log('site-plan', err); return null; });
       const planCard = D.require('ui/kinds/plan-check-card');
       const planId = site && site.plan && planCard.plansIn(list).some((p) => p.id === site.plan.id) ? site.plan.id : '';
-      return make(ds, await planCard.buildingOf(ds.id, planId), { list, planId });
+      return { building: await planCard.buildingOf(ds.id, planId, o), planId };
     }
-    return { make, forModel };
+    /** The sheet's area summary as a table, for Areor in Analysera: the same building and the same count (P-225). @param {{id: string}} ds @param {any[]} list */
+    async function areasFor(ds, list) {
+      const { building } = await siteOf(ds, list, { own: true }); const open = await planMeter.openAreaOf(ds.id);
+      return sitePlan.tableOf(sitePlan.areasOf(building, open), building.ground.from);
+    }
+    return { make, forModel, areasFor };
   });
 })();

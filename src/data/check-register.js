@@ -982,8 +982,8 @@
       "covers": ["analysis-model:areas"],
       "summary": {"sv": "Summerar rummens och våningarnas areor (Areor).", "en": "Sums the areas of the rooms and storeys (Areas).", "de": "Summiert die Flächen der Räume und Geschosse (Flächen)."},
       "description": "",
-      "parameters": {"type": "object", "properties": {"by": {"type": ["string", "null"], "enum": ["storeys", "rooms", "measured", "measured_rooms", "living"], "description": "storeys or rooms by what the file says, measured or measured_rooms on the shapes, or living (the German living area)"}, "unheated": {"type": ["boolean", "null"], "description": "when measured, count a room without a temperature as unheated (false)"}}, "required": ["by", "unheated"], "additionalProperties": false},
-      "arguments_sv": {"by": "storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, eller living (tysk boarea)", "unheated": "vid mätning räknas ett rum utan temperatur som ouppvärmt (false)"},
+      "parameters": {"type": "object", "properties": {"by": {"type": ["string", "null"], "enum": ["storeys", "rooms", "measured", "measured_rooms", "summary", "living"], "description": "storeys or rooms by what the file says, measured or measured_rooms on the shapes, summary (Sweden: building area BYA, gross area BTA and open area OPA, the numbers of the site plan), or living (the German living area)"}, "unheated": {"type": ["boolean", "null"], "description": "when measured, count a room without a temperature as unheated (false)"}}, "required": ["by", "unheated"], "additionalProperties": false},
+      "arguments_sv": {"by": "storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, summary (Sverige: byggnadsarea BYA, bruttoarea BTA och öppenarea OPA, samma tal som i situationsplanen), eller living (tysk boarea)", "unheated": "vid mätning räknas ett rum utan temperatur som ouppvärmt (false)"},
       "example": {"by": "rooms"}
     },
     {
