@@ -126,12 +126,12 @@
       return Object.assign({ format: parsed.plan.format }, parsed);
     }
 
-    /** The municipality's name for a plan that names it by its code only. @param {any} info the plan's facts, changed */
+    /** The municipality's name for a plan that names it by its code only, and its code for one that gives its name, as the national specification has it. @param {any} info the plan's facts, changed */
     async function nameMunicipality(info) {
-      if (!info.kommunkod || (info.kommun && info.kommun !== info.kommunkod)) return;
+      const coded = info.kommunkod && (!info.kommun || info.kommun === info.kommunkod); if (!coded && (info.kommunkod || !info.kommun)) return;
       try {
-        const hit = (await D.require('data/boundaries').features('kommuner')).find((f) => String(f.code) === info.kommunkod);
-        if (hit && hit.name) info.kommun = String(hit.name);
+        const hit = await D.require('data/boundaries').municipality(coded ? info.kommunkod : info.kommun);
+        if (hit && coded) info.kommun = hit.name; else if (hit) info.kommunkod = hit.code;
       } catch (err) { D.log('detaljplan', 'municipality name', err); }
     }
     /** Parse a plan file: {format, plan, rows} with catalogue facts filled in for detailed plans. */

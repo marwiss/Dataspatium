@@ -14,6 +14,8 @@
     const { h, t, i18n, replace } = base; const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
     /** How often the status is asked for, in ms, and how many times before the person asks. */
     const EVERY = 5000; const TURNS = 24;
+    /** How many of them in a row may go without an answer. */
+    const MISSED = 5;
     /** The largest document sent, in bytes. */
     const MOST = 200 * 1024 * 1024;
     const exporterOf = (ds) => D.require(ds.plan.slag === 'oversiktsplan' ? 'io/exporters/oversiktsplan' : 'io/exporters/detaljplan');
@@ -24,25 +26,33 @@
      */
     async function open(ctx, ds, o = {}) {
       const { ui, services, shell } = ctx; const place = o.place || ngp.TEST; const file = await exporterOf(ds).build(ds.id); const what = ngp.subject(file); if (!what) throw new Error(t('ngpsend.err.subject'));
-      const key = 'ngp-delivery.' + what.object; const s = { was: /** @type {any} */ (await idb.getSetting(key, null)), busy: /** @type {AbortController|null} */ (null), step: '', error: '', got: /** @type {any} */ (null) };
+      // A plan without an identity gets a new one in every export: the one it was first sent with is kept, so that it is never two plans to the platform.
+      const ownKey = 'ngp-identity.' + ds.id; if (!str(ds.plan.objektid)) { const first = str(await idb.getSetting(ownKey, '')); if (first) what.object = first; else await idb.setSetting(ownKey, what.object); }
+      // What was sent to one environment is unknown to the other.
+      const key = 'ngp-delivery.' + (place === ngp.PROD ? 'prod.' : '') + what.object; const s = { was: /** @type {any} */ (await idb.getSetting(key, null)), busy: /** @type {AbortController|null} */ (null), step: '', error: '', got: /** @type {any} */ (null) };
       const host = (() => { try { return new URL(place.base).host; } catch (_e) { return place.base; } })();
       const lacks = await lacksOf(ds); const documents = ngp.documentsOf(file).map((d) => Object.assign(d, { way: d.href ? 'link' : 'keep', file: /** @type {File|null} */ (null), said: /** @type {string[]} */ ([]), sure: false, clean: /** @type {any} */ (null), asis: false }));
+      const has = (d) => !!(s.was && s.was.refs && s.was.refs[d.key]);
+      // What the platform has is sent again only when the person chooses it: a new file in the place of the old one.
+      for (const d of documents) if (has(d)) d.way = 'keep';
       const code = /** @type {any} */ (h('dm-input', { label: t('ngpsend.provider'), help: t('ngpsend.provider.help'), value: str(ds.plan.kommunkod) || (/^\d{4}$/.test(str(ds.plan.kommun)) ? str(ds.plan.kommun) : ''), inputmode: 'numeric', maxlength: '4', 'data-ngpsend-provider': '' })); code.addEventListener('input', () => { code.error = ''; });
+      // A document without an address or an identity has no place in the exchange model, and is not sent: said before, not found out after.
+      const leftOut = ds.plan.slag === 'oversiktsplan' ? [] : D.require('data/plan-exchange').leftOut(ds.plan);
       let gone = false; const panel = authPanel.create(place.connector, { quiet: true, onChange: () => draw() }); const below = h('div', { class: 'dm-stack-sm', 'data-ngpsend-state': '' }); const papers = h('div', { class: 'dm-stack-sm', 'data-ngpsend-documents': String(documents.length) });
       const button = (id, icon, on, more = {}) => ui.button(Object.assign({ label: t('ngpsend.' + id), icon, size: 'sm', title: t('ngpsend.' + id), ['data-ngpsend-' + id]: '', onClick: on }, more));
       const small = (text, more = {}) => h('p', Object.assign({ class: 'dm-help dm-small', text }, more));
 
       function drawPapers() {
         replace(papers, documents.length ? documents.map((d, i) => {
-          const sent = !!(s.was && s.was.refs && s.was.refs[d.key]); const choice = /** @type {any} */ (h('dm-select', { label: d.name || t('ngpsend.document.noname'), 'data-ngpsend-way': String(i) }));
-          choice.options = [{ value: 'keep', label: t('ngpsend.way.keep') }].concat(d.href ? [{ value: 'link', label: t('ngpsend.way.link') }] : [], [{ value: 'file', label: d.file ? t('ngpsend.way.file.named', { name: d.file.name }) : t('ngpsend.way.file') }]); choice.value = d.way;
+          const sent = has(d); const choice = /** @type {any} */ (h('dm-select', { label: d.name || t('ngpsend.document.noname'), 'data-ngpsend-way': String(i) }));
+          choice.options = [{ value: 'keep', label: t(sent ? 'ngpsend.way.there' : 'ngpsend.way.keep') }].concat(d.href ? [{ value: 'link', label: t('ngpsend.way.link') }] : [], [{ value: 'file', label: d.file ? t('ngpsend.way.file.named', { name: d.file.name }) : t(sent ? 'ngpsend.way.replace' : 'ngpsend.way.file') }]); choice.value = d.way;
           choice.addEventListener('change', async () => {
             const want = choice.value; if (want !== 'file') { d.way = want; drawPapers(); return; }
             const [f] = await services.files.pick({}); if (gone) return; if (!f) { drawPapers(); return; } if (f.size > MOST) { ui.toast.show(t('ngpsend.err.big'), { kind: 'warn' }); drawPapers(); return; }
             choice.disabled = true; choice.setAttribute('help', t('ngpsend.document.looking')); const got = await saidOf(f); if (gone) return;
             d.file = f; d.way = 'file'; d.said = got.said; d.clean = got.clean; d.asis = false; d.sure = false; drawPapers();
           });
-          if (sent) return small(t('ngpsend.document.sent', { name: d.name })); if (d.way !== 'file' || (!d.said.length && !(d.clean && d.clean.what))) return choice;
+          if (d.way !== 'file' || (!d.said.length && !(d.clean && d.clean.what))) return choice;
           // A Word file goes as a cleaned copy, unless the person says otherwise once told what it holds (P-1708).
           const asis = /** @type {any} */ (h('dm-switch', { label: t('ngpsend.document.asis'), 'data-ngpsend-asis': String(i) })); asis.checked = d.asis; asis.addEventListener('change', () => { d.asis = !!asis.checked; drawPapers(); });
           const beside = d.clean && d.clean.what ? h('div', { class: 'dm-stack-xs' }, h('p', { class: d.asis ? 'dm-warn dm-small' : 'dm-help dm-small', 'data-ngpsend-clean': String(i), text: t(d.asis ? 'ngpsend.document.whole' : 'ngpsend.document.cleaned', { what: d.clean.what }) }), asis) : null; if (!d.said.length) return h('div', { class: 'dm-stack-xs' }, choice, beside);
@@ -54,14 +64,16 @@
         if (gone) return; const d = s.was; const ready = auth.hasCredentials(place.connector); const parts = [];
         if (s.busy) parts.push(h('dm-progress', { indeterminate: true, label: s.step || t('ngpsend.step.status') }));
         if (s.error) parts.push(h('p', { class: 'dm-error dm-small', 'data-ngpsend-error': '', text: s.error }));
-        if (d && d.sent) {
+        if (d && (d.unsure ? !s.busy : d.sent)) {
           const kv = /** @type {any} */ (h('dm-kv', { 'data-ngpsend-status': d.status })); const known = [...ngp.DONE, 'registrerad', 'mottagen', 'validerad'].includes(d.status);
-          kv.items = [{ label: t('ngpsend.status'), value: known ? t('ngpsend.status.' + d.status) : d.status || '–' }, { label: t('ngpsend.reception'), value: d.reception }].concat(s.got && s.got.said ? [{ label: t('ngpsend.said'), value: s.got.said }] : []); parts.push(kv);
+          kv.items = [{ label: t('ngpsend.status'), value: d.unsure ? t('ngpsend.status.unsure') : known ? t('ngpsend.status.' + d.status) : d.status || '–' }, { label: t('ngpsend.reception'), value: d.reception }].concat(s.got && s.got.said ? [{ label: t('ngpsend.said'), value: s.got.said }] : []); parts.push(kv);
+          const next = s.busy || s.error ? '' : d.unsure ? 'unsure' : ['registrerad', 'mottagen', 'validerad', 'valideringsfel', 'fel'].includes(d.status) ? d.status : ''; if (next) parts.push(h('p', { class: 'dm-help dm-small', 'data-ngpsend-next': next, text: t('ngpsend.next.' + next) }));
+          if (s.got && !s.got.tests && d.status === 'valideringsfel') parts.push(small(t('ngpsend.report.none'), { 'data-ngpsend-noreport': '' }));
           if (s.got && s.got.tests) parts.push(small(t('ngpsend.report', { n: s.got.tests, found: s.got.found.length })));
           if (s.got && s.got.found.length) parts.push(h('ul', { class: 'dm-small', 'data-ngpsend-report': String(s.got.found.length) }, s.got.found.slice(0, 50).map((x) => h('li', { text: [x.id, x.label, x.message.slice(0, 5).join('; ')].filter(Boolean).join(' – ') }))));
         }
-        parts.push(h('div', { class: 'dm-row-wrap' }, button('send', 'upload', () => { send(); }, { label: t(d && d.sent ? 'ngpsend.again' : 'ngpsend.send'), variant: 'primary', disabled: s.busy || !ready ? true : null }),
-          s.busy ? button('stop', 'x', () => { if (s.busy) s.busy.abort(); }) : d && d.reception && d.sent ? button('check', 'refresh-cw', () => { watch(1); }, { disabled: ready ? null : true }) : null));
+        parts.push(h('div', { class: 'dm-row-wrap' }, button('send', 'upload', () => { send(); }, { label: t(d && (d.sent || d.unsure) ? 'ngpsend.again' : 'ngpsend.send'), variant: 'primary', disabled: s.busy || !ready ? true : null }),
+          s.busy ? button('stop', 'x', () => { if (s.busy) s.busy.abort(); }) : d && d.reception && (d.sent || d.unsure) ? button('check', 'refresh-cw', () => { watch(1); }, { disabled: ready ? null : true }) : null));
         if (!ready) parts.push(small(t('ngpsend.needkey'))); replace(below, parts);
       }
       /** One thing at a time, which Stop ends. @param {(signal: AbortSignal) => Promise<any>} fn */
@@ -73,15 +85,18 @@
       /** The status until the platform is done, or as many times as told. @param {number} turns */
       const watch = (turns) => run((signal) => follow(turns, signal));
       async function follow(turns, signal) {
+        let missed = 0;
         for (let i = 0; i < turns; i++) {
-          s.step = t('ngpsend.step.status'); draw(); const got = await ngp.follow(place, s.was, signal); s.got = got; await keep(Object.assign({}, s.was, { status: got.status, time: got.time })); if (ngp.DONE.includes(got.status) || i === turns - 1) break;
+          // A passing fault while the platform works is no end: the plan is there, and it is asked again.
+          s.step = t('ngpsend.step.status'); draw(); let got = null; try { got = await ngp.follow(place, s.was, signal); } catch (err) { if (signal.aborted || !err || !(/** @type {any} */ (err).passing) || i === turns - 1 || ++missed > MISSED) throw err; }
+          if (got) { missed = 0; s.got = got; await keep(Object.assign({}, s.was, { status: got.status, time: got.time, sent: true, unsure: false })); if (ngp.DONE.includes(got.status) || i === turns - 1) break; }
           await new Promise((ok, no) => { const timer = setTimeout(ok, o.every || EVERY); signal.addEventListener('abort', () => { clearTimeout(timer); no(new Error('stopped')); }, { once: true }); });
         }
         if (ngp.DONE.includes(s.was.status)) { const said = t('ngpsend.status.' + s.was.status); const kind = s.was.status === 'publicerad' ? 'ok' : 'warn'; shell.log(t('ngpsend.name') + ': ' + said, kind); ui.toast.show(said, { kind }); }
       }
       async function send() {
         const provider = str(code.value); if (!/^\d{4}$/.test(provider)) { code.error = t('ngpsend.err.provider'); if (code.focus) code.focus(); return; }
-        const unsure = documents.find((d) => d.way === 'file' && d.said.length && !d.sure && !(s.was && s.was.refs && s.was.refs[d.key])); if (unsure) { s.error = t('ngpsend.err.sure', { name: unsure.file ? unsure.file.name : unsure.name }); draw(); return; }
+        const unsure = documents.find((d) => d.way === 'file' && d.said.length && !d.sure); if (unsure) { s.error = t('ngpsend.err.sure', { name: unsure.file ? unsure.file.name : unsure.name }); draw(); return; }
         await run(async (signal) => {
           const reviewed = await review.review(ctx, [ds.id], { to: { kind: 'site' }, open: true }); if (!reviewed || signal.aborted) return;
           // What is sent is made of the copy the person reviewed.
@@ -89,17 +104,17 @@
           // A plan that has no identity of its own has got one in the export: the copy's is the same.
           try { if (str((copy.plan || {}).objektid) !== what.object) await D.require('data/datasets').updateMeta(copy.id, { plan: Object.assign({}, copy.plan, { objektid: what.object }) }, { quiet: true }); out = await exporterOf(ds).build(copy.id); } finally { await services.datasets.remove(copy.id, { quiet: true }); }
           const same = ngp.subject(out); if (!same || same.object !== what.object) throw new Error(t('ngpsend.err.subject'));
-          const have = (s.was && s.was.refs) || {}; const still = new Set(ngp.documentsOf(out).map((d) => d.key)); const left = documents.filter((d) => !have[d.key] && still.has(d.key)); const files = left.filter((d) => d.way === 'file' && d.file); const links = left.filter((d) => d.way === 'link');
-          if (await askSend(ui, { host, name: ds.name, code: provider, size: JSON.stringify(out).length, files, links }) !== true || signal.aborted) return;
+          const still = new Set(ngp.documentsOf(out).map((d) => d.key)); const left = documents.filter((d) => still.has(d.key)); const files = left.filter((d) => d.way === 'file' && d.file); const links = left.filter((d) => d.way === 'link');
+          if (await askSend(ui, { host, name: ds.name, code: provider, other: str(ds.plan.kommunkod) && str(ds.plan.kommunkod) !== provider ? str(ds.plan.kommunkod) : '', size: JSON.stringify(out).length, files, links }) !== true || signal.aborted) return;
           s.got = null;
-          await ngp.send({ place, file: out, provider, documents: files.concat(links).map((d) => ({ key: d.key, way: d.way, href: d.href, file: d.clean && !d.asis && d.file ? new File([d.clean.bytes], d.file.name, { type: d.file.type }) : d.file })), was: s.was, signal, keep, onStep: (k, p) => { s.step = t('ngpsend.step.' + k) + (p.all ? ` (${p.n}/${p.all})` : ''); draw(); } });
+          await ngp.send({ place, file: out, provider, documents: files.concat(links).map((d) => ({ key: d.key, way: d.way, href: d.href, again: has(d), file: d.clean && !d.asis && d.file ? new File([d.clean.bytes], d.file.name, { type: d.file.type }) : d.file })), was: s.was, signal, keep, onDocument: (k) => { const d = documents.find((x) => x.key === k); if (d) Object.assign(d, { way: 'keep', file: null, said: [], clean: null, asis: false, sure: false }); }, onStep: (k, p) => { s.step = t('ngpsend.step.' + k) + (p.all ? ` (${p.n}/${p.all})` : ''); draw(); } });
           shell.log(t('ngpsend.sent', { name: ds.name, host }), 'ok'); await follow(TURNS, signal);
         });
       }
 
       const body = h('div', { class: 'dm-stack', 'data-ngpsend': what.object }, h('p', { class: 'dm-warn dm-small', 'data-ngpsend-trial': '', text: t('ngpsend.trial') }), small(t('ngpsend.note')), code,
         lacksEl('lacks', lacks.stop), lacksEl('remarks', lacks.warning), untriedEl(lacks),
-        h('div', { class: 'dm-stack-sm' }, h('h3', { text: t('ngpsend.documents') }), small(t('ngpsend.documents.help')), papers), panel.el, below);
+        h('div', { class: 'dm-stack-sm' }, h('h3', { text: t('ngpsend.documents') }), small(t('ngpsend.documents.help')), leftOut.length ? h('p', { class: 'dm-warn dm-small', 'data-ngpsend-left': String(leftOut.length), text: t('plan.dp.export.left', { n: leftOut.length, names: i18n.listOf(leftOut) }) }) : null, papers), panel.el, below);
       drawPapers(); draw();
       try { await ui.dialog.open({ title: t('ngpsend.title', { name: ds.name }), size: 'lg', body, actions: [{ label: t('common.close'), value: true }] }); } finally { gone = true; if (s.busy) s.busy.abort(); panel.destroy(); }
     }
@@ -147,10 +162,10 @@
       const check = D.require('data/op-check'); const datasets = D.require('data/datasets');
       try { const got = await check.run(ds, D.require('data/plan').fromRows((await datasets.columns(ds.id)).map((c) => c.name), await datasets.allRows(ds.id))); const stop = ((got && got.found) || []).filter((f) => f.level === 'stop' && !f.as).map((f) => { const r = check.requirement(f.id); return r ? `${r.id}: ${r.text}` : f.id; }); return { stop, warning: [], tried: true, untried: byLevel(((got && got.untried) || []).map((id) => check.requirement(id))) }; } catch (err) { D.log('ngp-dialog', err); return none; }
     }
-    /** What is sent and where, once more before it goes. @param {any} ui @param {{host: string, name: string, code: string, size: number, files: any[], links: any[]}} what @returns {Promise<any>} */
-    function askSend(ui, { host, name, code, size, files, links }) {
+    /** What is sent and where, once more before it goes. @param {any} ui @param {{host: string, name: string, code: string, other?: string, size: number, files: any[], links: any[]}} what @returns {Promise<any>} */
+    function askSend(ui, { host, name, code, other, size, files, links }) {
       const body = h('div', { class: 'dm-stack-sm', 'data-ngpsend-confirm': '' }, h('p', { text: t('ngpsend.confirm', { host }) }), h('ul', {}, h('li', { text: t('ngpsend.confirm.plan', { name, code, size: i18n.formatNumber(Math.ceil(size / 1024)) }) }),
-        files.map((d) => h('li', { text: t(d.clean && !d.asis ? 'ngpsend.confirm.file.clean' : 'ngpsend.confirm.file', { name: d.file ? d.file.name : '' }) })), links.map((d) => h('li', { text: t('ngpsend.confirm.link', { name: d.name, href: d.href }) }))), files.length ? h('p', { class: 'dm-warn dm-small', text: t('ngpsend.confirm.files') }) : null);
+        files.map((d) => h('li', { text: t(d.clean && !d.asis ? 'ngpsend.confirm.file.clean' : 'ngpsend.confirm.file', { name: d.file ? d.file.name : '' }) })), links.map((d) => h('li', { text: t('ngpsend.confirm.link', { name: d.name, href: d.href }) }))), other ? h('p', { class: 'dm-warn dm-small', 'data-ngpsend-other': other, text: t('ngpsend.confirm.other', { code, other }) }) : null, files.length ? h('p', { class: 'dm-warn dm-small', text: t('ngpsend.confirm.files') }) : null);
       return ui.dialog.open({ title: t('ngpsend.confirm.title'), careful: 'ngp.send', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('ngpsend.confirm.yes'), variant: 'primary', value: true, primary: true }] });
     }
     return { open, askSend };

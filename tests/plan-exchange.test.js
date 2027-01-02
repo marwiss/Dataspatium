@@ -71,7 +71,7 @@
     const paper = (namn, lank) => ({ namn, referens: [{ lank }] });
     const feature = (p) => ({ type: 'Feature', id: p.objektidentitet, geometry: null, properties: p });
     return { type: 'FeatureCollection', 'feature:mediatyp': 'application/vnd.lm.detaljplan.v4+json', features: [
-      feature(Object.assign(own(1, 'detaljplan'), { kommun: '1880', beteckning: 'S 12', namn: 'Stadsplan för Provbacken', syfte: 'Bostäder', status: 'laga kraft', datumStatusforandring: '1966-08-01', typ: 'stadsplan', kvalitetsbeskrivning: quality, anvandbarhet: 'medel', beskrivningAnvandbarhet: 'Gränserna är tolkade.',
+      feature(Object.assign(own(1, 'detaljplan'), { kommun: 'Örebro', beteckning: 'S 12', namn: 'Stadsplan för Provbacken', syfte: 'Bostäder', status: 'laga kraft', datumStatusforandring: '1966-08-01', typ: 'stadsplan', kvalitetsbeskrivning: quality, anvandbarhet: 'medel', beskrivningAnvandbarhet: 'Gränserna är tolkade.',
         plangeometri: [shape(rect(512000, 6571000, 512200, 6571100), { absolutLagesosakerhetPlan: 0.7 })], ursprungligGeometri: [{ alternativGeometri: 'POINT(1 2)', referens: { lank: 'https://example.org/akt' } }],
         beslutsinformation: [
           { instansInomKommunen: 'kommunfullmäktige', diarienummerKommun: 'BN 1966/3', beslutstyp: 'antagande av ny detaljplan', beslutshandling: [{ innehall: ['plankarta', 'beslutsprotokoll'], dokument: Object.assign(paper('Akten', 'https://example.org/akt.pdf'), { kortnamn: 'P1', datum: { datum: '1966-08-01', handelse: 'publicerad' }, specifikReferens: ['blad 2'] }) }, { innehall: ['övrigt'], dokument: paper('Bilaga', 'https://example.org/bilaga.pdf') }],

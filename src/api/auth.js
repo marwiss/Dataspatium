@@ -30,6 +30,17 @@
     }
 
     /**
+     * A service's words without the key: one that refuses a key may repeat it ("no client was found for client_id: …"), and what it says is shown and
+     * logged. @param {{id: string}} connector @param {any} text
+     */
+    function mask(connector, text) {
+      const held = tokens.get(connector.id); const all = Object.values(secrets.get(connector.id) || {}).concat(held ? held.token : []).filter((v) => typeof v === 'string' && v.length > 3).sort((a, b) => b.length - a.length);
+      return all.reduce((s, v) => s.split(v).join('***').split(encodeURIComponent(v)).join('***'), String(text === null || text === undefined ? '' : text));
+    }
+    /** A refused sign-in as an error, with what the service said but not the key it may repeat. */
+    function refused(connector, res) { return http.httpError(Object.assign({}, res, { text: mask(connector, res.text) }), D.t('api.err.token')); }
+
+    /**
      * Fetch (or reuse) an OAuth2 client-credentials token. The client id and secret go as a Basic header (client_secret_basic), or
      * with `auth.clientAuth: 'body'` in the form body (client_secret_post, RFC 6749 2.3.1): Lantmäteriet's api.lantmateriet.se/token
      * answers the browser's question before a request with an Authorization header without allowing it, while a plain form post needs
@@ -46,7 +57,7 @@
       const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' };
       if (!inBody) headers.Authorization = 'Basic ' + btoa(`${values.clientId}:${values.clientSecret}`);
       const res = await http.request({ url: auth.tokenUrl, method: 'POST', body, signal: options.signal, rateKey: connector.id, ask: options.ask, headers });
-      if (!res.ok) throw http.httpError(res, D.t('api.err.token'));
+      if (!res.ok) throw refused(connector, res);
       let data;
       try { data = JSON.parse(res.text); } catch (_e) { throw new http.ApiError(D.t('api.err.token.json'), { kind: 'auth' }); }
       if (!data.access_token) throw new http.ApiError(D.t('api.err.token.missing'), { kind: 'auth' });
@@ -63,7 +74,7 @@
       if (cached && cached.expiresAt > Date.now() + 30000 && !options.force) return cached.token;
       const body = JSON.stringify({ username: values.username, password: values.password });
       const res = await http.request({ url: connector.auth.tokenUrl, method: 'POST', body, signal: options.signal, rateKey: connector.id, ask: options.ask, retries: 0, headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
-      if (!res.ok) throw http.httpError(res, D.t('api.err.token'));
+      if (!res.ok) throw refused(connector, res);
       let data;
       try { data = JSON.parse(res.text); } catch (_e) { throw new http.ApiError(D.t('api.err.token.json'), { kind: 'auth' }); }
       const token = data && (data.jwt || data.token);
@@ -150,6 +161,6 @@
       return 'Basic ' + btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
     }
 
-    return { apply, token, jwt, expiryOf, clearToken, requiredFields, needsCredentials, hasCredentials, fileLoginHosts, fileLoginFields, hasFileLogin, fileLogin };
+    return { apply, mask, token, jwt, expiryOf, clearToken, requiredFields, needsCredentials, hasCredentials, fileLoginHosts, fileLoginFields, hasFileLogin, fileLogin };
   });
 })();

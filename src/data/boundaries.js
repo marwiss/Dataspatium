@@ -43,6 +43,16 @@
       return cache.get(id);
     }
 
-    return { BASEMAPS, get, features };
+    /**
+     * A Swedish municipality by its code or its name ("Ånge", "Ånge kommun", "Lidköpings kommun"), or null.
+     * @param {any} said @returns {Promise<{name: string, code: string}|null>}
+     */
+    async function municipality(said) {
+      const s = String(said === null || said === undefined ? '' : said).trim().toLowerCase(); if (!s) return null;
+      const hit = (await features('kommuner')).find((f) => { const name = f.name.toLowerCase(); return f.code === s || name === s || s === name + ' kommun' || s === name + 's kommun'; });
+      return hit ? { name: String(hit.name), code: String(hit.code) } : null;
+    }
+
+    return { BASEMAPS, get, features, municipality };
   });
 })();

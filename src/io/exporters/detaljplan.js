@@ -5,7 +5,7 @@
  * `application/vnd.lm.detaljplan.v4+json`), the format data/plan's fromDetaljplan reads, so that a plan made or edited in the app
  * comes back the same (PLAN 12 e):
  *
- * - one feature `detaljplan` with the plan's facts (objektidentitet, kommun as its code, beteckning, namn, syfte, status, typ), its
+ * - one feature `detaljplan` with the plan's facts (objektidentitet, kommun by its name, which the platform tries, beteckning, namn, syfte, status, typ), its
  *   plan area (`plangeometri`, the rows of the object type planomrade) and its decision (`beslutsinformation`, the dates and the
  *   provisions it decides); a document without a name or a reference has no place in the schema and is named in `make`'s note;
  * - one feature per provision (`användningsbestämmelse`, `egenskapsbestämmelse`, `administrativ bestämmelse`; an
@@ -49,6 +49,13 @@
     /** True for a detailed plan this exporter writes: a Swedish one (a Nordic plan has its own model). @param {any} meta */
     const handles = (meta) => !!(meta && meta.kind === 'plan' && meta.plan && meta.plan.slag === 'detaljplan' && (!meta.plan.land || meta.plan.land === 'SE'));
 
+    /** The municipality by its name in plain text (the guidance 2.1.1: a wrong one stops the delivery), also for a plan that keeps only its code. @param {any} info */
+    async function municipalityOf(info) {
+      const said = str(info.kommun).trim(); if (said && !/^\d{4}$/.test(said)) return said;
+      try { const hit = await D.require('data/boundaries').municipality(str(info.kommunkod) || said); if (hit) return hit.name; } catch (err) { D.log('detaljplan', 'municipality name', err); }
+      return said || str(info.kommunkod);
+    }
+
     /** The plan's own system when it is SWEREF 99 TM or a zone, else SWEREF 99 TM. */
     function systemOf(info) {
       const code = geo.crsCode(info && info.crs);
@@ -72,7 +79,7 @@
     }
     /**
      * One geometry as Lantmäteriet's geometry description, in the plan's system; a provision limited in height in 3D: an area
-     * between two heights as a body (its floor and its roof), one height as a surface at that height.
+     * between two heights as a body (its floor, its roof and its walls), one height as a surface at that height.
      */
     function partOf(g, row, code, info) {
       if (!GEOMETRY_TYPES[g.type]) return null;
@@ -81,7 +88,10 @@
       const hi = known(row.overkant) ? Number(row.overkant) : null;
       const heights = { dimension: 3, hojdsystem: str(info.hojdsystem) || 'EPSG:5613' };
       if (lo !== null && hi !== null && g.type === 'Polygon') {
-        const body = { type: 'MultiPolygon', coordinates: [projected(g, code, lo).coordinates, projected(g, code, hi).coordinates] };
+        // Its floor, its roof and a wall under every edge: all the faces together close the body, as the platform asks.
+        const floor = projected(g, code, lo).coordinates; const roof = projected(g, code, hi).coordinates;
+        const walls = floor.flatMap((ring, r) => ring.slice(0, -1).map((a, i) => [[a, ring[i + 1], roof[r][i + 1], roof[r][i], a]]));
+        const body = { type: 'MultiPolygon', coordinates: [floor, roof].concat(walls) };
         return Object.assign({ typ: 'kropp', position: body, koordinatsystemPlan: crs }, heights);
       }
       const z = lo !== null ? lo : hi !== null ? hi : undefined;
@@ -153,7 +163,7 @@
       // The plan: its facts, its plan area and its decision.
       const pf = factsOf(areas[0]);
       const props = Object.assign({ 'feature:typ': 'detaljplan' }, own({ objektid: planId }, pf), {
-        kommun: str(info.kommunkod) || str(info.kommun), beteckning: str(info.beteckning), namn: str(info.namn), syfte: str(info.syfte), status: exchange.writtenStatus(info), typ: str(info.typ) || 'detaljplan',
+        kommun: await municipalityOf(info), beteckning: str(info.beteckning), namn: str(info.namn), syfte: str(info.syfte), status: exchange.writtenStatus(info), typ: str(info.typ) || 'detaljplan',
       });
       if (!props.beteckning) delete props.beteckning;
       for (const k of ['vertikalAvgransning', 'ursprungligGeometri', 'planeringsunderlag']) if (pf[k] !== undefined) props[k] = pf[k];
