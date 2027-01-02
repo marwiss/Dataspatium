@@ -3968,7 +3968,7 @@
         return stepNames.mark(named.push(got) - 1);
       });
       if (marked.ref) marked.ref = '';
-      if (marked.refs) marked.refs = [];
+      if (marked.refs) { if (marked.tool === 'append_flat') marked.planned_refs = marked.refs.length; marked.refs = []; } // how many rooms is said all the same
       // A word of the app's in the place of IFC's own name has that as its tip.
       const own = new Set(); people = (word, tip) => { if (named.length >= stepNames.MOST) return word; const x = { text: word, tip }; own.add(x); return stepNames.mark(named.push(/** @type {any} */ (x)) - 1); };
       let text = ''; try { text = describe(marked, typeOf && ((key) => { const i = stepNames.MARKS.test(key) ? key.charCodeAt(0) - 0xE000 : -1; const fact = typeOf(i < 0 ? key : String(ids[i])); return fact && i >= 0 ? Object.assign({}, fact, { name: key }) : fact; })); } finally { people = null; }
