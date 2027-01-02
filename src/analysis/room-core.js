@@ -521,6 +521,11 @@
       var xy = function (k) { return [(k % nn) % w + 0.5, Math.floor((k % nn) / w) + 0.5]; };
       /** The least of the cells' own distances along a straight line between two of them. */
       var along = function (p, r, s) { var a = xy(p); var b = xy(r); var n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2); var low = Infinity; for (var i = 0; i <= n; i++) { var v = room5[s * nn + Math.floor(a[1] + (b[1] - a[1]) * i / (n || 1)) * w + Math.floor(a[0] + (b[0] - a[0]) * i / (n || 1))]; if (v < low) low = v; } return low; };
+      // Where the way goes on by a lift: the level is counted for the stairs alone.
+      var rides = []; var rode = part.map(function (list, n) {
+        if (!n) return false; var c = part[n - 1][part[n - 1].length - 1]; var up = (doors.get(c) || []).find(function (e) { return e[0].lift !== undefined && e[0].ends[1 - e[1]].indexOf(list[0]) >= 0; }); if (!up) return false;
+        rides.push({ id: up[0].lift, from: Math.floor(c / nn), to: Math.floor(list[0] / nn) }); return true;
+      });
       var legs = []; var total = 0; var narrow = null; var SEE = 3;
       part.forEach(function (list, no) {
         var s = Math.floor(list[0] / nn); var pts = [list[0]]; var at = 0; var own = [Infinity];
@@ -531,10 +536,10 @@
           for (var j = at + 2; j < list.length && j < at + 400; j++) { low = Math.min(low, room5[list[j]]); if (along(list[at], list[j], s) >= low - 1) to = j; else if (j > to + 40) break; }
           pts.push(list[to]); at = to;
         }
-        var line = pts.map(xy); legs.push({ s: s, pts: line.map(function (p) { return y.spot(p[0], p[1]); }) });
+        var line = pts.map(xy); var leg = { s: s, pts: line.map(function (p) { return y.spot(p[0], p[1]); }) }; if (rode[no]) leg.comes = 'lift'; if (rode[no + 1]) leg.goes = 'lift'; legs.push(leg);
         var taken = function (x, z) { return !free[s * nn + Math.floor(z) * w + Math.floor(x)]; };
         var whole = 0; for (j = 1; j < line.length; j++) whole += Math.hypot(line[j][0] - line[j - 1][0], line[j][1] - line[j - 1][1]);
-        var gone = 0; var skipA = no ? 0.6 / y.cell : 0.3 / y.cell; var skipB = no < part.length - 1 ? 0.6 / y.cell : 0.3 / y.cell;
+        var gone = 0; var skipA = (no && !rode[no] ? 0.6 : 0.3) / y.cell; var skipB = (no < part.length - 1 && !rode[no + 1] ? 0.6 : 0.3) / y.cell;
         for (j = 1; j < line.length; j++) {
           var dx = line[j][0] - line[j - 1][0]; var dy = line[j][1] - line[j - 1][1]; var l = Math.hypot(dx, dy); var turn = Math.atan2(dy, dx);
           for (var t = 0; t <= l; t += 0.5) {
@@ -545,11 +550,6 @@
           gone += l;
         }
         total += whole * y.cell;
-      });
-      // Where the way goes on by a lift: the level is counted for the stairs alone.
-      var rides = []; var rode = part.map(function (list, n) {
-        if (!n) return false; var c = part[n - 1][part[n - 1].length - 1]; var up = (doors.get(c) || []).find(function (e) { return e[0].lift !== undefined && e[0].ends[1 - e[1]].indexOf(list[0]) >= 0; }); if (!up) return false;
-        rides.push({ id: up[0].lift, from: Math.floor(c / nn), to: Math.floor(list[0] / nn) }); legs[n - 1].goes = 'lift'; legs[n].comes = 'lift'; return true;
       });
       var climbed = 0; for (i = 1; i < part.length; i++) if (!rode[i]) climbed += Math.abs(storeys[Math.floor(part[i][0] / nn)].floor - storeys[Math.floor(part[i - 1][0] / nn)].floor);
       return { why: '', wide: wide, length: total, level: climbed, rides: rides, cell: y.cell, legs: legs, narrow: narrow ? { width: narrow.cells * y.cell, s: narrow.s, a: narrow.a, b: narrow.b } : null };
