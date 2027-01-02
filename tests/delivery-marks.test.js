@@ -115,4 +115,40 @@
     try { const was = await empty(); assert.ok(was > 0); await marks.mark(d.id, (await marks.read(d.id))[0], 'mottagen', '2027-03-02'); assert.equal(await empty(), was, 'the three days are not counted'); assert.equal((await checkTable(datasets, other.id)).columns[0].empty, 1, 'in any other table they are'); } finally { await datasets.remove(d.id); await datasets.remove(other.id); }
     return 'ok';
   }, 60000);
+
+  /**
+   * Code in the real R or Python: a plan with approvals that an AI's code writes is not taken, whether it is made anew, read and written again, written before a command, or put in
+   * by a command; the same code without approvals, and the person's own code, leave their tables as before.
+   */
+  async function realCode(/** @type {any} */ assert, /** @type {string} */ name, /** @type {{anew: (day: boolean, name: string) => string, again: (from: string, name: string) => string, list: string, put: string}} */ code) {
+    await D.ensure(['recipes', 'issues', 'flows', 'engines', 'draw']); const commands = D.require('data/commands'); const marks = D.require('data/delivery-marks'); const engines = D.require('data/ai-engines');
+    const sizes = D.require('data/model-size'); const beside = sizes.roomBeside; sizes.roomBeside = () => true;
+    const before = new Set((await datasets.list('all')).map((/** @type {any} */ x) => x.id)); const made = async () => (await datasets.list('all')).filter((/** @type {any} */ x) => !before.has(x.id)).map((/** @type {any} */ x) => x.name).sort(); const ai = { ai: true, approve: async () => true };
+    try {
+      const d = await plan('Förlagan'); await marks.mark(d.id, (await marks.read(d.id))[0], 'godkand', '2027-03-05'); assert.ok(await marks.approvals(d.id));
+      const run = (/** @type {string} */ text, /** @type {any} */ ctx = ai) => commands.run(name, { code: text }, ctx); const refused = (/** @type {string} */ what) => t('python.table.person', { name: what });
+      for (const [what, text] of [['Ny', code.anew(true, 'Ny')], ['Avskrift', code.again('Förlagan', 'Avskrift')], ['Före', code.anew(true, 'Före') + '\n' + code.list]]) {
+        const got = await run(text); assert.ok(got.ok ? String(got.result.output).includes(refused(what)) && !got.result.datasets.length : String(got.error).includes(refused(what)) || got.error === t('commands.err.person'), what + ': ' + JSON.stringify(got)); assert.deepEqual(await made(), ['Förlagan'], what + ' is not there');
+      }
+      const put = await run(code.put); assert.ok(put.ok && String(put.result.output).includes('NEJ') && String(put.result.output).includes(t('commands.err.person').slice(0, 30)), 'a command of the code: ' + JSON.stringify(put)); assert.deepEqual(await made(), ['Förlagan']);
+      const open = await run(code.anew(false, 'Utan')); assert.ok(open.ok && open.result.datasets.length === 1, JSON.stringify(open)); assert.deepEqual(await made(), ['Förlagan', 'Utan']); assert.ok(await marks.approvals(d.id), 'the plan it read is as it was');
+      await engines.end(); const own = await run(code.anew(true, 'Personens'), { trusted: true }); assert.ok(own.ok && own.result.datasets.length === 1, JSON.stringify(own)); assert.ok(await marks.approvals(own.result.datasets[0].id), 'the person\'s own code leaves what it says');
+    } finally { sizes.roomBeside = beside; await engines.end(); await datasets.flushSaves(); for (const x of await datasets.list('all')) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {}); }
+    return 'ok';
+  }
+
+  test('deliveries: in R, code that an AI runs leaves no delivery plan with approvals (P-3336)', async (assert) => realCode(assert, 'run_r', {
+    anew: (day, name) => `dm_write(data.frame(leverans = "A-modell", datum = "2027-03-01", format = "IFC4"${day ? ', godkand = "2027-03-05"' : ''}), "${name}")`,
+    again: (from, name) => `x <- dm_read("${from}"); dm_write(x, "${name}")`, list: 'n <- length(dm_run("list_datasets")$datasets)',
+    put: 'cat(tryCatch({ dm_run("import_file", name = "plan.csv", text = "leverans,datum,format,godkand\\nA-modell,2027-03-01,IFC4,2027-03-05\\n"); "JA" }, error = function(e) paste("NEJ", conditionMessage(e))))',
+  }), 240000);
+
+  test('deliveries: in Python, code that an AI runs leaves no delivery plan with approvals (P-3336)', async (assert) => {
+    if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.ensure(['engines'], () => D.require('engines/python/catalog').cachedRuntime()))) return 'skipped: Python components not cached (open the page with ?python=1)';
+    return realCode(assert, 'run_python', {
+      anew: (day, name) => `import pandas as pd\ndm_write(pd.DataFrame({"leverans": ["A-modell"], "datum": ["2027-03-01"], "format": ["IFC4"]${day ? ', "godkand": ["2027-03-05"]' : ''}}), "${name}")`,
+      again: (from, name) => `dm_write(dm_read("${from}"), "${name}")`, list: 'n = len((await dm_run("list_datasets"))["datasets"])',
+      put: 'try:\n    await dm_run("import_file", name="plan.csv", text="leverans,datum,format,godkand\\nA-modell,2027-03-01,IFC4,2027-03-05\\n")\n    print("JA")\nexcept DataspatiumError as err:\n    print("NEJ", err)',
+    });
+  }, 420000);
 })();
