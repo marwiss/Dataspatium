@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/operation-help', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-rules', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, operationHelp, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, ruleCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/operation-search', 'data/operation-help', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues', 'data/ai-log', 'data/ai-changes', 'data/ai-marks', 'data/commands-scans', 'data/commands-maps', 'data/commands-proposals', 'data/picture-answers', 'data/commands-pictures', 'data/flow-check', 'data/commands-tables', 'data/commands-rules', 'data/commands-ground', 'data/commands-models', 'data/approval-words', 'data/commands-ready', 'data/ai-policy', 'data/python-ask', 'data/open-holes', 'data/commands-deliveries'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, operationSearch, operationHelp, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands, aiLog, aiChanges, aiMarks, scanCommands, mapCommands, proposalCommands, pictures, pictureCommands, flowCheck, tableCommands, ruleCommands, groundCommands, modelCommands, approvalWords, readyCommands, aiPolicy, python, openHoles, deliveryCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_VERSIONS = 100;
@@ -195,7 +195,7 @@
       const CHOOSES = /^(regex_filter|delete_rows?|keep_top|sort_rows|remove_\w+|drop_columns|reorder_columns|sample_rows|set_type)$/;
       /**
        * Whether an operation on a table writes an approval: a value in a table of issues, which an export or a server takes as the issue's
-       * status, or a table written in a model whose columns say it. What a formula puts together is not seen. @param {any} a apply_operation's arguments
+       * status, a delivery's approval in a delivery plan, or a table written in a model whose columns say it. What a formula puts together is not seen. @param {any} a apply_operation's arguments
        */
       async function tableApproves(a, dataset) {
         const id = String(a.operation).replace(/^table\./, ''); let params; try { params = operationParams(a); } catch (_e) { return false; }
@@ -209,7 +209,10 @@
           }
           return false;
         }
-        const at = await dataset(a.dataset).catch(() => null); if (!at || CHOOSES.test(id) || !(at.source && at.source.format === 'bcf')) return false;
+        const at = await dataset(a.dataset).catch(() => null);
+        // The approvals of a delivery plan stand in a column of their own (data/delivery-marks): an AI names it in nothing that changes the table.
+        if (at && (!at.kind || at.kind === 'table') && texts(params).some((v) => /(?<![\p{L}\p{N}_])godkand(?![\p{L}\p{N}_])/iu.test(v)) && D.require('data/delivery-marks').isPlan((await datasets.columns(at.id)).map((/** @type {any} */ c) => c.name))) return true;
+        if (!at || CHOOSES.test(id) || !(at.source && at.source.format === 'bcf')) return false;
         return texts(params).some(approvalWords.approves);
       }
       /**
@@ -1480,6 +1483,8 @@
       tableCommands.add({ define, dataset });
       // A table's own rules (data/commands-rules).
       ruleCommands.add({ define, dataset });
+      // A delivery plan that is ticked off (data/commands-deliveries).
+      deliveryCommands.add({ define, dataset });
       // Drawings, models and the ground (data/commands-ground).
       groundCommands.add({ define, dataset, modelDataset });
       // What is kept beside a model (data/commands-models).

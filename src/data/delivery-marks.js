@@ -1,0 +1,58 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * A delivery plan ticked off (P-3336): each delivery is received, approved or missing, with its day, in three date columns of the plan's
+ * own table (data/delivery-plan), which are added with the first mark and go with it as CSV and everywhere else. What a delivery is follows
+ * from them: approved before received before missing. Missing takes the other two days away; a day given anew replaces the old.
+ *
+ * Approving is the person's (B-402): only the card in Kontrollera does it. The commands' step writes the other two and leaves an approved
+ * delivery alone, and no other operation that an AI asks for may name the column (data/commands).
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/delivery-marks', ['data/operations', 'data/datasets'], (ops, datasets) => {
+    /** The columns a table must have to be read as a delivery plan, as in data/delivery-plan, which is loaded with the issues and not with the recipes. */
+    const NEEDED = ['leverans', 'datum', 'format'];
+    /** The columns of the marks, the one that holds before the others first. */
+    const MARKS = ['godkand', 'mottagen', 'saknas']; const APPROVED = 'godkand'; const OP = 'delivery_mark';
+    const str = (/** @type {any} */ v) => (v === null || v === undefined ? '' : String(v)).trim(); const q = (/** @type {string} */ n) => datasets.quoteIdent(n);
+    /** @param {string[]} names the columns of a table */
+    const isPlan = (names) => NEEDED.every((c) => names.includes(c));
+    /** What a delivery is, and since when. @param {Record<string, any>} row @returns {{state: string, day: string}} state: one of MARKS, '' when nothing is said */
+    function stateOf(row) { const state = MARKS.find((c) => str(row[c])) || ''; return { state, day: state ? str(row[state]).slice(0, 10) : '' }; }
+    /** Whether a text is a day there is. @param {string} v */
+    const isDay = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); if (!m) return false; const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))); return d.toISOString().slice(0, 10) === v; };
+
+    /** The deliveries of a plan with what each is, by the row's own number. @param {string} id @returns {Promise<Array<{rowid: number, nr: number, leverans: string, datum: string, state: string, day: string, marks: Record<string, string>}>>} nr: its place among the plan's rows, from 1 */
+    async function read(id) {
+      const names = (await datasets.columns(id)).map((/** @type {any} */ c) => c.name); if (!isPlan(names)) throw new Error(D.t('delivery.err.plan', { columns: NEEDED.join(', ') }));
+      const { engine } = await datasets.ensureOpen(id); const got = await engine.exec(`select rowid, ${names.map(q).join(', ')} from data order by rowid`);
+      return (got[0] ? got[0].values : []).filter((/** @type {any[]} */ r) => r.slice(1).some((v) => str(v))).map((/** @type {any[]} */ r, /** @type {number} */ i) => {
+        const row = Object.fromEntries(names.map((/** @type {string} */ c, /** @type {number} */ k) => [c, r[k + 1]]));
+        return Object.assign({ rowid: Number(r[0]), nr: i + 1, leverans: str(row.leverans), datum: str(row.datum).slice(0, 10), marks: Object.fromEntries(MARKS.map((c) => [c, str(row[c]).slice(0, 10)])) }, stateOf(row));
+      });
+    }
+    ops.define({
+      id: OP, group: 'rows', manualPreview: true, internal: true,
+      params: [{ name: 'rowid', type: 'number', required: true }, { name: 'mark', type: 'text', required: true }, { name: 'day', type: 'text' }],
+      async apply(ctx, p) {
+        if (!MARKS.includes(p.mark)) throw new Error(D.t('delivery.err.mark')); const day = str(p.day); if (day && !isDay(day)) throw new Error(D.t('delivery.err.day'));
+        // Whoever asks for an AI writes no approval, and takes none away.
+        const has = !!ctx.column(APPROVED); const there = await ctx.engine.exec(`select ${has ? q(APPROVED) : 'null'} from data where rowid = ?`, [Number(p.rowid)]); if (!there[0] || !there[0].values.length) throw new Error(D.t('op.err.rowid', { rowid: String(p.rowid) }));
+        if (ctx.ai && (p.mark === APPROVED || str(there[0].values[0][0]))) throw new Error(D.t('commands.err.person'));
+        for (const name of ['mottagen', 'godkand', 'saknas']) if (!ctx.column(name)) { await ctx.engine.run(`alter table data add column ${q(name)} TEXT`); ctx.addColumn({ name, type: 'date', label: D.t('delivery.mark.' + name) }); }
+        const set = /** @type {Array<[string, string|null]>} */ ([[p.mark, day || null]]); if (p.mark === 'saknas' && day) set.push(['mottagen', null], ['godkand', null]);
+        return { rows: await ctx.engine.run(`update data set ${set.map(([c]) => q(c) + ' = ?').join(', ')} where rowid = ?`, set.map(([, v]) => v).concat(/** @type {any} */ (Number(p.rowid)))) };
+      },
+      toSQL: () => ['-- ' + D.t('op.' + OP)],
+      toR: () => '# ' + D.t('op.' + OP),
+    });
+    /** Marks a delivery, as one step that Ångra takes back; no day takes the mark away. @param {string} id @param {{rowid: number, leverans: string}} one @param {string} mark @param {string} day @param {any} [options] recipes.apply's */
+    async function mark(id, one, mark, day, options = {}) {
+      const words = D.t(day ? 'delivery.step' : 'delivery.step.off', { name: one.leverans || String(one.rowid), mark: D.t('delivery.mark.' + mark), day });
+      return D.require('data/recipes').apply(id, OP, { rowid: one.rowid, mark, day }, Object.assign({ description: words, undoLabel: words }, options));
+    }
+    return { NEEDED, MARKS, APPROVED, OP, isPlan, isDay, stateOf, read, mark };
+  });
+})();
