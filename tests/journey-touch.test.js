@@ -366,7 +366,10 @@
         if (j.shell.store.get().mode !== 'rita') await mode('rita'); await wait(600); await click(t('model.tab.2d'), undefined, false, 60000); await until(plan, 30000, 'the plan'); await wait(600);
       }, true);
       await p.step('verktyget', async () => {
-        await menu(t('model.edit.group.build'), t('model.edit.tool.flatin')); await until(() => inside('[data-model-tools-build="flatin.zone"]').find(seen), 20000, 'the flats of the file'); await wait(300); look('Lägenhet från annan fil');
+        await menu(t('model.edit.group.build'), t('model.edit.tool.flatin')); const file = () => /** @type {any} */ (inside('[data-model-tools-build="flatin.library"]').find(seen));
+        // The models of the tests before this one stand in the list too, and have no flats.
+        await until(file, 20000, 'the files'); const own = file().options.find((/** @type {any} */ o) => o.label === 'Typlägenheter'); assert.ok(own, 'the file in the list: ' + file().options.map((/** @type {any} */ o) => o.label).join(', ')); file().value = own.value; file().dispatchEvent(new Event('change', { bubbles: true }));
+        await until(() => inside('[data-model-tools-build="flatin.zone"]').find(seen), 20000, 'the flats of the file; ' + inside('.dm-model-tool-dock')[0].textContent.slice(0, 300)); await wait(300); look('Lägenhet från annan fil');
         assert.deepEqual(small(inside('.dm-model-tool-dock')[0], 'button, select, input, summary'), [], 'every field is for a finger');
       }, true);
       await p.step('tryck i planen', async () => {
