@@ -10,6 +10,22 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'logbook.difference.title': '{kind}, {name}: measured against simulated',
+    'logbook.difference.measured': 'Measured (kWh)',
+    'logbook.difference.simulated': 'Simulated (kWh)',
+    'logbook.difference.kwh': 'Difference (kWh)',
+    'logbook.difference.percent': 'Difference (%)',
+    'logbook.difference.months': 'By the month',
+    'logbook.difference.help': 'The difference is the measured less the simulated, in per cent of the simulated. A year without a value of its own on both sides is the sum of the months that both have.',
+    'logbook.difference.counted': '{year}: {n} of 12 months are compared.',
+    'logbook.difference.left.measured': 'No measured value for {months}.',
+    'logbook.difference.left.simulated': 'No simulated value for {months}.',
+    'logbook.difference.left.sure': 'Two different values for {months}.',
+    'logbook.difference.alone.measured': 'Only measured, not compared: {years}.',
+    'logbook.difference.alone.simulated': 'Only simulated, not compared: {years}.',
+    'logbook.difference.alone.both': 'No period in common, not compared: {years}.',
+    'logbook.difference.none': 'The model does not have both measured and simulated electricity or heat for the same building or meter.',
+    'logbook.difference.noyear': 'No year has both measured and simulated values.',
     'import.database.type': 'Type',
     'import.database.direct': 'Straight from the browser',
     'import.database.bridge': 'Through the bridge',
