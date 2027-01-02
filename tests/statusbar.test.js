@@ -389,6 +389,22 @@
     } finally { root.remove(); await idb.deleteSetting('ui.panel.left').catch(() => {}); await idb.deleteSetting('ui.panel.right').catch(() => {}); }
   });
 
+  test('shell: a side panel the person closes on a wide window is closed at the next start too, and a sheet is never kept (N1)', async (assert) => {
+    const idb = D.require('platform/storage/idb'); const keys = { left: 'ui.panel.left.closed', right: 'ui.panel.right.closed' }; let app = await startApp(); const again = async () => { app.root.remove(); app = await startApp(); };
+    const at = (/** @type {string} */ side) => app.shell.el.getAttribute('data-' + side); const press = (/** @type {string} */ side) => app.root.querySelector(`[data-panel-toggle="${side}"] button`).click();
+    try {
+      for (const [side, query] of [['left', '(max-width: 759px)'], ['right', '(max-width: 1099px)']]) {
+        const narrow = matchMedia(query).matches; press(side); await wait(60);
+        assert.equal(await idb.getSetting(keys[side], null), narrow ? null : true, side);
+        if (narrow) { press(side); await idb.setSetting(keys[side], true); await again(); assert.equal(at(side), 'closed', 'a narrow window starts with its sheet closed'); app.shell.turnPanel(side, false); assert.equal(at(side), 'closed', 'and turned wide the panel is as it was left'); await idb.deleteSetting(keys[side]); continue; }
+        await again(); assert.equal(at(side), 'closed', side + ': closed from the start'); assert.equal(app.root.querySelector(`[data-panel-toggle="${side}"]`).getAttribute('pressed'), 'false', 'its button says so');
+        if (side === 'right') { app.shell.showInspector(); assert.equal(at(side), 'open', 'shown for what is chosen'); await wait(60); assert.equal(await idb.getSetting(keys[side], null), true, 'which is no choice of the person\'s'); press(side); }
+        press(side); await wait(60); assert.equal(await idb.getSetting(keys[side], null), null); await again(); assert.equal(at(side), 'open', side + ': and open again');
+      }
+      return 'ok';
+    } finally { app.root.remove(); for (const k of Object.values(keys)) await idb.deleteSetting(k).catch(() => {}); }
+  }, 60000);
+
   test('top bar: a panel under a button near the left edge of the window is moved in, and lies under its button elsewhere', (assert) => {
     const { h } = D.require('ui/base'); const menu = D.require('ui/menu');
     for (const [left, moved] of /** @type {Array<[number, boolean]>} */ ([[60, true], [500, false]])) {

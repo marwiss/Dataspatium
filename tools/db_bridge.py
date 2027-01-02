@@ -3,7 +3,7 @@
 """Dataspatium database bridge (Python 3, standard library; its drivers are used when they are installed).
 
 The same service as tools/db-bridge.ps1, for macOS, Linux and Windows without PowerShell: a small local HTTP
-service that Dataspatium opens from Inhämta -> "Databas via bryggan". It serves SQLite files directly, connects itself to
+service that Dataspatium opens from Inhämta -> "Databas". It serves SQLite files directly, connects itself to
 MySQL and MariaDB with PyMySQL (MIT), to PostgreSQL (and PostGIS, TimescaleDB, CockroachDB ...) with pg8000 (BSD-3-Clause),
 to Oracle with python-oracledb in thin mode (Apache-2.0 or UPL-1.0) and to MongoDB with PyMongo (Apache-2.0), and with pyodbc to
 every ODBC data source on the computer (SQL Server, Access ...). None of the drivers ships with the app;
@@ -2673,7 +2673,7 @@ def main():
     box[0] = server
     print("Dataspatium-databasbrygga %s lyssnar på http://127.0.0.1:%d/" % (VERSION, port))
     print("Token: " + token)
-    print("Klistra in adressen och token i appen under Inhämta -> Databas via bryggan. Ctrl+C stoppar.")
+    print("Klistra in adressen och token i appen under Inhämta -> Databas. Ctrl+C stoppar.")
     print("Skrivning TILLÅTEN (--allow-write); varje skrivning kräver ändå godkännande i appen." if args.allow_write else "Skrivskyddad: bara SELECT.")
     if bridge.allow_hosts:
         print("Hämtar via bryggan från: " + ", ".join(bridge.allow_hosts))

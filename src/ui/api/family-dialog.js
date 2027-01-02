@@ -18,8 +18,8 @@
     // OpenCDE and Neo4j add themselves to the database families when they are first required; the forms need them there.
     const { h, t, i18n, replace } = base;
     const SERVICES_ASSET = 'presets/geodata/services.json';
-    /** Families with an entry of their own in Inhämta: their form has no choice of family, and Extern databas leaves them out. */
-    const OWN = ['opencde', 'neo4j'];
+    /** Families whose form has no choice of family, and that the form with the choice leaves out. */
+    const OWN = ['opencde', 'neo4j']; /** The families of the page Databas, Neo4j last. */ const databases = () => families.FAMILIES.filter((f) => f.id !== 'opencde');
     /** Both groups of families share the form: databases (tables) and geodata services (layers with geometry). */
     const ALL = () => families.FAMILIES.concat(geodata.FAMILIES);
     const byId = (id) => families.byId(id) || geodata.byId(id);
@@ -139,8 +139,9 @@
     /**
      * The form's element; `finish(connector)` is called with the saved connector.
      * @param {any} ctx the mode context (shell for the log)
-     * @param {{family?: string, values?: Record<string, string>, group?: 'databases'|'geodata', ready?: boolean, perHost?: boolean}} options
+     * @param {{family?: string, values?: Record<string, string>, group?: 'databases'|'geodata', ready?: boolean, perHost?: boolean, fixed?: boolean}} options
      *   `ready`: the list of ready-made geodata services (Geodatakälla) in place of the fields for an address of one's own;
+     *   `fixed`: the family is chosen outside the form, as on the page Databas;
      *   `perHost`: the address was filled in from content (a post in Geodataportalen), so the source asks consent for its host
      *   (F102 a, F103 a)
      * @param {(connector: any) => any} finish what it answers is waited for: the errand of the press lasts until the source is open
@@ -185,7 +186,7 @@
         const fields = fam.fields.filter((f) => !f.advanced).concat(group === 'geodata' ? [{ name: 'name', type: 'text' }] : []).map(fieldEl);
         const advanced = fam.fields.filter((f) => f.advanced).map(fieldEl);
         const form = fam.id === 'opencde' ? cdeForm(fields, advanced) : [
-          list().length > 1 ? sel : null,
+          list().length > 1 && !options.fixed ? sel : null,
           h('p', { class: 'dm-help', text: t('families.' + fam.id + '.desc') }),
           h('div', { class: 'dm-form-grid' }, fields),
           advanced.length ? h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-form-grid' }, advanced)) : null,
@@ -301,7 +302,7 @@
 
     /**
      * The form in a workspace (Inhämta's centre): `done` resolves with the first connector it saves.
-     * @param {any} ctx @param {{family?: string, values?: Record<string, string>, group?: 'databases'|'geodata', ready?: boolean, perHost?: boolean, opened?: (connector: any) => Promise<any>}} [options]
+     * @param {any} ctx @param {{family?: string, values?: Record<string, string>, group?: 'databases'|'geodata', ready?: boolean, perHost?: boolean, fixed?: boolean, opened?: (connector: any) => Promise<any>}} [options]
      *   opened: opens the saved source; the press that added it lasts until then
      * @returns {{el: HTMLElement, done: Promise<any>, title: string}}
      */
@@ -322,6 +323,6 @@
       return overlays.dialog.open({ title: titleOf(options), help, size: 'lg', body: (done) => build(ctx, options, done), actions: [{ label: t('common.cancel'), value: null }] })
         .then((result) => (result && typeof result === 'object' ? result : null));
     }
-    return { open, form, readyList, ALL, OWN, byId, services, setServices, SERVICES_ASSET };
+    return { open, form, readyList, ALL, OWN, databases, byId, services, setServices, SERVICES_ASSET };
   });
 })();

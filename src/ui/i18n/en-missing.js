@@ -10,15 +10,19 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
+    'import.database.type': 'Type',
+    'import.database.direct': 'Straight from the browser',
+    'import.database.bridge': 'Through the bridge',
+    'import.sources.database.hint': 'MySQL, SQL Server, Access, Supabase, Neo4j and more',
     'model.edit.new.flatin': 'New flat from the file',
     'model.edit.tool.flatin': 'Flat from another file',
     'model.edit.tool.flatin.tip': 'Fetch a flat with its rooms, walls, doors, windows and furnishings from another IFC model of the workspace',
-    'model.edit.flatin.none': 'The workspace has no other IFC model. Read a file in under Import first.',
-    'model.edit.flatin.reading': 'Reading the rooms of the file …',
     'model.edit.flatin.pick': 'Choose the flat and click where it is to lie, or lay it at the place it has in its file.',
     'flatin.library.tip': 'The other IFC models of the workspace. The file is not changed.',
     'flatin.zone': 'Flat',
     'flatin.zone.tip': 'The zones of the file, with their number of rooms and storey',
+    'flatin.zone.short': '{name} ({n} rooms)',
+    'flatin.zone.short.one': '{name} (one room)',
     'flatin.zone.row': '{name} ({n} rooms, {storey})',
     'flatin.zone.row.one': '{name} (one room, {storey})',
     'flatin.storey': 'Storey in the file',

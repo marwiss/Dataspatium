@@ -63,7 +63,7 @@
       analysis: { cls: '', icon: 'cpu' },
       house: { cls: '', icon: 'house-size' },
       flat: { cls: 'IfcElementAssembly', icon: 'flat-repeat' },
-      flatin: { cls: 'IfcElementAssembly', icon: 'door-open' },
+      flatin: { cls: 'IfcElementAssembly', icon: 'flat-in' },
       walldims: { cls: '', icon: 'wall-size' },
       devices: { cls: '', icon: 'wall-outlet' },
       boreholes: { cls: '', icon: 'text-search' },
