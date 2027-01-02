@@ -36,6 +36,21 @@
       { re: /^(\S+) has no GlobalId: ask for a class of IfcRoot/, key: 'core.err.read.root', names: ['cls'] },
       { re: /^(\S+) is no object of the model: give the id of/, key: 'core.err.read.object', names: ['cls'] },
       { re: /^(\S+) must be a whole number, 0 or more$/, key: 'core.err.read.whole', names: ['name'] },
+      // A flat of another file (P-3340, core 1.179.0).
+      { re: /^rooms must list the rooms of the flat in the library, or its zone/, key: 'core.err.flat.list', names: [] },
+      { re: /^the library has no room or zone named ['"](.*?)['"]/, key: 'core.err.flat.none', names: ['name'] },
+      { re: /^the library has (\d+) rooms or zones named ['"](.*?)['"]; give the one's GlobalId: (.+)$/, key: 'core.err.flat.several', names: ['n', 'name', 'list'] },
+      { re: /^the library has an (\w+), not a room or a zone, named ['"](.*?)['"]$/, key: 'core.err.flat.class', names: ['cls', 'name'] },
+      { re: /^the zone ['"](.*?)['"] in the library has no rooms$/, key: 'core.err.flat.empty', names: ['name'] },
+      { re: /^the rooms lie in no storey in the library/, key: 'core.err.flat.nostorey', names: [] },
+      { re: /^the rooms lie in (\d+) storeys in the library/, key: 'core.err.flat.storeys', names: ['n'] },
+      { re: /^the room ['"](.*?)['"] in the library has no form that its outline/, key: 'core.err.flat.outline', names: ['name'] },
+      { re: /^storey must name the storey the flat is laid in, not (.+)$/, key: 'core.err.flat.storey', names: ['name'] },
+      { re: /^library ['\"].*?['\"] is (IFC\S+) and the model (IFC\S+?): (?!a type)(.+)$/s, key: 'core.err.flat.schema', names: ['has', 'own', 'text'] },
+      { re: /^the room ['"](.*?)['"] would lie over the room ['"](.*?)['"], which is here already/, key: 'core.err.flat.over', names: ['name', 'other'] },
+      { re: /^wall (.+?) stands in the way of the room ['"](.*?)['"]; lay the flat/, key: 'core.err.flat.blocked', names: ['name', 'other'] },
+      { re: /^the rooms of the library are not read yet/, key: 'core.err.flat.unread', names: [] },
+      { re: /^the flat has (\d+) rooms in the library now and had (\d+) when/, key: 'core.err.flat.count', names: ['now', 'then'] },
       // What a library's file says of itself (core 1.163.0).
       { re: /^the file has (\d+) project libraries; say which in project_library: /, key: 'core.err.library.which', names: ['n'] },
       { re: /^the library says more than once what it is \(IfcLibraryInformation\), and which one to change cannot be known: (.+)$/s, key: 'core.err.library.several', names: ['list'] },
@@ -1437,6 +1452,17 @@
      * @type {Array<{re?: RegExp, of?: string, key: string, names: string[]}>}
      */
     const NOTES = [
+      // A flat of another file (P-3340, core 1.179.0).
+      { re: /^library ['\"].*?['\"] is (\S+), and what was taken of it was rewritten to (\S+)$/, key: 'core.note.flat.schema', names: ['has', 'own'] },
+      { re: /^the walls (.+) stand here already where the flat ['"](.*?)['"] has walls, and are used as they are$/, key: 'core.note.flat.walls', names: ['walls', 'name'] },
+      { re: /^what is the building's own stays in the library, though it reaches into the flat ['"](.*?)['"]: (.+)$/, key: 'core.note.flat.stays', names: ['name', 'list'] },
+      { re: /^the rooms (.+) of the flat ['"](.*?)['"] have names that other rooms of the model have$/, key: 'core.note.flat.twice', names: ['rooms', 'name'] },
+      { re: /^(\d+) doors, windows and openings of the flat ['"](.*?)['"] were moved into walls that stand here$/, key: 'core.note.flat.moved', names: ['n', 'name'] },
+      { re: /^(.+) is left out: the walls that stand here do not reach past it$/, key: 'core.note.flat.short', names: ['name'] },
+      { re: /^(.+) is left out: (.+) has another opening there$/, key: 'core.note.flat.other', names: ['name', 'wall'] },
+      { re: /^(.+) is left out, since it could not be cut where the flat ends: (.+)$/, key: 'core.note.flat.left', names: ['name', 'why'] },
+      { re: /^(.+) is fetched whole, since it could not be cut where the flat ends: (.+)$/, key: 'core.note.flat.whole', names: ['name', 'why'] },
+      { re: /^(#\d+ .+?|new-\d+ .+?) is left out: (.+)$/, key: 'core.note.flat.left', names: ['name', 'why'] },
       // A library's types with their form and their parts (P-2640, core 1.139.0).
       // A schedule's given first or last day moved by its tasks (the wheel's _ifc_span_notes; P-3049, P-3084).
       { re: /^the work schedule ['"](.*?)['"] starts (\S+) now and not (\S+) as given: a schedule spans its tasks/, key: 'core.note.schedule.start', names: ['name', 'day', 'given'] },

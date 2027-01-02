@@ -666,6 +666,8 @@
       'src/ui/kinds/ifc5-saved.js',
       'src/ui/kinds/model-browser.js',
     ] },
+    // A STEP record's values read and written, and the schema behind them (F612 a): STEP-kod, and the bridge list's try copy (P-1134).
+    { name: 'step-values', needs: [], scripts: ['src/data/step-attr.js'] },
     // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use,
     // with ifc-model-ops's catalogue they take their tools and limits from.
     { name: 'model-new', needs: ['model', 'step-values'], scripts: [
@@ -1117,8 +1119,6 @@
       'src/engines/raster.js',
       'src/data/raster.js',
     ] },
-    // A STEP record's values read and written, and the schema behind them (F612 a): STEP-kod, and the bridge list's try copy (P-1134).
-    { name: 'step-values', needs: [], scripts: ['src/data/step-attr.js'] },
     // The choice of a background map and what it is drawn from, for every mode that shows a map (P-3171).
     { name: 'basemap', needs: ['maps', 'api'], scripts: [
       'src/api/orthophoto-cog.js',

@@ -817,7 +817,9 @@
           }
           const types = D.require('data/type-library');
           const local = ops.map((op, i) => (LIBRARY_STEPS.includes(op.tool) && op.library && !types.isRemote(op.library) ? i : -1)).filter((i) => i >= 0);
-          if (local.length) out.push(t('ai.change.propose.held.library', Object.assign(stepNumbers(local), { library: Array.from(new Set(local.map((i) => types.nameOf(ops[i].library)))).join(', ') })));
+          // The server counts a flat's rooms when it makes it, so a step that names one of them, or what is made after them, would name by guess.
+          const late = D.require('ai/op-needs').afterFlat(ops, writeTools.throughRefs); if (late.length) out.push(t('ai.change.propose.held.flat', stepNumbers(late)));
+          for (const [key, at] of /** @type {Array<[string, number[]]>} */ ([['', local.filter((i) => ops[i].tool !== 'append_flat')], ['.flat', local.filter((i) => ops[i].tool === 'append_flat')]])) if (at.length) out.push(t('ai.change.propose.held.library' + key, Object.assign(stepNumbers(at), { library: Array.from(new Set(at.map((i) => types.nameOf(ops[i].library)))).join(', ') })));
           const over = tooMany();
           if (over.length) out.push(t('ai.change.propose.held.copies', Object.assign(stepNumbers(over), { most: i18n.formatNumber(mostCopies()) })));
           // The step the server refused by its number holds the rest back as long as it is among them; without a number they all do.
@@ -985,6 +987,7 @@
         }
         /** The operations with the model's GlobalIds for its STEP ids, read from the dataset's own table (decision F34 a at Dataregium). */
         async function guidOps(ops) {
+          ops = ops.map((/** @type {any} */ op) => { if (op.planned_refs === undefined) return op; const o = Object.assign({}, op); delete o.planned_refs; return o; });  // the app's own, for its own Python
           const ids = new Set();
           for (const op of ops) {
             for (const x of Array.isArray(op.ids) ? op.ids : []) if (Number.isInteger(x)) ids.add(x);

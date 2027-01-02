@@ -238,6 +238,7 @@ MESSAGES = {
         "run.await": "Kommandot har inte körts. Skriv await framför: await %s",
         "run.args": "Ge kommandots argument med namn, till exempel await dm_run(\"read_rows\", dataset=\"Namn\", limit=10).",
         "cs.tool": "Ändringssetet har inget steg som heter %s. Stegen är %s.",
+        "cs.after": "inget nummer: lägg append_flat sist, eller hämta lägenheten i ett eget ändringsset först",
         "cs.args": "Ge stegets argument med namn, till exempel cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
         "cs.empty": "Ändringssetet har inga steg att förhandsvisa.",
         "cs.many": "Ändringssetet har %d steg; som mest %d kan förhandsvisas och godkännas på en gång.",
@@ -278,6 +279,7 @@ MESSAGES = {
         "run.await": "The command has not been run. Write await before it: await %s",
         "run.args": "Give the command's arguments by name, for example await dm_run(\"read_rows\", dataset=\"Name\", limit=10).",
         "cs.tool": "The change set has no step called %s. The steps are %s.",
+        "cs.after": "no number: put append_flat last, or fetch the flat in a change set of its own first",
         "cs.args": "Give the step's arguments by name, for example cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
         "cs.empty": "The change set has no steps to preview.",
         "cs.many": "The change set has %d steps; at most %d can be previewed and approved at once.",
@@ -2628,6 +2630,12 @@ class _DmChangeSet:
         """A step as the AI's tools take it; the ref of what it creates, as the app numbers them (new-1, new-2 …), counted from
         this change set's first step."""
         self.steps.append({"tool": tool, "args": kwargs})
+        if self._refs is None:
+            return _msg("cs.after") if tool in _CoreChangeSet.CREATES else None
+        if tool == "append_flat":
+            # How many rooms the flat has the app reads from the file: what is made after it has a number that is not known here.
+            first, self._refs = self._refs + 1, None
+            return "new-%d" % first
         if tool == "create_spaces":
             rooms = kwargs.get("rooms") or []
             refs = ["new-%d" % (self._refs + i + 1) for i in range(len(rooms))]
@@ -3457,6 +3465,18 @@ class _ChangeSet(_CoreChangeSet):
     """The core's change set with the app's proposal: the changed elements in Dataregium's form of a change proposal."""
 
     MAX_PROPOSAL = 10000
+
+    def apply(self, ops):
+        """The steps; append_flat's planned_refs is the app's own (ai/write-tools toModel) and is taken out before the core reads them."""
+        self._planned = [op.get("planned_refs") for op in ops if isinstance(op, dict) and op.get("tool") == "append_flat"] if isinstance(ops, list) else []
+        return super().apply([{k: v for k, v in op.items() if k != "planned_refs"} if isinstance(op, dict) else op for op in ops] if isinstance(ops, list) else ops)
+
+    def op_append_flat(self, op):
+        """The core's, which gives a ref for the flat and one for each room it finds: another number than the steps after it were counted by is refused."""
+        planned, before = (getattr(self, "_planned", None) or [None]).pop(0), self.n_created
+        super().op_append_flat(op)
+        if planned and self.n_created - before != planned:
+            raise DataspatiumError("the flat has %d rooms in the library now and had %d when the step was made; make the step again" % (self.n_created - before - 1, planned - 1))
 
     def proposal(self, touched):
         """The changed elements against the base, in the form Dataregium takes as a change proposal (see _Proposal). A comparison (_ifc_against);

@@ -501,6 +501,19 @@
       "covers": []
     },
     {
+      "name": "read_flat_sources",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.9.4",
+      "writes": false,
+      "summary": {"sv": "Säger om filerna som lägenheter hämtades ur har ändrats sedan dess.", "en": "Says whether the files that flats were fetched from have changed since.", "de": "Sagt, ob sich die Dateien, aus denen Wohnungen geholt wurden, seitdem geändert haben."},
+      "description": "For each flat that model.append_flat fetched into a model, whether its source has changed since: same, changed, gone (none of its rooms is in the file any more), unread (why says why) or not_open (no model of the workspace has the file's name). changed, added and removed list what is otherwise, new and no longer there in the source, each with its GlobalId there, its class, its name, and in here the STEP ids of its copies in this model. What has been changed in this model does not count as a change of the source. A file exported with other GlobalIds or in other units reads as changed throughout. Nothing is changed: to take the new version, delete the flat and fetch it again. Needs the app's Python; when it does not run, the app asks the person whether it may start.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"count": {"type": "integer"}, "changed": {"type": "integer"}, "flats": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": "string"}, "ifc_class": {"type": "string", "enum": ["IfcElementAssembly", "IfcZone"]}, "name": {"type": ["string", "null"]}, "library": {"type": "string"}, "version": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["same", "changed", "gone", "unread", "not_open"]}, "why": {"type": ["string", "null"]}, "changed": {"type": "array", "description": "What the source says otherwise now.", "items": {"type": "object", "properties": {"global_id": {"type": "string"}, "ifc_class": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "here": {"type": "array", "items": {"type": "integer"}}}, "required": ["global_id", "ifc_class", "name", "here"], "additionalProperties": false}}, "added": {"type": "array", "description": "What belongs to the flat in the source now and did not before; here is empty.", "items": {"type": "object", "properties": {"global_id": {"type": "string"}, "ifc_class": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "here": {"type": "array", "items": {"type": "integer"}}}, "required": ["global_id", "ifc_class", "name", "here"], "additionalProperties": false}}, "removed": {"type": "array", "description": "What no longer belongs to the flat in the source.", "items": {"type": "object", "properties": {"global_id": {"type": "string"}, "ifc_class": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "here": {"type": "array", "items": {"type": "integer"}}}, "required": ["global_id", "ifc_class", "name", "here"], "additionalProperties": false}}}, "required": ["id", "global_id", "ifc_class", "name", "library", "version", "state", "why", "changed", "added", "removed"], "additionalProperties": false}}}, "required": ["count", "changed", "flats"], "additionalProperties": false},
+      "example": {"dataset": "Huset"},
+      "covers": []
+    },
+    {
       "name": "check_library_version",
       "group": "model",
       "tier": "bim-gis",

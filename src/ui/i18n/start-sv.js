@@ -3374,6 +3374,7 @@
     'commands.do.read_element': 'Läs ett objekt i modellen',
     'commands.do.list_rooms': 'Lista rummen i modellen',
     'commands.do.suspect_classes': 'Leta efter fel klass i modellen',
+    'commands.do.read_flat_sources': 'Se om källan till en hämtad lägenhet har ändrats',
     'commands.do.read_library_information': 'Läs vad biblioteket säger om sig självt',
     'commands.do.compare_saved_version': 'Jämför {name} med en sparad version',
     'commands.do.list_quantities': 'Lista mängderna i {name}',

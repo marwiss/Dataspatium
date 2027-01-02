@@ -1550,6 +1550,32 @@ await dm_run("read_library_information", dataset="Typer")
 dm_run("read_library_information", dataset = "Typer")
 ```
 
+### read_flat_sources
+
+Säger om filerna som lägenheter hämtades ur har ändrats sedan dess.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+
+Svar: `count`, `changed`, `flats`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_flat_sources --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("read_flat_sources", dataset="Huset")
+```
+
+```r
+dm_run("read_flat_sources", dataset = "Huset")
+```
+
 ### check_library_version
 
 Frågar adressen i ett typbiblioteks fil om det finns en nyare version.
