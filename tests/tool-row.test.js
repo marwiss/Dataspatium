@@ -152,8 +152,9 @@
     open('table'); await page('table'); const names = ['profile', 'rules', 'versions', 'recipe']; const tool = (/** @type {string} */ id) => q(`.dm-toolrow [data-table-tool="${id}"]`);
     root.style.width = '1400px'; await waitFor(() => names.every((id) => tool(id) && !tool(id).hidden && !tool(id).hasAttribute('icon-only')), 5000, 'the four with their words');
     for (const id of names) assert.ok(tool(id).querySelector('.dm-btn-label').getClientRects().length, id + ': its word is seen');
-    root.style.width = '260px'; await waitFor(() => names.every((id) => tool(id).hidden || tool(id).hasAttribute('icon-only')), 5000, 'symbols on a narrow row'); // the words go one by one, from the end
-    const bar = q('.dm-toolrow dm-view-bar'); assert.ok(bar.scrollWidth <= bar.clientWidth + 1, 'and the row is never wider than its place');
+    // The row itself is made narrow: on a wide page the panels keep the app wider than that. With buttons for a finger it is as wide as a phone.
+    const bar = q('.dm-toolrow dm-view-bar'); bar.style.maxWidth = matchMedia('(max-width: 1099px), (any-pointer: coarse)').matches ? '390px' : '330px'; await waitFor(() => names.every((id) => tool(id).hidden || tool(id).hasAttribute('icon-only')), 5000, 'symbols on a narrow row'); // the words go one by one, from the end
+    assert.ok(bar.scrollWidth <= bar.clientWidth + 1, 'and the row is never wider than its place');
   }), 60000);
 
   test('tool row: in Hantera nothing is removed, and no button of the page before answers, until the page of the dataset chosen stands (P-2035)', async (assert) => withRow(assert, ['table', 'table2', 'map'], async ({ shell, ds, step, open, waitFor, q, root }) => {
