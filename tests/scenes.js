@@ -1830,6 +1830,7 @@
         const ds = await s.model(adding(text, [...series(93000, 'Forbrukning Huset', 'MEASURED', [44, 41, 43]), ...series(94000, 'Forbrukning (simulerat) Huset', 'SIMULATED', [36, 36, 36])]), 'Kvarnen'); await s.draw(ds); press('[data-model-logbook-toggle]'); await until(() => q('[data-logbook-section="consumption"]') && !q('[data-logbook] dm-progress'), 'the logbook', 60000);
         await until(() => all('[data-log-consumption-chart][data-drawn]').length >= 2, 'the charts'); await shot('tva-ursprung', { show: '[data-logbook-section="consumption"]' }); press('[data-log-consumption-add]'); await wait(400); await shot('for-in', { show: '[data-op-form="log-consumption"]' });
       } },
+      { name: 'energiskillnad', take: ['energy-difference', 'energy difference: the logbook shows it'], show: '[data-log-difference]', at: [['tabell', "const commands = D.require('data/commands')", "Object.assign(view.el.style, { padding: '16px' }); $('[data-log-difference] details').open = true;"]] },
       { name: 'p2421-status-utan-server', async run() {
         const ds = await s.house(); await s.mode('kontrollera', ds, 'site-checklist'); await shot('kortet', { show: '[data-card="site-checklist"]' }); press('[data-site-tophone]'); await until(() => q('dialog[open] [data-site-leaves]'), 'the dialog'); await wait(600); await shot('till-telefonen');
       } },

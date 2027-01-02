@@ -118,6 +118,7 @@
     'reuse.test.js': 0.5,
     'system-log.test.js': 0.4,
     'consumption.test.js': 2.3,
+    'energy-difference.test.js': 4,
     'life-points.test.js': 4.6,
     'logbook-follow.test.js': 1.2,
     'logbook-values.test.js': 7.2,

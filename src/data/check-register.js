@@ -987,6 +987,17 @@
       "example": {"by": "rooms"}
     },
     {
+      "address": "analysis.energy_difference",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["analysis-model:energy"],
+      "summary": {"sv": "Räknar skillnaden mellan uppmätt och simulerad energi per månad och år (Förbrukning i Loggbok).", "en": "Works out the difference between measured and simulated energy by the month and the year (Consumption in the Logbook).", "de": "Berechnet den Unterschied zwischen gemessener und simulierter Energie je Monat und Jahr (Verbrauch im Logbuch)."},
+      "description": "One row for each year and month that both the measured and the simulated series of the building or meter have, electricity and heat each, in kWh and in per cent of the simulated. A year without a value of its own on both sides is the sum of the months both have; the months and years left out are told in untried. It says nothing of what is good or bad.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
       "address": "analysis.energy",
       "for": ["model"],
       "needs": [],

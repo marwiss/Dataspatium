@@ -5792,6 +5792,14 @@ För slagen: `model`.
 - `by` (text, får utelämnas): storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, eller living (tysk boarea): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
 - `unheated` (ja eller nej, får utelämnas): vid mätning räknas ett rum utan temperatur som ouppvärmt (false).
 
+### analysis.energy_difference
+
+Räknar skillnaden mellan uppmätt och simulerad energi per månad och år (Förbrukning i Loggbok).
+
+För slagen: `model`.
+
+Inga argument.
+
 ### analysis.energy
 
 Räknar klimatskalets U-värden och energin mot landets regler (Energi).

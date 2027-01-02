@@ -5792,6 +5792,14 @@ For the kinds: `model`.
 - `by` (text, may be left out): storeys or rooms by what the file says, measured or measured_rooms on the shapes, or living (the German living area): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
 - `unheated` (yes or no, may be left out): when measured, count a room without a temperature as unheated (false).
 
+### analysis.energy_difference
+
+Works out the difference between measured and simulated energy by the month and the year (Consumption in the Logbook).
+
+For the kinds: `model`.
+
+No arguments.
+
 ### analysis.energy
 
 Reckons the envelope's U-values and the energy against the country's rules (Energy).
