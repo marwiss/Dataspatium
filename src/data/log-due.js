@@ -1,7 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The days of the models' logbooks that wait (P-2004, P-2007): upkeep, warranties and documents that end. They are kept as the setting `log-due:<dataset>` when
+ * The days of the models' logbooks that wait (P-2004, P-2007): upkeep, warranties and documents that end, and the ventilation control's as its card counts it (P-3334,
+ * data/ventilation-control). They are kept as the setting `log-due:<dataset>` when
  * the logbook is shown, days alone without names, so that the top bar can tell at start without opening a model, asking anything or using the network. The reminder is
  * seen only in the app.
  */
@@ -20,11 +21,20 @@
       if (Object.keys(parts).length) await idb.setSetting(PREFIX + id, { id, parts }); else await idb.deleteSetting(PREFIX + id);
       for (const fn of Array.from(listeners)) { try { fn(); } catch (err) { D.log('log-due', err); } }
     }); turn = next.catch(() => {}); return next; };
+    /**
+     * The days of a model by the part they open. The ventilation control may be told both on its card and as upkeep: that is one day, the earlier of the two, and the
+     * card's stand only where the country has the card. @param {Record<string, string[]>} parts @returns {Array<[string, string]>}
+     */
+    function daysOf(parts) {
+      const { ovk = [], 'upkeep-ovk': done = [], ...rest } = parts; const card = ovk[0] && D.require('data/country').shows('card:ventilation') ? ovk[0] : ''; const mine = card && (!done[0] || card <= done[0]);
+      const out = /** @type {Array<[string, string]>} */ (Object.entries(rest).flatMap(([part, days]) => days.map((x) => [part, x]))); if (mine) out.push(['ovk', card]);
+      return out.concat(done.slice(mine ? 1 : 0).map((x) => ['upkeep', x]));
+    }
     /** How many days are past and how many near, and the model and the part of its logbook with the earliest. @param {string} [day] @returns {Promise<{overdue: number, near: number, first: string|null, part: string}>} */
     async function pending(day = controlDue.today()) {
       const kept = await idb.listSettings(PREFIX); const out = { overdue: 0, near: 0, first: /** @type {string|null} */ (null), part: '' }; if (!kept.length) return out;
       const live = new Set((await datasets.list()).map((d) => d.id)); let least = '';
-      for (const { value } of kept) if (value && live.has(value.id)) for (const [part, due] of Object.entries(value.parts).flatMap(([k, days]) => /** @type {any[]} */ (days).map((x) => [k, x]))) {
+      for (const { value } of kept) if (value && live.has(value.id)) for (const [part, due] of daysOf(value.parts)) {
         const { state, days } = controlDue.stateOf({ due: String(due) }, day); if (!state || days > SOON) continue;
         if (state === 'overdue') out.overdue++; else out.near++;
         if (!least || due < least) { least = String(due); out.first = value.id; out.part = part; }

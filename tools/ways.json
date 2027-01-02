@@ -222,7 +222,6 @@
         "module:draw-status",
         "module:issue-templates",
         "module:loin-standards",
-        "module:log-due",
         "module:redraw-rounds",
         "module:server-watch",
         "module:watches",

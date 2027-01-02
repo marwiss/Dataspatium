@@ -22,7 +22,8 @@
         const my = ++turn; s.read = read; s.rows = upkeep.rowsOf(read); s.warranties = []; if (s.row && !s.rows.some((r) => r.guid === s.row)) shut(); render(); const model = id(); if (!model) return;
         const [warranties, buildings] = await Promise.all([D.ensure(['analysera'], () => D.require('analysis/logbook-upkeep').warranties(model)).catch((err) => { D.log('log-upkeep', err); return []; }), place.read(model).then((x) => x.buildings).catch(() => [])]);
         if (my !== turn || s.gone) return; s.warranties = warranties; s.building = buildings[0] ? buildings[0].guid : ''; const now = controlDue.today();
-        await logDue.keep(model, 'upkeep', s.rows.map((r) => r.due).concat(warranties.map((w) => w.end).filter((x) => x >= now))).catch((err) => D.log('log-upkeep', err)); if (!s.gone && my === turn) render();
+        const days = (/** @type {boolean} */ ovk) => s.rows.filter((r) => upkeep.isOvk(r.name) === ovk).map((r) => r.due);
+        await Promise.all([logDue.keep(model, 'upkeep-ovk', days(true)), logDue.keep(model, 'upkeep', days(false).concat(warranties.map((w) => w.end).filter((x) => x >= now)))]).catch((err) => D.log('log-upkeep', err)); if (!s.gone && my === turn) render();
       }
       const put = async (/** @type {any[]} */ steps, /** @type {string} */ said) => {
         const out = options.addAll ? await options.addAll(steps) : null; if (!out || out.refused) return out ? opForm.said(out.refused.error) : t('logbook.waste.err.steps');

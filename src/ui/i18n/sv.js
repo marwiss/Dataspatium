@@ -14701,7 +14701,7 @@
     'shell.logdue': 'Loggböcker: {list}',
     'shell.logdue.overdue': '{n} {n|försenad|försenade}',
     'shell.logdue.near': '{n} inom 30 dagar',
-    'shell.logdue.hint': 'Skötsel, garantier och handlingar i modellernas loggböcker vars dag har passerat eller är nära. Klicka för att öppna loggboken med den tidigaste.',
+    'shell.logdue.hint': 'Skötsel, garantier och handlingar i modellernas loggböcker, och ventilationskontroll (OVK), vars dag har passerat eller är nära. Dagen för OVK är uträknad; kommunen kan ha beslutat om en senare. Klicka för att öppna den tidigaste.',
     'watch.on': 'Bevaka källan',
     'watch.on.hint': 'Appen kan då kontrollera om källan har ändrats, på begäran eller vid start. Datamängden ändras bara när du uppdaterar den.',
     'watch.off': 'Sluta bevaka',

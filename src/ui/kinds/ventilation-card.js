@@ -49,7 +49,7 @@
           r.needed === 'no' ? null : h('p', { class: 'dm-help dm-xs', text: t('ovk.duties') }));
       }
       draw();
-      ovk.read(ds.id).then((kept) => { Object.assign(facts, kept); for (const key of Object.keys(fields)) fields[key].value = facts[key]; draw(); }).catch(fail);
+      ovk.read(ds.id).then((kept) => { Object.assign(facts, kept); for (const key of Object.keys(fields)) fields[key].value = facts[key]; draw(); return ovk.remind(ds.id, kept); }).catch(fail);
       ovk.hint(ds.id).then((n) => { if (n.recovery) replace(found, h('p', { class: 'dm-help dm-xs', 'data-ovk-hint': String(n.recovery), text: t('ovk.hint.recovery', { n: n.recovery }) })); }).catch(fail);
       el.append(
         h('h3', { text: t('ovk.title') }), h('p', { class: 'dm-help', text: t('ovk.help') }),

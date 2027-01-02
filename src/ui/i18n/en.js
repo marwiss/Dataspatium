@@ -14679,7 +14679,7 @@
     'shell.logdue': 'Logbooks: {list}',
     'shell.logdue.overdue': '{n} overdue',
     'shell.logdue.near': '{n} within 30 days',
-    'shell.logdue.hint': 'Upkeep, warranties and documents in the models\' logbooks whose day has passed or is near. Click to open the logbook with the earliest one.',
+    'shell.logdue.hint': 'Upkeep, warranties and documents in the models\' logbooks, and ventilation controls (OVK), whose day has passed or is near. The day of an OVK is calculated; the municipality may have decided on a later one. Click to open the earliest.',
     'watch.on': 'Watch the source',
     'watch.on.hint': 'The app can then check whether the source has changed, on request or at start. The dataset changes only when you update it.',
     'watch.off': 'Stop watching',

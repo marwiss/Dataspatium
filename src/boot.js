@@ -787,7 +787,7 @@
       'src/analysis/furniture-checks.js',
       'src/analysis/room-core.js',
       'src/analysis/ways.js',
-      'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/upkeep.js',
+      'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/ventilation-control.js', 'src/data/upkeep.js',
       'src/data/fault-report.js', 'src/data/faults.js',
       'src/data/model-basis.js',
       'src/analysis/building-model.js',
@@ -1692,7 +1692,6 @@
       'src/ui/kinds/rules-card.js',
       'src/data/as-built.js',
       'src/ui/kinds/as-built-card.js',
-      'src/data/ventilation-control.js',
       'src/ui/kinds/ventilation-card.js',
       'src/data/system-names.js',
       'src/data/designations.js',
@@ -1976,7 +1975,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-0225';
+  const BUILD = 'dataspatium-0.9.4-20270102-0411';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
