@@ -36,6 +36,24 @@
     return 'ok';
   }, 60000);
 
+  test('steps whole: a save that falls in the middle of an update does not have the steps done twice, a change does (P-3363)', async (assert) => {
+    await D.ensure(['recipes', 'api', 'families']); const recipes = D.require('data/recipes'); const runner = D.require('api/runner'); const made = []; const real = recipes.apply;
+    try {
+      const { id } = await datasets.create({ name: 'Sparat under hämtning', columns: [text('ort'), { name: 'folk', type: 'integer', label: 'folk' }], rows: [['Lund', 1], ['Umeå', 2]], source, importOptions: { decimal: 'point' } }); made.push(id);
+      await recipes.apply(id, 'rename_column', { column: 'ort', name: 'plats' }); await recipes.apply(id, 'add_column', { name: 'dubbel', type: 'integer', expression: 'folk * 2' }); assert.ok(datasets.hasPendingSaves(id), 'the steps just made wait to be saved');
+      // The save comes while the first step is done again, as it does when a step of code takes its time.
+      const done = /** @type {string[]} */ ([]); recipes.apply = async (/** @type {any[]} */ ...given) => { done.push(given[1]); await datasets.flushSaves(); return real(...given); };
+      await runner.refreshDataset(id, { fetch: async () => ({ columns: ['ort', 'folk'], rows: [['Kiruna', '3']] }) }); recipes.apply = real;
+      assert.deepEqual(done, ['rename_column', 'add_column'], 'each step once'); assert.deepEqual(await datasets.query(id), [['Kiruna', 3, 6]]);
+      // Saved over and over is no change either; a change that is saved at once is one.
+      let turns = 0; const save = async () => { datasets.scheduleSave(id); await datasets.flushSaves(); };
+      await datasets.aside(id, async () => { turns++; await save(); await save(); }); assert.equal(turns, 1);
+      turns = 0; await datasets.aside(id, async (/** @type {string} */ copy) => { if (++turns === 1) { await (await datasets.ensureOpen(id)).engine.run("update data set plats = 'Åre'"); await save(); } await (await datasets.ensureOpen(copy)).engine.run('update data set folk = folk + 1'); });
+      assert.deepEqual([turns, await datasets.query(id)], [2, [['Åre', 4, 6]]]);
+    } finally { recipes.apply = real; await gone(made); }
+    return 'ok';
+  }, 60000);
+
   test('steps whole: 45 000 rows added are met all or none', async (assert) => {
     const { id } = await datasets.create({ name: 'Stort tillägg', columns: [{ name: 'n', type: 'integer', label: 'n' }], rows: [[1], [2]] });
     try {

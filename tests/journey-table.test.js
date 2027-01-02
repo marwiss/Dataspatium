@@ -246,10 +246,13 @@
     await press('[data-table-tool="undo"]');
     await until(async () => (await value()) === null, 'the cell empty again');
     const recipes = D.require('data/recipes');
-    assert.ok(!(await recipes.steps(J.ids.jan)).some((s) => s.op === 'edit_cell'), 'a step taken back is not in the recipe');
+    // The cell has its value back before the undoing stands in the log.
+    const written = async () => (await recipes.steps(J.ids.jan)).filter((s) => s.op === 'edit_cell').length;
+    await until(async () => (await written()) === 0, 'a step taken back out of the recipe');
     await press('[data-table-tool="redo"]');
     await until(async () => (await value()) === 7, 'the cell written again');
-    assert.equal((await recipes.steps(J.ids.jan)).filter((s) => s.op === 'edit_cell').length, 1, 'and one done again is, once');
+    await until(async () => (await written()) > 0, 'one done again in it');
+    assert.equal(await written(), 1, 'and once');
   });
 
   part(4, 'a calculated column, a join, a pivot, and the recipe on next month\'s file', async (assert) => {
