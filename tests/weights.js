@@ -249,7 +249,7 @@
     'country.test.js': 2.6,
     'rulesets.test.js': 2.7,
     'boverket-place.test.js': 0.1,
-    'ventilation-control.test.js': 7,
+    'ventilation-control.test.js': 14,
     'permit-review.test.js': 3.1,
     'quantity-list.test.js': 1.2,
     'schedule.test.js': 2.5,

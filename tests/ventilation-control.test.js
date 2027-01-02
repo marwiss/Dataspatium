@@ -84,6 +84,27 @@
     return 'ok';
   }, 60000);
 
+  test('ventilation control: the first one is suggested to the control plan of a model with ventilation, until the plan has it, and never where none is needed (P-3349)', async (assert) => {
+    const waitFor = async (fn, what) => { const end = Date.now() + 30000; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) throw new Error('timeout: ' + what); await new Promise((r) => setTimeout(r, 30)); } };
+    const model = await withSystems(); const bare = await withSystems(["#90001=IFCDISTRIBUTIONSYSTEM('" + G(1) + "',$,'KV1',$,$,$,.DOMESTICCOLDWATER.);"]); const plan = D.require('data/control-plan'); const country = D.require('data/country'); const is = country.is;
+    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.append(root);
+    try {
+      country.is = (/** @type {string} */ x) => x === 'SE' || is(x);
+      assert.deepEqual([await ovk.ventilated(model.id), await ovk.ventilated(bare.id)], [true, false]); assert.equal(await ovk.planPoint(bare.id, []), null, 'water is no ventilation');
+      const point = await ovk.planPoint(model.id, []); assert.deepEqual([point.role, point.method, point.documentation, point.requirement], ['ventilation', 'inspection', 'protocol', t('ovk.plan.requirement')]);
+      assert.equal(await ovk.planPoint(model.id, [{ kind: 'point', title: 'OVK i trapphuset' }]), null); assert.ok(await ovk.planPoint(model.id, [{ kind: 'notice', title: 'OVK-protokollet lämnas' }]), 'a notice is no control');
+      await ovk.keep(model.id, { building: 'small', system: 'F' }); assert.equal(await ovk.planPoint(model.id, []), null, 'a small house with an exhaust fan needs none'); await ovk.keep(model.id, { building: 'small', system: 'FTX' }); assert.ok(await ovk.planPoint(model.id, []), 'with heat recovery the first one is needed'); await ovk.keep(model.id, {});
+      const check = async () => (await D.require('data/commands').run('check.control_plan', { dataset: model.id })).result.notes; assert.ok((await check()).includes(t('ovk.plan.suggest', { title: point.title })), 'the command tells it too');
+      const shell = await D.require('app').start(root); shell.store.set({ selectedId: model.id }); shell.activate('kontrollera'); await D.require('tests/open-check').open(root, 'control-plan');
+      const row = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-ovk]'), 'the suggestion'); assert.ok(row.textContent.includes(point.title) && !(await plan.list(model.id)).length, 'nothing is added by itself');
+      /** @type {any} */ (row.querySelector('[data-control-ovk-add] button')).click(); const dlg = await waitFor(() => document.querySelector('dialog[open]'), 'the dialog'); const field = (key) => /** @type {any} */ (dlg.querySelector(`[data-control-field="${key}"]`));
+      assert.deepEqual([field('title').value, field('role').value], [point.title, 'ventilation']); field('who').value = 'Luftkontroll AB'; /** @type {any} */ (Array.from(dlg.querySelectorAll('dm-button')).pop()).querySelector('button').click();
+      await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-point]') && !root.querySelector('[data-control-ovk]'), 'the point in the plan and no suggestion'); const made = (await plan.list(model.id))[0];
+      assert.deepEqual([made.title, made.who, made.role, made.stage, made.status, made.properties], [point.title, 'Luftkontroll AB', 'ventilation', t('ovk.plan.stage'), 'open', [3]]); assert.ok(!(await check()).some((x) => x.includes(point.title)));
+    } finally { country.is = is; for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close(); root.remove(); for (const x of [model, bare]) await D.require('data/datasets').remove(x.id).catch(() => null); }
+    return 'ok';
+  }, 90000);
+
   test('ventilation control: today is the person\'s own day, as in the rest of the app', (assert) => {
     const due = D.require('data/control-due'); const real = due.today; const facts = { building: 'other', system: 'FTX', last: '1998-06-15' };
     try { due.today = () => '2001-06-15'; assert.equal(ovk.judge(facts).overdue, false, 'its last day'); due.today = () => '2001-06-16'; assert.equal(ovk.judge(facts).overdue, true); } finally { due.today = real; }

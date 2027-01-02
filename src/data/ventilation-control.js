@@ -24,6 +24,8 @@
     /** What IFC calls a system that moves air. */
     const AIR = ['VENTILATION', 'EXHAUST', 'AIRCONDITIONING'];
     const LEFT_OUT = ['farm', 'industry', 'defence'];
+    /** Whether something is the mandatory ventilation control, by its name. @param {string} name */
+    const isOvk = (name) => /(?<!\p{L})ovk(?!\p{L})|ventilationskontroll/iu.test(name);
     const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
 
     /** A day a number of years later; 29 February becomes the 28th, so that the interval is never exceeded. @param {string} day @param {number} years */
@@ -105,6 +107,24 @@
       const units = rows.filter((x) => x[1] !== 'ifcfan').map((x) => Number(x[0])); return { recovery: units.length, fans: rows.length - units.length, units };
     }
 
-    return { BUILDINGS, SYSTEMS, addYears, nextOf, judge, factsOf, read, keep, remind, systemsOf, systems, hint };
+    /** The elements and types that tell of ventilation. */
+    const AIR_PARTS = ['FAN', 'AIRTERMINAL', 'DUCTSEGMENT', 'DUCTFITTING', 'AIRTOAIRHEATRECOVERY'].flatMap((x) => ['IFC' + x, `IFC${x}TYPE`]);
+    /** Whether a model has ventilation: a part of it, or a system of it. @param {string} id @returns {Promise<boolean>} */
+    async function ventilated(id) {
+      const { engine } = await datasets.ensureOpen(id); const r = await engine.exec(`select 1 from _entities where upper(typ) in (${AIR_PARTS.map((x) => `'${x}'`).join(', ')}) limit 1`).catch(() => []);
+      return !!(r[0] && r[0].values.length) || (await systems(id)).length > 0;
+    }
+    /**
+     * The point about the first control that a control plan may be given (P-3349), null when the model has no ventilation, the plan has such a point or what is said of the
+     * building leaves it without a control. The control is made whatever the plan says, and the plan makes it neither more nor less mandatory.
+     * @param {string} id @param {any[]} points data/control-plan's
+     */
+    async function planPoint(id, points) {
+      if (points.some((p) => p.kind === 'point' && (p.role === 'ventilation' || isOvk(p.title)))) return null;
+      const kept = await read(id); const said = (Object.keys(kept.systems).length ? Object.keys(kept.systems) : ['']).map((g) => judge(factsOf(kept, g))); if (said.every((r) => !!r && r.needed === 'no') || !(await ventilated(id))) return null;
+      return { kind: 'point', title: D.t('ovk.plan.title'), role: 'ventilation', requirement: D.t('ovk.plan.requirement'), method: 'inspection', documentation: 'protocol', stage: D.t('ovk.plan.stage'), properties: [3] };
+    }
+
+    return { BUILDINGS, SYSTEMS, isOvk, ventilated, planPoint, addYears, nextOf, judge, factsOf, read, keep, remind, systemsOf, systems, hint };
   });
 })();

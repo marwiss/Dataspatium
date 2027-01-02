@@ -155,7 +155,8 @@
       async control_plan(ds) {
         const m = need('data/control-plan'); const findings = m.check(await m.list(ds.id), await m.info(ds.id), undefined, need('data/country').is('SE')); const say = (/** @type {any} */ f) => t('controlplan.check.' + f.code, f.params); const told = findings.filter((/** @type {any} */ f) => f.level === 'info'); const by = new Map();
         for (const f of findings) if (f.level !== 'info') { const c = by.get(f.code) || { id: f.code, title: say(f), severity: f.level === 'error' ? 'major' : 'minor', status: f.level === 'error' ? 'fail' : 'warn', count: 0, rows: [] }; c.count++; c.rows.push([null, (f.params && f.params.title) || null, f.guid || null, null, say(f)]); by.set(f.code, c); }
-        const checks = by.size ? Array.from(by.values()) : [{ id: 'plan', title: t('controlplan.title'), severity: 'minor', status: 'pass', count: 0 }]; return plainly(checks, { summary: `${t('controlplan.title')}: ${ds.name}`, notes: told.map(say) });
+        const checks = by.size ? Array.from(by.values()) : [{ id: 'plan', title: t('controlplan.title'), severity: 'minor', status: 'pass', count: 0 }]; const first = need('data/country').is('SE') ? await need('data/ventilation-control').planPoint(ds.id, await m.list(ds.id)) : null;
+        return plainly(checks, { summary: `${t('controlplan.title')}: ${ds.name}`, notes: told.map(say).concat(first ? [t('ovk.plan.suggest', { title: first.title })] : []) });
       },
       async as_built(ds, args) {
         const m = need('ui/kinds/as-built-card'); const granted = await other(args.approved, (d) => d.id !== ds.id && model(d)); const { result, notes, diff } = await m.compare(ds.id, granted.id, { signal: args.signal });

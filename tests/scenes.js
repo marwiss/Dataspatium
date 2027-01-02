@@ -1829,6 +1829,10 @@
         await D.require('data/ventilation-control').keep(ds.id, { building: 'other', system: 'FTX', last: '2024-12-31', due: '', systems: { [g(2)]: { system: 'FTX', last: '2023-03-01' }, [g(3)]: { system: 'F', last: '2022-11-15', later: '2029-06-30' } } }); await s.mode('kontrollera', ds, 'ventilation'); await until(() => q('[data-ovk-system]'), 'the systems'); await wait(500); await shot('systemen', { show: '[data-card="ventilation"]' });
         for (const x of Array.from(document.querySelectorAll('[data-card="ventilation"] details'))) /** @type {any} */ (x).open = !x.hasAttribute('data-ovk-system') || x.getAttribute('data-ovk-system') === g(3); await wait(400); await shot('exempel', { show: '[data-ovk-examples]' }); await shot('senare-dag', { show: `[data-ovk-system="${g(3)}"]` });
       } },
+      { name: 'ovk2-kontrollplan', async run() {
+        const g = (n) => '0Ovk' + String(n).padStart(18, '0'); const ds = await s.model(adding(D.require('tests/fixtures/ifc').ifcText({ walls: 2 }), [`#90001=IFCDISTRIBUTIONSYSTEM('${g(1)}',$,'LB01',$,$,$,.VENTILATION.);`]), 'Kvarnen');
+        await s.mode('kontrollera', ds, 'control-plan'); await until(() => q('[data-control-ovk]'), 'the suggestion'); await wait(500); await shot('forslaget', { show: '[data-control-ovk]' }); q('[data-control-ovk-add] button').click(); await until(() => q('dialog[open]'), 'the point'); await wait(400); await shot('punkten');
+      } },
       { name: 'p2421-forbrukning', async run() {
         const text = D.require('tests/fixtures/ifc').ifcText({ walls: 2 }); const building = /^#(\d+)\s*=\s*IFCBUILDING\(/m.exec(text)[1]; const g = (n) => '0Tva' + String(n).padStart(18, '0');
         const series = (at, name, origin, rows) => [`#${at}=IFCPERFORMANCEHISTORY('${g(at)}',$,'${name}',$,$,$,'OPERATION',$);`, `#${at + 1}=IFCRELASSIGNSTOCONTROL('${g(at + 1)}',$,$,$,(#${building}),$,#${at});`, `#${at + 2}=IFCRELDEFINESBYPROPERTIES('${g(at + 2)}',$,$,$,(#${at}),#${at + 3});`, `#${at + 3}=IFCPROPERTYSET('${g(at + 3)}',$,'Pset_UtilityConsumptionPHistory',$,(#${at + 4}));`,
