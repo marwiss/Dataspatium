@@ -130,7 +130,7 @@
         const inSight = (/** @type {string} */ id) => { const row = pane.querySelector(`[data-key="${id}"]`); if (!row) return false; const r = row.getBoundingClientRect(); const b = box.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; };
         assert.ok(box.scrollHeight > box.clientHeight && !inSight('examples'), 'the list is longer than its column');
         assert.ok(mode.openSource('examples'));
-        await waitFor(() => inSight('examples'), 5000, 'the row of Exempeldata in sight'); assert.equal(pane.querySelector('[data-source="examples"]').getAttribute('aria-current'), 'true');
+        await waitFor(() => inSight('examples'), 5000, 'the row of Exempeldata in sight').catch((err) => { const row = pane.querySelector('[data-key="examples"]'); const at = row && row.getBoundingClientRect(); const b = box.getBoundingClientRect(); throw new Error(`${err.message}: row ${at && [at.top, at.bottom]}, column ${[b.top, b.bottom]}, rolled ${box.scrollTop} of ${box.scrollHeight}`); }); assert.equal(pane.querySelector('[data-source="examples"]').getAttribute('aria-current'), 'true');
         mode.openSource('file'); await waitFor(() => inSight('file'), 5000, 'and back at the top');
         toggleOf(pane, 'other').click(); assert.ok(!pane.querySelector('[data-source="guides"]'), 'folded'); shell.store.set({ pendingImportSource: 'guides' }); await waitFor(() => inSight('guides'), 5000, 'the group unfolded for its source');
         // Folded again with the source in it, it stays so: the column is the person's.

@@ -116,7 +116,7 @@
       /** The form in the workspace that adds a source: {id, el, title}, built once per opening. @type {any} */ let formUi = null;
       /** What a deep link asks of the next form: {id, values, after(connector)}. @type {any} */ let formWanted = null;
       /** The tree of the left column (ui/tree), kept while the mode is active. @type {any} */ let leftTree = null;
-      /** The source was opened by another way than its row, which is brought into sight (I3). */ let seek = false;
+      /** The source was opened by another way than its row, which is brought into sight (I3): again when the sources added, which stand above most of the others, have been read. */ let seek = false; let sourcesRead = false;
       /** The importers' modules, set once the group 'import' has loaded (importersReady). @type {any} */
       let csv = null; /** @type {any} */ let qgis = null; /** @type {any} */ let fileSense = null; /** @type {any} */ let leaflet = null;
 
@@ -299,6 +299,7 @@
         connectorList = await connectors.list();
         addedPresets = await connectors.added();
         try { bridgeSources = await bridge.remembered(); } catch (_e) { bridgeSources = []; }
+        sourcesRead = true;
         if (slots) renderLeft();
         // Chosen before the sources were read: the centre says Laddar … until now.
         if (slots && first && (source === 'catalog' || source.startsWith('api:'))) renderCenter();
@@ -366,7 +367,7 @@
           leftTree.el.classList.add('dm-source-tree');
         } else leftTree.update({ nodes, activeId: source });
         if (leftTree.el.parentNode !== slots.left) replace(slots.left, leftTree.el);
-        if (seek && nodes.some((n) => n.children.some((/** @type {any} */ c) => c.id === source))) { seek = false; void showRow(source); }
+        if (seek && nodes.some((n) => n.children.some((/** @type {any} */ c) => c.id === source))) { seek = !sourcesRead; void showRow(source); }
       }
       /** The row of a source in sight: its group unfolded, and the column rolled as little as it takes, also while it is out of the window as a sheet. @param {string} id */
       async function showRow(id) {
@@ -389,7 +390,7 @@
       }
       /** @param {string} id @param {boolean} [pressed] on its row in the column */
       function choose(id, pressed = false) {
-        if (!pressed) seek = true;
+        seek = !pressed;
         const other = source !== id;
         source = id; if (other || id === 'file') leaveLink();
         // What went wrong with one source says nothing about the next.
