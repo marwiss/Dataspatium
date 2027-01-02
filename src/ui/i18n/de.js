@@ -5147,7 +5147,7 @@
     'datasets.moved': '{n} {n|Datensatz|Datensätze} nach {folder} verschoben.',
     'datasets.moved.root': '{n} {n|Datensatz|Datensätze} in die oberste Ebene verschoben.',
     'datasets.batch.title': 'Aktionen für {n} Gewählte',
-    'datasets.batch.button': 'Aktionen für die Auswahl ({n})',
+    'datasets.batch.button': 'Aktionen',
     'datasets.batch.clear': 'Auswahl aufheben',
     'datasets.batch.clear.tip': 'Alle Häkchen in der Baumansicht entfernen',
     'datasets.batch.tools': 'Auswahl',

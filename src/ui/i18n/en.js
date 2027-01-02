@@ -5277,7 +5277,7 @@
     'datasets.moved': '{n} {n|dataset|datasets} moved to {folder}.',
     'datasets.moved.root': '{n} {n|dataset|datasets} moved to the root.',
     'datasets.batch.title': 'Actions for {n} selected',
-    'datasets.batch.button': 'Actions for selected ({n})',
+    'datasets.batch.button': 'Actions',
     'datasets.batch.clear': 'Clear selection',
     'datasets.batch.clear.tip': 'Uncheck everything in the tree',
     'datasets.batch.tools': 'What is selected',
