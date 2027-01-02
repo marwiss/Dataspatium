@@ -147,6 +147,7 @@ dialog.dm-dialog .dm-dialog-body { position: relative; padding: var(--dm-s-3) va
 dialog.dm-dialog[data-still] { margin-top: max(var(--dm-s-4), calc((100dvh - 70vh - var(--dm-dialog-rest)) / 2)); }
 /* A photo of the building's diary (ui/bearbeta/log-timeline). */
 .dm-log-picture { align-self: center; max-width: 100%; height: auto; }
+dialog.dm-dialog .dm-dialog-actions:empty { display: none; }
 dialog.dm-dialog .dm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-5) var(--dm-s-5); }
 
 /* Toasts */
