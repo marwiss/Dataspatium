@@ -106,7 +106,7 @@
           const hits = from.filter((x) => fits(want, nameOf(x))); const el = o.last ? hits.pop() : hits[0];
           if (el) {
             if (/** @type {any} */ (el).disabled || el.getAttribute('aria-disabled') === 'true') why = 'switched off' + (el.getAttribute('data-tip') ? ': ' + el.getAttribute('data-tip') : '');
-            else { why = await at(el); if (!why) { say(`pressed "${nameOf(el)}"`); await wait(30); return el; } }
+            else { why = await at(el); if (!why) { say(`pressed "${nameOf(el)}" ${el.getAttributeNames().filter((a) => a.startsWith("data-") && a !== "data-tip").join(" ")} ${(el.closest("dm-button") || el).getAttributeNames().join(" ")} in ${(el.closest(".dm-topbar, .dm-toast, .dm-toolrow, .dm-tool-row, .dm-view-bar, .dm-center") || { className: "-" }).className}`); await wait(30); return el; } }
           }
           if (!el && !menu) { const list = await picked(want, o.inside); if (list) return list; }
           if (!el && !menu && await listed(want, o.inside)) { menu = true; continue; }
