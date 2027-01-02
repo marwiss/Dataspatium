@@ -138,7 +138,7 @@
       const format = configFormat(text) || (/\.ipynb$/i.test(name) ? 'jupyter' : null);
       if (!format) throw new Error(D.t('url.err.notconfig'));
       const entry = FORMAT_MODULES[format];
-      // A dashboard, a notebook or a flow is read by a module of a group (D.ensure(['draw']), D.ensure(['docgen']) or D.ensure(['flows']), src/boot.js).
+      // A dashboard, a notebook or a flow is read by a module of a group (D.ensure(['draw']), D.ensure(['notebooks']) or D.ensure(['flows']), src/boot.js).
       const record = await D.ensure(entry.group ? [entry.group] : [], () => (format === 'jupyter' ? D.require(entry.module).importJson(text, name) : D.require(entry.module).importJson(text)));
       return { format, kind: entry.kind, record };
     }
