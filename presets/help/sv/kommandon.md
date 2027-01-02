@@ -6049,7 +6049,7 @@ Summerar rummens och våningarnas areor (Areor).
 
 För slagen: `model`.
 
-- `by` (text, får utelämnas): storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, eller living (tysk boarea): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
+- `by` (text, får utelämnas): storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, summary (Sverige: byggnadsarea BYA, bruttoarea BTA och öppenarea OPA, samma tal som i situationsplanen), eller living (tysk boarea): `storeys`, `rooms`, `measured`, `measured_rooms`, `summary`, `living`.
 - `unheated` (ja eller nej, får utelämnas): vid mätning räknas ett rum utan temperatur som ouppvärmt (false).
 
 ### analysis.energy_difference

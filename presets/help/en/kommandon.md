@@ -6049,7 +6049,7 @@ Sums the areas of the rooms and storeys (Areas).
 
 For the kinds: `model`.
 
-- `by` (text, may be left out): storeys or rooms by what the file says, measured or measured_rooms on the shapes, or living (the German living area): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
+- `by` (text, may be left out): storeys or rooms by what the file says, measured or measured_rooms on the shapes, summary (Sweden: building area BYA, gross area BTA and open area OPA, the numbers of the site plan), or living (the German living area): `storeys`, `rooms`, `measured`, `measured_rooms`, `summary`, `living`.
 - `unheated` (yes or no, may be left out): when measured, count a room without a temperature as unheated (false).
 
 ### analysis.energy_difference

@@ -1068,6 +1068,18 @@
         const cols = Array.from({ length: 40 }, (_x, i) => 'Mätvärde ' + (i + 1)); const wide = await s.file('matvarden.csv', [cols].concat(Array.from({ length: 30 }, (_x, r) => cols.map((_y, c) => String(20 + (r * 7 + c * 3) % 50)))).map((r) => r.join(';')).join('\n'), 'Mätvärden, 40 kolumner');
         await s.mode('analysera', wide); await go('stats', 'describe'); await until(() => all('.dm-columns-pick dm-switch').length === 40, 'forty columns to choose from'); await shot('manga-kolumner'); await run(); await shot('manga-kolumner-svar');
       } },
+      // The area summary with the building area, and the two IDS files for reuse and for upkeep in the list of templates (P-225, P-223).
+      { name: 'areor-ids', widths: [1400, 390], async run() {
+        const country = D.require('data/country'); await country.set('SE'); const ds = await s.house(); await D.ensure(['analysera', 'kontrollera', 'draw']);
+        try {
+          D.shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'areas' } }); await D.shell.activate('analysera'); await until(() => q('[data-areas-by] option[value="summary"]'), 'the choice', 60000); await set('[data-areas-by]', 'summary');
+          await until(() => /SS 21054/.test((q('[data-model-result="areas"]') || document.head).parentElement.textContent), 'the summary', 60000); await wait(600); await shot('areor', { show: '[data-areas-by]' });
+          D.shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'ids' } }); await D.shell.activate('kontrollera'); const pick = await until(() => q('[data-ifc-ids-preset]'), 'the templates', 60000);
+          // A list that is open is the system's own and is not in the picture: it stands open in the page instead.
+          const size = pick.options.length; pick.size = size; pick.style.height = 'auto'; pick.style.backgroundImage = 'none'; await wait(300); await shot('mallarna', { show: '[data-ifc-ids-preset]' }); pick.removeAttribute('size'); pick.style.height = ''; pick.style.backgroundImage = '';
+          for (const file of ['Aterbruk', 'Forvaltning']) { await set('[data-ifc-ids-preset]', `presets/ids/Dataspatium_${file}.ids`); await until(() => q('[data-model-result="ids"]'), 'the answer', 60000); await wait(1500); await shot(file.toLowerCase(), { show: '[data-ifc-ids-preset]' }); }
+        } finally { await country.set(null); }
+      } },
       { name: 'ids-simba', widths: [390], async run() {
         const ds = await s.house(); await D.require('data/country').set('NO'); await D.ensure(['analysera']);
         try { D.shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'ids' } }); await D.shell.activate('analysera'); await until(() => q('[data-ifc-ids-elsewhere]'), 'the way to SIMBA', 60000); await shot('lanken', { show: '[data-ifc-ids-elsewhere]' }); } finally { await D.require('data/country').set(null); }
