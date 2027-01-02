@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change
 set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.144.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.145.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -152,6 +152,7 @@ set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from 
 | [`set_run_fall`](#setrunfall) | Give pipes a fall toward an outlet. | changes | – |
 | [`set_port_sizes`](#setportsizes) | Give the ports of pipes, ducts and fittings the sizes they lack, as they are drawn. | changes | – |
 | [`append_element`](#appendelement) | Copy an element of another open file into the model, with its own body. | creates | one |
+| [`append_flat`](#appendflat) | Fetch a whole flat with its rooms, walls, doors, windows and fittings from another open file. | creates | one per item listed |
 | [`create_wall_framing`](#createwallframing) | The studs, plates, headers and trimmers of a wall, as an assembly. | creates | one |
 | [`layers_to_parts`](#layerstoparts) | Walls, floors and roofs of layers built up in studs or joists, insulation, sheets and what else each layer is. | changes | – |
 | [`parts_to_layers`](#partstolayers) | Walls and slabs built up in parts taken back to one body of layers. | changes | – |
@@ -1599,6 +1600,16 @@ Copy an element of another open file into the model, with its own body.
 Copy one element (element: its GlobalId, or a name only it has) out of a library or another file that is open (library, as in append_type; of the model's schema), into a storey: with its body, openings, material, property sets, ports, type and the parts it aggregates, such as a whole assembly, and since catalogue 1.55.0 with the doors and windows that fill its openings, with their types and parts, contained in the same storey. Use it for an element with a shape of its own; append_type takes a type. The copy and all that comes with it but the type get new GlobalIds, so it can be copied more than once, and an IfcLibraryReference keeps where it came from. A type the model holds already, by its GlobalId, is used as it is in the model. at [x, y], z and rotation (degrees, counter-clockwise) place its origin in the storey, turned from how it lies in its file; at null keeps its place and direction in the project's coordinates, and z null its height above its storey. name renames it. A door or a window that fills an opening is refused: take its type. What it was grouped with, connected to or hosted by stays behind. Lengths are converted when the files' units differ.
 
 Arguments: `library` (text), `element` (text), `storey` (text | null), `at` ([x, y] | null), `z` (number | null), `rotation` (number | null), `name` (text | null).
+
+Limits: `text_length` 200 characters, `max_ids` 500.
+
+## append_flat
+
+Fetch a whole flat with its rooms, walls, doors, windows and fittings from another open file.
+
+Copy a flat out of another file that is open (library, as in append_element), into a storey, in one step: the rooms, the walls round and between them, the doors and windows that open into them, and the fittings, furniture and pipes that stand in them. rooms lists its rooms (IfcSpace), or its zone (IfcZone), each by GlobalId or a name only it has; they lie on one storey. Slabs, roofs, columns, beams, stairs, railings and glazed fronts are the building's own and stay behind; a note names them. at [x, y] is where anchor lies in the storey, and rotation (degrees, counter-clockwise) turns the flat about it; anchor is a point [x, y] in the plane of the flat's own storey in its file, null the least x and y of its rooms. at null keeps the flat where it lies in the project's coordinates. Where a wall stands here already in the place of one of the flat's, such as the one a neighbour shares, it stays as it is and the flat's is left out for as far as it reaches; the flat's doors and windows there are moved into it, unless one as wide stands there. A wall that goes on past the flat is cut at the flat's corner. A flat that would lie over a room here, or over a wall here that is none of its own, is refused. The first ref is the flat, an IfcElementAssembly of the walls between its rooms and what stands in them, of an IfcElementAssemblyType of its own in IFC4 and later (without any such part it is the IfcZone), then come the rooms, in the order of their file. The rooms are in their storey and in an IfcZone named name, or as the zone in the file; the walls round the flat stand beside the assembly. Everything but the types gets new GlobalIds, so the same flat can be fetched again; a type the model has, by GlobalId, and a material it has, by name, are the model's own. A file of an earlier schema and other units is converted in a copy; a later schema is refused. Each thing keeps an IfcLibraryReference with its GlobalId in the file and a print of what the file said of it, by which read_flat_sources tells later whether the source has changed. The file it comes from is never changed.
+
+Arguments: `library` (text), `rooms` (list of text), `storey` (text | null), `at` ([x, y] | null), `anchor` ([x, y] | null), `rotation` (number | null), `name` (text | null).
 
 Limits: `text_length` 200 characters, `max_ids` 500.
 

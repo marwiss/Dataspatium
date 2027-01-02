@@ -202,6 +202,7 @@ SV = {
     "set_run_fall": "Ger rör ett fall mot det ställe dit de rinner.",
     "set_port_sizes": "Ger portarna på rör, kanaler och rördelar de mått som de saknar, så som de är ritade.",
     "append_element": "Kopierar ett element ur en annan öppen fil till modellen, med sin egen form.",
+    "append_flat": "Hämtar en lägenhet med rum, väggar, dörrar, fönster och inredning ur en annan öppen fil, och behåller väggar som redan står där.",
     "create_alignment": "Gör en väg- eller spårlinje ur dess designparametrar: plan, profil och rälsförhöjning (IFC 4.3).",
     "edit_alignment": "Ändrar en linjes plan, profil, rälsförhöjning eller namn; det som följer linjen följer med.",
     "set_line_events": "Anger var vägens skevning och bredd ändras längs linjen, och ritar vägens kanter som egna linjer.",
