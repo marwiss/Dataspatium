@@ -1032,6 +1032,12 @@
         const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await set('[data-table-search]', 'kök "plan 2"'); await wait(900); await shot('tabellen');
         await shot('faltet', { show: '.dm-right [data-table-search]' });
       } },
+      // An error with the inspector open as a sheet beside the object panel (P-3357).
+      { name: 'p3357-felet', widths: [768, 1024], async run() {
+        const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await wait(400);
+        D.require('ui/overlays').toast.show('Värdet stor går inte att tolka som number.', { kind: 'error' }); D.require('ui/overlays').toast.show('Värdet 31/12 2026 går inte att tolka som date.', { kind: 'error' });
+        await shot('stangd'); await shot('flaket', { show: '.dm-right [data-table-search]' });
+      } },
       // The table's tool row with words on the four about the data (B2).
       { name: 'b2-orden', widths: [768, 390], async run() { const ds = await s.table(); await s.mode('bearbeta', ds); await until(() => q('.dm-center dm-table .dm-tr'), 'the rows'); await wait(600); await shot('tabellen'); } },
       // B-433: Bearbeta's table as it is met, a column, the filter, the actions, an action's own dialog, and the four dialogs of the tool row.

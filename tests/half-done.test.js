@@ -266,6 +266,22 @@
     } finally { said.remove(); shell.remove(); }
   });
 
+  test('messages: an error lies over no row of the object panel as a column either, when the inspector lies as a sheet over the view (P-3357)', async (assert) => {
+    const { h, replace } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove(); const LEFT = 250;
+    const left = h('aside', { class: 'dm-left', style: `position:fixed; left:0; top:0; bottom:0; width:${LEFT}px; transform:none; display:block;` }); const center = h('main', { class: 'dm-center', style: `position:fixed; left:${LEFT}px; right:0; top:0; bottom:0; background:var(--dm-bg);` });
+    const right = h('aside', { class: 'dm-right', style: 'position:absolute; right:0; top:0; bottom:0; transform:none; transition:none;' }); const shell = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'closed', style: 'position:fixed; inset:0; display:block; z-index:1;' }, center, left, right); document.body.prepend(shell);
+    const rows = (/** @type {number} */ from) => replace(left, ...Array.from({ length: Math.ceil((innerHeight - from) / 44) }, (_, i) => h('div', { 'data-part': 'main', style: `position:absolute; left:0; right:0; top:${from + i * 44}px; height:44px;`, text: 'Datamängd ' + i })));
+    const free = () => Array.from(left.children).filter((x) => x.getBoundingClientRect().bottom <= innerHeight).every((x) => { const r = x.getBoundingClientRect(); return [0.1, 0.5, 0.9].every((n) => x.contains(document.elementFromPoint(r.left + r.width * n, (r.top + r.bottom) / 2))); });
+    rows(Math.round(innerHeight / 2)); const said = overlays.toast.show('Värdet stor går inte att tolka som number.', { kind: 'error' }); const box = () => /** @type {HTMLElement} */ (said.parentElement).getBoundingClientRect(); const told = /** @type {string[]} */ ([]); const tell = (/** @type {string} */ when) => told.push(`${when} ${Math.round(box().left)}-${Math.round(box().right)}, ${Math.round(box().top)}`);
+    const sheet = async (/** @type {number} */ gap) => { shell.setAttribute('data-right', 'closed'); right.style.width = `${innerWidth - LEFT - gap}px`; shell.setAttribute('data-right', 'sheet'); await new Promise((r) => setTimeout(r, 300)); };
+    try {
+      // No room between the two: the message goes up to where no row lies.
+      await sheet(180); tell('over'); assert.ok(free() && box().top >= 0 && box().right <= innerWidth - right.getBoundingClientRect().width, 'above the rows: ' + told.join('; '));
+      if (innerWidth >= LEFT + 360) { rows(0); await sheet(340); tell('between'); assert.ok(free() && box().left >= LEFT && box().right <= innerWidth - right.getBoundingClientRect().width, 'between the two: ' + told.join('; ')); }
+      return told.join('; ');
+    } finally { said.remove(); shell.remove(); }
+  });
+
   test('messages: where no place is free a reminder and a receipt go, which the log is told of, and an error and one with Undo stay, folded to a line', async (assert) => {
     const { h, replace } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove();
     const center = h('main', { class: 'dm-center', style: 'position:absolute; inset:0; overflow:auto; background:var(--dm-bg);' }); const shell = h('div', { class: 'dm-shell', style: 'position:fixed; inset:0; display:block; z-index:1;' }, center); document.body.prepend(shell);
