@@ -24,14 +24,14 @@
     const markOf = (text) => { const s = String(text || '').trim(); return s && s.length <= 200 && !/[\r\n]/.test(s) && !/^(www\.|[a-z][a-z0-9+.-]*:)/i.test(s) ? s.toLowerCase() : ''; };
     class SiteChecklist {
       /** @param {any} field the Field of mobile/field */
-      constructor(field) { this.field = field; this.element = /** @type {any} */ (null); this.filter = ''; this.saving = Promise.resolve(); }
+      constructor(field) { this.field = field; this.element = /** @type {any} */ (null); this.filter = ''; this.saving = Promise.resolve(); /** A flow typed but not kept yet, since the page may be drawn anew under it. @type {{text: string, wrong: boolean}|null} */ this.typed = null; }
       /** The form's checklist, or null for a form of another kind. */
       active() { const c = this.field.form && this.field.form.checklist; return c && Array.isArray(c.elements) ? c : null; }
       questions(e) { const l = (this.active() || {}).lists || {}; return Array.isArray(l[e.typ]) ? l[e.typ] : []; }
       rowOf(e, question) { return this.field.rows.find((r) => r.values && r.values.globalid === e.guid && (r.values.kontroll || '') === question && (question !== '' || r.values.status || typeof r.values.uppmatt_ls === 'number')) || null; }
       /** How many of an element's questions have an answer. */
       answered(e) { return this.questions(e).filter((x) => this.rowOf(e, x)).length; }
-      open(e) { this.element = e; this.field.app.render(); }
+      open(e) { this.element = e; this.typed = null; this.field.app.render(); }
       /** Back from an element to the list; false when the list is shown already. */
       back() { if (!this.element) return false; this.element = null; this.field.app.render(); return true; }
       /** What a row's inputs are: the answer and the note, or the status and the note. */
@@ -138,10 +138,11 @@
       }
       /** An air terminal's flow: what the model says it is designed for, and what is measured. @param {any} e */
       flowCard(e) {
-        const app = this.field.app; const row = this.rowOf(e, ''); const own = typeof e.flow === 'number'; const input = /** @type {any} */ (h('dm-input', { type: 'text', inputmode: 'decimal', label: t('airlist.m.measured'), 'data-airlist-value': '' })); if (row) input.value = i18n.formatNumber(row.values.uppmatt_ls, { useGrouping: false });
+        const app = this.field.app; const row = this.rowOf(e, ''); const own = typeof e.flow === 'number'; const input = /** @type {any} */ (h('dm-input', { type: 'text', inputmode: 'decimal', label: t('airlist.m.measured'), 'data-airlist-value': '' })); if (this.typed) { input.value = this.typed.text; if (this.typed.wrong) input.error = t('airlist.m.err'); } else if (row) input.value = i18n.formatNumber(row.values.uppmatt_ls, { useGrouping: false });
+        input.addEventListener('input', () => { this.typed = { text: input.value, wrong: !!input.error }; });
         const keep = () => {
-          const got = fieldForm.coerce({ type: 'number' }, input.value); const wrong = got.error || got.value === null || got.value < 0; input.error = wrong ? t('airlist.m.err') : ''; if (wrong) return;
-          this.answer(e, '', got.value).catch((err) => app.fail(err));
+          const got = fieldForm.coerce({ type: 'number' }, input.value); const wrong = got.error || got.value === null || got.value < 0; const said = { text: input.value, wrong: !!wrong }; this.typed = wrong ? said : null; input.error = wrong ? t('airlist.m.err') : ''; if (wrong) return;
+          this.answer(e, '', got.value).catch((err) => { if (this.element === e && !this.typed) this.typed = said; app.fail(err); });
         };
         input.addEventListener('keydown', (/** @type {any} */ ev) => { if (ev.key === 'Enter') { ev.preventDefault(); keep(); } });
         return h('section', { class: 'dm-m-card', 'data-airlist-card': row ? String(row.values.uppmatt_ls) : '' }, h('p', { 'data-airlist-designed': own ? String(e.flow) : '', text: own ? t('airlist.m.designed', { n: i18n.formatNumber(e.flow) }) : t('airlist.m.silent') }), input,
