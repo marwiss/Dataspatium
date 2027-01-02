@@ -987,6 +987,17 @@
       "example": {"by": "rooms"}
     },
     {
+      "address": "analysis.energy_difference",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["energy-difference:Electricity", "energy-difference:Heat"],
+      "summary": {"sv": "Räknar skillnaden mellan uppmätt och simulerad energi per månad och år (Förbrukning i Loggbok).", "en": "Works out the difference between measured and simulated energy by the month and the year (Consumption in the Logbook).", "de": "Berechnet den Unterschied zwischen gemessener und simulierter Energie je Monat und Jahr (Verbrauch im Logbuch)."},
+      "description": "One row for each year and month that both the measured and the simulated series of the building or meter have, electricity and heat each, in kWh and in per cent of the simulated. A year without a value of its own on both sides is the sum of the months both have; the months and years left out are told in untried. It says nothing of what is good or bad.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
       "address": "analysis.energy",
       "for": ["model"],
       "needs": [],
@@ -1001,12 +1012,23 @@
       "address": "analysis.building",
       "for": ["model"],
       "needs": [],
-      "covers": ["analysis-model:building"],
+      "covers": ["analysis-model:building", "ways:exit"],
       "summary": {"sv": "Räknar dagsljus, utrymningsavstånd, ventilation, efterklang, värme, kyla, solceller eller soltimmar (Byggnadsanalys).", "en": "Reckons daylight, distances for escape, ventilation, reverberation, heating, cooling, solar cells or hours of sun (Building analysis).", "de": "Berechnet Tageslicht, Rettungsweglängen, Lüftung, Nachhall, Heizung, Kühlung, Solarzellen oder Sonnenstunden (Gebäudeanalyse)."},
       "description": "What the person has written in the tool and is kept with the model holds where no argument is given; nothing is kept from here.",
       "parameters": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["daylight", "escape", "air", "reverberation", "heat", "cooling", "solar", "sun"], "description": "which analysis"}, "place": {"type": ["string", "null"], "description": "the place of the winter temperature or the sun, for heat and solar"}, "day": {"type": ["string", "null"], "description": "the day, YYYY-MM-DD, for sun and cooling"}, "start": {"type": ["string", "null"], "description": "the hours of sun from this time, HH:MM"}, "end": {"type": ["string", "null"], "description": "the hours of sun to this time, HH:MM"}, "use": {"type": ["string", "null"], "enum": ["dwelling", "work"], "description": "what the rooms are used for, for air"}, "occupancy": {"type": ["string", "null"], "description": "the occupancy class of the rules, for escape"}, "sprinklers": {"type": ["boolean", "null"], "description": "whether there are sprinklers, for escape"}, "room_height": {"type": ["number", "null"], "minimum": 0, "description": "the height of the rooms (m), for escape"}, "transmittance": {"type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "the light the glass lets through, for daylight"}, "target": {"type": ["number", "null"], "minimum": 0, "description": "the reverberation time aimed at (s)"}, "indoor": {"type": ["number", "null"], "description": "the temperature indoors (°C), for heat"}, "airflow": {"type": ["number", "null"], "minimum": 0, "description": "the air exchanged (l/s), for heat"}, "recovery": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "the heat recovered from the air (%), for heat"}}, "required": ["kind", "place", "day", "start", "end", "use", "occupancy", "sprinklers", "room_height", "transmittance", "target", "indoor", "airflow", "recovery"], "additionalProperties": false},
       "arguments_sv": {"kind": "vilken analys", "place": "orten för vintertemperaturen eller solen, för heat och solar", "day": "dagen, ÅÅÅÅ-MM-DD, för sun och cooling", "start": "soltimmarna från den här tiden, TT:MM", "end": "soltimmarna till den här tiden, TT:MM", "use": "vad rummen används till, för air", "occupancy": "reglernas verksamhetsklass, för escape", "sprinklers": "om det finns sprinkler, för escape", "room_height": "rummens höjd (m), för escape", "transmittance": "ljuset som glaset släpper igenom, för daylight", "target": "efterklangstiden som eftersträvas (s)", "indoor": "temperaturen inne (°C), för heat", "airflow": "luften som byts (l/s), för heat", "recovery": "värmen som återvinns ur luften (%), för heat"},
       "example": {"kind": "daylight"}
+    },
+    {
+      "address": "analysis.way",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["ways:between"],
+      "summary": {"sv": "Mäter kortaste gångvägen mellan två platser, med trappa eller hiss, och den trängsta punkten (Gångvägar).", "en": "Measures the shortest walk between two places, by stairs or lift, and its narrowest point (Walking routes).", "de": "Misst den kürzesten Gehweg zwischen zwei Orten, über Treppe oder Aufzug, und die engste Stelle (Gehwege)."},
+      "description": "One row for each part of the way on a storey, with what it goes on by. A lift is used only between the storeys the model shows that it reaches; the others are told in untried. Only the walk is counted, not the wait or the ride. It is no way of escape: analysis.building with escape is, and never takes a lift.",
+      "parameters": {"type": "object", "properties": {"start": {"type": "array", "items": {"type": "number"}, "description": "where the way begins in the model, [x, y, z] with z the floor's height (m)"}, "end": {"type": "array", "items": {"type": "number"}, "description": "where the way ends, in the same way"}, "width": {"type": ["number", "null"], "minimum": 0.1, "maximum": 10, "description": "the least free width looked for (0.6 m, the app's own value)"}, "lift": {"type": ["boolean", "null"], "description": "false keeps to the stairs (true)"}}, "required": ["start", "end", "width", "lift"], "additionalProperties": false},
+      "arguments_sv": {"start": "där vägen börjar i modellen, [x, y, z] med z som golvets höjd (m)", "end": "där vägen slutar, på samma sätt", "width": "den minsta fria bredd som söks (0,6 m, appens eget värde)", "lift": "false håller sig till trapporna (true)"},
+      "example": {"start": [1, 4, 0], "end": [7, 4, 3]}
     },
     {
       "address": "analysis.quantity_list",

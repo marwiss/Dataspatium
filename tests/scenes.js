@@ -658,8 +658,25 @@
       } },
       // Inhämta's list with the row of a source opened by a link, far down; on a phone the list is opened afterwards (I3).
       { name: 'i3-raden', widths: [768, 390], async run() {
-        await s.app(); await s.mode('inhamta'); D.shell.store.set({ pendingImportSource: 'examples' }); await until(() => q('.dm-center [data-examples]'), 'Exempeldata'); await wait(600);
-        if (q('.dm-shell').getAttribute('data-left') === 'closed') D.shell.toggle('left'); await wait(600); await shot('oppnad');
+        await s.app(); await s.mode('inhamta'); const mode = D.shell.modes.get('inhamta');
+        // Opened anew in every width: the picture's window is given its size after the scene has been built.
+        await shot('oppnad', { before: async () => { mode.openSource('file'); await wait(300); mode.openSource('examples'); await until(() => q('.dm-center [data-examples]'), 'Exempeldata'); D.shell.showPanel('left'); await wait(600); } });
+      } },
+      // The themes as one choice in Inställningar (T2), and Söka with its help in the field's tip and where nothing is found (S7).
+      { name: 't2-utseende', widths: [768, 390], async run() {
+        await s.app(); await D.shell.openSetting('look'); await until(() => q('[data-settings-theme]'), 'the themes'); await wait(600); await shot('valet', { show: '[data-settings="look"]' });
+      } },
+      { name: 's7-soka', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('soka', ds); const ask = async (/** @type {string} */ words) => { const f = await until(() => q('.dm-center [data-course="search"]'), 'the field'); f.value = words; f.dispatchEvent(new Event('input')); q('.dm-center dm-button[variant="primary"] button').click(); await wait(1500); };
+        await wait(600); await shot('tom'); await ask('kök'); await shot('traffar'); await ask('finnsinte'); await until(() => q('[data-soka-nohits]'), 'nothing found'); await shot('inget');
+      } },
+      // One coloured button at a time (X6): a comment in Hantera, a model in Bearbeta beside Fråga AI, and a new chart with code.
+      { name: 'x6-fargad', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); D.shell.store.set({ datasetTab: 'comments' }); D.shell.redrawMode(); await wait(1200); await shot('kommentar');
+        await s.mode('visualisera', ds); q('.dm-left [data-course="new-chart"] button').click(); (await until(() => q('dialog .dm-op-tile[data-kind="python"]'), 'the kinds')).click(); await until(() => q('[data-chart-frame="python"]'), 'the chart'); await wait(800); await shot('kod');
+        await D.ensure(['ai'], () => D.require('ai/providers').save({ id: 'x6', kind: 'openai', name: 'Modell på datorn', baseUrl: 'http://localhost:11434/v1/', model: 'qwen' }));
+        const house = await s.model(D.require('tests/fixtures/drawing-house').ifcText({}), 'Huset'); await s.mode('bearbeta', house); await until(() => q('[data-model-draw]') && q('.dm-model-host dm-viewcube'), 'the model', 60000); await wait(1500);
+        if (!q('[data-ai-ask]')) q('.dm-right summary[data-model-ai-toggle]').click(); await until(() => q('[data-ai-ask]'), 'the button that asks'); await wait(500); await shot('modell', { show: '[data-ai-section]' });
       } },
       // Analysera: how many rows of tabs stand over the first field, and how far down it is (A1).
       { name: 'matt-analysera', widths: [390], async run() {
@@ -713,6 +730,11 @@
         const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const p = await D.shell.showHelp(); await p.show('lagen', 'hantera'); await wait(900); const at = (sel) => p.el.querySelector(sel); const row = at('[data-help-where]');
         const said = (what) => async () => { await wait(300); const nav = at('.dm-help-nav'); const text = at('.dm-help-content'); console.error(`T1 | hjalpen ${what} | ${innerWidth} | text ${Math.round((100 * text.clientHeight) / innerHeight)} % of the window | contents ${nav.clientHeight ? (nav.scrollHeight / nav.clientHeight).toFixed(1) + ' windows of ' + nav.clientHeight + ' px' : 'away'} | row ${row && row.getClientRects().length ? row.textContent : '-'}`); };
         await shot('text', { before: said('the text') }); if (row) { row.click(); await shot('innehall', { before: said('the contents') }); }
+      } },
+      // The handbook's foot, and the version's menu (J3).
+      { name: 'j3-foten', widths: [768, 390], async run() {
+        const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const p = await D.shell.showHelp(); await p.show('anvandarguide'); await wait(900); await shot('foten');
+        await shot('versionen', { before: async () => { if (!document.querySelector('[role="menuitem"]')) p.el.querySelector('[data-help-version] button').click(); await wait(400); } });
       } },
       { name: 'hjalp-traffar', widths: [390], async run() {
         const ds = await s.table(); await s.mode('hantera', ds); await D.ensure(['help']); const cost = D.require('tests/task-cost'); const p = await D.shell.showHelp(); const box = p.el.querySelector('.dm-help-content');
@@ -1790,6 +1812,10 @@
         const ds = await s.model(adding(F, [...say(90001, s.ids(F, 'IFCWINDOW')[0], 'Pset_WindowCommon', 'DEMOLISH'), ...say(90011, s.ids(F, 'IFCWALL')[4], 'Pset_WallCommon', 'TEMPORARY')]), 'Kvarnen A-modell'); const plan = (phase) => ({ kind: 'plan', storey: 'Plan 1', cut: 1.2, phase });
         await D.require('data/model-drawings').write(ds.id, { drawings: [plan(''), plan('demolition'), plan('new'), { kind: 'elevation', side: '-y', phase: 'new' }, { kind: 'elevation', side: '-y', phase: 'demolition' }] }); await onPaper(ds, [['allt', 0], ['rivning', 1], ['det-som-blir', 2], ['fasad-blir', 3], ['fasad-rivning', 4]]);
       } },
+      // A document per group: the template met with its first group, and the charts' button with the same name (E5).
+      { name: 'e5-grupp', widths: [768, 390], async run() {
+        const ds = await s.table(); D.shell.store.set({ selectedId: ds.id, pendingDocument: { templateId: 'builtin-grupp', datasetId: ds.id, at: Date.now() } }); await s.mode('exportera'); await until(() => q('.dm-doc-preview [data-doc-example]'), 'the example'); await wait(400); await shot('mallen');
+      } },
       // P-2421: ways over a building's life that are tried one by one.
       { name: 'p2421-dokument-per-rum', async run() {
         const ds = await s.drawn(); const schedule = await D.ensure(['model'], () => D.require('analysis/schedule')); const list = await (await D.ensure(['draw'], () => D.require('analysis/quantity-list'))).create(ds.id, schedule.template('rooms'), 'Rumsförteckning Kvarnen', schedule.TOOL); await s.listed(list.id);
@@ -1813,15 +1839,16 @@
       { name: 'p2421-ovk', async run() {
         const ds = await s.house(); await D.require('data/ventilation-control').keep(ds.id, { building: 'other', system: 'FTX', last: '2023-03-01', due: '' }).catch((err) => state.errors.push(say(err))); await s.mode('kontrollera', ds, 'ventilation'); await wait(500); await shot('kortet', { show: '[data-card="ventilation"]' });
         const n = q('.dm-tb-notices'); if (n && !n.hidden) { n.click(); await wait(400); } await shot('toppraden');
-        await s.mode('hantera'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); await until(() => !q('.dm-tb-logdue').hidden, 'the day in the top bar'); q('.dm-tb-logdue').click(); await until(() => q('[data-card="ventilation"] [data-ovk-next]'), 'the card opened from the top bar'); await wait(800); await shot('efter-klicket');
+        await s.mode('hantera'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); await until(() => !q('.dm-tb-logdue').hidden, 'the day in the top bar'); q('.dm-tb-logdue').click(); await until(() => q('[data-card="ventilation"] [data-ovk-next]'), 'the card opened from the top bar'); await wait(800); if (q('.dm-shell').getAttribute('data-right') === 'closed') state.errors.push('the inspector stays folded away'); await shot('efter-klicket', { show: '[data-card="ventilation"]' });
       } },
       { name: 'p2421-forbrukning', async run() {
         const text = D.require('tests/fixtures/ifc').ifcText({ walls: 2 }); const building = /^#(\d+)\s*=\s*IFCBUILDING\(/m.exec(text)[1]; const g = (n) => '0Tva' + String(n).padStart(18, '0');
         const series = (at, name, origin, rows) => [`#${at}=IFCPERFORMANCEHISTORY('${g(at)}',$,'${name}',$,$,$,'OPERATION',$);`, `#${at + 1}=IFCRELASSIGNSTOCONTROL('${g(at + 1)}',$,$,$,(#${building}),$,#${at});`, `#${at + 2}=IFCRELDEFINESBYPROPERTIES('${g(at + 2)}',$,$,$,(#${at}),#${at + 3});`, `#${at + 3}=IFCPROPERTYSET('${g(at + 3)}',$,'Pset_UtilityConsumptionPHistory',$,(#${at + 4}));`,
           `#${at + 4}=IFCPROPERTYREFERENCEVALUE('Heat',$,$,#${at + 5});`, `#${at + 5}=IFCIRREGULARTIMESERIES('Heat',$,'2023-12-31T23:59:59','2025-12-31T23:59:59',.DISCRETE.,.${origin}.,$,#${at + 6},(${rows.map((_x, i) => '#' + (at + 10 + i)).join()}));`, `#${at + 6}=IFCSIUNIT(*,.ENERGYUNIT.,.GIGA.,.JOULE.);`, ...rows.map((v, i) => `#${at + 10 + i}=IFCIRREGULARTIMESERIESVALUE('${2023 + i}-12-31T23:59:59',(IFCENERGYMEASURE(${v}.)));`)];
         const ds = await s.model(adding(text, [...series(93000, 'Forbrukning Huset', 'MEASURED', [44, 41, 43]), ...series(94000, 'Forbrukning (simulerat) Huset', 'SIMULATED', [36, 36, 36])]), 'Kvarnen'); await s.draw(ds); press('[data-model-logbook-toggle]'); await until(() => q('[data-logbook-section="consumption"]') && !q('[data-logbook] dm-progress'), 'the logbook', 60000);
-        await until(() => all('[data-log-consumption-chart][data-drawn]').length >= 2, 'the charts'); await shot('tva-ursprung', { show: '[data-logbook-section="consumption"]' }); press('[data-log-consumption-add]'); await wait(400); await shot('for-in', { show: '[data-op-form="log-consumption"]' });
+        await until(() => all('[data-log-consumption-chart][data-drawn]').length >= 2, 'the charts'); await shot('tva-ursprung', { show: '[data-logbook-section="consumption"]' }); await until(() => q('[data-log-difference-year]'), 'the difference'); await shot('skillnaden', { show: '[data-log-difference]' }); press('[data-log-consumption-add]'); await wait(400); await shot('for-in', { show: '[data-op-form="log-consumption"]' });
       } },
+      { name: 'energiskillnad', take: ['energy-difference', 'energy difference: the logbook shows it'], show: '[data-log-difference]', at: [['tabell', "const commands = D.require('data/commands')", "Object.assign(view.el.style, { padding: '16px' }); $('[data-log-difference] details').open = true;"]] },
       { name: 'p2421-status-utan-server', async run() {
         const ds = await s.house(); await s.mode('kontrollera', ds, 'site-checklist'); await shot('kortet', { show: '[data-card="site-checklist"]' }); press('[data-site-tophone]'); await until(() => q('dialog[open] [data-site-leaves]'), 'the dialog'); await wait(600); await shot('till-telefonen');
       } },
@@ -2894,6 +2921,8 @@
       { name: 'p808-krock', take: ['ifcx-merge', 'ifcx merge: a change saved'], at: [['val', "const fire = choices()"], ['kvar', "press(t('common.cancel'));"]] },
       // P-913, P-914, P-916, P-909: the ways on the plan, the colours of a property and the marks of the other sheets
       { name: 'vagar-utgang', take: ['ways', 'ways: Gångvägar in the model view'], show: '[data-model-ways]', at: [['uppe', "$('[data-ways-storey=\"Plan 1\"] button').click()"], ['nere', "const limit = $('[data-ways-limit]')"], ['grans', "const mode = $('[data-ways-mode]')"], ['mellan', "const width = $('[data-ways-width]')"], ['trangt']] },
+      { name: 'vagar-hiss', take: ['ways-lift', 'lift: Gångvägar says when the way goes'], show: '[data-model-ways]', at: [['med', "const may = $('[data-ways-lift]')"], ['utan']] },
+      { name: 'faser-status', take: ['phase-status', 'phase status: Ge status in Faser'], at: [['fore', "const row = (", "Object.assign(panel.el.style, { width: '320px', margin: '16px' });"], ['efter', "cs.ops.length = 0; panel.sync()"]] },
       { name: 'vagar-egenskap', take: ['model-head', 'model head: only the name and the tabs'], show: '[data-model-color-legend]', at: [['lista', "const one = props.options.find"], ['farger', "assert.equal(color.value, 'property', 'the choice stands')"]] },
       { name: 'vagar-ritning', take: ['model-sheets', 'model sheets: an IFC model gives a plan per storey'], at: [['blad', "assert.equal(head, '%PDF-', 'a PDF')", PDF_PAGE.replace('740', '1360')]] },
       // P-964, P-937, P-942: walls to fit again, a room to divide and the severities of the findings in the view (a graph's edges: the scene of the graph)

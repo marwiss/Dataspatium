@@ -5847,6 +5847,14 @@ För slagen: `model`.
 - `by` (text, får utelämnas): storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, eller living (tysk boarea): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
 - `unheated` (ja eller nej, får utelämnas): vid mätning räknas ett rum utan temperatur som ouppvärmt (false).
 
+### analysis.energy_difference
+
+Räknar skillnaden mellan uppmätt och simulerad energi per månad och år (Förbrukning i Loggbok).
+
+För slagen: `model`.
+
+Inga argument.
+
 ### analysis.energy
 
 Räknar klimatskalets U-värden och energin mot landets regler (Energi).
@@ -5888,6 +5896,17 @@ För slagen: `model`.
 - `indoor` (tal, får utelämnas): temperaturen inne (°C), för heat.
 - `airflow` (tal, får utelämnas): luften som byts (l/s), för heat.
 - `recovery` (tal, får utelämnas): värmen som återvinns ur luften (%), för heat.
+
+### analysis.way
+
+Mäter kortaste gångvägen mellan två platser, med trappa eller hiss, och den trängsta punkten (Gångvägar).
+
+För slagen: `model`.
+
+- `start` (lista): där vägen börjar i modellen, [x, y, z] med z som golvets höjd (m).
+- `end` (lista): där vägen slutar, på samma sätt.
+- `width` (tal, får utelämnas): den minsta fria bredd som söks (0,6 m, appens eget värde).
+- `lift` (ja eller nej, får utelämnas): false håller sig till trapporna (true).
 
 ### analysis.quantity_list
 

@@ -6,11 +6,12 @@ Beispiel ein Download.
 
 ## So fangen Sie an
 
-1. Folgen Sie dem *Einstiegskurs*, der Ihnen zeigt, wohin Sie klicken. Sie öffnen ihn in der Hilfe mit *Einstiegskurs öffnen*, und er dauert
+1. Folgen Sie dem *Einstiegskurs*, der Ihnen zeigt, wohin Sie klicken. Sie öffnen ihn ganz unten in der Hilfe, und er dauert
    etwa zehn Minuten.
 2. Halten Sie den Mauszeiger über eine Schaltfläche, um zu sehen, was sie tut. Auf einem Touchscreen lassen Sie den Finger darauf liegen.
 3. Drücken Sie Strg+K und schreiben Sie, was Sie tun möchten. Die *Befehlspalette* erreicht jeden Modus, jeden Datensatz und jede Aktion.
 4. Drücken Sie F1 für Hilfe zu dem Modus, in dem Sie sind.
+5. Alt+1, Alt+2 und so weiter wechseln den Modus in der Reihenfolge, in der sie oben stehen; Alt+0 ist der zehnte.
 
 ## Speichern und sichern
 

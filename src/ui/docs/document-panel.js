@@ -132,6 +132,17 @@
         if (!keep) schedulePreview(0);
       }
 
+      /** The columns a document per group can be made by, and the one proposed first. @param {any[]} columns */
+      function groupings(columns) {
+        const list = columns.filter((c) => c.type !== 'number'); return { list, first: list.find((c) => /^(kommun|region|lan|län|ar|år|year|grupp)$/i.test(c.name)) || list[0] || null };
+      }
+      /** A template that names its group is shown with the first one as an example, by the column One file per group proposes (E5); null for the others. @param {any} ds */
+      async function exampleOf(ds) {
+        if (state.doc.context || !/\{\{[#^{&\s]*grupp(kolumn)?\s*\}/.test(state.doc.body || '')) return null;
+        const column = groupings(await datasets.columns(ds.id)).first; if (!column) return null;
+        const vizData = D.require('viz/data'); const [value] = await vizData.distinctValues(ds.id, column.name, 1);
+        return value === undefined ? null : { column: column.name, value, said: t('doc.preview.group', { group: vizData.labelOf(value, column.type), column: column.label || column.name, many: t('doc.batch'), one: t('doc.create') }) };
+      }
       function schedulePreview(delay = 500) { clearTimeout(previewTimer); previewTimer = setTimeout(renderPreview, delay); }
       async function renderPreview() {
         const ds = selectedDataset();
@@ -144,9 +155,10 @@
         const bar = /** @type {any} */ (h('dm-progress', { value: '0', label: t('doc.preview.making'), 'data-doc-progress': '' }));
         const timer = !state.doc.context ? 0 : setTimeout(() => { if (seq !== previewSeq) return; previewEl.classList.remove('dm-rendering'); replace(previewEl, h('div', { class: 'dm-stack-sm', role: 'status' }, h('p', { class: 'dm-help', text: t('doc.preview.making') }), bar, h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('common.cancel'), size: 'sm', title: t('doc.preview.stop.tip'), 'data-doc-stop': '', onClick: () => own.stop.abort() })))); }, 1000);
         try {
-          const res = await generate.preview(state.doc, ds.id, { maxRows: 200, signal, onProgress: (share) => bar.setAttribute('value', String(Math.round(share * 100))) });
+          const example = await exampleOf(ds);
+          const res = await generate.preview(state.doc, ds.id, { maxRows: 200, group: example ? { column: example.column, value: example.value } : undefined, signal, onProgress: (share) => bar.setAttribute('value', String(Math.round(share * 100))) });
           if (seq !== previewSeq) return;
-          replace(previewEl, res.el);
+          replace(previewEl, example ? h('p', { class: 'dm-help', 'data-doc-example': '', text: example.said }) : null, res.el);
         } catch (err) {
           if (seq !== previewSeq) return;
           if (signal.aborted) replace(previewEl, h('p', { class: 'dm-help', text: t('doc.preview.stopped') }), h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('doc.preview.again'), size: 'sm', title: t('doc.preview.again.tip'), 'data-doc-again': '', onClick: () => schedulePreview(0) })));
@@ -204,9 +216,8 @@
         if (!ds) return;
         const columns = await datasets.columns(ds.id);
         const column = /** @type {any} */ (h('dm-select', { label: t('viz.batch.column') }));
-        column.options = columns.filter((c) => c.type !== 'number').map((c) => ({ value: c.name, label: `${c.name} (${t('type.' + c.type)})` }));
-        const preferred = columns.find((c) => /^(kommun|region|lan|län|ar|år|year|grupp)$/i.test(c.name));
-        column.value = preferred ? preferred.name : (column.options[0] ? column.options[0].value : '');
+        const by = groupings(columns); column.options = by.list.map((c) => ({ value: c.name, label: `${c.name} (${t('type.' + c.type)})` }));
+        column.value = by.first ? by.first.name : '';
         const formatSel = /** @type {any} */ (h('dm-select', { label: t('doc.format') }));
         formatSel.options = generate.formatsFor(state.doc).map((f) => ({ value: f.id, label: f.label })); formatSel.value = state.format;
         const pattern = /** @type {any} */ (h('dm-input', { label: t('viz.batch.pattern'), help: t('doc.batch.pattern.help') })); pattern.value = '{dokument}-{grupp}';

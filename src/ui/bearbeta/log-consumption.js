@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Förbrukning (P-2011), a section of Loggbok in Bearbeta: what the building or a meter used each year or month (data/consumption), a bar for each, with where the values come
- * from. *För in förbrukning* takes years or months and values as typed or pasted from a sheet; a source is asked for, and hours stay with the meter.
+ * from, and the measured energy against the simulated where both are there (P-3339). *För in förbrukning* takes years or months and values as typed or pasted from a sheet; a source is asked for, and hours stay with the meter.
  */
 (function () {
   'use strict';
@@ -54,6 +54,16 @@
         try { const vega = await D.ensure(['draw'], () => D.require('viz/vega-render')); for (const [x, at] of places) { if (my !== drawing || s.gone || !at.isConnected) return; const one = await vega.embed(at, Object.assign({ description: at.getAttribute('aria-label') || undefined }, specOf(x)), { transparent: true }); if (my !== drawing || s.gone) { one.finalize(); return; } drawn.push(one); at.setAttribute('data-drawn', ''); } }
         catch (err) { D.log('log-consumption', err); for (const [, at] of places) at.textContent = t('cashflow.nochart'); }
       }
+      /** Measured against simulated where the model has both (P-3339, analysis/energy-difference): a year a row, and the months under them. */
+      function differences() {
+        const { kindText, leftText, aloneText } = words(); const signed = (/** @type {number|null} */ v) => (v === null ? '–' : (v > 0 ? '+' : '') + i18n.formatNumber(v));
+        const table = (/** @type {'year'|'month'} */ by, /** @type {any[]} */ rows) => h('div', { class: 'dm-table-wrap' }, h('table', { class: 'dm-columns-table', ['data-log-difference-' + by]: String(rows.length) }, h('thead', null, h('tr', null, ['logbook.consumption.col.' + by, 'logbook.difference.measured', 'logbook.difference.simulated', 'logbook.difference.kwh', 'logbook.difference.percent'].map((k) => h('th', { scope: 'col', text: t(k) })))),
+          h('tbody', null, rows.map((r) => h('tr', null, h('th', { scope: 'row', text: String(r[by]) }), [i18n.formatNumber(r.measured), i18n.formatNumber(r.simulated), signed(r.difference), signed(r.percent)].map((text) => h('td', { text })))))));
+        return D.require('analysis/energy-difference').compare(s.list || []).map((/** @type {any} */ x) => h('div', { class: 'dm-stack-xs', 'data-log-difference': x.kind }, h('strong', { class: 'dm-small', text: t('logbook.difference.title', { kind: kindText(x.kind), name: x.name }) }),
+          x.years.length ? [table('year', x.years), x.years.map(leftText).filter(Boolean).map((/** @type {string} */ text) => h('p', { class: 'dm-help dm-small', 'data-log-difference-left': '', text })), h('p', { class: 'dm-help dm-small', text: t('logbook.difference.help') })] : null,
+          x.months.length ? h('details', { class: 'dm-more' }, h('summary', { text: t('logbook.difference.months') }), table('month', x.months)) : null,
+          x.alone.length ? h('p', { class: 'dm-help dm-small', 'data-log-difference-alone': '', text: aloneText(x.alone) }) : null));
+      }
       function render() {
         if (s.gone) return; if (form) form.destroy(); form = null; if (!s.read) { replace(el); return; }
         if (s.error) { replace(el, h('p', { class: 'dm-error dm-small', role: 'alert', 'data-log-consumption-error': '', text: s.error })); return; } if (!s.list) { replace(el, h('dm-progress', { indeterminate: true, label: t('logbook.consumption.loading') })); return; }
@@ -62,7 +72,7 @@
         const historyEl = (/** @type {any} */ x, /** @type {number} */ i) => h('div', { class: 'dm-stack-xs', 'data-log-consumption-history': x.guid }, i && s.list && ofWhat(s.list[i - 1]) === ofWhat(x) ? null : h('strong', { class: 'dm-small', text: ofWhat(x) }),
           x.series.map(inKwh).map((one) => { if (!one.values.length && !one.months.length) return h('p', { class: 'dm-help dm-small', 'data-log-consumption-finer': '', text: t('logbook.consumption.finer', { kind: kindText(one.kind) }) }); const at = h('div', { role: 'img', 'aria-label': `${kindOrigin(one.kind, one.origin)}: ${rowsOf([Object.assign({}, x, { series: [one] })], one.months.length ? 'months' : 'values').map((r) => `${r.year} ${i18n.formatNumber(r.value)} ${unitText(r.unit)}`).join(', ')}`, 'data-log-consumption-chart': one.kind }); places.push([one, at]); return at; }),
           x.sources.length ? h('p', { class: 'dm-small' }, t('logbook.consumption.from') + ' ', x.sources.flatMap((d, i) => [i ? ', ' : '', /^https?:\/\//i.test(d.location) ? h('a', { href: d.location, target: '_blank', rel: 'noopener noreferrer', text: d.name || d.location }) : h('span', { text: d.name || d.identification || d.location })])) : null);
-        replace(el, s.list.length ? s.list.map(historyEl) : h('p', { class: 'dm-help dm-small', 'data-log-consumption-none': '', text: t('logbook.consumption.none') }), waits ? h('p', { class: 'dm-help dm-small', 'data-log-consumption-waiting': '', text: t('logbook.consumption.waiting') }) : null,
+        replace(el, s.list.length ? s.list.map(historyEl) : h('p', { class: 'dm-help dm-small', 'data-log-consumption-none': '', text: t('logbook.consumption.none') }), differences(), waits ? h('p', { class: 'dm-help dm-small', 'data-log-consumption-waiting': '', text: t('logbook.consumption.waiting') }) : null,
           form ? h('p', { class: 'dm-help dm-small', text: t('logbook.consumption.on') }) : null, form ? form.el : null,
           can() ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t(s.open ? 'common.cancel' : 'logbook.consumption.add'), icon: s.open ? 'x' : 'plus', size: 'sm', title: t(s.open ? 'logbook.upkeep.cancel.tip' : 'logbook.consumption.add.tip'), 'data-log-consumption-add': '', onClick: () => { s.open = !s.open; render(); } })) : null);
         void draw(places);

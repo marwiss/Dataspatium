@@ -18,7 +18,7 @@
 
     /**
      * @param {any} ctx shell context
-     * @param {{dataset: () => any, handle: () => any, chosen: () => {id: any, feature?: any}|null, overlays?: any, busy?: () => boolean, inspector: () => void, changed: (fresh: any) => void}} host
+     * @param {{dataset: () => any, handle: () => any, chosen: () => {id: any, feature?: any}|null, overlays?: any, busy?: () => boolean, second?: () => boolean, inspector: () => void, changed: (fresh: any) => void}} host
      *   the view: its dataset and map (viz/ol-map's handle), the row chosen on it, the datasets over it (ui/viz/map-overlays), whether
      *   a tool works, the inspector drawn again, and the view drawn again with the dataset as it now is
      */
@@ -68,7 +68,7 @@
           close(); forId = ds.id;
           const tools = D.require('ai/map-tools'); const changes = D.require('data/map-changeset');
           ai = D.require('ui/bearbeta/plan-ai').create(ctx, {
-            datasetId: ds.id, sources, mode, brief, toDraw: (/** @type {string} */ m, /** @type {string} */ question) => { if (m === 'ask' || !host.toRita) return false; return host.toRita({ keys: { openMapAi: { datasetId: ds.id, mode: m, brief: question } } }); }, map: () => (host.handle() ? canvas : null),
+            datasetId: ds.id, sources, mode, brief, second: host.second, toDraw: (/** @type {string} */ m, /** @type {string} */ question) => { if (m === 'ask' || !host.toRita) return false; return host.toRita({ keys: { openMapAi: { datasetId: ds.id, mode: m, brief: question } } }); }, map: () => (host.handle() ? canvas : null),
             view: () => Object.assign({ id: null }, host.chosen(), { feature: overlayFeature() }),
             pick: (ids) => { pick(ids).catch((err) => D.log('map-ai', err)); },
             onApproved: () => { datasets.get(ds.id).then((fresh) => { if (fresh && !gone && host.dataset() && host.dataset().id === fresh.id) host.changed(fresh); }).catch((err) => D.log('map-ai', err)); },

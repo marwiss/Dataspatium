@@ -789,6 +789,7 @@
       'src/analysis/furniture-rules.js',
       'src/analysis/furniture-checks.js',
       'src/analysis/room-core.js',
+      'src/analysis/lifts.js',
       'src/analysis/ways.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/ventilation-control.js', 'src/data/upkeep.js',
       'src/data/fault-report.js', 'src/data/faults.js',
@@ -1457,7 +1458,7 @@
     ] },
     // Korsning (Väg 30, P-1964): a junction's surfaces, its steps and its dialog, opened from Rita.
     { name: 'junction', needs: ['road', 'bearbeta'], scripts: ['src/data/junction.js', 'src/data/junction-steps.js', 'src/data/junction-redraw.js', 'src/ui/bearbeta/junction-form.js'] },
-    { name: 'soka', needs: ['draw'], scripts: [
+    { name: 'soka', needs: ['maps'], scripts: [
       'src/ui/soka/query-tab.js',
       'src/ui/soka/hits.js',
       'src/ui/modes/soka.js',
@@ -1528,7 +1529,7 @@
       'src/data/pattern.js', 'src/ui/bearbeta/pattern-edit.js',
       'src/ui/bearbeta/elements-batch.js',
       'src/ui/bearbeta/changes-together.js',
-      'src/ui/bearbeta/phases-panel.js',
+      'src/data/phase-status.js', 'src/ui/bearbeta/phases-panel.js',
       'src/ui/bearbeta/approvals-panel.js',
       'src/data/model-schedule.js',
       'src/data/model-resources.js', 'src/ui/bearbeta/resource-forms.js',
@@ -1753,7 +1754,7 @@
       'src/analysis/climate-declaration.js',
       'src/analysis/climate-life.js', 'src/analysis/climate-figures.js', 'src/analysis/climate-doubt.js',
       'src/docgen/climate-report.js',
-      'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
+      'src/docgen/climate-life-report.js', 'src/analysis/logbook-events.js', 'src/analysis/logbook-waste.js', 'src/analysis/logbook-upkeep.js', 'src/analysis/reuse.js', 'src/analysis/system-log.js', 'src/data/consumption.js', 'src/analysis/energy-difference.js', 'src/data/logbook-follow.js', 'src/analysis/logbook-consumption.js', 'src/analysis/logbook-values.js', 'src/analysis/logbook-parts.js', 'src/analysis/logbook.js', 'src/analysis/material-passport.js', 'src/analysis/logbook-documents.js', 'src/docgen/logbook-report.js', 'src/io/exporters/logbook.js',
       'src/analysis/geo.js',
       'src/ui/analysis/notebook-panel.js',
       'src/ui/analysis/regex-panel.js',
@@ -1976,7 +1977,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.9.4-20270102-1014';
+  const BUILD = 'dataspatium-0.9.4-20270102-1035';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

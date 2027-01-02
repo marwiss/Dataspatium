@@ -231,4 +231,31 @@
     }
     return 'ok';
   }, 40000);
+
+  test('help: the foot is the course, feedback and the version, which has the update and the documentation; the cross closes (J3)', async (assert) => {
+    const help = D.require('ui/help'); const updates = D.require('platform/updates'); const check = updates.check;
+    const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
+    history.replaceState(null, '', location.pathname + location.search);
+    const shell = await D.require('app').start(root);
+    try {
+      let asked = 0; updates.check = async () => { asked++; return { newer: false, current: D.version, latest: D.version, url: '' }; };
+      const panel = await help.open({ doc: 'anvandarguide' }); const at = (/** @type {string} */ sel) => /** @type {any} */ (panel.el.querySelector(sel));
+      assert.deepEqual(Array.from(panel.el.querySelectorAll('.dm-help-foot button'), (b) => b.textContent.trim()), [t('course.title'), t('feedback.title'), t('app.version', { version: D.version })]);
+      const dialog = panel.el.closest('dialog'); assert.equal(dialog.querySelectorAll('.dm-dialog-actions button').length, 0, 'no row of buttons under the foot');
+      for (const keys of ['Alt+1', 'Alt+0', 'Ctrl+K', 'F1']) assert.ok(at('.dm-help-content').textContent.includes(keys), keys + ' in the chapter');
+      at('[data-help-version] button').click(); const items = await waitFor(() => { const list = Array.from(document.querySelectorAll('[role="menuitem"]')); return list.length ? list : null; }, 5000, 'the menu of the version');
+      assert.equal(items.length, 2); assert.ok(items[0].textContent.includes(t('update.check')) && items[1].textContent.includes(t('shell.help.docs.link')), items.map((x) => x.textContent).join(' | ')); assert.equal(asked, 0, 'nothing is asked before the press');
+      /** @type {HTMLElement} */ (items[0]).click(); await waitFor(() => at('[data-help-update]').textContent === t('update.latest', { version: D.version }), 5000, 'the answer in the foot'); assert.equal(asked, 1);
+      at('[data-help-course] button').click(); await waitFor(() => !help.current() && shell.course.isOpen(), 5000, 'the course in place of the handbook'); shell.course.close();
+      // From Ctrl+K as before: the update is asked for and answered in the handbook.
+      const commands = await shell.palette.collect(); for (const id of ['help', 'course', 'update']) assert.ok(commands.some((/** @type {any} */ c) => c.id === id), id);
+      await shell.palette.run(commands.find((/** @type {any} */ c) => c.id === 'update')); await waitFor(() => asked === 2 && help.current() && help.current().el.querySelector('[data-help-update]').textContent, 10000, 'asked from the palette');
+      /** @type {HTMLElement} */ (help.current().el.closest('dialog').querySelector('.dm-dialog-close button')).click(); await waitFor(() => !help.current(), 5000, 'the cross closes');
+    } finally {
+      updates.check = check; if (shell.course.isOpen()) shell.course.close();
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      shell.activate('hantera'); history.replaceState(null, '', location.pathname + location.search); root.remove();
+    }
+    return 'ok';
+  }, 40000);
 })();

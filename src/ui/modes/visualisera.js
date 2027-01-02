@@ -303,7 +303,8 @@
           const missing = !columns.length;
           nameInput = /** @type {any} */ (h('dm-input', { label: t('viz.name'), 'data-chart-name': '' }));
           nameInput.value = chart.name || '';
-          const saveBtn = hiddenKind ? null : ui.button({ label: t('viz.save'), icon: 'save', size: 'sm', variant: 'primary', title: t('viz.save.hint'), 'data-chart-save': '', onClick: () => saveChart() });
+          // Code is run first, and the run saves the chart: there Kör is the coloured one (X6).
+          const saveBtn = hiddenKind ? null : ui.button({ label: t('viz.save'), icon: 'save', size: 'sm', variant: chart.kind === 'r' || chart.kind === 'python' ? 'default' : 'primary', title: t('viz.save.hint'), 'data-chart-save': '', onClick: () => saveChart() });
           const said = h('span', { class: 'dm-help', role: 'status', 'data-chart-saved': '' });
           const undoBtn = hiddenKind ? null : ui.button({ label: t('common.undo'), icon: 'undo-2', size: 'sm', variant: 'ghost', title: t('viz.undo.tip'), 'data-chart-undo': '', onClick: undoChart });
           headKeep = hiddenKind ? null : { save: saveBtn, said, undo: undoBtn }; showKeep();

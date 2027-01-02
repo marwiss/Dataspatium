@@ -7,12 +7,13 @@
  * finish, schedule and the phase it follows); *Ge markerade* and *Ta ut markerade* make assign_phase steps for the elements marked in
  * the model view; *Ta bort* makes a remove_phase step once the person has confirmed, and the approval asks again, as for every
  * deletion. The steps go into Ändringar: nothing is written in the model until the change set is approved. What a phase does with an
- * element is its status (Ändra de markerade, set_status).
+ * element is its status (Ändra de markerade, set_status): *Ge status* makes the set_status steps that a phase that builds or takes down
+ * gives its elements, for those without one (P-3337, data/phase-status).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/phases-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/ifc-ops', 'ai/model-ops', 'data/log-events'], (base, basic, overlays, ifcOps, modelOps, logEvents) => {
+  D.define('ui/bearbeta/phases-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/ifc-ops', 'ai/model-ops', 'data/log-events', 'data/phase-status', 'data/draw-status', 'data/datasets'], (base, basic, overlays, ifcOps, modelOps, logEvents, phaseStatus, drawStatus, datasets) => {
     const { h, t, i18n, replace } = base;
     /** IfcTaskTypeEnum as the catalogue gives it, the work's kinds first. */
     const FIRST = ['DEMOLITION', 'CONSTRUCTION', 'RENOVATION', 'REMOVAL', 'DISMANTLE', 'INSTALLATION'];
@@ -36,12 +37,12 @@
     }
 
     /**
-     * @param {{datasetId: string, picked: () => Array<number|string>, add: (name: string, args: any) => any, pending?: () => any[], confirm?: (text: string, options: any) => Promise<boolean>, onDone?: () => void}} options
+     * @param {{datasetId: string, picked: () => Array<number|string>, add: (name: string, args: any) => any, pending?: () => any[], confirm?: (text: string, options: any) => Promise<boolean>, onDone?: () => void, classes?: (id: string) => Promise<Map<string, {id: number, takes: boolean}>>}} options
      *   picked: the elements marked in the view; add: a step into Ändringar ({error} when refused); pending: the change set's steps
-     * @returns {{el: HTMLElement, state: any, make: () => Promise<boolean>, assign: (key: string, remove?: boolean) => Promise<boolean>, drop: (key: string) => Promise<boolean>, refresh: () => Promise<void>, destroy: () => void}}
+     * @returns {{el: HTMLElement, state: any, make: () => Promise<boolean>, assign: (key: string, remove?: boolean) => Promise<boolean>, drop: (key: string) => Promise<boolean>, giveStatus: (key: string) => boolean, refresh: () => Promise<void>, destroy: () => void}}
      */
     function create(options) {
-      const s = { loading: true, error: '', note: '', facts: /** @type {any} */ (null), gone: false,
+      const s = { loading: true, error: '', note: '', facts: /** @type {any} */ (null), classes: /** @type {Map<string, {id: number, takes: boolean}>|null} */ (null), gone: false,
         form: { name: '', identification: '', type: 'CONSTRUCTION', start: '', finish: '', schedule: '', after: '' } };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-model-phases': '' });
       const phases = () => listOf(s.facts, options.pending ? options.pending() : []);
@@ -53,8 +54,26 @@
         let facts = null; let error = '';
         try { facts = await ifcOps.phasesOf(options.datasetId); } catch (err) { error = String((err && err.message) || err); }
         if (s.gone || my !== turn) return;
-        if (facts) s.facts = facts; s.error = error;
+        const classes = facts ? await (options.classes || classesOf)(options.datasetId).catch(() => null) : null; if (s.gone || my !== turn) return;
+        if (facts) { s.facts = facts; s.classes = classes; } s.error = error;
         s.loading = false; render();
+      }
+      /** The model's elements by GlobalId, with the number a step may name them by and whether their class has a Status. @param {string} id @returns {Promise<Map<string, {id: number, takes: boolean}>>} */
+      async function classesOf(id) {
+        const { engine, meta } = await datasets.ensureOpen(id); const schema = String((meta.model && meta.model.schema) || ''); const got = await engine.exec('select guid, id, typ from data where guid is not null');
+        return new Map((got[0] ? got[0].values : []).map((/** @type {any[]} */ r) => [String(r[0]), { id: Number(r[1]), takes: drawStatus.takes(String(r[2]), schema) }]));
+      }
+      /** What the phases say of their elements' status (data/phase-status), none until the elements are known. */
+      function statuses() {
+        const by = s.classes; if (!by || !s.facts) return new Map(); const named = new Set((options.pending ? options.pending() : []).filter((op) => op && op.tool === 'set_status').flatMap((op) => (op.ids || []).map(String)));
+        const statused = new Set(Array.from(by).filter(([g, x]) => named.has(g) || named.has(String(x.id))).map(([g]) => g)); const own = phases().filter((p) => !p.pending).map((p) => p.key);
+        return phaseStatus.of(s.facts, { phases: own, statused, takes: (g) => { const x = by.get(g); return !!x && x.takes; } });
+      }
+      /** Ge status: the status the phase gives, for its elements that have none. @param {string} key */
+      function giveStatus(key) {
+        const got = statuses().get(key); if (!got || !got.give.length) return false; const most = modelOps.LIMITS.max_ids; const word = t('model.edit.props.status.' + got.status);
+        for (let i = 0; i < got.give.length; i += most) if (!step('set_status', { ids: got.give.slice(i, i + most), status: got.status }, t('model.phases.status.given', { n: got.give.length, status: word }))) return false;
+        return true;
       }
       /** A step into Ändringar; its refusal in the core's own words. */
       function step(name, args, note) {
@@ -113,27 +132,29 @@
         return input;
       };
       const days = (p) => (p.start || p.finish ? `${p.start || '…'} – ${p.finish || '…'}` : '');
-      function phasePart(p) {
+      function phasePart(p, said) {
+        const n = (/** @type {string} */ key, /** @type {string[]} */ list) => (said && list.length ? h('span', { class: 'dm-help dm-xs', ['data-model-phase-' + key]: String(list.length), text: t('model.phases.status.' + key, { n: list.length, status: t('model.edit.props.status.' + said.status) }) }) : null);
         const facts = [p.identification, p.type ? t('model.phase.type.' + p.type) : '', days(p), p.schedule ? t('model.phases.in', { schedule: p.schedule }) : '',
           p.pending ? t('model.phases.pending') : t('model.phases.elements', { n: i18n.formatNumber(p.elements) })].filter(Boolean).join(' · ');
         return h('li', { class: 'dm-stack-xs', 'data-model-phase': p.key, 'data-model-phase-pending': String(p.pending) },
           h('strong', { class: 'dm-small', text: p.name || p.key }),
-          h('span', { class: 'dm-help dm-xs', text: facts }),
+          h('span', { class: 'dm-help dm-xs', text: facts }), said ? [n('lacks', said.give), n('other', said.other), n('both', said.both)] : null,
           h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('model.phases.give'), icon: 'plus', size: 'sm', variant: 'ghost', title: t('model.phases.give.tip'), 'data-model-phase-give': p.key, onClick: () => { assign(p.key).catch((err) => D.require('ui/overlays').failed(null, err)); } }),
             basic.button({ label: t('model.phases.take'), icon: 'minus', size: 'sm', variant: 'ghost', title: t('model.phases.take.tip'), 'data-model-phase-take': p.key, onClick: () => { assign(p.key, true).catch((err) => D.require('ui/overlays').failed(null, err)); } }),
+            said && said.give.length ? basic.button({ label: t('model.phases.status.give', { status: t('model.edit.props.status.' + said.status) }), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.phases.status.give.tip'), 'data-model-phase-status': p.key, onClick: () => giveStatus(p.key) }) : null,
             p.pending ? null : basic.button({ label: t('model.phases.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('model.phases.remove.tip'), 'data-model-phase-remove': p.key, onClick: () => { drop(p.key).catch((err) => D.require('ui/overlays').failed(null, err)); } })));
       }
       function render() {
         waiting = waits();
         if (s.gone) return;
         if (s.loading) { replace(el, h('h4', { text: t('model.phases.title') }), h('dm-progress', { indeterminate: true, label: t('model.phases.loading') })); return; }
-        const list = phases();
+        const list = phases(); const says = statuses();
         const f = s.form;
         replace(el,
           h('h4', { text: t('model.phases.title') }),
           h('p', { class: 'dm-help dm-xs', text: t('model.phases.help') }),
-          list.length ? h('ul', { class: 'dm-stack-sm', 'data-model-phases-list': String(list.length) }, list.map(phasePart)) : h('p', { class: 'dm-help dm-small', 'data-model-phases-none': '', text: t('model.phases.none') }),
+          list.length ? h('ul', { class: 'dm-stack-sm', 'data-model-phases-list': String(list.length) }, list.map((p) => phasePart(p, says.get(p.key)))) : h('p', { class: 'dm-help dm-small', 'data-model-phases-none': '', text: t('model.phases.none') }),
           h('h5', { text: t('model.phases.new') }),
           h('div', { class: 'dm-stack-xs' },
             field(t('model.phases.name'), 'name', { 'data-model-phases-field': 'name' }),
@@ -148,11 +169,11 @@
           s.error ? h('p', { class: 'dm-error dm-small', 'data-model-phases-error': '', text: s.error }) : null);
       }
       /** The steps that wait came or went in Ändringar: the phases among them are drawn as they are now, and what was said of them goes when they are fewer. */
-      const waits = () => (options.pending ? options.pending() : []).filter((op) => op && op.tool === 'create_phase').map((op) => String(op.ref)).join(' ');
+      const waits = () => (options.pending ? options.pending() : []).filter((op) => op && (op.tool === 'create_phase' || op.tool === 'set_status')).map((op) => (op.tool === 'set_status' ? 'status' : String(op.ref))).join(' ');
       function sync() { const now = waits(); if (now === waiting) return; if (now.length < waiting.length) { s.note = ''; s.error = ''; } waiting = now; if (!s.loading) render(); }
       render();
       refresh();
-      return { el, state: s, make, assign, drop, refresh, sync, destroy: () => { s.gone = true; el.remove(); } };
+      return { el, state: s, make, assign, drop, giveStatus, refresh, sync, destroy: () => { s.gone = true; el.remove(); } };
     }
     return { create, listOf, TYPES };
   });

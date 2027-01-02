@@ -5,10 +5,11 @@ står egenskaperna. Verktygen finns längst ned. Uppe till höger ser du om allt
 
 ## Så börjar du
 
-1. Följ *Grundkurs*, som visar var du ska klicka. Den öppnas ur hjälpen med *Öppna Grundkursen* och tar ungefär tio minuter.
+1. Följ *Grundkurs*, som visar var du ska klicka. Den öppnas längst ned i hjälpen och tar ungefär tio minuter.
 2. Håll pekaren över en knapp för att se vad den gör. På en pekskärm håller du fingret kvar.
 3. Tryck Ctrl+K och skriv vad du vill göra. *Kommandopalett* når alla lägen, datamängder och åtgärder.
 4. Tryck F1 för hjälp om läget du står i.
+5. Alt+1, Alt+2 och så vidare byter läge i den ordning lägena står överst; Alt+0 är det tionde.
 
 ## Spara och säkerhetskopiera
 

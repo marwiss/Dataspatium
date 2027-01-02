@@ -5847,6 +5847,14 @@ For the kinds: `model`.
 - `by` (text, may be left out): storeys or rooms by what the file says, measured or measured_rooms on the shapes, or living (the German living area): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
 - `unheated` (yes or no, may be left out): when measured, count a room without a temperature as unheated (false).
 
+### analysis.energy_difference
+
+Works out the difference between measured and simulated energy by the month and the year (Consumption in the Logbook).
+
+For the kinds: `model`.
+
+No arguments.
+
 ### analysis.energy
 
 Reckons the envelope's U-values and the energy against the country's rules (Energy).
@@ -5888,6 +5896,17 @@ For the kinds: `model`.
 - `indoor` (number, may be left out): the temperature indoors (°C), for heat.
 - `airflow` (number, may be left out): the air exchanged (l/s), for heat.
 - `recovery` (number, may be left out): the heat recovered from the air (%), for heat.
+
+### analysis.way
+
+Measures the shortest walk between two places, by stairs or lift, and its narrowest point (Walking routes).
+
+For the kinds: `model`.
+
+- `start` (list): where the way begins in the model, [x, y, z] with z the floor's height (m).
+- `end` (list): where the way ends, in the same way.
+- `width` (number, may be left out): the least free width looked for (0.6 m, the app's own value).
+- `lift` (yes or no, may be left out): false keeps to the stairs (true).
 
 ### analysis.quantity_list
 

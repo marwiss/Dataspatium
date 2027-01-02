@@ -24,6 +24,10 @@
     const missing = (/** @type {any} */ x) => (x.finer.length ? [{ code: 'consumptionfiner', n: x.finer.length, examples: x.finer.slice(0, 5) }] : []);
     /** The part with what the person takes along; null for nothing. @param {any} x @param {{years: boolean, months: boolean}} o */
     const chosen = (x, o) => (o.years || o.months ? { rows: o.years ? x.rows : [], months: o.months ? x.months || [] : [], finer: x.finer } : null);
-    return { id: 'consumption', chosen, rowsOf, inKwh, kindText, kindOrigin, unitText, originText, gather, tables, text, missing };
+    /** What is left out of a year's comparison, in words: the months that one side lacks, and the ones it has two values for (analysis/energy-difference). @param {any} y a year of `compare` @returns {string} '' when all twelve are counted */
+    const leftText = (y) => (y.by === 'year' || (y.counted === 12 && !y.left.length) ? '' : [t('logbook.difference.counted', { year: String(y.year), n: y.counted }), ...['measured', 'simulated', 'sure'].map((k) => { const list = y.left.filter((/** @type {any} */ x) => x.lacks === k); return list.length ? t('logbook.difference.left.' + k, { months: i18n.listOf(list.map((/** @type {any} */ x) => x.month)) }) : ''; }).filter(Boolean)].join(' '));
+    /** The years that cannot be compared, in words. @param {any[]} alone */
+    const aloneText = (alone) => ['measured', 'simulated', 'both'].map((k) => { const list = alone.filter((x) => x.side === k); return list.length ? t('logbook.difference.alone.' + k, { years: i18n.listOf(list.map((x) => String(x.year))) }) : ''; }).filter(Boolean).join(' ');
+    return { id: 'consumption', leftText, aloneText, chosen, rowsOf, inKwh, kindText, kindOrigin, unitText, originText, gather, tables, text, missing };
   });
 })();

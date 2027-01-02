@@ -52,7 +52,7 @@
 
       /**
        * @param {any} ctx shell context
-       * @param {{datasetId: string, mode?: string, brief?: string, view?: () => any, sources?: () => any[], rows?: () => any[], map?: () => any, pick?: (ids: string[]) => void, onApproved?: () => void, adapter?: any}} options
+       * @param {{datasetId: string, mode?: string, brief?: string, second?: () => boolean, view?: () => any, sources?: () => any[], rows?: () => any[], map?: () => any, pick?: (ids: string[]) => void, onApproved?: () => void, adapter?: any}} options
        *   `view` what the person has chosen ({picked, marked, feature}), `sources` the other datasets on the map (ui/viz/map-overlays
        *   features), `rows` the plan's rows as the view read them, `map` its plan map (viz/ol-plan's handle, with drawShapes and fitShapes), `pick` chooses areas by objektid, `onApproved`
        *   draws the plan again, `adapter` what another view than the plan's puts in place of PLAN
@@ -246,7 +246,7 @@
             aiProviders.keyNotice(p, keys.state, () => keys.refresh().then(render)),
             empty ? null : q,
             empty ? null : h('div', { class: 'dm-row-wrap' },
-              run.button({ label: s.mode === 'build' ? say('build.run') : t(changing() ? 'ai.propose' : 'ai.ask'), icon: 'cpu', variant: 'primary', size: 'sm', loading: s.busy, disabled: !s.providers.length, title: t('ai.run.hint'), 'data-ai-ask': '', onClick: askNow, focusQuestion: () => aiRun.reveal(el) }),
+              run.button({ label: s.mode === 'build' ? say('build.run') : t(changing() ? 'ai.propose' : 'ai.ask'), icon: 'cpu', variant: options.second && options.second() ? 'default' : 'primary', size: 'sm', loading: s.busy, disabled: !s.providers.length, title: t('ai.run.hint'), 'data-ai-ask': '', onClick: askNow, focusQuestion: () => aiRun.reveal(el) }),
               s.busy ? basic.button({ label: t('common.cancel'), size: 'sm', title: t('ai.run.cancel.hint'), 'data-ai-cancel': '', onClick: cancel }) : null,
               s.areas.length && !s.busy && options.pick ? basic.button({ label: say('mark', { n: s.areas.length }), icon: 'list-checks', size: 'sm', title: say('mark.hint'), 'data-plan-ai-mark': '', onClick: mark }) : null),
             run.view(),

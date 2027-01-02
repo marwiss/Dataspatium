@@ -96,6 +96,8 @@ def functions(register):
         "check": checks(),
         "kind-check": re.findall(r"\{ id: '(\w+)', title: 'kindcheck\.(\w+)", source("src/data/kind-checks.js")),
         "analysis-model": words(between(model, "const IFC_TOOLS = [", "]")),
+        "ways": words(between("src/ui/bearbeta/ways-panel.js", "basic.select(t('ways.mode'), [", "]")),
+        "energy-difference": re.findall(r"'(\w+)'", between("src/analysis/energy-difference.js", "const ENERGY = [", "]")),
         "analysis-drawing": words(between(model, "const DXF_TOOLS = [", "]")),
         "analysis-stats": words(between("src/analysis/stats.js", "const TOOLS = [", "]")),
         "analysis-geo": words(between("src/ui/analysis/geo-panel.js", "const TOOLS = [", "]")),
