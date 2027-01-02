@@ -79,7 +79,7 @@
       /** The way to stop hearing of what is drawn over the layers: *Mät* snaps to it (P-1074). */
       let unDrawn = /** @type {(() => void)|null} */ (null);
       /** Fråga AI, last in the inspector (P-537, P-3194). */
-      const ai = mapAi.create(ctx, { dataset: () => ds, handle: () => handle, overlays: options.overlays, busy: () => editor.busy, inspector: () => renderInspector(), toRita: (/** @type {any} */ how) => { if (!toRita()) return false; options.onDraw(how); return true; },
+      const ai = mapAi.create(ctx, { dataset: () => ds, handle: () => handle, overlays: options.overlays, busy: () => editor.busy, inspector: () => renderInspector(), second: () => toRita(), toRita: (/** @type {any} */ how) => { if (!toRita()) return false; options.onDraw(how); return true; },
         chosen: () => (s.selected ? { id: s.selected._rowid } : null), changed: (fresh) => { if (slots) { s.selected = null; render(fresh, slots).catch((err) => D.log('layers', err)); } } });
       /** *Mät* (P-418), snapping to the layers that show and the datasets over them. */
       const measurer = mapMeasure.create(ctx, { handle: () => handle, dataset: () => ds, changed: () => { if (barEl) barEl.sync(); },

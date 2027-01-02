@@ -652,6 +652,8 @@
     anthropic = null; openai = null; live = null;
     if (model) await datasets.remove(model.id);
     model = null;
+    // No app is open here to let go of what the AI marked in a model that is gone: the next app would offer to undo it, beside its own Ångra.
+    const marks = D.require('data/ai-marks'); for (const id of marks.ids()) marks.clear(id);
     D.net.unvirtual('tests/ai-sse/'); D.net.unvirtual('tests/ai-keys/');
     return 'ok';
   });
