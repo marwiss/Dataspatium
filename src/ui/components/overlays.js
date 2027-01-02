@@ -251,7 +251,7 @@
     /** How near a button a message may come, in pixels, and how far it is moved at a time to be off them. */ const CLEAR = 4; const RISE = 24;
     /**
      * The messages lie over no button, field or receipt of the work area, and over no row of the object panel (G1: an error stands until it is closed) (P-2516: a page's button at its right edge took no press while one lay there):
-     * where they do they move to its left edge, else up along either edge to the first free place.
+     * where they do they move to its left edge, else up along either edge to the first free place, never right of where they began: the inspector lies there.
      * Over a dialog they lie over none of its buttons and fields either, beside it if need be.
      * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): every message is folded to its
      * first line, and where that is not enough the reminders go, then the plain receipts, the newest of them once it has stood long enough to be read (stand).
@@ -270,7 +270,7 @@
       const free = (/** @type {number} */ x, /** @type {number} */ y, size = now) => !shown.some((b) => x - CLEAR < b.right && b.left < x + size.width + CLEAR && y - CLEAR < b.bottom && b.top < y + size.height + CLEAR);
       if (free(now.left, now.top)) return;
       const settle = () => {
-        container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, Math.max(room.left, dlg ? 0 : besideLeft(innerWidth - home.right)) + gap].filter((x, i) => !i || x + home.width <= room.right);
+        container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, Math.max(room.left, dlg ? 0 : besideLeft(innerWidth - home.right)) + gap].filter((x, i) => !i || x + home.width <= Math.min(room.right, home.right + 1));
         for (let y = dlg ? Math.max(home.top, innerHeight - home.height - gap) : home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y, home)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return true; }
         return false;
       };
@@ -294,7 +294,7 @@
      * @param {{left: number, top: number, right: number, bottom: number}} room @param {DOMRect[]} shown the buttons and fields @param {string|null} kept where it stands already @returns {boolean} whether there was one
      */
     function stand(room, shown, kept) {
-      container.style.translate = ''; const home = container.getBoundingClientRect(); const lefts = [home.left, Math.max(room.left, besideLeft(innerWidth - home.right)) + 16].filter((x, i) => !i || x + home.width <= room.right);
+      container.style.translate = ''; const home = container.getBoundingClientRect(); const lefts = [home.left, Math.max(room.left, besideLeft(innerWidth - home.right)) + 16].filter((x, i) => !i || x + home.width <= Math.min(room.right, home.right + 1));
       const at = (/** @type {number} */ x, /** @type {number} */ y) => ({ left: x, top: y, right: x + home.width, bottom: y + home.height });
       if (kept !== null) { container.style.translate = kept; if (!atHand(container.getBoundingClientRect())) { container.setAttribute('data-over', ''); return true; } container.style.translate = ''; }
       let best = null; let fewest = Infinity;
