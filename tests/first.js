@@ -6,7 +6,7 @@
  * lazy.test.js. In each step every button that is shown is pressed, so that a part that lacks something it needs says so.
  * The steps texts-<language> and mobile start the app and hold everything but the start list back: a text that the start asks for and
  * that is not among the start's own (src/ui/i18n/start-<language>.js) is a fault, since the person would miss it.
- * The steps visualisera, analysera and kontrollera (P-3171) open that mode before any other, with a table, a model, a plan and a map that
+ * The steps soka, visualisera, analysera and kontrollera (P-3171, S8) open that mode before any other, with a table, a model, a plan and a map that
  * the step data has made, and go through their views: a module that is asked for and has not come is a fault, and so is Bearbeta having come.
  */
 (function () {
@@ -101,7 +101,7 @@
     made.map = (await importer.run(new File([JSON.stringify(map)], 'ytor.geojson', { type: 'application/geo+json' }), {}, null, 'Ytor')).id;
     await D.require('data/datasets').flushSaves(); sessionStorage.setItem(MADE, JSON.stringify(made)); return Object.keys(made).join(', ');
   };
-  for (const mode of ['visualisera', 'analysera', 'kontrollera']) {
+  for (const mode of ['soka', 'visualisera', 'analysera', 'kontrollera']) {
     STEPS[mode] = async (D) => {
       const made = JSON.parse(sessionStorage.getItem(MADE) || '{}'); const datasets = D.require('data/datasets');
       const missing = new Set(); const wrong = new Set(); const others = new Set(); const told = [];
@@ -117,6 +117,15 @@
       shell.activate = (/** @type {string} */ id, /** @type {any} */ o) => { if (id === mode) return activate(id, o); others.add('#' + id); return Promise.resolve(); };
       const had = list.filter((/** @type {any} */ g) => D.groups.loaded(g.name)).map((/** @type {any} */ g) => g.name); if (had.length) throw new Error('loaded before the mode: ' + had.join(', '));
       shell.store.set({ selectedId: made.table }); await activate(mode); told.push('opened in ' + Math.round(performance.now() - t0) + ' ms');
+      // Söka searches without what draws models and charts, which comes with the view a hit opens in (S8).
+      const search = async () => {
+        if (mode !== 'soka') return; const field = /** @type {any} */ (root.querySelector('.dm-center [data-course="search"]')); if (!field) throw new Error('no field to search in');
+        field.value = 'Ort'; field.dispatchEvent(new Event('input')); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        for (let i = 0; i < 100 && !root.querySelector('.dm-center .dm-search-result'); i++) await wait(50);
+        if (!root.querySelector('.dm-center .dm-search-result')) throw new Error('nothing found: ' + root.querySelector('.dm-center').textContent.slice(0, 300));
+        if (D.groups.loaded('draw') || D.groups.loaded('model')) throw new Error('the drawing group came with the search'); told.push('found without the drawing group');
+      };
+      await wait(300); await search();
       const words = ['analysera.run', 'python.start', 'common.delete'].map((k) => D.t(k));
       for (const [kind, id] of Object.entries(made)) {
         const back = async () => { if (shell.store.get().selectedId !== id) { shell.store.set({ selectedId: id }); await wait(100); } };
