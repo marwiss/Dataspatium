@@ -309,12 +309,14 @@
       }
       // Pset_SpaceOccupancyRequirements, and Pset_SpaceThermalRequirements / Pset_SpaceHVACDesign, whose rates are air changes per hour.
       const said = await stated(id, ['OccupancyNumber', 'NaturalVentilationRate', 'MechanicalVentilationRate']);
+      // What the air terminals of the room are designed for (P-3353), beside what it needs.
+      const roomFlows = D.require('analysis/room-flows'); const flows = await roomFlows.read(id).catch((/** @type {any} */ err) => { D.log('building-analysis', err); return null; }); const own = flows ? roomFlows.sums(flows.terminals) : null;
       const least = v.use === 'dwelling' ? roomAir(got, /** @type {any} */ (rulesFor('air', v.use)).values) : new Map();
-      return { kind, v, without, least: least.size, rooms: got.map((r) => {
+      return { kind, v, without, least: least.size, ends: own ? { n: /** @type {any} */ (flows).terminals.length, silent: own.silent, roomless: own.roomless } : null, rooms: got.map((r) => {
         const x = said.get(r.id) || {}; const { floor, volume } = /** @type {any} */ (r); const people = x.OccupancyNumber === undefined ? null : x.OccupancyNumber;
         const rate = x.NaturalVentilationRate === undefined && x.MechanicalVentilationRate === undefined ? null : (x.NaturalVentilationRate || 0) + (x.MechanicalVentilationRate || 0);
-        const own = airNeed(v.use, floor, people); const need = own === null ? null : Math.max(own, least.get(r.id) || 0);
-        return Object.assign(r, { people, need, given: rate === null ? null : rate * volume / 3.6, changes: need === null || !(volume > 0) ? null : need * 3.6 / volume });
+        const asked = airNeed(v.use, floor, people); const need = asked === null ? null : Math.max(asked, least.get(r.id) || 0); const air = (own && own.rooms.get(r.id)) || { supply: null, exhaust: null, transfer: null };
+        return Object.assign(r, { supply: air.supply, over: air.supply === null || need === null ? null : air.supply - need, transfer: air.transfer }, { people, need, given: rate === null ? null : rate * volume / 3.6, changes: need === null || !(volume > 0) ? null : need * 3.6 / volume });
       }) };
     }
 
@@ -360,8 +362,8 @@
           return [...first(r), round(r.area), round(far), far === null ? null : round(r.level), r.from ? t('banalys.to.' + r.from) : '', own ? round(got.limit) : null,
             t('banalys.escape.' + (!own ? 'noexit' : far === null ? 'lost' : got.limit === null ? 'nolimit' : wayVerdict(r, got.limit, got.v.occupancy, got.way, got.steep))), ...(got.widths ? wideOf(r) : [])];
         }) };
-      if (got.kind === 'air') return { columns: cols(head.concat([['golv_m2'], ['volym_m3'], ['personer'], ['behov_ls'], ['omsattning_h'], ['angivet_ls']])),
-        rows: got.rooms.map((r) => [...first(r), round(r.floor), round(r.volume), r.people, round(r.need), round(r.changes, 2), round(r.given)]) };
+      if (got.kind === 'air') return { columns: cols(head.concat([['golv_m2'], ['volym_m3'], ['personer'], ['behov_ls'], ['omsattning_h'], ['angivet_ls']], got.ends ? [['tilluft_ls'], ['tilluft_skillnad_ls'], ['overluft_ls']] : [])),
+        rows: got.rooms.map((r) => [...first(r), round(r.floor), round(r.volume), r.people, round(r.need), round(r.changes, 2), round(r.given), ...(got.ends ? [round(r.supply), round(r.over), round(r.transfer)] : [])]) };
       if (got.kind === 'reverberation') return { columns: cols(head.concat([['golv_m2'], ['tak_m2'], ['vagg_m2'], ['volym_m3'], ['absorption_m2'], ['efterklang_s'], ['behov_absorption_m2']], got.halls ? [['hogst_s'], ['bedomning', 'text']] : [])),
         rows: got.rooms.map((r) => [...first(r), round(r.floor), round(r.ceiling), round(r.wall), round(r.volume), round(r.absorption), round(r.time, 2), round(r.need)]
           .concat(got.halls ? [r.most, r.most === null || r.time === null ? '' : t('banalys.time.' + (r.time > r.most + 1e-9 ? 'over' : 'within'))] : [])) };
@@ -416,9 +418,9 @@
         return say([got.assumed ? t('banalys.escape.assumed', { storey: got.assumed }) : '', none.length ? t(national ? 'banalys.escape.storeys' : 'banalys.escape.storeys.plain', { names: none.map((s) => s.name).join(', ') }) : '', t('banalys.note.escape'), got.limit === null ? t('ways.nojudge') : t(got.way ? 'banalys.escape.limit' + land : got.steep === 1 ? 'banalys.escape.limit.along' : 'banalys.escape.limit', { limit: n(got.limit) }), got.widths ? t('banalys.wide.note') : '', got.silent ? t('banalys.wide.silent', { n: n(got.silent) }) : '', shape, source]);
       }
       if (got.kind === 'air') {
-        const silent = got.rooms.filter((r) => r.people === null).length;
-        if (got.rooms.every((r) => r.need === null) && rules && !rules.values) return say([t('banalys.air.measured', { area: n(sum(got.rooms, (r) => r.floor)), volume: n(sum(got.rooms, (r) => r.volume)) }), t('banalys.note.air'), shape, source]);
-        return say([t('banalys.air.total.' + v.use, { need: n(sum(got.rooms, (r) => r.need)), area: n(sum(got.rooms, (r) => r.floor)) }), silent ? t('banalys.nopeople.' + v.use, { n: n(silent) }) : '', v.use === 'dwelling' && rules && rules.values && rules.values.unit ? t('banalys.air.unit', { flow: n(rules.values.unit) }) : '', got.least && rules && rules.values && rules.values.room ? t('banalys.air.rooms', { n: n(got.least), room: n(rules.values.room), bed: n(rules.values.bed), large: n(rules.values.large) }) : '', t('banalys.note.air'), shape, source]);
+        const silent = got.rooms.filter((r) => r.people === null).length; const ends = got.ends ? say([t('banalys.air.ends'), got.ends.silent ? t('banalys.air.ends.silent', { n: n(got.ends.silent) }) : '', got.ends.roomless ? t('banalys.air.ends.roomless', { n: n(got.ends.roomless) }) : '', national ? t('banalys.air.ends.law') : '']) : '';
+        if (got.rooms.every((r) => r.need === null) && rules && !rules.values) return say([t('banalys.air.measured', { area: n(sum(got.rooms, (r) => r.floor)), volume: n(sum(got.rooms, (r) => r.volume)) }), ends, t('banalys.note.air'), shape, source]);
+        return say([t('banalys.air.total.' + v.use, { need: n(sum(got.rooms, (r) => r.need)), area: n(sum(got.rooms, (r) => r.floor)) }), silent ? t('banalys.nopeople.' + v.use, { n: n(silent) }) : '', v.use === 'dwelling' && rules && rules.values && rules.values.unit ? t('banalys.air.unit', { flow: n(rules.values.unit) }) : '', got.least && rules && rules.values && rules.values.room ? t('banalys.air.rooms', { n: n(got.least), room: n(rules.values.room), bed: n(rules.values.bed), large: n(rules.values.large) }) : '', ends, t('banalys.note.air'), shape, source]);
       }
       const halls = got.halls ? got.rooms.filter((/** @type {any} */ r) => r.most !== null) : []; const timed = halls.filter((/** @type {any} */ r) => r.time !== null);
       const judged = !got.halls ? '' : !halls.length ? t('banalys.halls.none') : say([timed.length ? t('banalys.halls', { over: n(timed.filter((/** @type {any} */ r) => r.time > r.most + 1e-9).length), n: n(timed.length) }) : '', halls.length > timed.length ? t('banalys.halls.open', { n: n(halls.length - timed.length) }) : '', t('banalys.halls.only')]);

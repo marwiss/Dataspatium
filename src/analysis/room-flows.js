@@ -35,6 +35,21 @@
       });
       return { terminals, units: flows.units, parts };
     }
-    return { has, read };
+    /**
+     * The air of each room by its terminals, in l/s. Pure. @param {TerminalFlow[]} terminals
+     * @returns {{rooms: Map<number, {supply: number|null, exhaust: number|null, transfer: number|null}>, silent: number, roomless: number}} supply and exhaust: null when a terminal of the room
+     *   says no flow or no way; transfer: what is drawn out beyond what is let in, which comes from elsewhere; silent: the terminals without a flow or a way, roomless: those in no room
+     */
+    function sums(terminals) {
+      const rooms = new Map(); let silent = 0; let roomless = 0;
+      for (const x of terminals) {
+        const whole = x.flow !== null && !!x.way; if (!whole) silent++; if (x.room === null) { roomless++; continue; }
+        const r = rooms.get(x.room) || { supply: 0, exhaust: 0, transfer: null }; rooms.set(x.room, r); const add = (/** @type {'supply'|'exhaust'} */ key) => { r[key] = x.flow === null || r[key] === null ? null : r[key] + x.flow * 1000; };
+        if (x.way === 'in') add('supply'); else if (x.way === 'out') add('exhaust'); else { r.supply = null; r.exhaust = null; }
+      }
+      for (const r of rooms.values()) r.transfer = r.supply === null || r.exhaust === null ? null : Math.max(0, r.exhaust - r.supply);
+      return { rooms, silent, roomless };
+    }
+    return { has, read, sums };
   });
 })();
