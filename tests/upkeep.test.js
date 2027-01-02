@@ -67,6 +67,26 @@
     return 'ok';
   });
 
+  test('upkeep: an OVK that comes back by the year is counted as BFS 2011:16 3 § says, from the day it was made or was due, whichever is earlier; other upkeep as before', async (assert) => {
+    await load(); const u = D.require('data/upkeep');
+    const due = (name, p, start, days) => u.rowsOf(Object.assign(NONE(), { events: [event(1, { name, repeat: p, start, due: start }), ...days.map((day, i) => event(10 + i, { parent: g(1), done: true, day }))] }), '2027-01-02')[0].due;
+    const three = yearly(5, 10, 3);
+    assert.equal(due('OVK', three, '2027-05-10', []), '2027-05-10', 'not made yet: the day planned');
+    assert.equal(due('OVK', three, '2027-05-10', ['2026-09-01']), '2029-09-01', 'made eight months early: from the day it was made');
+    assert.equal(due('OVK, trapphus A', three, '2027-05-10', ['2026-02-01']), '2029-02-01', 'made more than a quarter of the time early');
+    assert.equal(due('Ventilationskontroll', three, '2027-05-10', ['2027-11-20']), '2030-05-10', 'made late: from the day it was due');
+    assert.equal(due('OVK-besiktning', three, '2027-05-10', ['2028-06-01', '2026-09-01']), '2031-06-01', 'twice early, in whatever order they are read');
+    assert.equal(due('OVK', three, '2021-05-10', ['2020-09-01', '2024-01-15']), '2026-09-01', 'early and then late');
+    assert.equal(due('ovk', monthly(10, 36), '2027-05-10', ['2026-09-01']), '2029-09-01', 'every thirty-sixth month is every third year');
+    assert.equal(due('OVK', yearly(2, 29, 6), '2024-02-29', ['2024-02-29']), '2030-02-28', 'never longer than the interval');
+    assert.equal(due('OVK', yearly(5, 10, 3, { occurrences: 1 }), '2027-05-10', ['2026-09-01']), '', 'a pattern with an end has one');
+    assert.equal(due('Filterbyte', three, '2027-05-10', ['2026-09-01']), '2030-05-10', 'other upkeep made a little early counts as its day\'s, as before');
+    assert.equal(due('Filterbyte', three, '2027-05-10', ['2026-02-01']), '2027-05-10', 'and made long before does not');
+    assert.equal(due('Provkvarnens skötsel', three, '2027-05-10', ['2026-09-01']), '2030-05-10', 'the letters inside another word are no OVK');
+    assert.equal(due('OVK', monthly(10, 6), '2027-05-10', ['2027-05-01']), '2027-11-10', 'twice a year is no interval of the regulation');
+    return 'ok';
+  });
+
   test('upkeep: the steps make the plan once with its days and pattern, move a task and take its pattern off, and say what is wrong', async (assert) => {
     await load(); const u = D.require('data/upkeep'); const w = D.require('ai/write-tools'); const v = { name: 'Rensa takbrunnar', kind: 'MAINTENANCE', about: 'Två gånger', first: '2026-10-31', every: '6', unit: 'month', organisation: 'Takfirman AB' };
     const steps = u.planSteps(NONE(), [], v, [5, 6]); const cs = w.create('x'); for (const s of steps) { const out = w.call(cs, s.tool, s.args); assert.ok(out.ok, s.tool + ': ' + JSON.stringify(out)); }
