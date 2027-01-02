@@ -633,6 +633,11 @@
         const el = all('.dm-center dm-select').find((x) => x.options.some((o) => o.value === 'model-cityjson')); el.value = 'model-cityjson'; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(1200); console.error(`E6 | height | ${innerWidth} | ${el.options.find((o) => o.value === 'model-cityjson').label} | ${q('[data-export-lacks]') ? q('[data-export-lacks]').textContent.trim() : '-'}`); await shot('exportera');
         press('[data-export-lacks] dm-button'); await until(() => q('[data-place-map-field="height"]'), 'the form', 60000); await wait(2500); await shot('hojden');
       } },
+      // The side panels closed by the person, at the next start (N1).
+      { name: 'n1-paneler', widths: [768], async run() {
+        const idb = D.require('platform/storage/idb'); await s.app(); const ds = await s.table(); await s.mode('bearbeta', ds); await shot('oppna'); for (const k of ['left', 'right']) await idb.setSetting(`ui.panel.${k}.closed`, true);
+        await D.require('app').start(q('#app')); await wait(600); await s.mode('bearbeta', ds); await shot('nasta-start'); for (const k of ['left', 'right']) await idb.deleteSetting(`ui.panel.${k}.closed`);
+      } },
       // Inhämta's ways in to a file, a pasted text and a link, and OpenCDE: how much there is to read, to fill in and to scroll (I1, I2).
       { name: 'matt-inhamta', widths: [390], async run() {
         await s.app(); const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (!e.checkVisibility || e.checkVisibility());
