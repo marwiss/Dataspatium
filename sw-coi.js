@@ -1,4 +1,3 @@
-// © Dataspatium. PolyForm Strict License 1.0.0, with the terms in full: https://github.com/marwiss/Dataspatium/blob/main/LICENSE
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Service worker for running Dataspatium from a web server (localhost, or https on an intranet or GitHub Pages).
@@ -20,7 +19,7 @@
 'use strict';
 
 /** Changes with every push that changes the cached files (tools/bump_cache.py), so old caches are dropped on activation. */
-const CACHE = 'dataspatium-0.9.5-20270102-1447';
+const CACHE = 'dataspatium-0.9.5-20270102-1449';
 const CACHE_FIRST = /\/(vendor|presets|src|r|python)\//;
 /** Files shared into the mobile page (manifest share_target) wait here until m/index.html reads them. */
 const INBOX = 'dataspatium-inbox';

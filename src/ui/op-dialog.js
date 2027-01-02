@@ -99,9 +99,11 @@
           const dated = p.kinds && p.kinds.includes('date') ? list.filter(isDate) : [];
           const preferred = dated.length ? (p.prefer && dated.find((c) => p.prefer.test(c.name))) || dated[0] : p.prefer ? list.find((c) => p.prefer.test(c.name)) : p.kinds && p.kinds.includes('number') ? types.valueColumn(list) : null;
           sel.value = values[p.name] !== undefined ? values[p.name] : p.optional ? '' : ((preferred && preferred.name) || (list[0] && list[0].name));
-          values[p.name] = sel.value;
-          sel.addEventListener('change', () => { values[p.name] = sel.value; applyDefaults(); schedulePreview(); });
-          fields.push(sel);
+          values[p.name] = sel.value; let chosen = !!sel.value;
+          sel.addEventListener('change', () => { chosen = true; values[p.name] = sel.value; applyDefaults(); schedulePreview(); });
+          // `suggest`: what the action finds in the table for an optional column, until the person has chosen.
+          if (p.suggest && !chosen) p.suggest(options.datasetId, list).then((/** @type {string} */ name) => { if (name && !chosen) { sel.value = name; values[p.name] = name; schedulePreview(); } }).catch((/** @type {any} */ err) => D.log('op-dialog', err));
+          fields.push(sel); if (p.hint) fields.push(h('p', { class: 'dm-help dm-small', 'data-op-hint': p.name, text: t(p.hint) }));
         } else if (p.type === 'columns') {
           const chosen = new Set(values[p.name] || []);
           // Only the columns the operation can use, so that none is chosen that it would leave out (kinds).

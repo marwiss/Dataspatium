@@ -1926,6 +1926,133 @@ await dm_run("delete_logbook_file", dataset="Huset", identification="sha256:0000
 dm_run("delete_logbook_file", dataset = "Huset", identification = "sha256:0000000000000000000000000000000000000000000000000000000000000000")
 ```
 
+### list_control_points
+
+Lists the points of a model's control plan.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `dataset`, `points`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_control_points --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_control_points", dataset="Huset")
+```
+
+```r
+dm_run("list_control_points", dataset = "Huset")
+```
+
+### add_control_point
+
+Adds a control point to a model's control plan.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `title` (text): what is checked.
+- `requirement` (text, may be left out): the requirement it is checked against, as it is to be cited; null when it is not said.
+- `basis` (text, may be left out): the basis, such as a drawing or an instruction; null when it is not said.
+- `method` (text, may be left out): how it is checked; null when it is not said: `visual`, `measure`, `test`, `pressure`, `photo`, `inspection`, `standard`, `self`, `ids`.
+- `who` (text, may be left out): who checks; null when it is not said.
+- `role` (text, may be left out): that person's role; ka is the controlling official (kontrollansvarig); null when it is not said: `client`, `ka`, `designer`, `contractor`, `expert`, `ventilation`, `body`, `assessor`.
+- `stage` (text, may be left out): when in the work, such as before casting; null when it is not said.
+- `due` (text, may be left out): the day, as 2027-03-01; null when it is not said.
+- `documentation` (text, may be left out): what is to show that it was checked; null when it is not said: `photo`, `self`, `inspection`, `certificate`, `test`, `measure`, `protocol`.
+- `properties` (list, may be left out): the technical requirements of PBL 8 kap. 4 § it is about, by number; only in Sweden; null for none.
+- `elements` (list, may be left out): GlobalIds of the elements it is about; null for none.
+
+Answer: `dataset`, `point`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run add_control_point --args '{"dataset": "Huset", "title": "Brandtätning runt rör genom vägg", "requirement": "Brandskyddsbeskrivningen, avsnitt 5", "method": "visual", "who": "Entreprenören", "role": "contractor", "stage": "Före inklädnad", "documentation": "photo", "properties": [2]}'
+```
+
+```python
+await dm_run("add_control_point", dataset="Huset", title="Brandtätning runt rör genom vägg", requirement="Brandskyddsbeskrivningen, avsnitt 5", method="visual", who="Entreprenören", role="contractor", stage="Före inklädnad", documentation="photo", properties=[2])
+```
+
+```r
+dm_run("add_control_point", dataset = "Huset", title = "Brandtätning runt rör genom vägg", requirement = "Brandskyddsbeskrivningen, avsnitt 5", method = "visual", who = "Entreprenören", role = "contractor", stage = "Före inklädnad", documentation = "photo", properties = list(2))
+```
+
+### change_control_point
+
+Changes a control point that has not been checked yet.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `point` (text): the control point: its id or exact title, from list_control_points.
+- `title` (text, may be left out): what is checked; null leaves it.
+- `requirement` (text, may be left out): the requirement it is checked against, as it is to be cited; null leaves it, empty takes it away.
+- `basis` (text, may be left out): the basis, such as a drawing or an instruction; null leaves it, empty takes it away.
+- `method` (text, may be left out): how it is checked; null leaves it, empty takes it away: `visual`, `measure`, `test`, `pressure`, `photo`, `inspection`, `standard`, `self`, `ids`, ``.
+- `who` (text, may be left out): who checks; null leaves it, empty takes it away.
+- `role` (text, may be left out): that person's role; ka is the controlling official (kontrollansvarig); null leaves it, empty takes it away: `client`, `ka`, `designer`, `contractor`, `expert`, `ventilation`, `body`, `assessor`, ``.
+- `stage` (text, may be left out): when in the work, such as before casting; null leaves it, empty takes it away.
+- `due` (text, may be left out): the day, as 2027-03-01; null leaves it, empty takes it away.
+- `documentation` (text, may be left out): what is to show that it was checked; null leaves it, empty takes it away: `photo`, `self`, `inspection`, `certificate`, `test`, `measure`, `protocol`, ``.
+- `properties` (list, may be left out): the technical requirements of PBL 8 kap. 4 § it is about, by number; only in Sweden; null leaves them, an empty list takes them away.
+
+Answer: `dataset`, `changed`, `point`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_control_point --args '{"dataset": "Huset", "point": "Brandtätning runt rör genom vägg", "due": "2027-03-01"}'
+```
+
+```python
+await dm_run("change_control_point", dataset="Huset", point="Brandtätning runt rör genom vägg", due="2027-03-01")
+```
+
+```r
+dm_run("change_control_point", dataset = "Huset", point = "Brandtätning runt rör genom vägg", due = "2027-03-01")
+```
+
+### delete_control_point
+
+Deletes a control point that has not been checked yet.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `point` (text): the control point: its id or exact title, from list_control_points.
+
+Answer: `dataset`, `deleted`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_control_point --args '{"dataset": "Huset", "point": "Brandtätning runt rör genom vägg"}'
+```
+
+```python
+await dm_run("delete_control_point", dataset="Huset", point="Brandtätning runt rör genom vägg")
+```
+
+```r
+dm_run("delete_control_point", dataset = "Huset", point = "Brandtätning runt rör genom vägg")
+```
+
 ### list_coordination_models
 
 Lists the coordination models and how their files stand now.
@@ -3000,6 +3127,30 @@ await dm_run("change_drawing_look", dataset="Huset", look={"cut": 0.35, "fill": 
 
 ```r
 dm_run("change_drawing_look", dataset = "Huset", look = list(cut = 0.35, fill = "solid", fill_color = "#808080"))
+```
+
+### list_ventilation_controls
+
+Lists the last and the next ventilation control (OVK) of all the models.
+
+Reads; from the tier BIM and GIS.
+
+No arguments.
+
+Answer: `controls`, `unread`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_ventilation_controls
+```
+
+```python
+await dm_run("list_ventilation_controls")
+```
+
+```r
+dm_run("list_ventilation_controls")
 ```
 
 ### list_type_libraries

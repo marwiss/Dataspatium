@@ -8,8 +8,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   // data/operations-extra registers more operations in data/operations; it is required here so that they exist.
-  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/climate-ops, data/table-merge, data/delivery-marks */
-  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge', 'data/climate-ops', 'data/delivery-marks'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
+  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/climate-ops, data/ventilation-ops, data/table-merge, data/delivery-marks */
+  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge', 'data/climate-ops', 'data/delivery-marks', 'data/ventilation-ops'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
     const UNDO_LIMIT = 10;
     const UNDO_MAX_BYTES = 80 * 1024 * 1024;
     /**
@@ -196,6 +196,7 @@
         case 'substring': return D.t('recipe.substring', { name: params.name, column: params.column });
         case 'date_part': return D.t('recipe.date_part', { name: params.name, part: D.t('opt.part.' + params.part), column: params.column });
         case 'date_diff': return D.t('recipe.date_diff', { name: params.name, unit: D.t('opt.unit.' + params.unit), start: params.start, end: params.end || D.t('recipe.today') });
+        case 'ovk_next': return D.t('recipe.ovk_next', { name: params.name, last: params.last });
         case 'bin_numeric': return D.t('recipe.bin_numeric', { name: params.name, column: params.column });
         case 'share_of_total': return D.t('recipe.share_of_total', { name: params.name, column: params.column, group: groupText(params) });
         case 'rank_values': return D.t('recipe.rank_values', { name: params.name, column: params.column, group: groupText(params) });

@@ -118,6 +118,7 @@
     'ventilation-record.test.js': 4,
     'ventilation-basis.test.js': 8,
     'room-flows.test.js': 5,
+    'ventilation-list.test.js': 6,
     'upkeep.test.js': 1.9,
     'logbook-documents.test.js': 0.5,
     'reuse.test.js': 0.5,

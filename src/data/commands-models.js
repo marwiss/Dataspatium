@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The commands for what is kept beside a model and never in its IFC file: the rules that give a schedule's tasks their elements (P-2879,
- * data/schedule-rules), the files that events of the building's diary name (P-2877, data/log-files) and the coordination models, which
+ * data/schedule-rules), the files that events of the building's diary name (P-2877, data/log-files), the points of the control plan (P-3356, data/control-plan: their results and statuses are the person's) and the coordination models, which
  * are datasets of their own: which files are drawn together, in which version and who answers for each (P-2871, data/coordination),
  * and the design alternatives (P-2873, data/design-options). Each does what its panel does; what would change the model itself is answered as steps for change_model, so that
  * the person approves it there. The posts are in data/command-register.
@@ -90,6 +90,58 @@
           if (!f) throw among(a.identification, d, list.map((x) => mark(x.sum))); if ((await namedIn(d))(sum)) throw new Error(t('commands.logbook.named', { name: f.name }));
           await files.remove(d.id, sum); return { dataset: d.name, name: f.name, deleted: true };
         },
+      });
+      // ---------------------------------------------------------------------------- the control plan's points (P-3356)
+      const planning = () => D.ensure(['issues'], () => D.require('data/control-plan'));
+      const SAYS = ['title', 'requirement', 'basis', 'method', 'who', 'role', 'stage', 'due', 'documentation'];
+      const numbers = (v) => Array.from(new Set((v || []).map(Number))).sort((p, q) => p - q);
+      /** Whether only the person changes a point: one with a result, a deviation or a status. Changed by a command, what was approved would be something else. @param {any} p @param {any[]} all */
+      const locked = (p, all) => p.status !== 'open' || p.verifications.length > 0 || all.some((x) => x.related === p.guid);
+      const pointTold = (p, all) => Object.assign({ id: p.guid, kind: p.kind, status: p.status }, Object.fromEntries(SAYS.map((k) => [k, p[k] || (k === 'title' ? '' : null)])), { properties: p.properties, elements: p.elements, checks: p.verifications.length, on_server: !!p.server, locked: locked(p, all) });
+      /** What is given is tried before the person is asked: a title, a day that there is, and the numbers of the Swedish act in Sweden. @param {any} a @param {boolean} fresh */
+      function pointGiven(a, fresh) {
+        const out = /** @type {Record<string, any>} */ ({}); for (const k of SAYS) if (a[k] !== null && a[k] !== undefined) out[k] = nameOf(a[k]);
+        if (fresh ? !out.title : out.title === '') throw new Error(t('controlplan.err.title'));
+        if (out.due) { const day = new Date(out.due + 'T00:00:00Z'); if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== out.due) throw new Error(t('controlplan.err.due')); }
+        if (a.properties) { if (a.properties.length && !D.require('data/country').is('SE')) throw new Error(t('commands.control.sweden')); out.properties = numbers(a.properties); }
+        return out;
+      }
+      /** The elements a new point is about, each of which the model has. */
+      async function pointElements(d, list) {
+        const guids = Array.from(new Set((list || []).map(String))); if (!guids.length) return { elements: [], elementIds: [] };
+        const r = await (await datasets.ensureOpen(d.id)).engine.exec(`select guid, id from data where guid in (${guids.map(() => '?').join(', ')})`, guids); const at = new Map((r[0] ? r[0].values : []).map((x) => [String(x[0]), Number(x[1])]));
+        const lost = guids.filter((g) => !at.has(g)); if (lost.length) throw new Error(t('commands.issue.err.elements', { name: d.name, list: lost.slice(0, 10).join(', ') })); return { elements: guids, elementIds: guids.map((g) => at.get(g)) };
+      }
+      /** A control point that may be changed, by its id or its title. */
+      async function pointOf(a) {
+        const plan = await planning(); const d = await modelDataset(a.dataset); const all = await plan.list(d.id); const points = all.filter((p) => p.kind === 'point');
+        const hits = points.filter((p) => p.guid === a.point); const same = hits.length ? hits : points.filter((p) => low(p.title) === low(a.point));
+        if (same.length !== 1) throw new Error(t(same.length ? 'commands.err.ambiguous' : 'commands.err.missing', { what: t('controlplan.new'), ref: `${a.point} (${d.name})` }));
+        if (locked(same[0], all)) throw new Error(t('commands.control.locked', { title: same[0].title })); return { plan, d, all, p: same[0] };
+      }
+      const changedIn = (p, given) => Object.keys(given).filter((k) => String(p[k] || '') !== String(given[k]));
+      async function pointChange(a) { const given = pointGiven(a, false); const x = await pointOf(a); const keys = changedIn(x.p, given); if (!keys.length) throw new Error(t('commands.control.nothing')); return Object.assign(x, { given, keys }); }
+      define({
+        name: 'list_control_points',
+        async run(a) { const plan = await planning(); const d = await modelDataset(a.dataset); const all = await plan.has(d.id) ? await plan.list(d.id) : []; return { dataset: d.name, points: all.map((p) => pointTold(p, all)) }; },
+      });
+      define({
+        name: 'add_control_point',
+        async before(a) { pointGiven(a, true); await pointElements(await modelDataset(a.dataset), a.elements); },
+        async run(a) { const given = pointGiven(a, true); const d = await modelDataset(a.dataset); const about = await pointElements(d, a.elements); const made = await (await planning()).add(d.id, Object.assign(given, about, { kind: 'point' })); return { dataset: d.name, point: pointTold(made, []) }; },
+      });
+      define({
+        name: 'change_control_point',
+        async before(a) { await pointChange(a); },
+        async run(a) {
+          const { plan, d, p, given, keys } = await pointChange(a); await plan.edit(d.id, p.guid, given); const now = await plan.get(d.id, p.guid); const said = (v) => (Array.isArray(v) ? v.join(', ') : v) || null;
+          return { dataset: d.name, changed: keys.map((k) => ({ field: k, was: said(p[k]), now: said(now[k]) })), point: pointTold(now, []) };
+        },
+      });
+      define({
+        name: 'delete_control_point',
+        async before(a) { await pointOf(a); },
+        async run(a) { const { plan, d, all, p } = await pointOf(a); await plan.remove(d.id, p.guid); return { dataset: d.name, deleted: pointTold(p, all) }; },
       });
       // ---------------------------------------------------------------------------- the coordination models
       const coordinating = () => D.ensure(['kontrollera'], () => D.require('data/coordination'));

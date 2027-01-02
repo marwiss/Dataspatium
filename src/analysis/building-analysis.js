@@ -388,48 +388,61 @@
       return { lead: [lead, g.shades ? t('banalys.shades', { n: g.shades }) : '', p.preset ? t('banalys.sun.preset') : ''].filter(Boolean).join(' '), rest: [t('banalys.note.sun'), t('model.sun.method.zone', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone || '' }), t('banalys.north.' + (p.north === 'model' ? 'none' : p.north)),
         got.rooms.some((/** @type {any} */ r) => r.patio) ? '' : t('banalys.sun.nopatio'), g.unsaid ? t('banalys.glass.unsaid', { n: g.unsaid }) : '', g.guessed ? t('banalys.glass.guessed', { n: g.guessed }) : '', g.bent ? t('banalys.glass.bent', { n: g.bent }) : '', got.without ? t('banalys.noshape', { n: n(got.without) }) : '', t(country.is('SE') ? 'banalys.source.sun' : 'banalys.method.sun')].filter(Boolean) };
     }
-    /** What the table rests on, what is missing, and the source. @param {any} got @param {(key: string, p?: any) => string} t @param {(n: any, d?: number) => string} n @returns {string} */
-    function noteOf(got, t, n) {
-      if (got.kind === 'cooling') return cooling.partsOf(got, t, n).all;
+    /**
+     * The note in its pieces, in their order: what the table rests on, what is missing, and the source. `up`: it stands above the table, `short` in its place there. The rest is folded.
+     * @param {any} got @param {(key: string, p?: any) => string} t @param {(n: any, d?: number) => string} n @returns {Array<{text: string, up?: boolean, short?: string}>}
+     */
+    function piecesOf(got, t, n) {
+      const up = (/** @type {string} */ text, short = '') => ({ text, up: true, short });
       const v = got.v; const rules = got.rules || rulesFor(got.kind, useOf(got.kind, v)); const national = !rules ? country.is('SE') : !!rules.set && rules.set.country === 'SE';
       const older = !!rules && !!rules.set && rules.set.key === 'bbr'; // the edition the workspace has chosen for its older cases
       const limited = got.kind === 'escape' && !national && !!rules && !!rules.values && !!rules.values.escape; const land = limited ? '.' + String(rules.set.country).toLowerCase() + (rules.set.subject === 'work' ? '.work' : '') : '';
-      const source = [limited && got.way ? '' : t((national ? 'banalys.source.' : 'banalys.method.') + got.kind + (national && older ? '.bbr' : '')), rules ? choice.basis(got.kind === 'escape' && rules.values && !rules.values.escape ? Object.assign({}, rules, { set: null }) : rules, subjectOf(got.kind, useOf(got.kind, v)), t) : ''].filter(Boolean).join(' '); const say = (list) => list.filter(Boolean).join(' ');
+      const source = [limited && got.way ? '' : t((national ? 'banalys.source.' : 'banalys.method.') + got.kind + (national && older ? '.bbr' : '')), rules ? choice.basis(got.kind === 'escape' && rules.values && !rules.values.escape ? Object.assign({}, rules, { set: null }) : rules, subjectOf(got.kind, useOf(got.kind, v)), t) : ''].filter(Boolean).join(' '); const say = (/** @type {any[]} */ list) => list.map((x) => (typeof x === 'string' ? { text: x } : x)).filter((x) => x && x.text);
       const station = got.station ? t('banalys.station.' + got.kind, { station: got.station.name, km: n(got.station.km, 0) }) : '';
-      if (got.kind === 'heat') return say([t('banalys.note.heat', { indoor: n(got.input.indoor), constant: n(got.constant) }), got.missing.length ? t('banalys.missing', { list: got.missing.map((m) => t('banalys.missing.' + m, { n: n(got.elements) })).join(', ') }) : '', station, source]);
-      if (got.kind === 'solar') return !got.surfaces.length ? t('banalys.noroof') : say([t('banalys.note.solar', { usable: n(num(v.usable)), modules: n(num(v.modules)), ratio: n(num(v.ratio), 2) }), t('banalys.north.' + (got.north || 'none')), station || t('banalys.noplace'), source]);
-      if (got.kind === 'sun' && !got.place) return t('banalys.sun.noplace');
-      if (!got.rooms.length) return t('banalys.norooms');
-      const shape = got.without ? t('banalys.noshape', { n: n(got.without) }) : '';
+      if (got.kind === 'heat') return say([t('banalys.note.heat', { indoor: n(got.input.indoor), constant: n(got.constant) }), got.missing.length ? up(t('banalys.missing', { list: got.missing.map((m) => t('banalys.missing.' + m, { n: n(got.elements) })).join(', ') })) : '', station, source]);
+      if (got.kind === 'solar') return !got.surfaces.length ? say([up(t('banalys.noroof'))]) : say([t('banalys.note.solar', { usable: n(num(v.usable)), modules: n(num(v.modules)), ratio: n(num(v.ratio), 2) }), (got.north || 'none') === 'none' ? up(t('banalys.north.none')) : t('banalys.north.' + got.north), up(station || t('banalys.noplace')), source]);
+      if (got.kind === 'sun' && !got.place) return say([up(t('banalys.sun.noplace'))]);
+      if (!got.rooms.length) return say([up(t('banalys.norooms'))]);
+      const shape = got.without ? up(t('banalys.noshape', { n: n(got.without) })) : '';
       if (got.kind === 'daylight') {
         // A share of the floor in glass (P-1504), where the country asks for that: of the rooms people stay in.
         const stay = got.rooms.filter((/** @type {any} */ r) => r.stay && r.floor > 0);
         const dim = stay.filter((/** @type {any} */ r) => !(r.mean >= got.mean - 1e-6));
         const verdict = !got.windows ? t('banalys.nowindows') : !got.named ? t('banalys.nostay') : got.mean ? t('banalys.daylight.mean', { low: n(dim.length), n: n(stay.length), factor: n(got.mean), share: n(got.clear * 100, 0), both: n(dim.filter((/** @type {any} */ r) => r.glass < got.clear * r.floor - 1e-6).length) }) : got.pane ? t(got.opening ? 'banalys.daylight.pane.opening' : got.counts ? 'banalys.daylight.pane.counted' : got.work ? 'banalys.daylight.pane.work' : got.atleast ? 'banalys.daylight.pane.least' : 'banalys.daylight.pane', { area: n(got.atleast), low: n(stay.filter((/** @type {any} */ r) => (got.counts ? r.counted : r.glass) < Math.max(got.pane * r.floor, got.atleast) - 1e-6).length), n: n(stay.length), share: n(got.pane * 100, got.opening ? 1 : 0) }) : got.least === null || got.least === undefined ? t('banalys.daylight.measured', { list: got.units.map((u) => n(u.share * 100, 0) + ' %').join(', '), factor: n(got.factor, 2) }) : got.units.length === 1 ? t('banalys.daylight.one', { share: n(got.units[0].share * 100, 0), area: n(got.units[0].area) })
           : t('banalys.daylight.units', { low: n(got.units.filter((u) => u.share < got.least).length), n: n(got.units.length) });
-        return say([verdict, got.counts ? t('banalys.daylight.counts', { shaded: n(got.shaded) }) : '', t('banalys.note.daylight', { facade: n(facadeOf(v), 2), tau: n(num(v.tau), 2), glazing: n(num(v.glazing), 2), own: n(got.own), windows: n(got.glass.count) }), got.glass.doors + got.glass.panels ? t('banalys.glass.more', { doors: got.glass.doors, panels: got.glass.panels }) : '',
+        return say([up(verdict), got.counts ? t('banalys.daylight.counts', { shaded: n(got.shaded) }) : '', t('banalys.note.daylight', { facade: n(facadeOf(v), 2), tau: n(num(v.tau), 2), glazing: n(num(v.glazing), 2), own: n(got.own), windows: n(got.glass.count) }), got.glass.doors + got.glass.panels ? t('banalys.glass.more', { doors: got.glass.doors, panels: got.glass.panels }) : '',
           got.glass.guessed ? t('banalys.glass.guessed', { n: got.glass.guessed }) : '', got.glass.unsaid ? t('banalys.glass.unsaid', { n: got.glass.unsaid }) : '', got.glass.bent ? t('banalys.glass.bent', { n: got.glass.bent }) : '', got.glass.shades ? t('banalys.shades', { n: got.glass.shades }) : '', shape, source]);
       }
       if (got.kind === 'sun') {
-        const part = sunParts(got, t, n); return say([part.lead].concat(part.rest));
+        const part = sunParts(got, t, n); return say([up(part.lead), ...part.rest]);
       }
       if (got.kind === 'escape') {
         const none = got.storeys.filter((s) => !s.from);
-        return say([got.assumed ? t('banalys.escape.assumed', { storey: got.assumed }) : '', none.length ? t(national ? 'banalys.escape.storeys' : 'banalys.escape.storeys.plain', { names: none.map((s) => s.name).join(', ') }) : '', t('banalys.note.escape'), got.limit === null ? t('ways.nojudge') : t(got.way ? 'banalys.escape.limit' + land : got.steep === 1 ? 'banalys.escape.limit.along' : 'banalys.escape.limit', { limit: n(got.limit) }), got.widths ? t('banalys.wide.note') : '', got.silent ? t('banalys.wide.silent', { n: n(got.silent) }) : '', shape, source]);
+        return say([got.assumed ? up(t('banalys.escape.assumed', { storey: got.assumed })) : '', none.length ? up(t(national ? 'banalys.escape.storeys' : 'banalys.escape.storeys.plain', { names: none.map((s) => s.name).join(', ') }), t('banalys.escape.bare', { names: none.map((s) => s.name).join(', ') })) : '', t('banalys.note.escape'), got.limit === null ? up(t('ways.nojudge')) : up(t(got.way ? 'banalys.escape.limit' + land : got.steep === 1 ? 'banalys.escape.limit.along' : 'banalys.escape.limit', { limit: n(got.limit) }), t('banalys.escape.most', { limit: n(got.limit) })), got.widths ? t('banalys.wide.note') : '', got.silent ? up(t('banalys.wide.silent', { n: n(got.silent) })) : '', shape, source]);
       }
       if (got.kind === 'air') {
-        const silent = got.rooms.filter((r) => r.people === null).length; const ends = got.ends ? say([t('banalys.air.ends'), got.ends.silent ? t('banalys.air.ends.silent', { n: n(got.ends.silent) }) : '', got.ends.roomless ? t('banalys.air.ends.roomless', { n: n(got.ends.roomless) }) : '', national ? t('banalys.air.ends.law') : '']) : '';
-        if (got.rooms.every((r) => r.need === null) && rules && !rules.values) return say([t('banalys.air.measured', { area: n(sum(got.rooms, (r) => r.floor)), volume: n(sum(got.rooms, (r) => r.volume)) }), ends, t('banalys.note.air'), shape, source]);
-        return say([t('banalys.air.total.' + v.use, { need: n(sum(got.rooms, (r) => r.need)), area: n(sum(got.rooms, (r) => r.floor)) }), silent ? t('banalys.nopeople.' + v.use, { n: n(silent) }) : '', v.use === 'dwelling' && rules && rules.values && rules.values.unit ? t('banalys.air.unit', { flow: n(rules.values.unit) }) : '', got.least && rules && rules.values && rules.values.room ? t('banalys.air.rooms', { n: n(got.least), room: n(rules.values.room), bed: n(rules.values.bed), large: n(rules.values.large) }) : '', ends, t('banalys.note.air'), shape, source]);
+        const silent = got.rooms.filter((r) => r.people === null).length; const ends = got.ends ? [t('banalys.air.ends'), got.ends.silent ? up(t('banalys.air.ends.silent', { n: n(got.ends.silent) }), t('banalys.air.ends.silent.short', { n: n(got.ends.silent) })) : '', got.ends.roomless ? up(t('banalys.air.ends.roomless', { n: n(got.ends.roomless) })) : '', national ? t('banalys.air.ends.law') : ''] : [];
+        if (got.rooms.every((r) => r.need === null) && rules && !rules.values) return say([up(t('banalys.air.measured', { area: n(sum(got.rooms, (r) => r.floor)), volume: n(sum(got.rooms, (r) => r.volume)) })), ...ends, t('banalys.note.air'), shape, source]);
+        return say([up(t('banalys.air.total.' + v.use, { need: n(sum(got.rooms, (r) => r.need)), area: n(sum(got.rooms, (r) => r.floor)) })), silent ? up(t('banalys.nopeople.' + v.use, { n: n(silent) }), v.use === 'dwelling' ? t('banalys.nopeople.short', { n: n(silent) }) : '') : '', v.use === 'dwelling' && rules && rules.values && rules.values.unit ? t('banalys.air.unit', { flow: n(rules.values.unit) }) : '', got.least && rules && rules.values && rules.values.room ? t('banalys.air.rooms', { n: n(got.least), room: n(rules.values.room), bed: n(rules.values.bed), large: n(rules.values.large) }) : '', ...ends, t('banalys.note.air'), shape, source]);
       }
       const halls = got.halls ? got.rooms.filter((/** @type {any} */ r) => r.most !== null) : []; const timed = halls.filter((/** @type {any} */ r) => r.time !== null);
-      const judged = !got.halls ? '' : !halls.length ? t('banalys.halls.none') : say([timed.length ? t('banalys.halls', { over: n(timed.filter((/** @type {any} */ r) => r.time > r.most + 1e-9).length), n: n(timed.length) }) : '', halls.length > timed.length ? t('banalys.halls.open', { n: n(halls.length - timed.length) }) : '', t('banalys.halls.only')]);
-      return say([judged, [v.alphaFloor, v.alphaCeiling, v.alphaWall].some((x) => num(x) === null) ? t('banalys.noalpha') : '', num(v.target) === null ? '' : t('banalys.note.reverberation', { target: n(num(v.target), 2) }), shape, source]);
+      const judged = !got.halls ? [] : !halls.length ? [up(t('banalys.halls.none'))] : [timed.length ? up(t('banalys.halls', { over: n(timed.filter((/** @type {any} */ r) => r.time > r.most + 1e-9).length), n: n(timed.length) })) : '', halls.length > timed.length ? up(t('banalys.halls.open', { n: n(halls.length - timed.length) })) : '', t('banalys.halls.only')];
+      return say([...judged, [v.alphaFloor, v.alphaCeiling, v.alphaWall].some((x) => num(x) === null) ? up(t('banalys.noalpha')) : '', num(v.target) === null ? '' : t('banalys.note.reverberation', { target: n(num(v.target), 2) }), shape, source]);
+    }
+    /** All of the note in one text. @param {any} got @param {(key: string, p?: any) => string} t @param {(n: any, d?: number) => string} n @returns {string} */
+    const noteOf = (got, t, n) => (got.kind === 'cooling' ? cooling.partsOf(got, t, n).all : piecesOf(got, t, n).map((x) => x.text).join(' '));
+    /**
+     * The note as it is shown: the result and what is missing above the table, and how it is counted folded under *Så är det räknat*. What is said shorter above is whole there.
+     * @param {any} got @param {(key: string, p?: any) => string} t @param {(n: any, d?: number) => string} n @returns {{lead: string, rest: string[]}}
+     */
+    function partsOf(got, t, n) {
+      if (got.kind === 'cooling') return cooling.partsOf(got, t, n); const all = piecesOf(got, t, n); if (!all.some((x) => x.up) && all.length) all[0].up = true;
+      return { lead: all.filter((x) => x.up).map((x) => x.short || x.text).join(' '), rest: all.filter((x) => !x.up || x.short).map((x) => x.text) };
     }
     /** The occupancy classes of the rules in effect; none where the app holds no rules for escape in the country. */
     const occupancies = () => Object.keys((escapeRules() || {}).escape || {}).sort().concat(Object.keys(workClasses()));
     /** Whether the rules in effect lengthen the way where there are sprinklers. */
     const sprinklers = () => !!(escapeRules() || {}).sprinkler;
-    return { subjectOf, useOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts, widthFor, widthsOf, NAMES: { PATIO, STAIRWELL, CORRIDOR } };
+    return { subjectOf, useOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, partsOf, sunParts, widthFor, widthsOf, NAMES: { PATIO, STAIRWELL, CORRIDOR } };
   });
 })();
